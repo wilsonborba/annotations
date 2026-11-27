@@ -79,11 +79,26 @@ class InstalledAccount extends ChangeNotifier {
 
   Future<void> check() async {
     final generation = ++_operationGeneration;
-    final session = await auth.readSession();
-    if (generation != _operationGeneration) return;
+    final revision = auth.sessionRevision;
+    NativeSession? session;
+    try {
+      session = await auth.readSession();
+    } on SecureStorageUnavailableException {
+      if (generation != _operationGeneration ||
+          revision != auth.sessionRevision) {
+        return;
+      }
+      // An unavailable OS keyring cannot establish a session. Resolve to
+      // signed out without deleting storage or blocking local writing.
+      _session = null;
+      return _set(AccountStatus.signedOut);
+    }
+    if (generation != _operationGeneration ||
+        revision != auth.sessionRevision) {
+      return;
+    }
     _session = session;
     if (session == null) return _set(AccountStatus.signedOut);
-    final revision = auth.sessionRevision;
     try {
       final res = await client
           .get(
