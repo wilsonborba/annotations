@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/tracking_manifest.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/platform_profile.dart';
+import '../../../../core/tracking_manifest.dart';
 import '../../../../domain/services/account_service.dart' show AccountStatus;
 import '../../components/account_menu.dart' show AccountAvatar;
 import '../../components/controls.dart';
@@ -25,6 +26,7 @@ class WriterShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final prefs = AppScope.of(context).preferences;
+    final workspace = AppScope.of(context).workspace;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final width = MediaQuery.sizeOf(context).width;
     return Scaffold(
@@ -54,7 +56,7 @@ class WriterShell extends StatelessWidget {
           const SizedBox(width: 12),
         ],
       ),
-      body: centerInViewport
+      body: centerInViewport && workspace?.profile == PlatformProfile.fullWriter
           ? LayoutBuilder(
               builder: (context, constraints) => SingleChildScrollView(
                 child: ConstrainedBox(

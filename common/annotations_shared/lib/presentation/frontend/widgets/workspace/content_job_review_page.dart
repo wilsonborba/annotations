@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart'
     show ValueListenable, visibleForTesting;
 import 'package:flutter/material.dart';
 
+import '../../../../core/platform_profile.dart';
 import '../../../../dal/remote/api_adapter.dart';
 import '../../../../domain/services/content_job_service.dart';
 import '../../components/scope.dart';
@@ -522,11 +523,14 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
       onChanged: _busy ? null : (value) => setState(() => _kind = value!),
     ),
     const SizedBox(height: 12),
-    OutlinedButton.icon(
-      key: const Key('content-job-select-files'),
-      onPressed: _busy ? null : _chooseFiles,
-      icon: const Icon(Icons.attach_file),
-      label: Text(context.tr('contentJobSelectFiles')),
+    _profileAction(
+      context,
+      OutlinedButton.icon(
+        key: const Key('content-job-select-files'),
+        onPressed: _busy ? null : _chooseFiles,
+        icon: const Icon(Icons.attach_file),
+        label: Text(context.tr('contentJobSelectFiles')),
+      ),
     ),
     for (final file in _selected)
       ListTile(
@@ -535,18 +539,26 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
         title: Text(file.filename),
         subtitle: Text('${file.size ?? file.bytes?.length ?? 0} bytes'),
       ),
-    FilledButton(
-      key: const Key('content-job-start'),
-      onPressed: _busy || _selected.isEmpty ? null : _start,
-      child: Text(
-        context.tr(
-          _state.ref?.jobId == null && _state.ref != null
-              ? 'contentJobContinueUpload'
-              : 'contentJobStart',
+    _profileAction(
+      context,
+      FilledButton(
+        key: const Key('content-job-start'),
+        onPressed: _busy || _selected.isEmpty ? null : _start,
+        child: Text(
+          context.tr(
+            _state.ref?.jobId == null && _state.ref != null
+                ? 'contentJobContinueUpload'
+                : 'contentJobStart',
+          ),
         ),
       ),
     ),
   ];
+
+  Widget _profileAction(BuildContext context, Widget action) =>
+      AppScope.of(context).workspace?.profile == PlatformProfile.fullWriter
+      ? Align(alignment: AlignmentDirectional.centerStart, child: action)
+      : action;
 }
 
 Future<List<int>> _readBoundedFile(fs.XFile file) async {
