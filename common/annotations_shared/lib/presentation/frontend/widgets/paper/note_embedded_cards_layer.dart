@@ -375,6 +375,8 @@ class _TaskCardSizeReporterState extends State<_TaskCardSizeReporter> {
     }
   }
 
+  void unregister() => _unregister();
+
   void _unregister([_TaskCardSizeReporter? source]) {
     if (!_registered) return;
     final current = source ?? widget;

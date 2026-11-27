@@ -446,16 +446,19 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
         measuredHeights[entry.key] = measuredTaskHeight;
       }
     }
-    if (kind == 'task_card' && measuredHeights[id] case final taskHeight?) {
-      return _rules.resize(
-        _document,
-        id,
-        width: width,
-        height: EditorGrid.areaKinds.contains(kind) ? height : null,
-        anchor: anchor,
-        measuredHeight: taskHeight,
-        effectiveFontSize: (_, _) => paper.textStyle.fontSize,
-      );
+    if (kind == 'task_card') {
+      final taskHeight = measuredHeights[id];
+      if (taskHeight != null) {
+        return _rules.resize(
+          _document,
+          id,
+          width: width,
+          height: EditorGrid.areaKinds.contains(kind) ? height : null,
+          anchor: anchor,
+          measuredHeight: taskHeight,
+          effectiveFontSize: (_, _) => paper.textStyle.fontSize,
+        );
+      }
     }
     if (kind == 'group' && measuredHeights.isNotEmpty) {
       return _rules.resize(
