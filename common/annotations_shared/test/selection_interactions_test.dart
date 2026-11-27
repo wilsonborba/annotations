@@ -11,7 +11,8 @@ import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/material.dart' show CircularProgressIndicator, MaterialApp;
+import 'package:flutter/material.dart'
+    show CircularProgressIndicator, MaterialApp;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -205,6 +206,9 @@ void main() {
           await click(tester, view.toScreen(const Offset(120, 155)));
           await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
           expect(paper.selection.value.ids, ['task-overlap-text']);
+          await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+          await tester.pumpAndSettle();
+          expect(paper.layout!.ids, isNot(contains('task-overlap-text')));
           final belowStoredBottom = Offset(
             painted.center.dx,
             painted.bottom - 5,
@@ -228,6 +232,7 @@ void main() {
               .rectToScreen(groupStored.expandToInclude(groupMeasured))
               .inflate(paper.settings.framePadding);
           final oldWidth = item(paper, 'task-bound')['width'] as num;
+          final oldGroupRect = paper.layout!.rectOf('task-bound-group')!;
           final corner = visibleFrame.bottomRight;
           final resize = await tester.startGesture(
             corner,
@@ -235,9 +240,83 @@ void main() {
           );
           await resize.moveTo(corner + const Offset(24, 24));
           await tester.pump();
+          final dynamic screenState = tester.state(find.byType(PaperScreen));
+          expect(screenState.selection.proposal.value.valid, isTrue);
           await resize.up();
           await tester.pumpAndSettle();
           expect(item(paper, 'task-bound')['width'], greaterThan(oldWidth));
+          final resizedGroup = paper.layout!.rectOf('task-bound-group')!;
+          expect(resizedGroup.width, greaterThan(oldGroupRect.width));
+          final resizedGroupOnScreen = view.rectToScreen(
+            Rect.fromLTRB(
+              resizedGroup.left.toDouble(),
+              resizedGroup.top.toDouble(),
+              resizedGroup.right.toDouble(),
+              resizedGroup.bottom.toDouble(),
+            ),
+          );
+          for (final taskId in ['task-bound', 'task-bound-peer']) {
+            final paintedTask = tester.getRect(
+              find.byKey(Key('embedded-task-card-$taskId')),
+            );
+            expect(
+              paintedTask.left,
+              greaterThanOrEqualTo(resizedGroupOnScreen.left - 1),
+            );
+            expect(
+              paintedTask.top,
+              greaterThanOrEqualTo(resizedGroupOnScreen.top - 1),
+            );
+            expect(
+              paintedTask.right,
+              lessThanOrEqualTo(resizedGroupOnScreen.right + 1),
+            );
+            expect(
+              paintedTask.bottom,
+              lessThanOrEqualTo(resizedGroupOnScreen.bottom + 1),
+            );
+          }
+          final resizedBounds = paper.measuredTaskCardBoundsWithin(
+            'task-bound-group',
+          )!;
+          expect(
+            resizedGroup.left,
+            lessThanOrEqualTo(resizedBounds.left + 0.01),
+          );
+          expect(resizedGroup.top, lessThanOrEqualTo(resizedBounds.top + 0.01));
+          expect(
+            resizedBounds.right,
+            lessThanOrEqualTo(resizedGroup.right + 0.01),
+          );
+          expect(
+            resizedBounds.bottom,
+            lessThanOrEqualTo(resizedGroup.bottom + 0.01),
+          );
+          paper.undo();
+          await tester.pumpAndSettle();
+          expect(item(paper, 'task-bound')['width'], oldWidth);
+          final restoredGroup = paper.layout!.rectOf('task-bound-group')!;
+          expect(restoredGroup, oldGroupRect);
+
+          final singleCardFrame = view
+              .rectToScreen(paper.measuredTaskCardBoundsOf('task-bound')!)
+              .inflate(paper.settings.framePadding);
+          paper.select(ObjectSelection(['task-bound']));
+          await tester.pump();
+          final singleCorner = singleCardFrame.bottomRight;
+          final singleResize = await tester.startGesture(
+            singleCorner,
+            kind: PointerDeviceKind.mouse,
+          );
+          await singleResize.moveTo(singleCorner + const Offset(24, 24));
+          await tester.pump();
+          expect(screenState.selection.proposal.value.valid, isTrue);
+          await singleResize.up();
+          await tester.pumpAndSettle();
+          expect(item(paper, 'task-bound')['width'], greaterThan(oldWidth));
+          paper.undo();
+          await tester.pumpAndSettle();
+          expect(item(paper, 'task-bound')['width'], oldWidth);
         } else {
           expect(painted.bottom, lessThanOrEqualTo(storedBounds.bottom + 1));
         }

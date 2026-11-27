@@ -27,7 +27,7 @@ class NoteEmbeddedCardsLayer extends StatefulWidget {
     this.loadQuiz,
     this.quizOnly = false,
     this.onSignIn,
-    this.onTaskCardHeightChanged,
+    this.onTaskCardMeasurementChanged,
   });
 
   final NoteDocument document;
@@ -40,8 +40,7 @@ class NoteEmbeddedCardsLayer extends StatefulWidget {
   final Future<QuizSummary?> Function(String quizId)? loadQuiz;
   final bool quizOnly;
   final VoidCallback? onSignIn;
-  final void Function(String id, double width, double height)?
-  onTaskCardHeightChanged;
+  final TaskCardMeasurementChanged? onTaskCardMeasurementChanged;
 
   @override
   State<NoteEmbeddedCardsLayer> createState() => _NoteEmbeddedCardsLayerState();
@@ -53,6 +52,8 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
   final _quizzes = <String, QuizSummary>{};
   final _quizFailures = <String>{};
   final _loading = <String>{};
+  final _taskCardReporterKeys =
+      <String, GlobalKey<_TaskCardSizeReporterState>>{};
   int _generation = 0;
 
   @override
@@ -72,6 +73,10 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
         old.loadTask != widget.loadTask ||
         old.loadQuiz != widget.loadQuiz ||
         old.quizOnly != widget.quizOnly) {
+      for (final key in _taskCardReporterKeys.values) {
+        key.currentState?.unregister();
+      }
+      _taskCardReporterKeys.clear();
       _reports.clear();
       _tasks.clear();
       _quizzes.clear();
@@ -84,6 +89,10 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
   @override
   void dispose() {
     _generation++;
+    for (final key in _taskCardReporterKeys.values) {
+      key.currentState?.unregister();
+    }
+    _taskCardReporterKeys.clear();
     super.dispose();
   }
 
@@ -231,16 +240,19 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
                 )
               else if (item['kind'] == 'task_card')
                 Positioned(
+                  key: ValueKey('embedded-task-card-position-${item['id']}'),
                   left: widget.view.toScreen(Offset(rect.left, rect.top)).dx,
                   top: widget.view.toScreen(Offset(rect.left, rect.top)).dy,
                   width: rect.width * widget.view.zoom,
                   child: _TaskCardSizeReporter(
-                    onHeightChanged: (height) =>
-                        widget.onTaskCardHeightChanged?.call(
-                          item['id'] as String,
-                          rect.width,
-                          height / widget.view.zoom,
-                        ),
+                    key: _taskCardReporterKeys.putIfAbsent(
+                      item['id'] as String,
+                      () => GlobalKey<_TaskCardSizeReporterState>(),
+                    ),
+                    id: item['id'] as String,
+                    width: rect.width,
+                    zoom: widget.view.zoom,
+                    onMeasurementChanged: widget.onTaskCardMeasurementChanged,
                     child: TaskCardView(
                       key: Key('embedded-task-card-${item['id']}'),
                       task: _tasks[item['id']],
@@ -328,11 +340,18 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
 
 class _TaskCardSizeReporter extends StatefulWidget {
   const _TaskCardSizeReporter({
-    required this.onHeightChanged,
+    super.key,
+    required this.id,
+    required this.width,
+    required this.zoom,
+    required this.onMeasurementChanged,
     required this.child,
   });
 
-  final ValueChanged<double> onHeightChanged;
+  final String id;
+  final double width;
+  final double zoom;
+  final TaskCardMeasurementChanged? onMeasurementChanged;
   final Widget child;
 
   @override
@@ -341,7 +360,51 @@ class _TaskCardSizeReporter extends StatefulWidget {
 
 class _TaskCardSizeReporterState extends State<_TaskCardSizeReporter> {
   final _key = GlobalKey();
+  final _owner = Object();
   var _measurementPending = false;
+  var _registered = false;
+
+  @override
+  void didUpdateWidget(_TaskCardSizeReporter oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.id != widget.id ||
+        oldWidget.width != widget.width ||
+        oldWidget.zoom != widget.zoom ||
+        oldWidget.onMeasurementChanged != widget.onMeasurementChanged) {
+      _unregister(oldWidget);
+    }
+  }
+
+  void _unregister([_TaskCardSizeReporter? source]) {
+    if (!_registered) return;
+    final current = source ?? widget;
+    current.onMeasurementChanged?.call(
+      current.id,
+      _owner,
+      current.width,
+      null,
+      null,
+    );
+    _registered = false;
+  }
+
+  double? _dryHeightAtScreenWidth(double screenWidth) {
+    if (!screenWidth.isFinite || screenWidth <= 0) return null;
+    final render = _key.currentContext?.findRenderObject();
+    if (render is! RenderBox || !render.attached || !render.hasSize) {
+      return null;
+    }
+    try {
+      final size = render.getDryLayout(
+        BoxConstraints.tightFor(width: screenWidth),
+      );
+      return size.height.isFinite && size.height > 0 ? size.height : null;
+    } on FlutterError {
+      return null;
+    } on UnsupportedError {
+      return null;
+    }
+  }
 
   void _scheduleMeasurement() {
     if (_measurementPending) return;
@@ -351,7 +414,27 @@ class _TaskCardSizeReporterState extends State<_TaskCardSizeReporter> {
       if (!mounted) return;
       final render = _key.currentContext?.findRenderObject();
       if (render is RenderBox && render.hasSize) {
-        widget.onHeightChanged(render.size.height);
+        final height = render.size.height;
+        final screenZoom = widget.zoom;
+        final expectedWidth = widget.width * screenZoom;
+        if (height.isFinite &&
+            height > 0 &&
+            screenZoom.isFinite &&
+            screenZoom > 0 &&
+            (render.size.width - expectedWidth).abs() <= 0.01) {
+          widget.onMeasurementChanged?.call(
+            widget.id,
+            _owner,
+            widget.width,
+            height / screenZoom,
+            _dryHeightAtScreenWidth,
+          );
+          _registered = true;
+        } else {
+          _unregister();
+        }
+      } else {
+        _unregister();
       }
     });
   }
@@ -368,5 +451,11 @@ class _TaskCardSizeReporterState extends State<_TaskCardSizeReporter> {
         child: KeyedSubtree(key: _key, child: widget.child),
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _unregister();
+    super.dispose();
   }
 }

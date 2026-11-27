@@ -418,7 +418,7 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
         );
       }
     }
-    return _rules.resize(
+    final decision = _rules.resize(
       _document,
       id,
       width: width,
@@ -427,6 +427,73 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
       measuredHeight: measured,
       effectiveFontSize: (_, _) => paper.textStyle.fontSize,
     );
+    if (decision.accepted || decision.error?.code != 'measurement_required') {
+      return decision;
+    }
+
+    final taskWidths = _taskCardWidths(decision.operation);
+    if (taskWidths.isEmpty) return decision;
+    final zoom = paper.view.value?.zoom;
+    if (zoom == null || !zoom.isFinite || zoom <= 0) return decision;
+    final measuredHeights = <String, num>{};
+    for (final entry in taskWidths.entries) {
+      final measuredTaskHeight = paper.taskCardHeightAtWidth(
+        entry.key,
+        entry.value,
+        zoom,
+      );
+      if (measuredTaskHeight != null) {
+        measuredHeights[entry.key] = measuredTaskHeight;
+      }
+    }
+    if (kind == 'task_card' && measuredHeights[id] case final taskHeight?) {
+      return _rules.resize(
+        _document,
+        id,
+        width: width,
+        height: EditorGrid.areaKinds.contains(kind) ? height : null,
+        anchor: anchor,
+        measuredHeight: taskHeight,
+        effectiveFontSize: (_, _) => paper.textStyle.fontSize,
+      );
+    }
+    if (kind == 'group' && measuredHeights.isNotEmpty) {
+      return _rules.resize(
+        _document,
+        id,
+        width: width,
+        height: EditorGrid.areaKinds.contains(kind) ? height : null,
+        anchor: anchor,
+        measuredHeights: measuredHeights,
+        effectiveFontSize: (_, _) => paper.textStyle.fontSize,
+      );
+    }
+    return decision;
+  }
+
+  Map<String, double> _taskCardWidths(Object? operation) {
+    if (operation is! Map) return const {};
+    final steps = <Object?>[];
+    if (operation['op'] == 'update') {
+      steps.add(operation);
+    } else if (operation['op'] == 'batch' && operation['steps'] is List) {
+      steps.addAll(operation['steps'] as List);
+    }
+    final widths = <String, double>{};
+    for (final step in steps) {
+      if (step is! Map || step['op'] != 'update') continue;
+      final id = step['id'];
+      final changes = step['changes'];
+      final width = changes is Map ? changes['width'] : null;
+      if (id is String &&
+          paper.layout?.kindOf(id) == 'task_card' &&
+          width is num &&
+          width.isFinite &&
+          width > 0) {
+        widths[id] = width.toDouble();
+      }
+    }
+    return widths;
   }
 
   /// The rectangle to show for a resize: the result when accepted, else the
