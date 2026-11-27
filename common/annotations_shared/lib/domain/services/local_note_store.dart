@@ -120,6 +120,11 @@ abstract interface class LocalNoteStore implements EditorFiles {
   Future<void> close();
 }
 
+/// Store extension for deleting a local note copy without affecting cloud state.
+abstract interface class DeletableLocalNoteStore implements LocalNoteStore {
+  Future<void> deleteNote(String id);
+}
+
 /// A local store that can atomically verify Typed-pair ownership and persist
 /// the accepted representation in the same transaction.
 abstract interface class AtomicTypedNoteStore {

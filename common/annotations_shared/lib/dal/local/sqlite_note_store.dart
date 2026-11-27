@@ -28,7 +28,6 @@ import '../../core/local_store_settings.dart';
 import '../../domain/models/local_note.dart';
 import '../../domain/models/note_document.dart';
 import '../../domain/services/local_note_store.dart';
-import '../../domain/services/note_sync_service.dart';
 
 /// Schema steps, applied in order. Step n moves `user_version` from n - 1 to
 /// n. A later change adds a step; a released step never changes.
