@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:qr/qr.dart';
 
 import '../../../core/landing_settings.dart';
@@ -148,12 +149,31 @@ class _QrDialogContent extends StatelessWidget {
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 8),
-          Text(
-            url.toString(),
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  url.toString(),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+              const SizedBox(width: 4),
+              AppIconButton(
+                key: const Key('qr-copy-link'),
+                icon: AppIcons.copy,
+                label: context.tr('copy'),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: url.toString()));
+                  if (context.mounted) {
+                    showAppToast(context, context.tr('copied'));
+                  }
+                },
+              ),
+            ],
           ),
         ],
       ),

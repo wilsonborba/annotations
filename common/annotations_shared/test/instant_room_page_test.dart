@@ -12,6 +12,8 @@ import 'package:annotations_shared/domain/services/note_autosave.dart';
 import 'package:annotations_shared/domain/services/paper_page.dart';
 import 'package:annotations_shared/domain/services/editor_rules.dart';
 import 'package:annotations_shared/presentation/frontend/components/qr_share.dart';
+import 'package:annotations_shared/presentation/frontend/components/controls.dart';
+import 'package:annotations_shared/presentation/frontend/components/icons.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/instant_room_handler.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/instant/instant_room_page.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_canvas.dart';
@@ -110,6 +112,10 @@ void main() {
           'https://annotations.asodya.com/v1/instant/river-lab',
         );
         expect(find.byKey(const Key('room-qr')), findsOneWidget);
+        expect(
+          tester.widget<AppButton>(find.byKey(const Key('room-copy'))).icon,
+          AppIcons.copy,
+        );
         final control = tester.widget<QrShareControl>(
           find.byKey(const Key('room-qr')),
         );
@@ -122,6 +128,11 @@ void main() {
           tester.widget<QrCodeView>(find.byType(QrCodeView)).data,
           expected.toString(),
         );
+        copiedText = null;
+        await tester.tap(find.byKey(const Key('qr-copy-link')));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(copiedText, expected.toString());
+        expect(find.byType(QrCodeView), findsOneWidget);
         await tester.tap(find.text('Close'));
         await tester.pump(const Duration(milliseconds: 300));
 
