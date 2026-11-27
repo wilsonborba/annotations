@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/landing_settings.dart';
 import '../../../core/settings.dart';
+import '../../../domain/services/account_service.dart';
 import 'account_menu.dart';
 import 'controls.dart';
 import 'landing_image.dart';
@@ -32,9 +33,17 @@ const compactWordmarkWidth = 620.0;
 class PageShell extends StatelessWidget {
   final Widget child;
 
+  /// Uses app navigation on an account destination inside the public router.
+  final bool internal;
+
   /// The path of the current page, to mark the current tab.
   final String location;
-  const PageShell({super.key, required this.child, this.location = ''});
+  const PageShell({
+    super.key,
+    required this.child,
+    this.location = '',
+    this.internal = false,
+  });
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
@@ -51,13 +60,15 @@ class PageShell extends StatelessWidget {
             track(
               'shell.navigation.home',
               AppBrand(
-                homeLabel: context.tr('home'),
+                homeLabel: context.tr(internal ? 'myNotes' : 'home'),
                 // Beside the tabs the title needs a wide window.
                 showTitle: wide ? width >= 1180 : width >= compactWordmarkWidth,
-                onHome: () => context.go('/v1/home'),
+                onHome: () => context.go(
+                  internal ? AccountService.myNotesPath : '/v1/home',
+                ),
               ),
             ),
-            if (wide) ...[
+            if (wide && !internal) ...[
               const SizedBox(width: 4),
               for (final (route, key, id) in landingTabs)
                 track(
@@ -126,7 +137,8 @@ class PageShell extends StatelessWidget {
                   entries: [
                     if (!wide) ...accountEntries,
                     for (final (route, key) in [
-                      for (final (route, key, _) in landingTabs) (route, key),
+                      if (!internal)
+                        for (final (route, key, _) in landingTabs) (route, key),
                       ('/v1/menu', 'barNotes'),
                       ('/v1/instant', 'barInstant'),
                     ])

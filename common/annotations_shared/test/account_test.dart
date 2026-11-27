@@ -8,6 +8,8 @@ import 'package:annotations_shared/dal/remote/fernet_token.dart';
 import 'package:annotations_shared/domain/services/account_service.dart';
 import 'package:annotations_shared/domain/services/my_notes_service.dart';
 import 'package:annotations_shared/presentation/frontend/components/controls.dart';
+import 'package:annotations_shared/presentation/frontend/components/shell.dart'
+    show tabsMenuWidth;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -540,6 +542,41 @@ void main() {
   });
 
   group('My notes', () {
+    testWidgets('internal notes keeps app actions without landing navigation', (
+      tester,
+    ) async {
+      for (final width in [390.0, 820.0, 1440.0]) {
+        final g = signedIn();
+        await openApp(tester, g, '/v1/me/notes', width: width);
+        expect(find.byKey(const Key('account-avatar')), findsOneWidget);
+        expect(find.byKey(const Key('language-switch')), findsOneWidget);
+        expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
+        expect(find.byKey(const Key('tab-tabOverview')), findsNothing);
+        expect(find.byKey(const Key('tab-tabFeatures')), findsNothing);
+
+        if (width >= tabsMenuWidth) {
+          expect(find.byKey(const Key('bar-notes')), findsOneWidget);
+          expect(find.byKey(const Key('bar-instant')), findsOneWidget);
+          expect(find.byKey(const Key('tabs-menu')), findsNothing);
+        } else {
+          await tester.tap(find.byKey(const Key('tabs-menu')));
+          await tester.pumpAndSettle();
+          for (final key in [
+            'menu-tabOverview',
+            'menu-tabFeatures',
+            'menu-tabHowItWorks',
+            'menu-tabEngineering',
+            'menu-tabDownload',
+          ]) {
+            expect(find.byKey(Key(key)), findsNothing, reason: '$width px');
+          }
+          expect(find.byKey(const Key('menu-barNotes')), findsOneWidget);
+          expect(find.byKey(const Key('menu-barInstant')), findsOneWidget);
+        }
+        expect(g.count('GET /user/info/v1/'), 1);
+      }
+    });
+
     testWidgets('lists the notes read only, Untitled until named', (
       tester,
     ) async {
