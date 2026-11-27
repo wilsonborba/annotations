@@ -117,7 +117,9 @@ add_custom_command(
   OUTPUT "${KRILLA_SO_PATH}"
   COMMAND "${KRILLA_BUILD_SCRIPT}" linux
   WORKING_DIRECTORY "${KRILLA_CRATE_DIR}"
-  DEPENDS "${KRILLA_CRATE_DIR}/Cargo.toml" "${KRILLA_CRATE_DIR}/src/lib.rs" "${KRILLA_BUILD_SCRIPT}"
+  DEPENDS "${KRILLA_CRATE_DIR}/Cargo.toml" "${KRILLA_CRATE_DIR}/Cargo.lock"
+          "${KRILLA_CRATE_DIR}/src/lib.rs" "${KRILLA_CRATE_DIR}/src/text.rs"
+          "${KRILLA_BUILD_SCRIPT}"
   COMMENT "Building libpdf_krilla.so via scripts/build_pdf_krilla.sh"
 )
 add_custom_target(krilla_pdf_native ALL DEPENDS "${KRILLA_SO_PATH}")
