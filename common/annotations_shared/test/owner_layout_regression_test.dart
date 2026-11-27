@@ -19,17 +19,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'fixtures.dart';
-import 'support/layout_capture_fonts.dart' show loadLayoutCaptureFonts;
+import 'support/layout_capture_fonts.dart'
+    show invalidateLayoutCapturePaint, loadLayoutCaptureFonts;
 
 void main() {
   setUpAll(loadLayoutCaptureFonts);
-  setUp(() {
-    if (Platform.environment['NOTES_LAYOUT_CAPTURE_DIR']?.isNotEmpty == true) {
-      final previousShadows = debugDisableShadows;
-      debugDisableShadows = false;
-      addTearDown(() => debugDisableShadows = previousShadows);
-    }
-  });
 
   for (final (profile, width, expectedNaturalActions) in [
     (PlatformProfile.fullWriter, 1280.0, true),
@@ -127,11 +121,11 @@ Future<void> _captureIfRequested(WidgetTester tester, String name) async {
   final previousShadowSetting = debugDisableShadows;
   debugDisableShadows = false;
   try {
-    await tester.pump();
-    await tester.pumpAndSettle();
     final boundary = tester.renderObject<RenderRepaintBoundary>(
       find.byKey(const Key('owner-layout-capture')),
     );
+    invalidateLayoutCapturePaint(boundary);
+    await tester.pumpAndSettle();
     final details = await tester.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 1);
       try {
