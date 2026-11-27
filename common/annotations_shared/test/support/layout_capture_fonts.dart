@@ -1,8 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
 
 import '../design_goldens_test.dart' show loadAppFonts;
+
+void invalidateLayoutCapturePaint(RenderObject object) {
+  object.markNeedsPaint();
+  object.visitChildren(invalidateLayoutCapturePaint);
+}
 
 Future<void> loadLayoutCaptureFonts() async {
   await loadAppFonts();

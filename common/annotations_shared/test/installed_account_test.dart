@@ -25,7 +25,8 @@ import 'package:pointycastle/export.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures.dart';
-import 'support/layout_capture_fonts.dart' show loadLayoutCaptureFonts;
+import 'support/layout_capture_fonts.dart'
+    show invalidateLayoutCapturePaint, loadLayoutCaptureFonts;
 
 /// annotations#38 stage 3: the installed sign-in with the native handoff.
 
@@ -218,16 +219,16 @@ Future<void> captureLayoutIfRequested(WidgetTester tester, String name) async {
   final previousShadowSetting = debugDisableShadows;
   debugDisableShadows = false;
   try {
-    await tester.pump();
     await tester.runAsync(() async {
       for (final element in find.byType(Image).evaluate()) {
         await precacheImage((element.widget as Image).image, element);
       }
     });
-    await tester.pumpAndSettle();
     final boundary = tester.renderObject<RenderRepaintBoundary>(
       find.byKey(const Key('installed-layout-capture')),
     );
+    invalidateLayoutCapturePaint(boundary);
+    await tester.pumpAndSettle();
     await tester.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 1);
       try {
@@ -256,11 +257,6 @@ String t(String k) => translate(k, 'en');
 void main() {
   setUpAll(loadLayoutCaptureFonts);
   setUp(() async {
-    if (Platform.environment['NOTES_LAYOUT_CAPTURE_DIR']?.isNotEmpty == true) {
-      final previousShadows = debugDisableShadows;
-      debugDisableShadows = false;
-      addTearDown(() => debugDisableShadows = previousShadows);
-    }
     SharedPreferences.setMockInitialValues({});
     root = await Directory.systemTemp.createTemp('installed_');
     store = await SqliteNoteStore.open(root.path);
