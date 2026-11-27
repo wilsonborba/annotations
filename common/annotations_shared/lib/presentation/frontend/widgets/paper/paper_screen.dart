@@ -583,7 +583,7 @@ class PaperStatusPanel extends StatelessWidget {
       // separator with the controls instead of stranding it after Retry when
       // Wrap moves the controls to the next row.
       if (status == null) children.add(divider());
-      if (background)
+      if (background) {
         children.add(
           ListenableBuilder(
             listenable: Listenable.merge([handler, handler.preview]),
@@ -596,6 +596,7 @@ class PaperStatusPanel extends StatelessWidget {
             ),
           ),
         );
+      }
       children.add(
         ListenableBuilder(
           listenable: Listenable.merge([handler.view, handler]),
