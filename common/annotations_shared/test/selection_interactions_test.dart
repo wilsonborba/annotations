@@ -201,7 +201,9 @@ void main() {
         );
         if (size.width == 834) {
           expect(painted.bottom, greaterThan(storedBounds.bottom + 1));
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
           await click(tester, view.toScreen(const Offset(120, 155)));
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
           expect(paper.selection.value.ids, ['task-overlap-text']);
           final belowStoredBottom = Offset(
             painted.center.dx,
