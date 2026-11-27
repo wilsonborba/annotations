@@ -454,13 +454,23 @@ class PaperHandler extends ChangeNotifier {
   /// The page keeps clear of it, so every part of the page stays reachable.
   EdgeInsets get toolbarInsets => _insets;
   EdgeInsets _insets = EdgeInsets.zero;
+  Size? _toolbarInsetsSize;
   set toolbarInsets(EdgeInsets value) {
-    if (value == _insets) return;
     final before = _insets;
-    _insets = value;
     final v = view.value;
+    _insets = value;
     // A locked paper stays where it is (B8): only the toolbar moves.
-    if (v == null || _locked) return;
+    if (v == null) return;
+    final previousSize = _toolbarInsetsSize;
+    final rotated =
+        previousSize != null &&
+        previousSize.width == v.size.height &&
+        previousSize.height == v.size.width;
+    _toolbarInsetsSize = v.size;
+    if (value == before) return;
+    // layoutView already preserves the central page point on rotation. Do not
+    // apply a second translation for the new toolbar extent.
+    if (_locked || rotated) return;
     // The page moves by the room the toolbar takes or gives back.
     final shift = Offset(value.left - before.left, value.top - before.top);
     view.value = _clamped(v.scroll - shift / v.zoom, v.zoom, v.size);
