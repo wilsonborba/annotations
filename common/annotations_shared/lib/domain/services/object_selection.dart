@@ -98,13 +98,19 @@ final class ObjectSelector {
   /// [hit] in a [DocumentLayout] that the caller keeps for one document
   /// state, so that pointer hover does not build the layout again on every
   /// move (annotations#26).
-  String? hitIn(DocumentLayout layout, InkVec point, SelectionTool tool) {
+  String? hitIn(
+    DocumentLayout layout,
+    InkVec point,
+    SelectionTool tool, {
+    bool? Function(String id, InkVec point)? hitTestOverride,
+  }) {
     final ids = layout.ids.reversed.toList();
     if (tool == SelectionTool.type) {
       for (final id in ids) {
-        if (_isLeafBlock(layout, id) && layout.touches(id, point, 0)) {
-          return layout.unitOf(id);
-        }
+        if (!_isLeafBlock(layout, id)) continue;
+        final contains =
+            hitTestOverride?.call(id, point) ?? layout.touches(id, point, 0);
+        if (contains) return layout.unitOf(id);
       }
       return null;
     }

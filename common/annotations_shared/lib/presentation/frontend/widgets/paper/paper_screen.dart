@@ -458,6 +458,8 @@ class _PaperScreenState extends State<PaperScreen> {
                         language: widget.reportsLanguage,
                         loadTask: widget.loadTaskCard,
                         loadQuiz: widget.loadQuizCard,
+                        onTaskCardHeightChanged:
+                            widget.handler.reportTaskCardHeight,
                       ),
                     if (widget.foreground != null)
                       widget.foreground!(context, view),

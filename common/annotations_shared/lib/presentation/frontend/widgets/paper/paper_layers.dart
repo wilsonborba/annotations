@@ -486,7 +486,7 @@ class FrameLayerPainter extends CustomPainter {
     required this.document,
     required this.colors,
     this.settings = const PaperSettings(),
-  }) : super(repaint: Listenable.merge([hover, selection, pointer]));
+  }) : super(repaint: Listenable.merge([hover, selection, pointer, handler]));
 
   /// The document state of [cache]; a new state moves the borders.
   final NoteDocument document;
@@ -508,6 +508,10 @@ class FrameLayerPainter extends CustomPainter {
     for (final m in layout.withDescendants(id)) {
       final b = cache.boundsOf(m);
       if (b != null) area = area == null ? b : area.expandToInclude(b);
+    }
+    final measured = handler.measuredTaskCardBoundsWithin(id);
+    if (measured != null) {
+      area = area == null ? measured : area.expandToInclude(measured);
     }
     if (area == null) return null;
     return view.rectToScreen(area).inflate(settings.framePadding);

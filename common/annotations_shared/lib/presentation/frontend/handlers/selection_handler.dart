@@ -164,19 +164,23 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
 
   Rect? _pageRect(String unit) {
     final r = paper.layout?.rectOf(unit);
-    if (r == null) return null;
-    return Rect.fromLTRB(
-      r.left.toDouble(),
-      r.top.toDouble(),
-      r.right.toDouble(),
-      r.bottom.toDouble(),
-    );
+    final measured = paper.measuredTaskCardBoundsWithin(unit);
+    final stored = r == null
+        ? null
+        : Rect.fromLTRB(
+            r.left.toDouble(),
+            r.top.toDouble(),
+            r.right.toDouble(),
+            r.bottom.toDouble(),
+          );
+    if (stored == null) return measured;
+    return measured == null ? stored : stored.expandToInclude(measured);
   }
 
   String? _hitAt(Offset page) {
     final layout = paper.layout;
     if (layout == null) return null;
-    return paper.selector.hitIn(layout, InkVec(page.dx, page.dy), _tool);
+    return paper.hitAt(InkVec(page.dx, page.dy), _tool);
   }
 
   /// The unit of a hit: its outermost group, or itself.
