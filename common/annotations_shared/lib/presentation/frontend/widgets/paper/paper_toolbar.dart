@@ -328,11 +328,16 @@ class _PaperToolbarState extends State<PaperToolbar> {
     final points = widget.points;
     final vertical = _axis == Axis.vertical;
     final drawMode = draw.isDrawMode;
+    final compactFocusRow =
+        widget.compactFullWriter &&
+        _collapsed &&
+        widget.onExitFocus != null &&
+        !vertical;
     final children = <Widget>[
       _handle(context),
       _positionMenu(context),
       if (!_isNarrow || _collapsed) _collapse(context),
-      _divider(c),
+      if (!compactFocusRow) _divider(c),
     ];
     final fixedControls = children.length;
     if (_collapsed) {
@@ -443,7 +448,7 @@ class _PaperToolbarState extends State<PaperToolbar> {
     }
     if (widget.onExitFocus case final exit?) {
       children.addAll([
-        _divider(c),
+        if (!compactFocusRow) _divider(c),
         if (widget.compactFullWriter)
           AppIconButton(
             key: const Key('toolbar-exit-focus'),
@@ -464,7 +469,10 @@ class _PaperToolbarState extends State<PaperToolbar> {
       label: context.tr('toolbar'),
       child: Container(
         key: const Key('paper-toolbar'),
-        padding: const EdgeInsets.all(2),
+        padding: EdgeInsets.symmetric(
+          horizontal: compactFocusRow ? 0 : 2,
+          vertical: 2,
+        ),
         decoration: BoxDecoration(
           color: c.surface,
           borderRadius: BorderRadius.circular(appPanelRadius),

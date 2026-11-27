@@ -602,10 +602,21 @@ void main() {
       expect(byKey('view-lock'), findsOneWidget);
       expect(byKey('toolbar-exit-focus'), findsOneWidget);
       expect(find.bySemanticsLabel('Exit Focus'), findsOneWidget);
-      expect(
-        tester.getRect(byKey('toolbar-exit-focus')).height,
-        greaterThanOrEqualTo(36),
-      );
+      for (final key in [
+        'toolbar-move',
+        'toolbar-position',
+        'toolbar-expand',
+        'mode-type',
+        'mode-draw',
+        'draw-tool-round',
+        'toolbar-exit-focus',
+      ]) {
+        expect(
+          tester.getRect(byKey(key)).shortestSide,
+          greaterThanOrEqualTo(36),
+          reason: '$key remains visible and targetable in Focus',
+        );
+      }
       expect(
         tester.getRect(byKey('paper-toolbar')).height,
         compactToolbarHeight,
