@@ -245,6 +245,85 @@ class PaperHandler extends ChangeNotifier {
   /// The layout of the current document state, kept for hover.
   DocumentLayout? get layout => _layout ??= DocumentLayout.of(document);
 
+  final _measuredTaskCardHeights = <String, Size>{};
+
+  /// Records the natural, current layout of an owner task card in page units.
+  /// Task details stay remote; only transient geometry is retained here so
+  /// selection follows a card after its authorized summary loads.
+  void reportTaskCardHeight(String id, double width, double height) {
+    final layout = this.layout;
+    final rect = layout?.rectOf(id);
+    if (layout?.kindOf(id) != 'task_card' ||
+        rect == null ||
+        !width.isFinite ||
+        !height.isFinite ||
+        width <= 0 ||
+        height <= 0 ||
+        (rect.width - width).abs() > 0.01) {
+      return;
+    }
+    final next = Size(width, height);
+    if (_measuredTaskCardHeights[id] == next) return;
+    _measuredTaskCardHeights[id] = next;
+    notifyListeners();
+  }
+
+  /// The task card's current painted bounds, or null when it has not yet
+  /// reported a measurement for its current width.
+  Rect? measuredTaskCardBoundsOf(String id) {
+    final layout = this.layout;
+    if (layout?.kindOf(id) != 'task_card') return null;
+    final rect = layout?.rectOf(id);
+    final measurement = _measuredTaskCardHeights[id];
+    if (rect == null ||
+        measurement == null ||
+        (rect.width - measurement.width).abs() > 0.01) {
+      return null;
+    }
+    final height = math.max(rect.height, measurement.height);
+    return Rect.fromLTWH(
+      rect.left.toDouble(),
+      rect.top.toDouble(),
+      rect.width.toDouble(),
+      height.toDouble(),
+    );
+  }
+
+  /// The measured task-card portions inside a selected unit. Groups may
+  /// contain task cards whose natural height extends their stored group rect.
+  Rect? measuredTaskCardBoundsWithin(String id) {
+    final layout = this.layout;
+    if (layout?.kindOf(id) == 'task_card') {
+      return measuredTaskCardBoundsOf(id);
+    }
+    if (layout?.kindOf(id) != 'group') return null;
+    Rect? area;
+    for (final member in layout!.withDescendants(id)) {
+      final measured = measuredTaskCardBoundsOf(member);
+      if (measured != null) {
+        area = area == null ? measured : area.expandToInclude(measured);
+      }
+    }
+    return area;
+  }
+
+  /// Uses the visible task-card geometry for pointer hit testing while
+  /// retaining the document layout for every other object.
+  String? hitAt(InkVec point, SelectionTool selectionTool) {
+    final layout = this.layout;
+    if (layout == null) return null;
+    return selector.hitIn(
+      layout,
+      point,
+      selectionTool,
+      hitTestOverride: selectionTool == SelectionTool.type
+          ? (id, at) => measuredTaskCardBoundsOf(
+              id,
+            )?.contains(Offset(at.x.toDouble(), at.y.toDouble()))
+          : null,
+    );
+  }
+
   /// The stored background, or [PaperGuides.blank] for a kind unknown to
   /// this app.
   PaperGuides get storedGuides => page.guidesOf(document) ?? PaperGuides.blank;
@@ -552,7 +631,7 @@ class PaperHandler extends ChangeNotifier {
       return;
     }
     final p = v.toPage(screen);
-    hover.value = selector.hitIn(l, InkVec(p.dx, p.dy), tool);
+    hover.value = hitAt(InkVec(p.dx, p.dy), tool);
   }
 
   void endHover() => hover.value = null;

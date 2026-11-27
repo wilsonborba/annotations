@@ -27,6 +27,7 @@ class NoteEmbeddedCardsLayer extends StatefulWidget {
     this.loadQuiz,
     this.quizOnly = false,
     this.onSignIn,
+    this.onTaskCardHeightChanged,
   });
 
   final NoteDocument document;
@@ -39,6 +40,8 @@ class NoteEmbeddedCardsLayer extends StatefulWidget {
   final Future<QuizSummary?> Function(String quizId)? loadQuiz;
   final bool quizOnly;
   final VoidCallback? onSignIn;
+  final void Function(String id, double width, double height)?
+  onTaskCardHeightChanged;
 
   @override
   State<NoteEmbeddedCardsLayer> createState() => _NoteEmbeddedCardsLayerState();
@@ -231,21 +234,31 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
                   left: widget.view.toScreen(Offset(rect.left, rect.top)).dx,
                   top: widget.view.toScreen(Offset(rect.left, rect.top)).dy,
                   width: rect.width * widget.view.zoom,
-                  child: TaskCardView(
-                    task: _tasks[item['id']],
-                    loading: _loading.contains(item['id']),
-                    restricted: widget.publicProjection,
-                    unavailable:
-                        !widget.publicProjection &&
-                        !_loading.contains(item['id']) &&
-                        _tasks[item['id']] == null,
-                    onRetry: widget.publicProjection || widget.loadTask == null
-                        ? null
-                        : () => _loadTask(
-                            item,
-                            item['id'] as String,
-                            _generation,
-                          ),
+                  child: _TaskCardSizeReporter(
+                    onHeightChanged: (height) =>
+                        widget.onTaskCardHeightChanged?.call(
+                          item['id'] as String,
+                          rect.width,
+                          height / widget.view.zoom,
+                        ),
+                    child: TaskCardView(
+                      key: Key('embedded-task-card-${item['id']}'),
+                      task: _tasks[item['id']],
+                      loading: _loading.contains(item['id']),
+                      restricted: widget.publicProjection,
+                      unavailable:
+                          !widget.publicProjection &&
+                          !_loading.contains(item['id']) &&
+                          _tasks[item['id']] == null,
+                      onRetry:
+                          widget.publicProjection || widget.loadTask == null
+                          ? null
+                          : () => _loadTask(
+                              item,
+                              item['id'] as String,
+                              _generation,
+                            ),
+                    ),
                   ),
                 )
               else if (item['kind'] == 'quiz_card')
@@ -310,5 +323,50 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
       return null;
     }
     return () => launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+}
+
+class _TaskCardSizeReporter extends StatefulWidget {
+  const _TaskCardSizeReporter({
+    required this.onHeightChanged,
+    required this.child,
+  });
+
+  final ValueChanged<double> onHeightChanged;
+  final Widget child;
+
+  @override
+  State<_TaskCardSizeReporter> createState() => _TaskCardSizeReporterState();
+}
+
+class _TaskCardSizeReporterState extends State<_TaskCardSizeReporter> {
+  final _key = GlobalKey();
+  var _measurementPending = false;
+
+  void _scheduleMeasurement() {
+    if (_measurementPending) return;
+    _measurementPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _measurementPending = false;
+      if (!mounted) return;
+      final render = _key.currentContext?.findRenderObject();
+      if (render is RenderBox && render.hasSize) {
+        widget.onHeightChanged(render.size.height);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _scheduleMeasurement();
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        _scheduleMeasurement();
+        return false;
+      },
+      child: SizeChangedLayoutNotifier(
+        child: KeyedSubtree(key: _key, child: widget.child),
+      ),
+    );
   }
 }

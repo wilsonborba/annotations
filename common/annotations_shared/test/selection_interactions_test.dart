@@ -1,10 +1,12 @@
 // annotations#32: selection, move, resize, grouping, the object actions and
 // the Undo notice on the paper.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:annotations_shared/domain/models/note_document.dart';
 import 'package:annotations_shared/domain/services/object_selection.dart';
+import 'package:annotations_shared/domain/services/task_card_service.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:flutter/gestures.dart';
@@ -97,6 +99,153 @@ void main() {
     await click(tester, screen(h, 100, 60));
     expect(h.editingText, 'title');
   });
+
+  testWidgets(
+    'loaded task card hit and selection bounds follow wrapped content at tablet and desktop zoom',
+    (tester) async {
+      const task = TaskSummary(
+        taskId: 'task-bound-test',
+        title: 'Prepare report',
+        description:
+            'Compare the source rows, add the method, record each limit, and prepare notes for the review meeting before the final report is shared.',
+        dueDate: '2026-11-30',
+        completed: false,
+      );
+
+      for (final size in [const Size(834, 1194), const Size(1440, 1000)]) {
+        await setWindow(tester, size);
+        final taskResult = Completer<TaskSummary?>();
+        final document = NoteDocument.fromJson({
+          'page': {
+            'width': 960,
+            'background': {'kind': 'blank'},
+          },
+          'items': [
+            {
+              'id': 'task-bound',
+              'kind': 'task_card',
+              'x': 80,
+              'y': 100,
+              'width': 360,
+              'height': 160,
+              'task_id': task.taskId,
+            },
+            {
+              'id': 'task-bound-peer',
+              'kind': 'task_card',
+              'x': 500,
+              'y': 100,
+              'width': 360,
+              'height': 160,
+              'task_id': task.taskId,
+            },
+            {
+              'id': 'task-bound-group',
+              'kind': 'group',
+              'members': ['task-bound', 'task-bound-peer'],
+            },
+            {
+              'id': 'task-overlap-text',
+              'kind': 'text',
+              'x': 100,
+              'y': 140,
+              'width': 240,
+              'height': 60,
+              'spans': [
+                {'text': 'Higher text layer'},
+              ],
+            },
+          ],
+        }, schema: DocumentSchema('note-original', 1));
+        final paper = handlerFor(document);
+        await tester.pumpWidget(
+          host(
+            PaperScreen(
+              handler: paper,
+              loadTaskCard: (id) async {
+                expect(id, task.taskId);
+                return taskResult.future;
+              },
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.byType(CircularProgressIndicator), findsNWidgets(2));
+        taskResult.complete(task);
+        await tester.pumpAndSettle();
+
+        final view = paper.view.value!;
+        if (size.width == 834) {
+          expect(view.zoom, closeTo(0.81, 0.02));
+        } else {
+          expect(view.zoom, 1);
+        }
+        final painted = tester.getRect(
+          find.byKey(const Key('embedded-task-card-task-bound')),
+        );
+        final storedTaskRect = paper.layout!.rectOf('task-bound')!;
+        final storedBounds = view.rectToScreen(
+          Rect.fromLTRB(
+            storedTaskRect.left.toDouble(),
+            storedTaskRect.top.toDouble(),
+            storedTaskRect.right.toDouble(),
+            storedTaskRect.bottom.toDouble(),
+          ),
+        );
+        final selectionBounds = view.rectToScreen(
+          paper.measuredTaskCardBoundsOf('task-bound')!,
+        );
+
+        expect(
+          selectionBounds.bottom,
+          greaterThanOrEqualTo(painted.bottom - 1),
+        );
+        if (size.width == 834) {
+          expect(painted.bottom, greaterThan(storedBounds.bottom + 1));
+          await click(tester, view.toScreen(const Offset(120, 155)));
+          expect(paper.selection.value.ids, ['task-overlap-text']);
+          final belowStoredBottom = Offset(
+            painted.center.dx,
+            painted.bottom - 5,
+          );
+          expect(belowStoredBottom.dy, greaterThan(storedBounds.bottom));
+          expect(selectionBounds.contains(belowStoredBottom), isTrue);
+          await click(tester, belowStoredBottom);
+          expect(paper.selection.value.ids, ['task-bound-group']);
+
+          final group = paper.layout!.rectOf('task-bound-group')!;
+          final groupStored = Rect.fromLTRB(
+            group.left.toDouble(),
+            group.top.toDouble(),
+            group.right.toDouble(),
+            group.bottom.toDouble(),
+          );
+          final groupMeasured = paper.measuredTaskCardBoundsWithin(
+            'task-bound-group',
+          )!;
+          final visibleFrame = view
+              .rectToScreen(groupStored.expandToInclude(groupMeasured))
+              .inflate(paper.settings.framePadding);
+          final oldWidth = item(paper, 'task-bound')['width'] as num;
+          final corner = visibleFrame.bottomRight;
+          final resize = await tester.startGesture(
+            corner,
+            kind: PointerDeviceKind.mouse,
+          );
+          await resize.moveTo(corner + const Offset(24, 24));
+          await tester.pump();
+          await resize.up();
+          await tester.pumpAndSettle();
+          expect(item(paper, 'task-bound')['width'], greaterThan(oldWidth));
+        } else {
+          expect(painted.bottom, lessThanOrEqualTo(storedBounds.bottom + 1));
+        }
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        paper.dispose();
+      }
+    },
+  );
 
   testWidgets('a box on empty paper selects the blocks inside it', (
     tester,
