@@ -47,6 +47,7 @@ void main() {
     Brightness brightness = Brightness.light,
     PlatformProfile? profile,
     Size? paperScreenSize,
+    bool typedOnly = false,
     Future<void> Function(
       BuildContext context,
       PaperHandler handler,
@@ -108,6 +109,7 @@ void main() {
                   text: texts,
                   draw: draw,
                   points: points,
+                  typedOnly: typedOnly,
                   onAddReport: onAddReport,
                   onAddTaskCard: onAddTaskCard,
                   onCreateReport: onCreateReport,
@@ -703,6 +705,46 @@ void main() {
     expect(byKey('toolbar-expand'), findsOneWidget);
     await setWindow(tester, const Size(390, 844));
     await tester.pumpAndSettle();
+    expect(byKey('toolbar-expand'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('narrow fullWriter typed-only Focus retains compact controls', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(390, 844),
+      profile: PlatformProfile.fullWriter,
+      typedOnly: true,
+    );
+    expect(byKey('toolbar-move'), findsOneWidget);
+    expect(byKey('toolbar-position'), findsOneWidget);
+    expect(byKey('toolbar-expand'), findsOneWidget);
+    await tester.tap(byKey('focus-start'));
+    await tester.pump();
+    expect(byKey('paper-status'), findsNothing);
+    expect(byKey('toolbar-move'), findsOneWidget);
+    expect(byKey('toolbar-position'), findsOneWidget);
+    expect(byKey('toolbar-expand'), findsOneWidget);
+    expect(byKey('toolbar-exit-focus'), findsOneWidget);
+    expect(find.bySemanticsLabel('Exit Focus'), findsOneWidget);
+    for (final key in [
+      'toolbar-move',
+      'toolbar-position',
+      'toolbar-expand',
+      'toolbar-exit-focus',
+    ]) {
+      expect(
+        tester.getRect(byKey(key)).shortestSide,
+        greaterThanOrEqualTo(36),
+        reason: '$key remains available in typed-only Focus',
+      );
+    }
+    expect(tester.getRect(byKey('paper-toolbar')).height, 62);
+    await tester.tap(byKey('toolbar-exit-focus'));
+    await tester.pump();
+    expect(byKey('paper-status'), findsOneWidget);
     expect(byKey('toolbar-expand'), findsOneWidget);
     await finish(tester);
   });
