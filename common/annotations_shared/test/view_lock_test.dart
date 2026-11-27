@@ -372,6 +372,22 @@ void main() {
     expect((now - middle).distance, lessThan(1));
   });
 
+  testWidgets('rotation keeps the page point with changed safe-area bounds', (
+    tester,
+  ) async {
+    final h = await open(tester, size: const Size(800, 600));
+    final before = h.view.value!;
+    final middle = before.toPage(
+      Offset(before.size.width, before.size.height) / 2,
+    );
+    await setWindow(tester, const Size(600, 760));
+    await tester.pumpAndSettle();
+    final after = h.view.value!;
+    expect(after.zoom, before.zoom);
+    final now = after.toPage(Offset(after.size.width, after.size.height) / 2);
+    expect((now - middle).distance, lessThan(1));
+  });
+
   // Review images for the manager (ANNOTATIONS_REVIEW_DIR).
   final review = Platform.environment['ANNOTATIONS_REVIEW_DIR'];
   for (final (mode, brightness) in const [

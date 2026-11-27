@@ -462,15 +462,12 @@ class PaperHandler extends ChangeNotifier {
     // A locked paper stays where it is (B8): only the toolbar moves.
     if (v == null) return;
     final previousSize = _toolbarInsetsSize;
-    final rotated =
-        previousSize != null &&
-        previousSize.width == v.size.height &&
-        previousSize.height == v.size.width;
+    final resized = previousSize != null && previousSize != v.size;
     _toolbarInsetsSize = v.size;
     if (value == before) return;
-    // layoutView already preserves the central page point on rotation. Do not
-    // apply a second translation for the new toolbar extent.
-    if (_locked || rotated) return;
+    // layoutView already preserves the central page point after a resize. Do
+    // not apply a second translation for the new toolbar extent.
+    if (_locked || resized) return;
     // The page moves by the room the toolbar takes or gives back.
     final shift = Offset(value.left - before.left, value.top - before.top);
     view.value = _clamped(v.scroll - shift / v.zoom, v.zoom, v.size);
