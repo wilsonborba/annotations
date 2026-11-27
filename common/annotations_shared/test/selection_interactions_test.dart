@@ -125,7 +125,7 @@ void main() {
               'id': 'task-bound',
               'kind': 'task_card',
               'x': 80,
-              'y': 100,
+              'y': 96,
               'width': 360,
               'height': 160,
               'task_id': task.taskId,
@@ -133,8 +133,8 @@ void main() {
             {
               'id': 'task-bound-peer',
               'kind': 'task_card',
-              'x': 500,
-              'y': 100,
+              'x': 496,
+              'y': 96,
               'width': 360,
               'height': 160,
               'task_id': task.taskId,
@@ -147,8 +147,8 @@ void main() {
             {
               'id': 'task-overlap-text',
               'kind': 'text',
-              'x': 100,
-              'y': 140,
+              'x': 104,
+              'y': 136,
               'width': 240,
               'height': 60,
               'spans': [
