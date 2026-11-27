@@ -19,6 +19,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../../core/paper_settings.dart';
 import '../../../dal/local/quill_text_engine.dart'
@@ -270,6 +271,8 @@ class PaperHandler extends ChangeNotifier {
 
   final _measuredTaskCardHeights = <String, Size>{};
   final _taskCardWidthMeasurements = <String, _TaskCardWidthMeasurement>{};
+  bool _taskCardMeasurementNotificationPending = false;
+  bool _disposed = false;
 
   /// Records the natural, current layout of an owner task card in page units.
   /// Task details stay remote; only transient geometry is retained here so
@@ -305,13 +308,34 @@ class PaperHandler extends ChangeNotifier {
       width: width,
       dryHeightAtScreenWidth: dryHeightAtScreenWidth,
     );
-    if (changed) notifyListeners();
+    if (changed) _notifyTaskCardMeasurementChanged();
   }
 
   void _unregisterTaskCardMeasurement(String id, Object owner) {
     if (!identical(_taskCardWidthMeasurements[id]?.owner, owner)) return;
     _taskCardWidthMeasurements.remove(id);
-    if (_measuredTaskCardHeights.remove(id) != null) notifyListeners();
+    if (_measuredTaskCardHeights.remove(id) != null) {
+      _notifyTaskCardMeasurementChanged(defer: true);
+    }
+  }
+
+  void _notifyTaskCardMeasurementChanged({bool defer = false}) {
+    if (_disposed) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (!defer && phase == SchedulerPhase.idle) {
+      notifyListeners();
+      return;
+    }
+    if (_taskCardMeasurementNotificationPending) return;
+    _taskCardMeasurementNotificationPending = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _taskCardMeasurementNotificationPending = false;
+      if (!_disposed) notifyListeners();
+    });
+    if ((defer && phase == SchedulerPhase.idle) ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      SchedulerBinding.instance.scheduleFrame();
+    }
   }
 
   /// Measures a rendered task card at a proposed page width using only its
@@ -722,6 +746,7 @@ class PaperHandler extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _taskCardWidthMeasurements.clear();
     _measuredTaskCardHeights.clear();
     view.dispose();
