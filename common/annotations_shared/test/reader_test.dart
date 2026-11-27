@@ -20,6 +20,8 @@ import 'package:annotations_shared/presentation/frontend/handlers/attachment_han
 import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
 import 'package:annotations_shared/presentation/frontend/components/qr_share.dart';
 import 'package:annotations_shared/presentation/frontend/components/reports_embed_card.dart';
+import 'package:annotations_shared/presentation/frontend/components/shell.dart'
+    show tabsMenuWidth;
 import 'package:annotations_shared/presentation/frontend/widgets/typed/note_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -722,6 +724,22 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('public readers keep the landing navigation', (tester) async {
+      for (final width in [390.0, 1440.0]) {
+        final api = FakeApi();
+        await open(tester, api, '/v1/notes/n1', width: width);
+        expect(find.byKey(const Key('reader-original')), findsOneWidget);
+        if (width >= tabsMenuWidth) {
+          expect(find.byKey(const Key('tab-tabOverview')), findsOneWidget);
+        } else {
+          await tester.tap(find.byKey(const Key('tabs-menu')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('menu-tabOverview')), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      }
     });
 
     testWidgets('QR dialog fits a narrow screen and larger text scale', (
