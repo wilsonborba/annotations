@@ -176,7 +176,7 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
         ShellRoute(
           builder: (_, state, child) => PageShell(
             location: state.uri.path,
-            internal: state.uri.path == AccountService.myNotesPath,
+            internal: state.fullPath == AccountService.myNotesPath,
             child: child,
           ),
           routes: [

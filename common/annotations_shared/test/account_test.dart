@@ -545,9 +545,14 @@ void main() {
     testWidgets('internal notes keeps app actions without landing navigation', (
       tester,
     ) async {
-      for (final width in [390.0, 820.0, 1440.0]) {
+      for (final (width, route) in [
+        (390.0, '/v1/me/notes'),
+        (820.0, '/v1/me/notes/?filter=recent'),
+        (1440.0, '/v1/me/notes?filter=recent'),
+      ]) {
         final g = signedIn();
-        await openApp(tester, g, '/v1/me/notes', width: width);
+        await openApp(tester, g, route, width: width);
+        expect(location(tester), startsWith('/v1/me/notes'));
         expect(find.byKey(const Key('account-avatar')), findsOneWidget);
         expect(find.byKey(const Key('language-switch')), findsOneWidget);
         expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
