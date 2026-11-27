@@ -105,10 +105,9 @@ void main() {
     (tester) async {
       const task = TaskSummary(
         taskId: 'task-bound-test',
-        title: 'Prepare report',
-        description:
-            'Compare the source rows, add the method, record each limit, and prepare notes for the review meeting before the final report is shared.',
-        dueDate: '2026-11-30',
+        title: 'Review plant growth',
+        description: 'Record the weekly growth measurements.',
+        dueDate: '2026-12-18',
         completed: false,
       );
 
@@ -117,7 +116,7 @@ void main() {
         final taskResult = Completer<TaskSummary?>();
         final document = NoteDocument.fromJson({
           'page': {
-            'width': 960,
+            'width': 1000,
             'background': {'kind': 'blank'},
           },
           'items': [
