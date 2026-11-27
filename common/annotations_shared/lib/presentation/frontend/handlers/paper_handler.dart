@@ -47,6 +47,29 @@ final class HistoryNotice {
   final int back, forward;
 }
 
+typedef TaskCardDryHeightAtScreenWidth = double? Function(double screenWidth);
+
+typedef TaskCardMeasurementChanged =
+    void Function(
+      String id,
+      Object owner,
+      double width,
+      double? height,
+      TaskCardDryHeightAtScreenWidth? dryHeightAtScreenWidth,
+    );
+
+final class _TaskCardWidthMeasurement {
+  const _TaskCardWidthMeasurement({
+    required this.owner,
+    required this.width,
+    required this.dryHeightAtScreenWidth,
+  });
+
+  final Object owner;
+  final double width;
+  final TaskCardDryHeightAtScreenWidth dryHeightAtScreenWidth;
+}
+
 /// What the viewport shows: [scroll] is the page point at the top left of
 /// the viewport, [zoom] the screen pixels per page unit.
 @immutable
@@ -246,11 +269,22 @@ class PaperHandler extends ChangeNotifier {
   DocumentLayout? get layout => _layout ??= DocumentLayout.of(document);
 
   final _measuredTaskCardHeights = <String, Size>{};
+  final _taskCardWidthMeasurements = <String, _TaskCardWidthMeasurement>{};
 
   /// Records the natural, current layout of an owner task card in page units.
   /// Task details stay remote; only transient geometry is retained here so
   /// selection follows a card after its authorized summary loads.
-  void reportTaskCardHeight(String id, double width, double height) {
+  void reportTaskCardMeasurement(
+    String id,
+    Object owner,
+    double width,
+    double? height,
+    TaskCardDryHeightAtScreenWidth? dryHeightAtScreenWidth,
+  ) {
+    if (height == null || dryHeightAtScreenWidth == null) {
+      _unregisterTaskCardMeasurement(id, owner);
+      return;
+    }
     final layout = this.layout;
     final rect = layout?.rectOf(id);
     if (layout?.kindOf(id) != 'task_card' ||
@@ -260,12 +294,56 @@ class PaperHandler extends ChangeNotifier {
         width <= 0 ||
         height <= 0 ||
         (rect.width - width).abs() > 0.01) {
+      _unregisterTaskCardMeasurement(id, owner);
       return;
     }
     final next = Size(width, height);
-    if (_measuredTaskCardHeights[id] == next) return;
+    final changed = _measuredTaskCardHeights[id] != next;
     _measuredTaskCardHeights[id] = next;
-    notifyListeners();
+    _taskCardWidthMeasurements[id] = _TaskCardWidthMeasurement(
+      owner: owner,
+      width: width,
+      dryHeightAtScreenWidth: dryHeightAtScreenWidth,
+    );
+    if (changed) notifyListeners();
+  }
+
+  void _unregisterTaskCardMeasurement(String id, Object owner) {
+    if (!identical(_taskCardWidthMeasurements[id]?.owner, owner)) return;
+    _taskCardWidthMeasurements.remove(id);
+    if (_measuredTaskCardHeights.remove(id) != null) notifyListeners();
+  }
+
+  /// Measures a rendered task card at a proposed page width using only its
+  /// transient render geometry. Task details stay in the widget/auth scope.
+  double? taskCardHeightAtWidth(String id, double pageWidth, double zoom) {
+    if (!pageWidth.isFinite || pageWidth <= 0 || !zoom.isFinite || zoom <= 0) {
+      return null;
+    }
+    final layout = this.layout;
+    final rect = layout?.rectOf(id);
+    final current = _measuredTaskCardHeights[id];
+    final measurement = _taskCardWidthMeasurements[id];
+    if (layout?.kindOf(id) != 'task_card' ||
+        rect == null ||
+        current == null ||
+        measurement == null ||
+        (rect.width - current.width).abs() > 0.01 ||
+        (rect.width - measurement.width).abs() > 0.01) {
+      return null;
+    }
+    try {
+      final screenHeight = measurement.dryHeightAtScreenWidth(pageWidth * zoom);
+      if (screenHeight == null || !screenHeight.isFinite || screenHeight <= 0) {
+        return null;
+      }
+      final height = screenHeight / zoom;
+      return height.isFinite && height > 0 ? height : null;
+    } on FlutterError {
+      return null;
+    } on UnsupportedError {
+      return null;
+    }
   }
 
   /// The task card's current painted bounds, or null when it has not yet
@@ -644,6 +722,8 @@ class PaperHandler extends ChangeNotifier {
 
   @override
   void dispose() {
+    _taskCardWidthMeasurements.clear();
+    _measuredTaskCardHeights.clear();
     view.dispose();
     hover.dispose();
     selection.dispose();
