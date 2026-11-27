@@ -1354,238 +1354,256 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-              child: Row(
-                children: [
-                  track(
-                    'workspace.note.back',
-                    AppButton.subtle(
-                      key: const Key('editor-back'),
-                      label: context.tr('workspaceTitle'),
-                      icon: AppIcons.chevronLeft,
-                      onPressed: () async {
-                        await _handler?.autosave.flush();
-                        if (context.mounted) context.go('/v1/write');
-                      },
-                    ),
-                  ),
-                  const Spacer(),
-                  if (workspace != null &&
-                      Features(
-                        workspace.profile,
-                      ).isAvailable(Feature.quizPreparation))
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final useWrappedActions =
+                      constraints.maxWidth < 720 ||
+                      MediaQuery.textScalerOf(context).scale(14) > 14.5;
+                  final children = <Widget>[
                     track(
-                      'workspace.note.prepare_quiz',
-                      AppButton.primary(
-                        key: const Key('editor-prepare-quiz'),
-                        label: _note?.preparedStudyId == null
-                            ? context.tr('prepareQuiz')
-                            : context.tr('continueQuiz'),
-                        onPressed: _preparingQuiz ? null : _prepareQuiz,
-                      ),
-                    ),
-                  if (transcriptionEntryVisible)
-                    track(
-                      'workspace.note.convert_handwriting',
-                      AppButton(
-                        key: const Key('editor-convert-handwriting'),
-                        label: context.tr('transcriptionConvert'),
-                        onPressed: _openTranscriptionReview,
-                      ),
-                    ),
-                  if (contentJobsVisible)
-                    track(
-                      'workspace.note.content_jobs',
-                      AppButton(
-                        key: const Key('editor-content-jobs'),
-                        label: context.tr('contentJobTitle'),
-                        onPressed: _openContentJobs,
-                      ),
-                    ),
-                  if (handler != null && workspace != null)
-                    track(
-                      'workspace.note.export',
-                      AppButton(
-                        key: const Key('editor-export'),
-                        label: context.tr('exportPdf'),
-                        icon: AppIcons.download,
+                      'workspace.note.back',
+                      AppButton.subtle(
+                        key: const Key('editor-back'),
+                        label: context.tr('workspaceTitle'),
+                        icon: AppIcons.chevronLeft,
                         onPressed: () async {
-                          final exportGeneration = _openGeneration;
-                          final exportHandler = handler;
-                          final exportNoteBeforeLoad = _note;
-                          final exportNoteId = widget.noteId;
-                          final exportWorkspace = workspace;
-                          final exportScope = AppScope.of(context);
-                          final exportInstalled = exportScope.installed;
-                          final exportSession = exportInstalled?.activeSession;
-                          bool exportEntryIsCurrent() {
-                            if (!mounted ||
-                                !context.mounted ||
-                                _openGeneration != exportGeneration ||
-                                !identical(_handler, exportHandler) ||
-                                _note?.id != exportNoteBeforeLoad?.id ||
-                                widget.noteId != exportNoteId ||
-                                !identical(_installed, exportInstalled)) {
-                              return false;
-                            }
-                            final currentScope = AppScope.of(context);
-                            return identical(
-                                  currentScope.workspace,
-                                  exportWorkspace,
-                                ) &&
-                                identical(
-                                  currentScope.installed,
-                                  exportInstalled,
-                                ) &&
-                                (exportInstalled == null ||
-                                    identical(
-                                      exportInstalled.activeSession,
-                                      exportSession,
-                                    ));
-                          }
-
-                          if (!exportEntryIsCurrent()) return;
-                          await handler.autosave.flush();
-                          if (!exportEntryIsCurrent()) return;
-                          final note = await workspace.store.load(exportNoteId);
-                          if (!exportEntryIsCurrent()) return;
-                          if (note == null ||
-                              note.id != exportNoteId ||
-                              note.accountId !=
-                                  exportNoteBeforeLoad?.accountId) {
-                            return;
-                          }
-                          if (!context.mounted) return;
-                          final scope = AppScope.of(context);
-                          final installed = exportInstalled;
-                          final reportsSource = _reportsSourceFor(
-                            note,
-                            installed,
-                          );
-                          final taskCards =
-                              installed != null &&
-                                  installed.signedIn &&
-                                  note.accountId == installed.userId
-                              ? TaskCardService(
-                                  ApiAdapter(
-                                    client: SessionClient(
-                                      installed,
-                                      installed.client,
-                                    ),
-                                  ),
-                                )
-                              : null;
-                          final quizCards =
-                              installed != null &&
-                                  installed.signedIn &&
-                                  note.accountId != null &&
-                                  note.accountId == installed.localOwnerId &&
-                                  installed.activeSession?.verifiedUserId ==
-                                      note.accountId &&
-                                  note.accountId == installed.userId
-                              ? QuizCardService(
-                                  ApiAdapter(
-                                    client: SessionClient(
-                                      installed,
-                                      installed.client,
-                                    ),
-                                  ),
-                                )
-                              : null;
-                          bool exportQuizScopeIsCurrent() =>
-                              mounted &&
-                              _openGeneration == exportGeneration &&
-                              identical(_installed, installed) &&
-                              _note?.id == note.id &&
-                              installed != null &&
-                              installed.signedIn &&
-                              note.accountId != null &&
-                              note.accountId == installed.userId &&
-                              note.accountId == installed.localOwnerId &&
-                              identical(
-                                installed.activeSession,
-                                exportSession,
-                              ) &&
-                              exportSession?.verifiedUserId == note.accountId;
-                          final language = scope.preferences.locale;
-                          final export = ExportHandler(
-                            note: note,
-                            store: workspace.store,
-                            untitledTitle: context.tr('untitledNote'),
-                            loadReportsEmbed: reportsSource == null
-                                ? null
-                                : (item) async {
-                                    if (installed == null ||
-                                        note.accountId == null ||
-                                        note.accountId !=
-                                            installed.localOwnerId ||
-                                        installed
-                                                .activeSession
-                                                ?.verifiedUserId !=
-                                            note.accountId) {
-                                      return const ReportsEmbedData(
-                                        state: ReportsEmbedState.signInRequired,
-                                        reference: null,
-                                      );
-                                    }
-                                    return reportsSource.loadDocument(
-                                      item,
-                                      trustedAccountId: installed.userId,
-                                      language: language,
-                                    );
-                                  },
-                            renderReportsChart: (data, {required partial}) =>
-                                captureReportsPdfChart(
-                                  context,
-                                  data,
-                                  language: language,
-                                ),
-                            loadTaskSummary: taskCards == null
-                                ? null
-                                : (taskId) async {
-                                    final cardId = 'pdf-export-$taskId';
-                                    taskCards.attachCard(
-                                      cardId,
-                                      taskId,
-                                      isInstant: false,
-                                    );
-                                    await taskCards.refreshTask(taskId);
-                                    return taskCards.card(cardId)?.cached;
-                                  },
-                            loadQuizSummary: quizCards == null
-                                ? null
-                                : (quizId) async {
-                                    if (!exportQuizScopeIsCurrent()) {
-                                      return null;
-                                    }
-                                    final summary = await quizCards
-                                        .readOwnerSummary(quizId);
-                                    return exportQuizScopeIsCurrent()
-                                        ? summary
-                                        : null;
-                                  },
-                          );
-                          if (!exportEntryIsCurrent()) {
-                            export.dispose();
-                            return;
-                          }
-                          if (!context.mounted) {
-                            export.dispose();
-                            return;
-                          }
-                          _activeExport?.invalidate();
-                          _activeExport = export;
-                          try {
-                            await showExportDialog(context, export);
-                          } finally {
-                            if (identical(_activeExport, export)) {
-                              _activeExport = null;
-                            }
-                            export.dispose();
-                          }
+                          await _handler?.autosave.flush();
+                          if (context.mounted) context.go('/v1/write');
                         },
                       ),
                     ),
-                ],
+                    if (!useWrappedActions) const Spacer(),
+                    if (workspace != null &&
+                        Features(
+                          workspace.profile,
+                        ).isAvailable(Feature.quizPreparation))
+                      track(
+                        'workspace.note.prepare_quiz',
+                        AppButton.primary(
+                          key: const Key('editor-prepare-quiz'),
+                          label: _note?.preparedStudyId == null
+                              ? context.tr('prepareQuiz')
+                              : context.tr('continueQuiz'),
+                          onPressed: _preparingQuiz ? null : _prepareQuiz,
+                        ),
+                      ),
+                    if (transcriptionEntryVisible)
+                      track(
+                        'workspace.note.convert_handwriting',
+                        AppButton(
+                          key: const Key('editor-convert-handwriting'),
+                          label: context.tr('transcriptionConvert'),
+                          onPressed: _openTranscriptionReview,
+                        ),
+                      ),
+                    if (contentJobsVisible)
+                      track(
+                        'workspace.note.content_jobs',
+                        AppButton(
+                          key: const Key('editor-content-jobs'),
+                          label: context.tr('contentJobTitle'),
+                          onPressed: _openContentJobs,
+                        ),
+                      ),
+                    if (handler != null && workspace != null)
+                      track(
+                        'workspace.note.export',
+                        AppButton(
+                          key: const Key('editor-export'),
+                          label: context.tr('exportPdf'),
+                          icon: AppIcons.download,
+                          onPressed: () async {
+                            final exportGeneration = _openGeneration;
+                            final exportHandler = handler;
+                            final exportNoteBeforeLoad = _note;
+                            final exportNoteId = widget.noteId;
+                            final exportWorkspace = workspace;
+                            final exportScope = AppScope.of(context);
+                            final exportInstalled = exportScope.installed;
+                            final exportSession =
+                                exportInstalled?.activeSession;
+                            bool exportEntryIsCurrent() {
+                              if (!mounted ||
+                                  !context.mounted ||
+                                  _openGeneration != exportGeneration ||
+                                  !identical(_handler, exportHandler) ||
+                                  _note?.id != exportNoteBeforeLoad?.id ||
+                                  widget.noteId != exportNoteId ||
+                                  !identical(_installed, exportInstalled)) {
+                                return false;
+                              }
+                              final currentScope = AppScope.of(context);
+                              return identical(
+                                    currentScope.workspace,
+                                    exportWorkspace,
+                                  ) &&
+                                  identical(
+                                    currentScope.installed,
+                                    exportInstalled,
+                                  ) &&
+                                  (exportInstalled == null ||
+                                      identical(
+                                        exportInstalled.activeSession,
+                                        exportSession,
+                                      ));
+                            }
+
+                            if (!exportEntryIsCurrent()) return;
+                            await handler.autosave.flush();
+                            if (!exportEntryIsCurrent()) return;
+                            final note = await workspace.store.load(
+                              exportNoteId,
+                            );
+                            if (!exportEntryIsCurrent()) return;
+                            if (note == null ||
+                                note.id != exportNoteId ||
+                                note.accountId !=
+                                    exportNoteBeforeLoad?.accountId) {
+                              return;
+                            }
+                            if (!context.mounted) return;
+                            final scope = AppScope.of(context);
+                            final installed = exportInstalled;
+                            final reportsSource = _reportsSourceFor(
+                              note,
+                              installed,
+                            );
+                            final taskCards =
+                                installed != null &&
+                                    installed.signedIn &&
+                                    note.accountId == installed.userId
+                                ? TaskCardService(
+                                    ApiAdapter(
+                                      client: SessionClient(
+                                        installed,
+                                        installed.client,
+                                      ),
+                                    ),
+                                  )
+                                : null;
+                            final quizCards =
+                                installed != null &&
+                                    installed.signedIn &&
+                                    note.accountId != null &&
+                                    note.accountId == installed.localOwnerId &&
+                                    installed.activeSession?.verifiedUserId ==
+                                        note.accountId &&
+                                    note.accountId == installed.userId
+                                ? QuizCardService(
+                                    ApiAdapter(
+                                      client: SessionClient(
+                                        installed,
+                                        installed.client,
+                                      ),
+                                    ),
+                                  )
+                                : null;
+                            bool exportQuizScopeIsCurrent() =>
+                                mounted &&
+                                _openGeneration == exportGeneration &&
+                                identical(_installed, installed) &&
+                                _note?.id == note.id &&
+                                installed != null &&
+                                installed.signedIn &&
+                                note.accountId != null &&
+                                note.accountId == installed.userId &&
+                                note.accountId == installed.localOwnerId &&
+                                identical(
+                                  installed.activeSession,
+                                  exportSession,
+                                ) &&
+                                exportSession?.verifiedUserId == note.accountId;
+                            final language = scope.preferences.locale;
+                            final export = ExportHandler(
+                              note: note,
+                              store: workspace.store,
+                              untitledTitle: context.tr('untitledNote'),
+                              loadReportsEmbed: reportsSource == null
+                                  ? null
+                                  : (item) async {
+                                      if (installed == null ||
+                                          note.accountId == null ||
+                                          note.accountId !=
+                                              installed.localOwnerId ||
+                                          installed
+                                                  .activeSession
+                                                  ?.verifiedUserId !=
+                                              note.accountId) {
+                                        return const ReportsEmbedData(
+                                          state:
+                                              ReportsEmbedState.signInRequired,
+                                          reference: null,
+                                        );
+                                      }
+                                      return reportsSource.loadDocument(
+                                        item,
+                                        trustedAccountId: installed.userId,
+                                        language: language,
+                                      );
+                                    },
+                              renderReportsChart: (data, {required partial}) =>
+                                  captureReportsPdfChart(
+                                    context,
+                                    data,
+                                    language: language,
+                                  ),
+                              loadTaskSummary: taskCards == null
+                                  ? null
+                                  : (taskId) async {
+                                      final cardId = 'pdf-export-$taskId';
+                                      taskCards.attachCard(
+                                        cardId,
+                                        taskId,
+                                        isInstant: false,
+                                      );
+                                      await taskCards.refreshTask(taskId);
+                                      return taskCards.card(cardId)?.cached;
+                                    },
+                              loadQuizSummary: quizCards == null
+                                  ? null
+                                  : (quizId) async {
+                                      if (!exportQuizScopeIsCurrent()) {
+                                        return null;
+                                      }
+                                      final summary = await quizCards
+                                          .readOwnerSummary(quizId);
+                                      return exportQuizScopeIsCurrent()
+                                          ? summary
+                                          : null;
+                                    },
+                            );
+                            if (!exportEntryIsCurrent()) {
+                              export.dispose();
+                              return;
+                            }
+                            if (!context.mounted) {
+                              export.dispose();
+                              return;
+                            }
+                            _activeExport?.invalidate();
+                            _activeExport = export;
+                            try {
+                              await showExportDialog(context, export);
+                            } finally {
+                              if (identical(_activeExport, export)) {
+                                _activeExport = null;
+                              }
+                              export.dispose();
+                            }
+                          },
+                        ),
+                      ),
+                  ];
+                  if (useWrappedActions) {
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: children,
+                    );
+                  }
+                  return Row(children: children);
+                },
               ),
             ),
             Expanded(

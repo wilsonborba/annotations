@@ -254,7 +254,7 @@ class _QuizReturnFixture {
   final MockClient accountClient;
   final List<String> accountRequestPaths;
   final List<String> apiRequestPaths;
-  final LocalWorkspace workspace;
+  LocalWorkspace workspace;
   final _ExportLoadGateStore workspaceStore;
   final Preferences preferences;
   final List<int> studyReads;
@@ -275,6 +275,7 @@ final class _ExportLoadGateStore implements LocalNoteStore {
   final Completer<LocalNote?> release;
   bool _gateNextLoad = false;
   bool _failNextSave = false;
+  var saveCalls = 0;
   Completer<void>? _saveStarted;
   Completer<void>? _releaseSave;
 
@@ -300,6 +301,7 @@ final class _ExportLoadGateStore implements LocalNoteStore {
 
   @override
   Future<LocalNote> save(LocalNoteDraft draft) async {
+    saveCalls++;
     if (_failNextSave) {
       _failNextSave = false;
       throw StateError('controlled note-save failure');
@@ -464,12 +466,15 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
       );
     }
     if (request.method == 'GET' &&
-        request.url.path == '/apps/annotations/v1/notes/public-source') {
+        request.url.path == '/apps/annotations/v1/notes/public-source' &&
+        request.url.query == 'view=typed') {
       return http.Response(
         jsonEncode({
           'note_id': 'public-source',
           'title': 'Published typed source',
           'author_name': 'Public author',
+          'published': false,
+          'sync_cursor': '42',
           'views': ['typed'],
           'representations': [
             {
@@ -692,6 +697,85 @@ void main() {
       fixture.apiRequestPaths,
       contains('GET /apps/annotations/v1/notes/public-source?view=typed'),
     );
+  });
+
+  testWidgets('phone source note keeps its link and export action reachable', (
+    tester,
+  ) async {
+    final fixture = await _makeQuizReturnFixture(tester);
+    final studyNoteId = await _createHandwrittenStudy(tester, fixture);
+    fixture.workspace = LocalWorkspace(
+      store: fixture.workspaceStore,
+      catalog: ProjectTagCatalog(),
+      profile: PlatformProfile.phone,
+    );
+    await setWindow(tester, const Size(390, 844));
+    final router = await _mountHandwrittenStudyEditor(
+      tester,
+      fixture,
+      studyNoteId,
+    );
+    await pumpEditorFrames(tester);
+
+    expect(find.textContaining('Published typed source'), findsOneWidget);
+    expect(find.textContaining('Public author'), findsOneWidget);
+    expect(find.byKey(const Key('editor-export')), findsOneWidget);
+    expect(find.byKey(const Key('editor-prepare-quiz')), findsOneWidget);
+    expect(
+      fixture.apiRequestPaths.where(
+        (path) =>
+            path == 'GET /apps/annotations/v1/notes/public-source?view=typed',
+      ),
+      hasLength(1),
+    );
+    expect(fixture.workspaceStore.saveCalls, 1);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.textContaining('Published typed source'));
+    await pumpEditorFrames(tester);
+    expect(
+      router.routeInformationProvider.value.uri.path,
+      '/v1/notes/public-source',
+    );
+    expect(fixture.workspaceStore.saveCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('narrow full writer wraps source and Prepare at larger text', (
+    tester,
+  ) async {
+    final fixture = await _makeQuizReturnFixture(tester);
+    fixture.preferences.locale = 'pt-BR';
+    final studyNoteId = await _createHandwrittenStudy(tester, fixture);
+    await setWindow(tester, const Size(390, 844));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _mountHandwrittenStudyEditor(tester, fixture, studyNoteId);
+    await pumpEditorFrames(tester);
+
+    expect(find.textContaining('Published typed source'), findsOneWidget);
+    expect(find.byKey(const Key('editor-prepare-quiz')), findsOneWidget);
+    expect(find.text('Preparar quiz'), findsOneWidget);
+    expect(find.byKey(const Key('editor-export')), findsOneWidget);
+    expect(fixture.workspaceStore.saveCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('narrow full writer keeps Continue quiz reachable', (
+    tester,
+  ) async {
+    final fixture = await _makeQuizReturnFixture(tester);
+    fixture.preferences.locale = 'pt-BR';
+    await setWindow(tester, const Size(390, 844));
+    await tester.pump();
+    await pumpEditorFrames(tester);
+
+    expect(find.byType(NoteEditorPage), findsOneWidget);
+    expect(find.byKey(const Key('editor-prepare-quiz')), findsOneWidget);
+    expect(find.text('Continuar quiz'), findsOneWidget);
+    expect(find.byKey(const Key('editor-export')), findsOneWidget);
+    expect(find.textContaining('Public author'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('source navigation preserves retry when the note save fails', (
