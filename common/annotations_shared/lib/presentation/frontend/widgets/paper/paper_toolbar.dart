@@ -443,7 +443,9 @@ class _PaperToolbarState extends State<PaperToolbar> {
       }
     }
     // Simple typed controls with no open block: no divider after the handle.
-    if (widget.typedOnly && children.length == fixedControls) {
+    if (widget.typedOnly &&
+        !compactFocusRow &&
+        children.length == fixedControls) {
       children.removeLast();
     }
     if (widget.onExitFocus case final exit?) {
