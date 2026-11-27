@@ -395,97 +395,108 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
         ref?.status == 'result_inserted' || ref?.status == 'result_discarded';
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('contentJobTitle'))),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (_error != null)
-            Semantics(
-              liveRegion: true,
-              child: Text(_error!, key: const Key('content-job-error')),
-            ),
-          if (ref?.errorMessage != null)
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                '${context.tr('contentJobBackendError')}: ${ref!.errorMessage}',
-                key: const Key('content-job-backend-error'),
-              ),
-            ),
-          if (draft != null && !draft.accepted) ...[
-            Text(context.tr('contentJobResultTitle')),
-            const SizedBox(height: 8),
-            SelectableText(
-              draft.extractedText,
-              key: const Key('content-job-result'),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              children: [
-                FilledButton(
-                  key: const Key('content-job-insert'),
-                  onPressed: _busy ? null : () => _insert(draft),
-                  child: Text(context.tr('contentJobInsert')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (_error != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(_error!, key: const Key('content-job-error')),
                 ),
-                OutlinedButton(
-                  key: const Key('content-job-discard'),
-                  onPressed: _busy ? null : () => _discard(draft),
-                  child: Text(context.tr('contentJobDiscard')),
+              if (ref?.errorMessage != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    '${context.tr('contentJobBackendError')}: ${ref!.errorMessage}',
+                    key: const Key('content-job-backend-error'),
+                  ),
                 ),
-              ],
-            ),
-          ] else if (draft?.accepted == true || resultHandled) ...[
-            Text(
-              ref?.status == 'result_discarded'
-                  ? context.tr('contentJobResultDiscarded')
-                  : context.tr('contentJobAlreadyInserted'),
-            ),
-            ..._fileSelectionControls(context),
-          ] else if (ref != null && ref.jobId == null) ...[
-            Text('${context.tr('contentJobStatus')}: ${_status ?? ref.status}'),
-            const SizedBox(height: 8),
-            ..._fileSelectionControls(context),
-          ] else if (ref != null &&
-              ref.jobId != null &&
-              ContentJobService.isActiveStatus(ref.status)) ...[
-            Text('${context.tr('contentJobStatus')}: ${_status ?? ref.status}'),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                OutlinedButton(
-                  key: const Key('content-job-resume'),
-                  onPressed: _busy ? null : _resume,
-                  child: Text(context.tr('contentJobResume')),
+              if (draft != null && !draft.accepted) ...[
+                Text(context.tr('contentJobResultTitle')),
+                const SizedBox(height: 8),
+                SelectableText(
+                  draft.extractedText,
+                  key: const Key('content-job-result'),
                 ),
-                OutlinedButton(
-                  key: const Key('content-job-cancel'),
-                  // Cancellation is deliberately available while SSE resume
-                  // is busy; it is a separate, owner-fenced request.
-                  onPressed: widget.isOwnerScopeCurrent() ? _cancel : null,
-                  child: Text(context.tr('contentJobCancel')),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    FilledButton(
+                      key: const Key('content-job-insert'),
+                      onPressed: _busy ? null : () => _insert(draft),
+                      child: Text(context.tr('contentJobInsert')),
+                    ),
+                    OutlinedButton(
+                      key: const Key('content-job-discard'),
+                      onPressed: _busy ? null : () => _discard(draft),
+                      child: Text(context.tr('contentJobDiscard')),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ] else if (ref != null) ...[
-            Text('${context.tr('contentJobStatus')}: ${_status ?? ref.status}'),
-            const SizedBox(height: 8),
-            ..._fileSelectionControls(context),
-          ] else
-            ..._fileSelectionControls(context),
-          if (_status != null && (ref != null || _busy))
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  '${context.tr('contentJobStatus')}: $_status',
-                  key: const Key('content-job-progress'),
+              ] else if (draft?.accepted == true || resultHandled) ...[
+                Text(
+                  ref?.status == 'result_discarded'
+                      ? context.tr('contentJobResultDiscarded')
+                      : context.tr('contentJobAlreadyInserted'),
                 ),
-              ),
-            ),
-          if (_busy) const LinearProgressIndicator(),
-        ],
+                ..._fileSelectionControls(context),
+              ] else if (ref != null && ref.jobId == null) ...[
+                Text(
+                  '${context.tr('contentJobStatus')}: ${_status ?? ref.status}',
+                ),
+                const SizedBox(height: 8),
+                ..._fileSelectionControls(context),
+              ] else if (ref != null &&
+                  ref.jobId != null &&
+                  ContentJobService.isActiveStatus(ref.status)) ...[
+                Text(
+                  '${context.tr('contentJobStatus')}: ${_status ?? ref.status}',
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    OutlinedButton(
+                      key: const Key('content-job-resume'),
+                      onPressed: _busy ? null : _resume,
+                      child: Text(context.tr('contentJobResume')),
+                    ),
+                    OutlinedButton(
+                      key: const Key('content-job-cancel'),
+                      // Cancellation is deliberately available while SSE resume
+                      // is busy; it is a separate, owner-fenced request.
+                      onPressed: widget.isOwnerScopeCurrent() ? _cancel : null,
+                      child: Text(context.tr('contentJobCancel')),
+                    ),
+                  ],
+                ),
+              ] else if (ref != null) ...[
+                Text(
+                  '${context.tr('contentJobStatus')}: ${_status ?? ref.status}',
+                ),
+                const SizedBox(height: 8),
+                ..._fileSelectionControls(context),
+              ] else
+                ..._fileSelectionControls(context),
+              if (_status != null && (ref != null || _busy))
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      '${context.tr('contentJobStatus')}: $_status',
+                      key: const Key('content-job-progress'),
+                    ),
+                  ),
+                ),
+              if (_busy) const LinearProgressIndicator(),
+            ],
+          ),
+        ),
       ),
     );
   }
