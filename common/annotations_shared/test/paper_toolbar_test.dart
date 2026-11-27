@@ -535,6 +535,9 @@ void main() {
       expect(byKey('view-lock'), findsOneWidget);
       expect(byKey('focus-start'), findsOneWidget);
       expect(byKey('paper-status-options-expand'), findsOneWidget);
+      final compactToolbarHeight = tester
+          .getRect(byKey('paper-toolbar'))
+          .height;
       expect(find.bySemanticsLabel('Show view controls'), findsOneWidget);
       expect(byKey('paper-button'), findsNothing);
       expect(byKey('zoom-in'), findsNothing);
@@ -598,6 +601,15 @@ void main() {
       expect(byKey('paper-status'), findsNothing);
       expect(byKey('view-lock'), findsOneWidget);
       expect(byKey('toolbar-exit-focus'), findsOneWidget);
+      expect(find.bySemanticsLabel('Exit Focus'), findsOneWidget);
+      expect(
+        tester.getRect(byKey('toolbar-exit-focus')).height,
+        greaterThanOrEqualTo(36),
+      );
+      expect(
+        tester.getRect(byKey('paper-toolbar')).height,
+        compactToolbarHeight,
+      );
       await tester.tap(byKey('view-lock'));
       expect(paper.locked, isTrue);
       await tester.tap(byKey('toolbar-exit-focus'));
@@ -608,6 +620,26 @@ void main() {
       expect(byKey('zoom-in'), findsOneWidget);
       expect(byKey('finger-settings'), findsOneWidget);
       expect(byKey('view-lock'), findsOneWidget);
+
+      // A compact fullWriter keeps its icon exit affordance when the toolbar
+      // is docked vertically, where its extent is based on height.
+      await tester.tap(byKey('toolbar-position'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('toolbar-at-left'));
+      await tester.pumpAndSettle();
+      expect(place(tester), Alignment.centerLeft);
+      await tester.tap(byKey('focus-start'));
+      await tester.pump();
+      expect(byKey('toolbar-exit-focus'), findsOneWidget);
+      expect(find.bySemanticsLabel('Exit Focus'), findsOneWidget);
+      expect(
+        tester.getRect(byKey('toolbar-exit-focus')).height,
+        greaterThanOrEqualTo(36),
+      );
+      await tester.tap(byKey('toolbar-exit-focus'));
+      await tester.pump();
+      expect(byKey('paper-status'), findsOneWidget);
+      expect(place(tester), Alignment.centerLeft);
       await finish(tester);
     },
   );

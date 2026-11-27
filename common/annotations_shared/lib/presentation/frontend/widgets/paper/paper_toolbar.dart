@@ -444,11 +444,19 @@ class _PaperToolbarState extends State<PaperToolbar> {
     if (widget.onExitFocus case final exit?) {
       children.addAll([
         _divider(c),
-        AppButton(
-          key: const Key('toolbar-exit-focus'),
-          label: context.tr('exitFocus'),
-          onPressed: exit,
-        ),
+        if (widget.compactFullWriter)
+          AppIconButton(
+            key: const Key('toolbar-exit-focus'),
+            icon: AppIcons.collapse,
+            label: context.tr('exitFocus'),
+            onPressed: exit,
+          )
+        else
+          AppButton(
+            key: const Key('toolbar-exit-focus'),
+            label: context.tr('exitFocus'),
+            onPressed: exit,
+          ),
       ]);
     }
     return Semantics(
