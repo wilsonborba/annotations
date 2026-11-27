@@ -10,6 +10,7 @@ ASSET="annotations-android.apk"
 tmp_artifact=""
 tmp_sums=""
 tmp_certificate=""
+APK_ANALYZER="${APKANALYZER:-apkanalyzer}"
 
 usage() {
   cat <<'EOF'
@@ -56,7 +57,32 @@ done
 command -v apksigner >/dev/null 2>&1 || fail 'apksigner from the Android SDK build-tools must be on PATH'
 command -v keytool >/dev/null 2>&1 || fail 'keytool from the JDK must be on PATH'
 command -v openssl >/dev/null 2>&1 || fail 'openssl must be on PATH'
-signer_report="$(apksigner verify --verbose --print-certs "$APK" 2>/dev/null)" || fail 'release APK signature verification failed'
+if ! command -v "$APK_ANALYZER" >/dev/null 2>&1; then
+  for sdk_root in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}"; do
+    candidate="${sdk_root:+$sdk_root/cmdline-tools/latest/bin/apkanalyzer}"
+    if [[ -n "$candidate" && -x "$candidate" ]]; then
+      APK_ANALYZER="$candidate"
+      break
+    fi
+  done
+fi
+command -v "$APK_ANALYZER" >/dev/null 2>&1 || fail 'apkanalyzer from the Android SDK command-line tools must be on PATH (or set APKANALYZER)'
+
+mkdir -p "$DIST_DIR"
+if [[ -L "$DIST_DIR/$ASSET" ]]; then
+  fail "refusing to replace a symbolic link at $ASSET"
+fi
+tmp_artifact="$(mktemp "$DIST_DIR/.annotations-android.XXXXXX.apk")"
+cp -- "$APK" "$tmp_artifact"
+chmod 0644 "$tmp_artifact"
+
+# Verify the staged bytes so a change to the input path after verification
+# cannot substitute different content in the published package.
+signer_report="$(apksigner verify --verbose --print-certs "$tmp_artifact" 2>/dev/null)" || fail 'release APK signature verification failed'
+application_id="$("$APK_ANALYZER" manifest application-id "$tmp_artifact" 2>/dev/null)" || fail 'could not read APK application id'
+[[ "$application_id" == 'com.asodya.annotations' ]] || fail 'release APK application id is not com.asodya.annotations'
+debuggable="$("$APK_ANALYZER" manifest debuggable "$tmp_artifact" 2>/dev/null)" || fail 'could not read APK debuggable flag'
+[[ "$debuggable" == false ]] || fail 'release APK must not be debuggable'
 signer_count="$(printf '%s\n' "$signer_report" | awk '/^Signer #[0-9][0-9]* certificate SHA-256 digest:/ { count++ } END { print count + 0 }')"
 [[ "$signer_count" == 1 ]] || fail 'release APK must have exactly one signer'
 apk_signer_digest="$(printf '%s\n' "$signer_report" | awk -F': ' '/^Signer #1 certificate SHA-256 digest:/ { print tolower($2) }')"
@@ -72,13 +98,6 @@ expected_signer_digest="$(openssl dgst -sha256 "$tmp_certificate" | awk '{ print
 rm -f "$tmp_certificate"
 tmp_certificate=""
 
-mkdir -p "$DIST_DIR"
-if [[ -L "$DIST_DIR/$ASSET" ]]; then
-  fail "refusing to replace a symbolic link at $ASSET"
-fi
-tmp_artifact="$(mktemp "$DIST_DIR/.annotations-android.XXXXXX")"
-cp "$APK" "$tmp_artifact"
-chmod 0644 "$tmp_artifact"
 mv -f "$tmp_artifact" "$DIST_DIR/$ASSET"
 tmp_artifact=""
 
