@@ -234,9 +234,7 @@ class _PaperScreenState extends State<PaperScreen> {
       // Read the actual wrap extent after layout. The toolbar stays where it
       // was placed while the paper's safe area follows width and text scale.
       final insets = _insetsFor(placement, renderObject.size);
-      if (insets != widget.handler.toolbarInsets) {
-        widget.handler.toolbarInsets = insets;
-      }
+      widget.handler.toolbarInsets = insets;
     });
   }
 
