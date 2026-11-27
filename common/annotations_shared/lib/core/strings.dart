@@ -1057,6 +1057,16 @@ const strings = <String, List<String>>{
   'paperDots': ['Dots', 'Pontilhado', 'จุด'],
   'paperSpacing': ['Spacing', 'Espaçamento', 'ระยะห่าง'],
   'paperVisibility': ['Visibility', 'Visibilidade', 'ความชัดเจน'],
+  'viewControlsShow': [
+    'Show view controls',
+    'Mostrar controles da vista',
+    'แสดงตัวควบคุมมุมมอง',
+  ],
+  'viewControlsHide': [
+    'Hide view controls',
+    'Ocultar controles da vista',
+    'ซ่อนตัวควบคุมมุมมอง',
+  ],
   'zoomIn': ['Zoom in', 'Aumentar zoom', 'ซูมเข้า'],
   'zoomOut': ['Zoom out', 'Diminuir zoom', 'ซูมออก'],
   'zoomLevel': ['Zoom', 'Zoom', 'การซูม'],
