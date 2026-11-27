@@ -30,11 +30,48 @@ android {
         versionName = flutter.versionName
     }
 
+    val releaseKeystorePath = System.getenv("ANNOTATIONS_RELEASE_KEYSTORE_PATH")
+    val releaseKeystorePassword = System.getenv("ANNOTATIONS_RELEASE_KEYSTORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("ANNOTATIONS_RELEASE_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("ANNOTATIONS_RELEASE_KEY_PASSWORD")
+    val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
+        !releaseKeystorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank() &&
+        file(releaseKeystorePath!!).isFile
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                signingConfig = null
+                tasks.matching {
+                    it.name.contains("Release", ignoreCase = true) &&
+                        (it.name.startsWith("assemble") || it.name.startsWith("bundle"))
+                }.configureEach {
+                    doFirst {
+                        throw GradleException(
+                            "Release builds require ANNOTATIONS_RELEASE_KEYSTORE_PATH, " +
+                                "ANNOTATIONS_RELEASE_KEYSTORE_PASSWORD, " +
+                                "ANNOTATIONS_RELEASE_KEY_ALIAS, and " +
+                                "ANNOTATIONS_RELEASE_KEY_PASSWORD. " +
+                                "Debug signing for release builds is forbidden."
+                        )
+                    }
+                }
+            }
         }
     }
 }
