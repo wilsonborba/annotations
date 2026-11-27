@@ -694,6 +694,7 @@ class _ReaderPageState extends State<ReaderPage> {
                   'reader.link.copy',
                   AppButton(
                     label: context.tr('copy'),
+                    icon: AppIcons.copy,
                     onPressed: () async {
                       await Clipboard.setData(
                         ClipboardData(text: readerUri.toString()),

@@ -14,6 +14,8 @@ import 'package:annotations_shared/domain/services/note_sync_service.dart';
 import 'package:annotations_shared/domain/services/note_autosave.dart';
 import 'package:annotations_shared/domain/services/read_only_store.dart';
 import 'package:annotations_shared/domain/services/preferences.dart';
+import 'package:annotations_shared/presentation/frontend/components/controls.dart';
+import 'package:annotations_shared/presentation/frontend/components/icons.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/attachment_handler.dart';
@@ -531,6 +533,13 @@ void main() {
         ),
       );
       expect(small.labelKey, 'qrNote');
+      final copyAction = tester.widget<AppButton>(
+        find.ancestor(
+          of: find.text(t('copy')),
+          matching: find.byType(AppButton),
+        ),
+      );
+      expect(copyAction.icon, AppIcons.copy);
       expect(find.byType(QrCodeView), findsNothing);
       final requestCount = api.requests.length;
       await tester.ensureVisible(find.byKey(const Key('reader-qr-share')));
@@ -545,6 +554,54 @@ void main() {
       expect(find.byType(Dialog), findsNothing);
       expect(triggerNode?.hasFocus, isTrue);
       expect(api.requests.length, requestCount);
+    });
+
+    testWidgets('QR dialog copies its exact public URL and stays open', (
+      tester,
+    ) async {
+      String? copiedText;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedText = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      final api = FakeApi()..views = ['original', 'typed'];
+      await open(tester, api, '/v1/notes/n1?view=typed');
+      final expected = publicAppUri(
+        pathSegments: ['v1', 'notes', 'n1'],
+        queryParameters: {'view': 'typed'},
+      );
+      await tester.tap(find.byKey(const Key('reader-qr-share')));
+      await tester.pumpAndSettle();
+      expect(find.byType(QrCodeView), findsOneWidget);
+      expect(
+        tester.widget<QrCodeView>(find.byType(QrCodeView)).data,
+        expected.toString(),
+      );
+      await tester.tap(find.byKey(const Key('qr-copy-link')));
+      await tester.pumpAndSettle();
+      expect(copiedText, expected.toString());
+      expect(find.text(t('copied')), findsOneWidget);
+      expect(find.byType(QrCodeView), findsOneWidget);
+      expect(find.text(t('close')), findsOneWidget);
+      expect(
+        api.requests.map((uri) => uri.path),
+        everyElement(isNot('/posts')),
+      );
+      await tester.tap(find.text(t('close')));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
     });
 
     testWidgets('production QR uses the configured public app origin', (
