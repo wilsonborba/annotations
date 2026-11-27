@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 
+import '../../../../core/platform_profile.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/paper_controls.dart';
@@ -149,6 +150,7 @@ class _PaperScreenState extends State<PaperScreen> {
   ToolbarPlacement? _placement;
   final GlobalKey _toolbarSizeKey = GlobalKey();
   bool _toolbarMeasurementScheduled = false;
+  bool? _statusOptionsExpanded;
 
   /// Focus (B8): the tools, Type and Draw, the lock and Exit Focus stay;
   /// the status panel goes. Content, selection, mode, view and history stay,
@@ -255,7 +257,11 @@ class _PaperScreenState extends State<PaperScreen> {
     };
   }
 
-  Widget _toolbar(BuildContext context, Size size) {
+  Widget _toolbar(
+    BuildContext context,
+    Size size, {
+    required bool compactFullWriter,
+  }) {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final p = placement;
     final vertical = p.edge.vertical;
@@ -283,6 +289,7 @@ class _PaperScreenState extends State<PaperScreen> {
       onDrop: (g) => _drop(g, size),
       onExitFocus: _focus ? () => _setFocus(false) : null,
       extent: (vertical ? size.height : size.width) - 2 * _margin,
+      compactFullWriter: compactFullWriter,
     );
     _scheduleToolbarMeasurement();
     final drag = _dragAt;
@@ -325,6 +332,10 @@ class _PaperScreenState extends State<PaperScreen> {
       ),
     );
   }
+
+  bool _isCompactFullWriter(BuildContext context, double availableWidth) =>
+      AppScope.of(context).workspace?.profile == PlatformProfile.fullWriter &&
+      availableWidth < narrowToolbarExtent;
 
   TextHandler get text => widget.text ?? _own!;
   DrawHandler get draw => widget.draw ?? _ownDraw!;
@@ -379,117 +390,137 @@ class _PaperScreenState extends State<PaperScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      _droppable(
-        enabled: !widget.typedOnly && !widget.readOnly,
-        formats: dropFormats,
-        hitTestBehavior: HitTestBehavior.opaque,
-        onDropOver: (_) => DropOperation.copy,
-        onPerformDrop: (event) async {
-          final view = widget.handler.view.value;
-          if (view == null) return;
-          final dropped = await readDropped([
-            for (final item in event.session.items) ?item.dataReader,
-          ]);
-          await attachments.drop(
-            dropped.paths,
-            dropped.texts,
-            view.toPage(event.position.local),
-          );
-        },
-        child: IgnorePointer(
-          ignoring: widget.readOnly,
-          child: PaperCanvas(
-            handler: widget.handler,
-            onTap: widget.typedOnly
-                ? (local, global) => text.tapAt(local, global: global)
-                : selection.tap,
-            input: widget.typedOnly ? null : selection,
-            onKey: widget.readOnly
-                ? (_) => KeyEventResult.handled
-                : widget.typedOnly
-                ? null
-                : selection.key,
-            onWheel: attachments.wheel,
-            foreground: (context, view) => Stack(
-              fit: StackFit.expand,
-              children: [
-                TextBlockLayer(text: text, view: view),
-                if (!widget.typedOnly) ...[
-                  EraserLayer(draw: draw, view: view),
-                  PointEditLayer(points: points, view: view),
-                  SelectionLayer(selection: selection, view: view),
-                  AttachmentJobsLayer(attachments: attachments, view: view),
-                ],
-                if (widget.reportsSource != null ||
-                    widget.loadTaskCard != null ||
-                    widget.loadQuizCard != null ||
-                    widget.publicProjection)
-                  NoteEmbeddedCardsLayer(
-                    document: widget.handler.document,
-                    view: view,
-                    reportsSource: widget.reportsSource,
-                    trustedAccountId: widget.trustedReportsAccountId,
-                    publicProjection: widget.publicProjection,
-                    language: widget.reportsLanguage,
-                    loadTask: widget.loadTaskCard,
-                    loadQuiz: widget.loadQuizCard,
-                  ),
-                if (widget.foreground != null)
-                  widget.foreground!(context, view),
-              ],
-            ),
-          ),
-        ),
-      ),
-      Positioned.fill(
-        child: LayoutBuilder(
-          builder: (context, box) => ListenableBuilder(
-            listenable: Listenable.merge([
-              draw,
-              text,
-              points,
-              widget.handler,
-              widget.handler.selection,
-              selection,
-            ]),
-            builder: (context, _) => _toolbar(context, box.biggest),
-          ),
-        ),
-      ),
-      // Right of the corner lock; a narrow screen wraps the panel.
-      if (!_focus)
-        Positioned(
-          left: 12 + _lockSide + 8,
-          right: 12,
-          bottom: 12,
-          child: Align(
-            alignment: Alignment.bottomRight,
-            child: PaperStatusPanel(
-              handler: widget.handler,
-              onFocus: () => _setFocus(true),
-              status: widget.status,
-              background: !widget.typedOnly && !widget.readOnly,
-            ),
-          ),
-        ),
-      Positioned(
-        left: 12,
-        bottom: 12,
-        child: ViewLockButton(handler: widget.handler),
-      ),
-      Positioned(
-        left: 0,
-        right: 0,
-        bottom: 72,
-        child: IgnorePointer(
-          child: Center(child: HistoryNoticeView(paper: widget.handler)),
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final compactFullWriter = _isCompactFullWriter(
+        context,
+        constraints.maxWidth,
+      );
+      return _buildPaperScreen(context, compactFullWriter);
+    },
   );
+
+  Widget _buildPaperScreen(BuildContext context, bool compactFullWriter) =>
+      Stack(
+        fit: StackFit.expand,
+        children: [
+          _droppable(
+            enabled: !widget.typedOnly && !widget.readOnly,
+            formats: dropFormats,
+            hitTestBehavior: HitTestBehavior.opaque,
+            onDropOver: (_) => DropOperation.copy,
+            onPerformDrop: (event) async {
+              final view = widget.handler.view.value;
+              if (view == null) return;
+              final dropped = await readDropped([
+                for (final item in event.session.items) ?item.dataReader,
+              ]);
+              await attachments.drop(
+                dropped.paths,
+                dropped.texts,
+                view.toPage(event.position.local),
+              );
+            },
+            child: IgnorePointer(
+              ignoring: widget.readOnly,
+              child: PaperCanvas(
+                handler: widget.handler,
+                onTap: widget.typedOnly
+                    ? (local, global) => text.tapAt(local, global: global)
+                    : selection.tap,
+                input: widget.typedOnly ? null : selection,
+                onKey: widget.readOnly
+                    ? (_) => KeyEventResult.handled
+                    : widget.typedOnly
+                    ? null
+                    : selection.key,
+                onWheel: attachments.wheel,
+                foreground: (context, view) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    TextBlockLayer(text: text, view: view),
+                    if (!widget.typedOnly) ...[
+                      EraserLayer(draw: draw, view: view),
+                      PointEditLayer(points: points, view: view),
+                      SelectionLayer(selection: selection, view: view),
+                      AttachmentJobsLayer(attachments: attachments, view: view),
+                    ],
+                    if (widget.reportsSource != null ||
+                        widget.loadTaskCard != null ||
+                        widget.loadQuizCard != null ||
+                        widget.publicProjection)
+                      NoteEmbeddedCardsLayer(
+                        document: widget.handler.document,
+                        view: view,
+                        reportsSource: widget.reportsSource,
+                        trustedAccountId: widget.trustedReportsAccountId,
+                        publicProjection: widget.publicProjection,
+                        language: widget.reportsLanguage,
+                        loadTask: widget.loadTaskCard,
+                        loadQuiz: widget.loadQuizCard,
+                      ),
+                    if (widget.foreground != null)
+                      widget.foreground!(context, view),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, box) => ListenableBuilder(
+                listenable: Listenable.merge([
+                  draw,
+                  text,
+                  points,
+                  widget.handler,
+                  widget.handler.selection,
+                  selection,
+                ]),
+                builder: (context, _) => _toolbar(
+                  context,
+                  box.biggest,
+                  compactFullWriter: compactFullWriter,
+                ),
+              ),
+            ),
+          ),
+          // Right of the corner lock; a narrow screen wraps the panel.
+          if (!_focus)
+            Positioned(
+              left: 12 + _lockSide + 8,
+              right: 12,
+              bottom: 12,
+              child: Align(
+                alignment: Alignment.bottomRight,
+                child: PaperStatusPanel(
+                  handler: widget.handler,
+                  onFocus: () => _setFocus(true),
+                  status: widget.status,
+                  background: !widget.typedOnly && !widget.readOnly,
+                  compact: compactFullWriter,
+                  expanded: _statusOptionsExpanded ?? !compactFullWriter,
+                  onExpandedChanged: (expanded) => setState(() {
+                    _statusOptionsExpanded = expanded;
+                  }),
+                ),
+              ),
+            ),
+          Positioned(
+            left: 12,
+            bottom: 12,
+            child: ViewLockButton(handler: widget.handler),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 72,
+            child: IgnorePointer(
+              child: Center(child: HistoryNoticeView(paper: widget.handler)),
+            ),
+          ),
+        ],
+      );
 }
 
 /// A solid panel at the bottom right: Saving, Saved or Not saved with Retry;
@@ -505,12 +536,18 @@ class PaperStatusPanel extends StatelessWidget {
 
   /// The Paper button; false where backgrounds are display only.
   final bool background;
+  final bool compact;
+  final bool expanded;
+  final ValueChanged<bool>? onExpandedChanged;
   const PaperStatusPanel({
     super.key,
     required this.handler,
     this.onFocus,
     this.status,
     this.background = true,
+    this.compact = false,
+    this.expanded = true,
+    this.onExpandedChanged,
   });
 
   @override
@@ -522,6 +559,69 @@ class PaperStatusPanel extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 6),
       color: c.border,
     );
+    final children = <Widget>[
+      status ??
+          SaveStateIndicator(
+            state: handler.saveState,
+            onRetry: handler.retrySave,
+          ),
+    ];
+    if (compact && !expanded) {
+      if (onFocus case final onFocus?) {
+        children.addAll([
+          divider(),
+          AppButton(
+            key: const Key('focus-start'),
+            label: context.tr('focus'),
+            onPressed: onFocus,
+          ),
+        ]);
+      }
+      children.add(_optionsToggle(context));
+    } else {
+      // Instant's longer Shared/Retry status can fill a phone row. Keep the
+      // separator with the controls instead of stranding it after Retry when
+      // Wrap moves the controls to the next row.
+      if (status == null) children.add(divider());
+      if (background)
+        children.add(
+          ListenableBuilder(
+            listenable: Listenable.merge([handler, handler.preview]),
+            builder: (context, _) => PaperBackgroundButton(
+              guides: handler.guides,
+              settings: handler.settings,
+              onPick: handler.pickPattern,
+              onPreview: handler.previewGuides,
+              onCommit: handler.setGuides,
+            ),
+          ),
+        );
+      children.add(
+        ListenableBuilder(
+          listenable: Listenable.merge([handler.view, handler]),
+          builder: (context, _) => ZoomControls(
+            zoom: handler.view.value?.zoom ?? 1,
+            onZoomIn: handler.canZoomIn && !handler.locked
+                ? handler.zoomIn
+                : null,
+            onZoomOut: handler.canZoomOut && !handler.locked
+                ? handler.zoomOut
+                : null,
+          ),
+        ),
+      );
+      children.add(FingerSettingsButton(handler: handler));
+      if (onFocus case final onFocus?) {
+        children.add(
+          AppButton(
+            key: const Key('focus-start'),
+            label: context.tr('focus'),
+            onPressed: onFocus,
+          ),
+        );
+      }
+      if (compact) children.add(_optionsToggle(context));
+    }
     return Container(
       key: const Key('paper-status'),
       padding: const EdgeInsets.fromLTRB(12, 2, 2, 2),
@@ -533,50 +633,23 @@ class PaperStatusPanel extends StatelessWidget {
       child: Wrap(
         alignment: WrapAlignment.end,
         crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          status ??
-              SaveStateIndicator(
-                state: handler.saveState,
-                onRetry: handler.retrySave,
-              ),
-          // Instant's longer Shared/Retry status can fill a phone row. Keep
-          // the separator with the controls instead of stranding it after
-          // Retry when Wrap moves the controls to the next row.
-          if (status == null) divider(),
-          if (background)
-            ListenableBuilder(
-              listenable: Listenable.merge([handler, handler.preview]),
-              builder: (context, _) => PaperBackgroundButton(
-                guides: handler.guides,
-                settings: handler.settings,
-                onPick: handler.pickPattern,
-                onPreview: handler.previewGuides,
-                onCommit: handler.setGuides,
-              ),
-            ),
-          ListenableBuilder(
-            listenable: Listenable.merge([handler.view, handler]),
-            builder: (context, _) => ZoomControls(
-              zoom: handler.view.value?.zoom ?? 1,
-              onZoomIn: handler.canZoomIn && !handler.locked
-                  ? handler.zoomIn
-                  : null,
-              onZoomOut: handler.canZoomOut && !handler.locked
-                  ? handler.zoomOut
-                  : null,
-            ),
-          ),
-          FingerSettingsButton(handler: handler),
-          if (onFocus != null)
-            AppButton(
-              key: const Key('focus-start'),
-              label: context.tr('focus'),
-              onPressed: onFocus,
-            ),
-        ],
+        children: children,
       ),
     );
   }
+
+  Widget _optionsToggle(BuildContext context) => AppIconButton(
+    key: Key(
+      expanded
+          ? 'paper-status-options-collapse'
+          : 'paper-status-options-expand',
+    ),
+    icon: expanded ? AppIcons.collapse : AppIcons.expand,
+    label: context.tr(expanded ? 'viewControlsHide' : 'viewControlsShow'),
+    onPressed: onExpandedChanged == null
+        ? null
+        : () => onExpandedChanged!(!expanded),
+  );
 }
 
 /// The corner lock (B8): a tap, a click or the keyboard locks or unlocks

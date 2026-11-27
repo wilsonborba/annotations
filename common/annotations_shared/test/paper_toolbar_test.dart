@@ -2,9 +2,12 @@
 // behavior, plus long-press names on touch.
 import 'dart:io';
 
+import 'package:annotations_shared/core/platform_profile.dart';
 import 'package:annotations_shared/domain/models/note_document.dart';
 import 'package:annotations_shared/domain/models/toolbar_placement.dart';
 import 'package:annotations_shared/domain/services/draw_tools.dart';
+import 'package:annotations_shared/domain/services/local_workspace.dart';
+import 'package:annotations_shared/domain/services/note_sync_service.dart';
 import 'package:annotations_shared/domain/services/object_selection.dart';
 import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
@@ -24,7 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'design_goldens_test.dart' show loadAppFonts;
 import 'draw_modes_test.dart' show drawNote;
 import 'fixtures.dart';
-import 'paper_canvas_test.dart' show handlerFor, setWindow;
+import 'paper_canvas_test.dart' show MemoryStore, handlerFor, setWindow;
 
 void main() {
   setUpAll(loadAppFonts);
@@ -42,6 +45,8 @@ void main() {
     Size size = const Size(1280, 900),
     double textScale = 1,
     Brightness brightness = Brightness.light,
+    PlatformProfile? profile,
+    Size? paperScreenSize,
     Future<void> Function(
       BuildContext context,
       PaperHandler handler,
@@ -81,20 +86,33 @@ void main() {
       AppScope(
         preferences: preferences,
         service: fixtureService(),
+        workspace: profile == null
+            ? null
+            : LocalWorkspace(
+                store: MemoryStore(),
+                catalog: ProjectTagCatalog(),
+                profile: profile,
+              ),
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: appTheme(brightness),
           localizationsDelegates:
               FlutterQuillLocalizations.localizationsDelegates,
           home: Material(
-            child: PaperScreen(
-              handler: paper,
-              text: texts,
-              draw: draw,
-              points: points,
-              onAddReport: onAddReport,
-              onAddTaskCard: onAddTaskCard,
-              onCreateReport: onCreateReport,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox.fromSize(
+                size: paperScreenSize,
+                child: PaperScreen(
+                  handler: paper,
+                  text: texts,
+                  draw: draw,
+                  points: points,
+                  onAddReport: onAddReport,
+                  onAddTaskCard: onAddTaskCard,
+                  onCreateReport: onCreateReport,
+                ),
+              ),
             ),
           ),
         ),
@@ -498,6 +516,195 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Flat pen'), findsNothing);
     expect(draw.tools.active, DrawTool.round);
+    await finish(tester);
+  });
+
+  testWidgets(
+    'narrow fullWriter keeps mode, move, dock, Focus and view lock reachable',
+    (tester) async {
+      await pump(
+        tester,
+        size: const Size(390, 844),
+        profile: PlatformProfile.fullWriter,
+      );
+      expect(byKey('toolbar-expand'), findsOneWidget);
+      expect(byKey('toolbar-move'), findsOneWidget);
+      expect(byKey('toolbar-position'), findsOneWidget);
+      expect(byKey('mode-type'), findsOneWidget);
+      expect(byKey('mode-draw'), findsOneWidget);
+      expect(byKey('view-lock'), findsOneWidget);
+      expect(byKey('focus-start'), findsOneWidget);
+      expect(byKey('paper-status-options-expand'), findsOneWidget);
+      expect(find.bySemanticsLabel('Show view controls'), findsOneWidget);
+      expect(byKey('paper-button'), findsNothing);
+      expect(byKey('zoom-in'), findsNothing);
+      expect(byKey('finger-settings'), findsNothing);
+      final compactStatusHeight = tester.getRect(byKey('paper-status')).height;
+
+      await tester.tap(byKey('toolbar-position'));
+      await tester.pumpAndSettle();
+      expect(byKey('toolbar-at-top'), findsOneWidget);
+      expect(byKey('toolbar-at-bottom'), findsOneWidget);
+      expect(byKey('toolbar-at-left'), findsOneWidget);
+      expect(byKey('toolbar-at-right'), findsOneWidget);
+      expect(byKey('toolbar-at-floating'), findsOneWidget);
+      await tester.tap(byKey('toolbar-at-bottom'));
+      await tester.pumpAndSettle();
+      expect(place(tester), Alignment.bottomCenter);
+      await tester.tap(byKey('toolbar-position'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('toolbar-at-top'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(byKey('mode-draw'));
+      await tester.pump();
+      expect(byKey('mode-type'), findsOneWidget);
+      expect(byKey('mode-draw'), findsOneWidget);
+      expect(byKey('draw-tool-round'), findsOneWidget);
+      expect(byKey('toolbar-expand'), findsOneWidget);
+
+      await tester.tap(byKey('paper-status-options-expand'));
+      await tester.pump();
+      final expandedStatusHeight = tester.getRect(byKey('paper-status')).height;
+      expect(expandedStatusHeight, greaterThan(compactStatusHeight));
+      expect(byKey('paper-button'), findsOneWidget);
+      expect(byKey('zoom-in'), findsOneWidget);
+      expect(byKey('zoom-out'), findsOneWidget);
+      expect(byKey('finger-settings'), findsOneWidget);
+      await tester.tap(byKey('paper-button'));
+      await tester.pumpAndSettle();
+      expect(byKey('paper-grid'), findsOneWidget);
+      await tester.tap(byKey('paper-grid'));
+      await tester.pumpAndSettle();
+      expect(paper.guides.pattern.name, 'grid');
+      if (tester.any(byKey('paper-grid'))) {
+        await tester.tap(byKey('paper-button'));
+        await tester.pumpAndSettle();
+      }
+      expect(byKey('paper-grid'), findsNothing);
+      final zoomBefore = paper.view.value!.zoom;
+      await tester.tap(byKey('zoom-in'));
+      await tester.pumpAndSettle();
+      expect(paper.view.value!.zoom, greaterThan(zoomBefore));
+      await tester.tap(byKey('finger-settings'));
+      await tester.pumpAndSettle();
+      expect(byKey('finger-navigation'), findsOneWidget);
+      await tester.tap(byKey('finger-navigation'));
+      await tester.pumpAndSettle();
+      expect(preferences.fingerNavigation, isFalse);
+
+      await tester.tap(byKey('focus-start'));
+      await tester.pump();
+      expect(byKey('paper-status'), findsNothing);
+      expect(byKey('view-lock'), findsOneWidget);
+      expect(byKey('toolbar-exit-focus'), findsOneWidget);
+      await tester.tap(byKey('view-lock'));
+      expect(paper.locked, isTrue);
+      await tester.tap(byKey('toolbar-exit-focus'));
+      await tester.pump();
+      expect(byKey('paper-status-options-collapse'), findsOneWidget);
+      expect(byKey('paper-status'), findsOneWidget);
+      expect(byKey('paper-button'), findsOneWidget);
+      expect(byKey('zoom-in'), findsOneWidget);
+      expect(byKey('finger-settings'), findsOneWidget);
+      expect(byKey('view-lock'), findsOneWidget);
+      await finish(tester);
+    },
+  );
+
+  testWidgets('narrow fullWriter collapse choices survive resizing', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(390, 844),
+      profile: PlatformProfile.fullWriter,
+    );
+    // Expanding is a deliberate choice; resizing must not reset it.
+    final collapsedToolbarHeight = tester
+        .getRect(byKey('paper-toolbar'))
+        .height;
+    await tester.tap(byKey('toolbar-expand'));
+    await tester.pump();
+    expect(
+      tester.getRect(byKey('paper-toolbar')).height,
+      greaterThan(collapsedToolbarHeight),
+    );
+    await toDraw(tester);
+    expect(byKey('toolbar-more'), findsOneWidget);
+    await tester.tap(byKey('paper-status-options-expand'));
+    await tester.pump();
+    await tester.tap(byKey('paper-status-options-collapse'));
+    await tester.pump();
+
+    await setWindow(tester, const Size(1280, 900));
+    await tester.pumpAndSettle();
+    expect(byKey('toolbar-collapse'), findsOneWidget);
+    expect(byKey('paper-button'), findsOneWidget);
+
+    await setWindow(tester, const Size(390, 844));
+    await tester.pumpAndSettle();
+    expect(byKey('toolbar-more'), findsOneWidget);
+    expect(byKey('toolbar-expand'), findsNothing);
+    expect(byKey('paper-status-options-expand'), findsOneWidget);
+    expect(byKey('paper-button'), findsNothing);
+
+    // An explicit collapse survives a second resize as well.
+    await tester.tap(byKey('toolbar-position'));
+    await tester.pumpAndSettle();
+    await tester.tap(byKey('toolbar-collapse-entry'));
+    await tester.pumpAndSettle();
+    expect(byKey('toolbar-expand'), findsOneWidget);
+    await setWindow(tester, const Size(1280, 900));
+    await tester.pumpAndSettle();
+    expect(byKey('toolbar-expand'), findsOneWidget);
+    await setWindow(tester, const Size(390, 844));
+    await tester.pumpAndSettle();
+    expect(byKey('toolbar-expand'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('narrow fullWriter follows constrained screen width', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(1280, 900),
+      paperScreenSize: const Size(390, 844),
+      profile: PlatformProfile.fullWriter,
+    );
+    expect(byKey('toolbar-expand'), findsOneWidget);
+    expect(byKey('paper-status-options-expand'), findsOneWidget);
+    expect(byKey('paper-button'), findsNothing);
+    expect(byKey('focus-start'), findsOneWidget);
+    expect(byKey('view-lock'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('fullWriter-wide and phone profile keep their existing density', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      size: const Size(390, 844),
+      profile: PlatformProfile.phone,
+    );
+    expect(byKey('toolbar-expand'), findsNothing);
+    expect(byKey('paper-status-options-expand'), findsNothing);
+    expect(byKey('paper-button'), findsOneWidget);
+    expect(byKey('zoom-in'), findsOneWidget);
+    await finish(tester);
+
+    await pump(
+      tester,
+      size: const Size(1280, 900),
+      profile: PlatformProfile.fullWriter,
+    );
+    expect(byKey('toolbar-expand'), findsNothing);
+    expect(byKey('toolbar-collapse'), findsOneWidget);
+    expect(byKey('paper-status-options-expand'), findsNothing);
+    expect(byKey('paper-button'), findsOneWidget);
+    expect(byKey('zoom-in'), findsOneWidget);
     await finish(tester);
   });
 

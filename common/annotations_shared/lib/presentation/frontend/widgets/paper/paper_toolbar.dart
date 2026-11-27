@@ -20,6 +20,9 @@ import 'attachment_layer.dart';
 import 'point_edit_layer.dart';
 import 'selection_layer.dart';
 
+/// Extent already used by the toolbar's narrow-screen More and compact modes.
+const narrowToolbarExtent = 640.0;
+
 /// The editor toolbar (annotations#31; B7 rules and behaviors).
 ///
 /// 1. It starts at the top; it docks at any edge or floats.
@@ -69,6 +72,9 @@ class PaperToolbar extends StatefulWidget {
   /// Simple typed controls: no Type and Draw switch, only the text tools.
   final bool typedOnly;
 
+  /// Compact controls are limited to a narrow fullWriter by PaperScreen.
+  final bool compactFullWriter;
+
   const PaperToolbar({
     super.key,
     required this.paper,
@@ -87,6 +93,7 @@ class PaperToolbar extends StatefulWidget {
     required this.extent,
     this.onExitFocus,
     this.typedOnly = false,
+    this.compactFullWriter = false,
   });
 
   @override
@@ -94,7 +101,13 @@ class PaperToolbar extends StatefulWidget {
 }
 
 class _PaperToolbarState extends State<PaperToolbar> {
-  bool _collapsed = false;
+  late bool _collapsed;
+
+  @override
+  void initState() {
+    super.initState();
+    _collapsed = widget.compactFullWriter;
+  }
 
   /// The space of one icon control in the toolbar direction (the button
   /// with its tap target and focus ring), and of a divider.
@@ -102,9 +115,7 @@ class _PaperToolbarState extends State<PaperToolbar> {
   static const _gap = 9.0;
 
   /// Below this length the position and collapse controls share one menu.
-  static const _narrow = 640.0;
-
-  bool get _isNarrow => widget.extent < _narrow;
+  bool get _isNarrow => widget.extent < narrowToolbarExtent;
 
   Axis get _axis =>
       widget.placement.edge.vertical ? Axis.vertical : Axis.horizontal;
@@ -325,11 +336,7 @@ class _PaperToolbarState extends State<PaperToolbar> {
     ];
     final fixedControls = children.length;
     if (_collapsed) {
-      // The active tool stays visible, and the Delete anything warning.
-      if (drawMode) {
-        children.add(DrawToolButton(draw: draw, tool: draw.tools.active));
-        if (draw.dangerous) children.add(_dangerNotice(context));
-      } else if (!widget.typedOnly) {
+      if (!widget.typedOnly && (widget.compactFullWriter || !drawMode)) {
         children.add(
           ModeSwitch(
             mode: draw.mode,
@@ -338,6 +345,11 @@ class _PaperToolbarState extends State<PaperToolbar> {
             compact: true,
           ),
         );
+      }
+      // The active tool stays visible, and the Delete anything warning.
+      if (drawMode) {
+        children.add(DrawToolButton(draw: draw, tool: draw.tools.active));
+        if (draw.dangerous) children.add(_dangerNotice(context));
       }
     } else {
       if (!widget.typedOnly) {
