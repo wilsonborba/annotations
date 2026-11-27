@@ -140,6 +140,15 @@ void main() {
               'task_id': task.taskId,
             },
             {
+              'id': 'task-bound-single',
+              'kind': 'task_card',
+              'x': 80,
+              'y': 496,
+              'width': 360,
+              'height': 160,
+              'task_id': task.taskId,
+            },
+            {
               'id': 'task-bound-group',
               'kind': 'group',
               'members': ['task-bound', 'task-bound-peer'],
@@ -170,7 +179,7 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.byType(CircularProgressIndicator), findsNWidgets(2));
+        expect(find.byType(CircularProgressIndicator), findsNWidgets(3));
         taskResult.complete(task);
         await tester.pumpAndSettle();
 
@@ -336,11 +345,14 @@ void main() {
           final restoredGroup = paper.layout!.rectOf('task-bound-group')!;
           expect(restoredGroup, oldGroupRect);
 
-          paper.select(ObjectSelection(['task-bound']));
+          final singleOldWidth =
+              item(paper, 'task-bound-single')['width'] as num;
+          paper.select(ObjectSelection(['task-bound-single']));
           await tester.pumpAndSettle();
+          expect(paper.selection.value.ids, ['task-bound-single']);
           final singleView = paper.view.value!;
           final singleMeasuredBounds = paper.measuredTaskCardBoundsOf(
-            'task-bound',
+            'task-bound-single',
           )!;
           final singleCardFrame = singleView
               .rectToScreen(singleMeasuredBounds)
@@ -369,10 +381,13 @@ void main() {
           expect(singleProposal!.valid, isTrue, reason: singleHandleDiagnostic);
           await singleResize.up();
           await tester.pumpAndSettle();
-          expect(item(paper, 'task-bound')['width'], greaterThan(oldWidth));
+          expect(
+            item(paper, 'task-bound-single')['width'],
+            greaterThan(singleOldWidth),
+          );
           paper.undo();
           await tester.pumpAndSettle();
-          expect(item(paper, 'task-bound')['width'], oldWidth);
+          expect(item(paper, 'task-bound-single')['width'], singleOldWidth);
         } else {
           expect(painted.bottom, lessThanOrEqualTo(storedBounds.bottom + 1));
         }
