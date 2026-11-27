@@ -186,7 +186,7 @@ class RoomHeader extends StatelessWidget {
                 AppButton(
                   key: const Key('room-copy'),
                   label: context.tr('copy'),
-                  icon: AppIcons.link,
+                  icon: AppIcons.copy,
                   onPressed: () async {
                     await Clipboard.setData(
                       ClipboardData(
