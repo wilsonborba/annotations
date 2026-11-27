@@ -153,8 +153,8 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
           GoRoute(
             path: '/v1/sign-in',
             builder: (_, _) => const WriterShell(
-              child: InstalledSignInPage(),
               centerInViewport: true,
+              child: InstalledSignInPage(),
             ),
           ),
           GoRoute(
