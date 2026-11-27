@@ -117,41 +117,52 @@ void main() {
 Future<void> _captureIfRequested(WidgetTester tester, String name) async {
   final directory = Platform.environment['NOTES_LAYOUT_CAPTURE_DIR'];
   if (directory == null || directory.isEmpty) return;
-  final boundary = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(const Key('owner-layout-capture')),
-  );
-  final details = await tester.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: 1);
-    try {
-      final png = (await image.toByteData(
-        format: ImageByteFormat.png,
-      ))!.buffer.asUint8List();
-      final file = File('$directory/$name.png');
-      await file.writeAsBytes(png, flush: true);
-      return {
-        'width': image.width,
-        'height': image.height,
-        'png_bytes': png.length,
-        'file_bytes': await file.length(),
-      };
-    } finally {
-      image.dispose();
-    }
-  });
-  expect(details, isNotNull);
-  expect(details!['png_bytes'], greaterThan(0));
-  expect(details['file_bytes'], details['png_bytes']);
-  expect(
-    details['width'],
-    tester.getSize(find.byKey(const Key('owner-layout-capture'))).width.round(),
-  );
-  expect(
-    details['height'],
-    tester
-        .getSize(find.byKey(const Key('owner-layout-capture')))
-        .height
-        .round(),
-  );
+  final previousShadowSetting = debugDisableShadows;
+  debugDisableShadows = false;
+  try {
+    await tester.pump();
+    await tester.pumpAndSettle();
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(const Key('owner-layout-capture')),
+    );
+    final details = await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 1);
+      try {
+        final png = (await image.toByteData(
+          format: ImageByteFormat.png,
+        ))!.buffer.asUint8List();
+        final file = File('$directory/$name.png');
+        await file.writeAsBytes(png, flush: true);
+        return {
+          'width': image.width,
+          'height': image.height,
+          'png_bytes': png.length,
+          'file_bytes': await file.length(),
+        };
+      } finally {
+        image.dispose();
+      }
+    });
+    expect(details, isNotNull);
+    expect(details!['png_bytes'], greaterThan(0));
+    expect(details['file_bytes'], details['png_bytes']);
+    expect(
+      details['width'],
+      tester
+          .getSize(find.byKey(const Key('owner-layout-capture')))
+          .width
+          .round(),
+    );
+    expect(
+      details['height'],
+      tester
+          .getSize(find.byKey(const Key('owner-layout-capture')))
+          .height
+          .round(),
+    );
+  } finally {
+    debugDisableShadows = previousShadowSetting;
+  }
 }
 
 final class _UnusedStore implements LocalNoteStore {

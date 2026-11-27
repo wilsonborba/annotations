@@ -180,26 +180,33 @@ Future<void> openApp(
 Future<void> captureLayoutIfRequested(WidgetTester tester, String name) async {
   final directory = Platform.environment['NOTES_LAYOUT_CAPTURE_DIR'];
   if (directory == null || directory.isEmpty) return;
-  await tester.runAsync(() async {
-    for (final element in find.byType(Image).evaluate()) {
-      await precacheImage((element.widget as Image).image, element);
-    }
-  });
-  await tester.pumpAndSettle();
-  final boundary = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(const Key('installed-layout-capture')),
-  );
-  await tester.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: 1);
-    try {
-      final png = (await image.toByteData(
-        format: ImageByteFormat.png,
-      ))!.buffer.asUint8List();
-      await File('$directory/$name.png').writeAsBytes(png, flush: true);
-    } finally {
-      image.dispose();
-    }
-  });
+  final previousShadowSetting = debugDisableShadows;
+  debugDisableShadows = false;
+  try {
+    await tester.pump();
+    await tester.runAsync(() async {
+      for (final element in find.byType(Image).evaluate()) {
+        await precacheImage((element.widget as Image).image, element);
+      }
+    });
+    await tester.pumpAndSettle();
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(const Key('installed-layout-capture')),
+    );
+    await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 1);
+      try {
+        final png = (await image.toByteData(
+          format: ImageByteFormat.png,
+        ))!.buffer.asUint8List();
+        await File('$directory/$name.png').writeAsBytes(png, flush: true);
+      } finally {
+        image.dispose();
+      }
+    });
+  } finally {
+    debugDisableShadows = previousShadowSetting;
+  }
 }
 
 Future<void> settle(WidgetTester tester) async {
