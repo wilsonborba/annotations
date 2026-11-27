@@ -13,9 +13,14 @@ import '../../components/shell.dart';
 /// The minimal bar of the installed writer (A2/F1 minimal UI; installed-app
 /// rule: no browser landing): the brand, language and theme only.
 class WriterShell extends StatelessWidget {
-  const WriterShell({super.key, required this.child});
+  const WriterShell({
+    super.key,
+    required this.child,
+    this.centerInViewport = false,
+  });
 
   final Widget child;
+  final bool centerInViewport;
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +54,16 @@ class WriterShell extends StatelessWidget {
           const SizedBox(width: 12),
         ],
       ),
-      body: SingleChildScrollView(child: child),
+      body: centerInViewport
+          ? LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: child,
+                ),
+              ),
+            )
+          : SingleChildScrollView(child: child),
     );
   }
 }
