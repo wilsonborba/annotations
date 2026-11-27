@@ -9,6 +9,8 @@ import 'package:annotations_shared/core/strings.dart';
 import 'package:annotations_shared/dal/local/sqlite_note_store.dart';
 import 'package:annotations_shared/dal/remote/aes_cbc.dart';
 import 'package:annotations_shared/dal/remote/fernet_token.dart';
+import 'package:annotations_shared/domain/services/account_service.dart'
+    show AccountStatus;
 import 'package:annotations_shared/domain/services/installed_account.dart';
 import 'package:annotations_shared/domain/services/local_workspace.dart';
 import 'package:annotations_shared/domain/services/native_auth_service.dart';
@@ -113,6 +115,39 @@ class DelayedVerifiedStorage implements SecureSessionStorage {
 
   @override
   Future<void> deleteSession() async {
+    session = null;
+  }
+}
+
+class UnavailableReadStorage implements SecureSessionStorage {
+  NativeSession? session;
+  int deleteCount = 0;
+  final readStarted = Completer<void>();
+  final releaseFirstRead = Completer<void>();
+  final bool delayFirstRead;
+  int _readCount = 0;
+
+  UnavailableReadStorage({this.delayFirstRead = false});
+
+  @override
+  Future<NativeSession?> readSession() async {
+    _readCount++;
+    if (_readCount == 1) {
+      if (!readStarted.isCompleted) readStarted.complete();
+      if (delayFirstRead) await releaseFirstRead.future;
+      throw const SecureStorageUnavailableException();
+    }
+    return session;
+  }
+
+  @override
+  Future<void> writeSession(NativeSession value) async {
+    session = value;
+  }
+
+  @override
+  Future<void> deleteSession() async {
+    deleteCount++;
     session = null;
   }
 }
@@ -244,6 +279,99 @@ void main() {
     );
     expect(token, reference);
   });
+
+  test(
+    'unavailable secure storage signs out without blocking local notes',
+    () async {
+      final storage = UnavailableReadStorage();
+      var requests = 0;
+      final client = MockClient((_) async {
+        requests++;
+        return http.Response('', 500);
+      });
+      final auth = NativeAuthService(
+        client: client,
+        storage: storage,
+        gatewayBaseUrl: gateway,
+      );
+      final account = InstalledAccount(
+        auth: auth,
+        client: client,
+        platform: 'linux',
+        open: (_) async {},
+        aes: aesCbcEncrypt,
+        appContextKey: key,
+      );
+
+      await account.check();
+
+      expect(account.status, AccountStatus.signedOut);
+      expect(account.signedIn, isFalse);
+      expect(account.activeSession, isNull);
+      expect(account.localOwnerId, isNull);
+      expect(account.headers(), isNull);
+      expect(requests, 0);
+      expect(storage.deleteCount, 0);
+      expect(auth.canWriteLocal, isTrue);
+
+      final noteId = await LocalWorkspace(
+        store: store,
+        catalog: ProjectTagCatalog(),
+        profile: PlatformProfile.phone,
+      ).createNote();
+      expect(await store.load(noteId), isNotNull);
+    },
+  );
+
+  test(
+    'a stale unavailable read cannot override a newer verified session',
+    () async {
+      final storage = UnavailableReadStorage(delayFirstRead: true);
+      var requests = 0;
+      final client = MockClient((request) async {
+        requests++;
+        expect(request.headers['cookie'], 'sid=sid-current; csrf=csrf-current');
+        return http.Response(
+          '{"data":{"id":"owner-current","email":"current@test"}}',
+          200,
+        );
+      });
+      final auth = NativeAuthService(
+        client: client,
+        storage: storage,
+        gatewayBaseUrl: gateway,
+      );
+      final account = InstalledAccount(
+        auth: auth,
+        client: client,
+        platform: 'linux',
+        open: (_) async {},
+        aes: aesCbcEncrypt,
+        appContextKey: key,
+      );
+
+      final earlierCheck = account.check();
+      await storage.readStarted.future;
+      final replacementWrite = auth.writeSession(
+        const NativeSession(
+          sessionId: 'sid-current',
+          csrfToken: 'csrf-current',
+        ),
+      );
+      final currentCheck = account.check();
+      storage.releaseFirstRead.complete();
+
+      await Future.wait([earlierCheck, replacementWrite, currentCheck]);
+
+      expect(account.status, AccountStatus.signedIn);
+      expect(account.localOwnerId, 'owner-current');
+      expect(account.userId, 'owner-current');
+      expect((await storage.readSession())?.sessionId, 'sid-current');
+      expect((await storage.readSession())?.verifiedUserId, 'owner-current');
+      expect(requests, 1);
+      expect(storage.deleteCount, 0);
+    },
+  );
 
   test(
     'verified owner survives outage, but a replacement session has no owner',
