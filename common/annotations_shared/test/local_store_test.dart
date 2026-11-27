@@ -463,7 +463,13 @@ void main() {
   test('schema steps run once and a newer store is not opened', () async {
     await store.close();
     final db = sqlite3.open('${root.path}/notes.sqlite3');
-    expect(db.userVersion, 6);
+    // Version 7 stores the public Typed study source reference introduced by
+    // Notes61; keep this explicit so adding a migration updates this contract.
+    expect(db.userVersion, 7);
+    expect(
+      db.select('PRAGMA table_info(notes)').map((row) => row['name']),
+      contains('study_source'),
+    );
     expect(db.select('PRAGMA journal_mode').first.values.first, 'wal');
     db.userVersion = 99;
     db.close();
@@ -472,7 +478,7 @@ void main() {
       storeError('newer_store'),
     );
     final again = sqlite3.open('${root.path}/notes.sqlite3')
-      ..userVersion = 6
+      ..userVersion = 7
       ..close();
     expect(again, isNotNull);
     store = await SqliteNoteStore.open(root.path);
