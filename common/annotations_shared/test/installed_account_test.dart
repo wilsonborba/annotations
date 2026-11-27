@@ -256,6 +256,11 @@ String t(String k) => translate(k, 'en');
 void main() {
   setUpAll(loadLayoutCaptureFonts);
   setUp(() async {
+    if (Platform.environment['NOTES_LAYOUT_CAPTURE_DIR']?.isNotEmpty == true) {
+      final previousShadows = debugDisableShadows;
+      debugDisableShadows = false;
+      addTearDown(() => debugDisableShadows = previousShadows);
+    }
     SharedPreferences.setMockInitialValues({});
     root = await Directory.systemTemp.createTemp('installed_');
     store = await SqliteNoteStore.open(root.path);

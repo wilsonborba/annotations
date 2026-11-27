@@ -23,6 +23,13 @@ import 'support/layout_capture_fonts.dart' show loadLayoutCaptureFonts;
 
 void main() {
   setUpAll(loadLayoutCaptureFonts);
+  setUp(() {
+    if (Platform.environment['NOTES_LAYOUT_CAPTURE_DIR']?.isNotEmpty == true) {
+      final previousShadows = debugDisableShadows;
+      debugDisableShadows = false;
+      addTearDown(() => debugDisableShadows = previousShadows);
+    }
+  });
 
   for (final (profile, width, expectedNaturalActions) in [
     (PlatformProfile.fullWriter, 1280.0, true),
