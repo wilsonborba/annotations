@@ -8,6 +8,8 @@ import 'installed_account.dart';
 import 'local_note_store.dart';
 import 'sync_operation.dart';
 
+export 'local_note_store.dart' show DeletableLocalNoteStore;
+
 class AccountOwnershipException implements Exception {
   final String message;
   AccountOwnershipException(this.message);
@@ -68,11 +70,6 @@ final class ServerPublicationState {
 
   final bool published;
   final int revision;
-}
-
-/// Store extension for deleting a local note copy without affecting cloud state.
-abstract interface class DeletableLocalNoteStore implements LocalNoteStore {
-  Future<void> deleteNote(String id);
 }
 
 /// Counts non-public/restricted embedded cards (`reports_embed`, `task_card`, `quiz_card`)

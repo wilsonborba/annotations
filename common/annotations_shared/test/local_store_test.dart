@@ -502,6 +502,7 @@ void main() {
         final out = <String>[];
         final reached = Completer<void>();
         final closed = Completer<void>();
+        final stderrClosed = Completer<void>();
         child.stdout
             .transform(utf8.decoder)
             .transform(const LineSplitter())
@@ -512,8 +513,23 @@ void main() {
               }
             }, onDone: closed.complete);
         final errors = StringBuffer();
-        child.stderr.transform(utf8.decoder).listen(errors.write);
-        await reached.future.timeout(const Duration(minutes: 1));
+        child.stderr
+            .transform(utf8.decoder)
+            .listen(errors.write, onDone: stderrClosed.complete);
+        String bounded(String value) =>
+            value.length <= 4000 ? value : '${value.substring(0, 4000)}…';
+        await Future.any<void>([
+          reached.future,
+          child.exitCode.then<void>((code) async {
+            await closed.future;
+            await stderrClosed.future;
+            throw StateError(
+              'writer exited before begin $killAt (exit=$code); '
+              'stdout=${bounded(out.join('\n'))}; '
+              'stderr=${bounded(errors.toString())}',
+            );
+          }),
+        ]).timeout(const Duration(minutes: 1));
         // Inside the save: the commit of about 2.5 MB is running.
         await Future<void>.delayed(
           Duration(microseconds: random.nextInt(30000)),
