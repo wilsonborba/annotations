@@ -260,6 +260,102 @@ void main() {
     });
 
     testWidgets(
+      'bound Reports PDF capture failure reaches the existing failed-chart placeholder',
+      (tester) async {
+        const contextKey = Key('reports-unresolved-pdf-context');
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                key: contextKey,
+                builder: (_) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        );
+        final context = tester.element(find.byKey(contextKey));
+        final basePage = _chartData().page!;
+        final boundPage = DatasetPage(
+          descriptor: basePage.descriptor,
+          rows: basePage.rows,
+          offset: basePage.offset,
+          limit: basePage.limit,
+          totalRows: basePage.totalRows,
+          visual: const CardVisualBinding(
+            template: 'missing-template',
+            version: 4,
+            mapping: {
+              'category': ['source'],
+              'value': ['visits'],
+            },
+          ),
+        );
+        final data = ReportsEmbedData(
+          state: ReportsEmbedState.readable,
+          reference: const ReportsCardReference(
+            project: 'project',
+            report: 'report',
+            dataset: 'dataset',
+          ),
+          descriptor: boundPage.descriptor,
+          page: boundPage,
+        );
+        final note = LocalNote(
+          id: 'unresolved-bound-report',
+          schema: _origSchema,
+          document: _originalDoc(
+            items: [
+              {
+                'id': 'report-card',
+                'kind': 'reports_embed',
+                'x': 20,
+                'y': 80,
+                'width': 500,
+                'height': 300,
+                'report_id': 'report',
+                'project_slug': 'project',
+                'report_slug': 'report',
+                'dataset_id': 'dataset',
+                'mode': 'live',
+                'source': 'link',
+              },
+            ],
+          ),
+          title: 'Unresolved Report',
+          revision: 1,
+          createdAt: DateTime.utc(2026),
+          updatedAt: DateTime.utc(2026),
+          syncState: LocalSyncState.local,
+          accountId: null,
+        );
+        var renderAttempts = 0;
+        var returnedPngs = 0;
+        final handler = ExportHandler(
+          note: note,
+          store: _MissingFileStore(),
+          loadReportsEmbed: (_) async => data,
+          renderReportsChart: (loaded, {required partial}) async {
+            renderAttempts++;
+            final png = await captureReportsPdfChart(context, loaded);
+            returnedPngs++;
+            return png;
+          },
+        );
+        addTearDown(handler.dispose);
+
+        await tester.runAsync(() => handler.build(placeholders: false));
+
+        expect(renderAttempts, 1);
+        expect(returnedPngs, 0);
+        expect(handler.stage, ExportStage.preflight);
+        expect(handler.preflight!.issues.map((issue) => issue.kind), [
+          'failed_chart',
+        ]);
+        expect(handler.output!.pdfs, isEmpty);
+      },
+    );
+
+    testWidgets(
       'actual Reports VisualChooser capture paints above an opaque dialog',
       (tester) async {
         const thaiCopy =

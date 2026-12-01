@@ -277,6 +277,13 @@ final class ReportsTemplateChoice {
   }
 }
 
+final class _ReportsLiveData {
+  const _ReportsLiveData(this.payload, {required this.cacheable});
+
+  final Map<String, dynamic> payload;
+  final bool cacheable;
+}
+
 /// Adapter/service seam used by Annotations editing, reading, and export.
 /// It returns authorized Reports schemas and rows for reports_view, or a
 /// content-free access state. It never writes Reports data into a note.
@@ -466,9 +473,11 @@ final class ReportsEmbedSource {
     );
     try {
       final session = await _viewerSession(expectedAccountId: trustedAccountId);
-      final raw = mode == 'snapshot'
-          ? await api.snapshotContent(session, reference, snapshotId as String)
-          : await _liveData(session, reference, language);
+      final live = mode == 'live'
+          ? await _liveData(session, reference, language)
+          : null;
+      final raw = live?.payload ??
+          await api.snapshotContent(session, reference, snapshotId as String);
       if (mode == 'snapshot' &&
           (raw['id'] != snapshotId ||
               raw['project'] != reference.project ||
@@ -478,21 +487,24 @@ final class ReportsEmbedSource {
       }
       await _assertSameViewer(session);
       final cachedAt = DateTime.now().toUtc();
-      try {
-        await cache.write(session.userId, logicalKey, {
-          'cached_at': cachedAt.toIso8601String(),
-          'mode': mode,
-          'snapshot_id': mode == 'snapshot' ? snapshotId : null,
-          'payload': raw,
-        });
-      } catch (_) {
-        // A local cache failure does not invalidate the authorized response.
+      if (live?.cacheable ?? true) {
+        try {
+          await cache.write(session.userId, logicalKey, {
+            'cached_at': cachedAt.toIso8601String(),
+            'mode': mode,
+            'snapshot_id': mode == 'snapshot' ? snapshotId : null,
+            'payload': raw,
+          });
+        } catch (_) {
+          // A local cache failure does not invalidate the authorized response.
+        }
       }
       return _toEmbedData(
         reference,
         mode,
         raw,
         ReportsEmbedState.readable,
+        language: language,
         cachedAt: cachedAt,
       );
     } on ApiError catch (error) {
@@ -518,6 +530,7 @@ final class ReportsEmbedSource {
           mode,
           logicalKey,
           trustedAccountId: trustedAccountId,
+          language: language,
         );
       }
       return _state(ReportsEmbedState.unavailable, reference);
@@ -545,13 +558,14 @@ final class ReportsEmbedSource {
         mode,
         logicalKey,
         trustedAccountId: trustedAccountId,
+        language: language,
       );
     } catch (_) {
       return _state(ReportsEmbedState.unavailable, reference);
     }
   }
 
-  Future<Map<String, dynamic>> _liveData(
+  Future<_ReportsLiveData> _liveData(
     ReportsViewerSession session,
     ReportsCardReference reference,
     String language,
@@ -586,7 +600,89 @@ final class ReportsEmbedSource {
       throw const ReportsChangingDatasetException();
     }
 
-    return {'report_view': reportJson, 'dataset_page': pageJson};
+    if (page.visual == null) {
+      return _ReportsLiveData({
+        'report_view': reportJson,
+        'dataset_page': pageJson,
+      }, cacheable: true);
+    }
+
+    final template = await _publishedTemplateForPage(
+      page,
+      project: reference.project,
+      language: language,
+    );
+    if (template == null) {
+      // Keep the authorized binding and rows visible to the safe error body,
+      // but do not replace a previously cached complete page/template pair.
+      return _ReportsLiveData({
+        'report_view': reportJson,
+        'dataset_page': pageJson,
+      }, cacheable: false);
+    }
+    final binding = page.visual!;
+    return _ReportsLiveData({
+      'report_view': reportJson,
+      'dataset_page': pageJson,
+      'resolved_visual_template': {
+        'project': reference.project,
+        'language': language,
+        'template_id': binding.template,
+        'version': binding.version,
+        'definition': template.toJson(),
+      },
+    }, cacheable: true);
+  }
+
+  Future<VisualTemplate?> _publishedTemplateForPage(
+    DatasetPage page, {
+    required String project,
+    required String language,
+  }) async {
+    final binding = page.visual;
+    if (binding == null) return null;
+    late final Map<String, dynamic> response;
+    try {
+      response = await api.projectTemplates(project, language: language);
+    } on ApiError {
+      return null;
+    } on http.ClientException {
+      return null;
+    }
+    final entries = response['templates'];
+    if (entries is! List || entries.any((entry) => entry is! Map)) {
+      return null;
+    }
+    final matches = entries
+        .whereType<Map>()
+        .where((entry) =>
+            entry['template_id'] == binding.template &&
+            entry['version'] is num &&
+            (entry['version'] as num) % 1 == 0 &&
+            (entry['version'] as num).toInt() == binding.version)
+        .toList(growable: false);
+    if (matches.length != 1) return null;
+    try {
+      final definition = Map<String, dynamic>.from(matches.single);
+      final choice = ReportsTemplateChoice.fromJson(definition);
+      if (choice.templateId != binding.template ||
+          choice.version != binding.version) {
+        return null;
+      }
+      final template = VisualTemplate.fromJson(definition);
+      if (!TemplateValidator.validate(
+        template,
+        binding,
+        page.descriptor,
+      ).isValid) {
+        return null;
+      }
+      return template;
+    } on FormatException {
+      return null;
+    } on TypeError {
+      return null;
+    }
   }
 
   Future<ReportsEmbedData> _offlineOrUnavailable(
@@ -594,6 +690,7 @@ final class ReportsEmbedSource {
     Object mode,
     String logicalKey, {
     required String? trustedAccountId,
+    required String language,
   }) async {
     if (reference == null) return _state(ReportsEmbedState.unavailable, null);
     bool signedIn;
@@ -619,6 +716,7 @@ final class ReportsEmbedSource {
       mode,
       Map<String, dynamic>.from(entry['payload'] as Map),
       ReportsEmbedState.offline,
+      language: language,
       cachedAt: cachedAt,
     );
   }
@@ -780,6 +878,7 @@ final class ReportsEmbedSource {
     Object mode,
     Map<String, dynamic> raw,
     ReportsEmbedState state, {
+    String language = 'en',
     DateTime? cachedAt,
   }) {
     if (mode == 'snapshot') {
@@ -821,7 +920,13 @@ final class ReportsEmbedSource {
       return _state(ReportsEmbedState.unavailable, reference);
     }
     final view = ReportView.fromJson(Map<String, dynamic>.from(rawView));
-    final page = DatasetPage.fromJson(Map<String, dynamic>.from(rawPage));
+    final parsedPage = DatasetPage.fromJson(Map<String, dynamic>.from(rawPage));
+    final page = _pageWithCachedTemplate(
+      parsedPage,
+      raw['resolved_visual_template'],
+      reference: reference,
+      language: language,
+    );
     if (view.project != reference.project ||
         view.report != reference.report ||
         view.dataset(reference.dataset) == null ||
@@ -838,6 +943,58 @@ final class ReportsEmbedSource {
       cachedAt: cachedAt,
       openInReportsUrl: reference.sourceUrl,
       complete: page.rows.length >= page.totalRows,
+    );
+  }
+
+  DatasetPage _pageWithCachedTemplate(
+    DatasetPage page,
+    Object? cachedTemplate, {
+    required ReportsCardReference reference,
+    required String language,
+  }) {
+    final binding = page.visual;
+    if (binding == null || cachedTemplate is! Map) return page;
+    VisualTemplate? resolved;
+    try {
+      if (cachedTemplate['project'] != reference.project ||
+          cachedTemplate['language'] != language ||
+          cachedTemplate['template_id'] != binding.template ||
+          cachedTemplate['version'] is! num ||
+          (cachedTemplate['version'] as num) % 1 != 0 ||
+          (cachedTemplate['version'] as num).toInt() != binding.version ||
+          cachedTemplate['definition'] is! Map) {
+        return page;
+      }
+      final definition = Map<String, dynamic>.from(
+        cachedTemplate['definition'] as Map,
+      );
+      final choice = ReportsTemplateChoice.fromJson(definition);
+      if (choice.templateId != binding.template ||
+          choice.version != binding.version) {
+        return page;
+      }
+      final template = VisualTemplate.fromJson(definition);
+      if (TemplateValidator.validate(
+        template,
+        binding,
+        page.descriptor,
+      ).isValid) {
+        resolved = template;
+      }
+    } on FormatException {
+      // Keep the binding and rows; the renderer will show its safe error body.
+    } on TypeError {
+      // Keep the binding and rows; the renderer will show its safe error body.
+    }
+    return DatasetPage(
+      descriptor: page.descriptor,
+      rows: page.rows,
+      offset: page.offset,
+      limit: page.limit,
+      totalRows: page.totalRows,
+      lineage: page.lineage,
+      visual: page.visual,
+      visualTemplate: resolved,
     );
   }
 

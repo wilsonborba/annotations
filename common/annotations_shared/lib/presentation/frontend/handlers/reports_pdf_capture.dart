@@ -47,6 +47,9 @@ Future<Uint8List> captureReportsPdfChart(
   if (!data.canRender || page == null) {
     throw StateError('Reports data is not available for export.');
   }
+  if (page.visual != null && page.visualTemplate == null) {
+    throw StateError('Reports visual template metadata is not available for export.');
+  }
   final overlay = Overlay.of(context, rootOverlay: true);
   final key = GlobalKey();
   final partial = !data.complete;
