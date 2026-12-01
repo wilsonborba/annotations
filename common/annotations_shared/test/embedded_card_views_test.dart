@@ -40,6 +40,30 @@ const _dataset = {
   },
 };
 
+const _monthlyBarTemplate = VisualTemplate(
+  templateId: 'monthly-bars',
+  version: 2,
+  kind: 'chart',
+  visual: 'horizontal_bar',
+  title: 'Monthly bars',
+  slots: [
+    TemplateSlot(
+      slotName: 'category',
+      role: 'dimension',
+      minCount: 1,
+      maxCount: 1,
+      acceptedTypes: ['string'],
+    ),
+    TemplateSlot(
+      slotName: 'value',
+      role: 'measure',
+      minCount: 1,
+      maxCount: 1,
+      acceptedTypes: ['integer'],
+    ),
+  ],
+);
+
 Widget _host(Widget child, {String locale = 'en'}) {
   final preferences = Preferences()..locale = locale;
   return AppScope(
@@ -88,6 +112,92 @@ void main() {
     expect(find.text('Monthly'), findsOneWidget);
     expect(find.byKey(const Key('reports-open-in-reports')), findsOneWidget);
     await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('bound Reports card renders its configured body in one outer frame', (
+    tester,
+  ) async {
+    final page = DatasetPage.fromJson({
+      ..._dataset,
+      'visual': {
+        'template': 'monthly-bars',
+        'version': 2,
+        'mapping': {
+          'category': ['month'],
+          'value': ['sales'],
+        },
+      },
+    });
+    final hydrated = DatasetPage(
+      descriptor: page.descriptor,
+      rows: page.rows,
+      offset: page.offset,
+      limit: page.limit,
+      totalRows: page.totalRows,
+      lineage: page.lineage,
+      visual: page.visual,
+      visualTemplate: _monthlyBarTemplate,
+    );
+    await tester.pumpWidget(
+      _host(
+        ReportsEmbedCard(
+          data: ReportsEmbedData(
+            state: ReportsEmbedState.readable,
+            reference: const ReportsCardReference(
+              project: 'public',
+              report: 'sales',
+              dataset: 'monthly',
+            ),
+            descriptor: hydrated.descriptor,
+            page: hydrated,
+          ),
+          loading: false,
+          snapshot: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(ChartFrame), findsOneWidget);
+    expect(find.byType(RankingBars), findsOneWidget);
+    expect(find.byType(DonutChart), findsNothing);
+  });
+
+  testWidgets('bound Reports card with missing template shows safe error body', (
+    tester,
+  ) async {
+    final page = DatasetPage.fromJson({
+      ..._dataset,
+      'visual': {
+        'template': 'monthly-bars',
+        'version': 2,
+        'mapping': {
+          'category': ['month'],
+          'value': ['sales'],
+        },
+      },
+    });
+    await tester.pumpWidget(
+      _host(
+        ReportsEmbedCard(
+          data: ReportsEmbedData(
+            state: ReportsEmbedState.readable,
+            reference: const ReportsCardReference(
+              project: 'public',
+              report: 'sales',
+              dataset: 'monthly',
+            ),
+            descriptor: page.descriptor,
+            page: page,
+          ),
+          loading: false,
+          snapshot: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(ChartFrame), findsOneWidget);
+    expect(find.text('Could not load chart'), findsOneWidget);
+    expect(find.byType(DonutChart), findsNothing);
   });
 
   testWidgets(
