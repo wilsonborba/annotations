@@ -17,6 +17,8 @@ import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.
 import 'package:annotations_shared/presentation/frontend/handlers/typed_note_handler.dart';
 import 'package:flutter_quill/flutter_quill.dart'
     show ChangeSource, QuillEditor;
+import 'package:annotations_shared/presentation/frontend/components/controls.dart'
+    show AppIconButton;
 import 'package:annotations_shared/presentation/frontend/widgets/typed/note_screen.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
@@ -1094,46 +1096,68 @@ void main() {
     }
   });
 
-  final review = Platform.environment['ANNOTATIONS_REVIEW_DIR'];
-  for (final (mode, brightness) in const [
-    ('light', Brightness.light),
-    ('dark', Brightness.dark),
-  ]) {
-    testWidgets('review images, $mode', skip: review == null, (tester) async {
-      Future<void> shot(String name) => expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('$review/phone_${name}_$mode.png'),
+  testWidgets('typed title and formatting toolbar stay bounded and separated', (
+    tester,
+  ) async {
+    for (final size in [phone, const Size(800, 1024), desktop]) {
+      await setWindow(tester, size);
+      final h = handlerFor(simpleTyped(), title: 'Photosynthesis');
+      await tester.pumpWidget(
+        host(NoteScreen(handler: h, profile: PlatformProfile.phone)),
       );
-      await setWindow(tester, phone);
-      for (final (name, make) in [
-        ('typed_editor', simpleTyped),
-        ('read_only_typed', complexTyped),
-        ('read_only_paper', studyNote),
-      ]) {
-        final h = handlerFor(make(), title: 'Photosynthesis');
-        await tester.pumpWidget(
-          host(
-            NoteScreen(
-              key: ValueKey(name),
-              handler: h,
-              profile: PlatformProfile.phone,
-            ),
-            brightness: brightness,
-          ),
+      await tester.pumpAndSettle();
+
+      final title = tester.getRect(find.byKey(const Key('typed-title')));
+      final toolbar = tester.getRect(find.byKey(const Key('typed-toolbar')));
+      expect(toolbar.top - title.bottom, greaterThanOrEqualTo(8));
+      expect(title.width, lessThanOrEqualTo(760));
+      expect(toolbar.width, lessThanOrEqualTo(600));
+      if (size == phone) {
+        final titleRow = tester.getRect(
+          find.byKey(const Key('typed-title-row')),
         );
-        await tester.pumpAndSettle();
-        await shot(name);
-        if (name == 'typed_editor') {
-          await tester.tap(find.byKey(const Key('typed-line-style')));
-          await tester.pumpAndSettle();
-          await shot('line_styles');
-          await tester.tapAt(const Offset(200, 700));
-          await tester.pumpAndSettle();
+        for (final key in ['typed-undo', 'typed-redo']) {
+          final action = find.byKey(Key(key));
+          expect(titleRow.overlaps(tester.getRect(action)), isTrue);
+          expect(
+            find.ancestor(
+              of: action,
+              matching: find.byKey(const Key('typed-toolbar')),
+            ),
+            findsNothing,
+          );
         }
-        await tester.pumpWidget(const SizedBox());
-        h.dispose();
-        await tester.pump(const Duration(seconds: 1));
+        final undo = find.byKey(const Key('typed-undo'));
+        final redo = find.byKey(const Key('typed-redo'));
+        expect(tester.widget<AppIconButton>(undo).onPressed, isNull);
+        expect(tester.widget<AppIconButton>(redo).onPressed, isNull);
+        final editorState =
+            tester.state<State<StatefulWidget>>(find.byType(TypedNoteEditor))
+                as dynamic;
+        final controller = editorState.typed.controller;
+        final original = controller.document.toPlainText() as String;
+        final insertAt = controller.document.length - 1;
+        controller.replaceText(insertAt, 0, ' history', null);
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(tester.widget<AppIconButton>(undo).onPressed, isNotNull);
+        expect(tester.widget<AppIconButton>(redo).onPressed, isNull);
+        await tester.tap(undo);
+        await tester.pump();
+        expect(editorState.typed.controller.document.toPlainText(), original);
+        expect(tester.widget<AppIconButton>(undo).onPressed, isNull);
+        expect(tester.widget<AppIconButton>(redo).onPressed, isNotNull);
+        await tester.tap(redo);
+        await tester.pump();
+        expect(
+          editorState.typed.controller.document.toPlainText(),
+          contains(' history'),
+        );
       }
-    });
-  }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await h.close();
+      h.dispose();
+    }
+  });
 }

@@ -755,7 +755,7 @@ void main() {
 
     expect(find.textContaining('Published typed source'), findsOneWidget);
     expect(find.byKey(const Key('editor-prepare-quiz')), findsOneWidget);
-    expect(find.text('Preparar quiz'), findsOneWidget);
+    expect(find.bySemanticsLabel('Preparar quiz'), findsOneWidget);
     expect(find.byKey(const Key('editor-export')), findsOneWidget);
     expect(fixture.workspaceStore.saveCalls, 1);
     expect(tester.takeException(), isNull);
@@ -772,7 +772,7 @@ void main() {
 
     expect(find.byType(NoteEditorPage), findsOneWidget);
     expect(find.byKey(const Key('editor-prepare-quiz')), findsOneWidget);
-    expect(find.text('Continuar quiz'), findsOneWidget);
+    expect(find.bySemanticsLabel('Continuar quiz'), findsOneWidget);
     expect(find.byKey(const Key('editor-export')), findsOneWidget);
     expect(find.textContaining('Public author'), findsNothing);
     expect(tester.takeException(), isNull);

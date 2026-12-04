@@ -1356,6 +1356,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
               child: LayoutBuilder(
                 builder: (context, constraints) {
+                  final useCompactActions = constraints.maxWidth < 480;
                   final useWrappedActions =
                       constraints.maxWidth < 720 ||
                       MediaQuery.textScalerOf(context).scale(14) > 14.5;
@@ -1379,13 +1380,22 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                         ).isAvailable(Feature.quizPreparation))
                       track(
                         'workspace.note.prepare_quiz',
-                        AppButton.primary(
-                          key: const Key('editor-prepare-quiz'),
-                          label: _note?.preparedStudyId == null
-                              ? context.tr('prepareQuiz')
-                              : context.tr('continueQuiz'),
-                          onPressed: _preparingQuiz ? null : _prepareQuiz,
-                        ),
+                        useCompactActions
+                            ? AppIconButton(
+                                key: const Key('editor-prepare-quiz'),
+                                icon: AppIcons.fileText,
+                                label: _note?.preparedStudyId == null
+                                    ? context.tr('prepareQuiz')
+                                    : context.tr('continueQuiz'),
+                                onPressed: _preparingQuiz ? null : _prepareQuiz,
+                              )
+                            : AppButton.primary(
+                                key: const Key('editor-prepare-quiz'),
+                                label: _note?.preparedStudyId == null
+                                    ? context.tr('prepareQuiz')
+                                    : context.tr('continueQuiz'),
+                                onPressed: _preparingQuiz ? null : _prepareQuiz,
+                              ),
                       ),
                     if (transcriptionEntryVisible)
                       track(
@@ -1412,6 +1422,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                           key: const Key('editor-export'),
                           label: context.tr('exportPdf'),
                           icon: AppIcons.download,
+                          iconOnly: useCompactActions,
                           onPressed: () async {
                             final exportGeneration = _openGeneration;
                             final exportHandler = handler;

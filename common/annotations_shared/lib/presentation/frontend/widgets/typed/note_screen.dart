@@ -328,6 +328,7 @@ class _TypedNoteEditorState extends State<TypedNoteEditor> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final paper = widget.paper;
+    final compactToolbar = MediaQuery.sizeOf(context).width < 720;
     return ColoredBox(
       color: c.page,
       child: SafeArea(
@@ -335,82 +336,139 @@ class _TypedNoteEditorState extends State<TypedNoteEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const Key('typed-title'),
-                      controller: title,
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                        color: c.text,
-                      ),
-                      decoration: InputDecoration(
-                        hintText: context.tr('noteTitle'),
-                        border: InputBorder.none,
-                      ),
-                      onChanged: paper.rename,
-                    ),
-                  ),
-                  SaveStateIndicator(
-                    state: paper.saveState,
-                    onRetry: paper.retrySave,
-                  ),
-                ],
-              ),
-            ),
-            ListenableBuilder(
-              listenable: Listenable.merge([typed, paper]),
-              builder: (context, _) => Container(
-                key: const Key('typed-toolbar'),
-                margin: const EdgeInsets.symmetric(horizontal: 8),
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: BorderRadius.circular(appPanelRadius),
-                  border: Border.all(color: c.border),
-                ),
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    AppMenuButton(
-                      key: const Key('typed-line-style'),
-                      icon: AppIcons.type,
-                      label: _styleLabel(context, typed.lineStyle),
-                      entries: [
-                        for (final s in TypedLineStyle.values)
-                          AppMenuEntry(
-                            key: Key('line-${s.name}'),
-                            label: _styleLabel(context, s),
-                            checked: typed.lineStyle == s,
-                            onSelected: () => typed.setLineStyle(s),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        key: const Key('typed-title-row'),
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              key: const Key('typed-title'),
+                              controller: title,
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w600,
+                                color: c.text,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: context.tr('noteTitle'),
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                disabledBorder: InputBorder.none,
+                                errorBorder: InputBorder.none,
+                                focusedErrorBorder: InputBorder.none,
+                              ),
+                              onChanged: paper.rename,
+                            ),
                           ),
-                      ],
-                    ),
-                    TextTools(
-                      format: typed.format,
-                      baseSize: typed.engine.style.fontSize ?? 16,
-                      settings: paper.settings,
-                      onToggle: typed.toggle,
-                      onSize: typed.size,
-                      onColor: typed.color,
-                      bare: true,
-                    ),
-                    AppIconButton(
-                      key: const Key('typed-undo'),
-                      icon: AppIcons.undo,
-                      label: context.tr('undo'),
-                      onPressed: paper.canUndo ? paper.undo : null,
-                    ),
-                    AppIconButton(
-                      key: const Key('typed-redo'),
-                      icon: AppIcons.redo,
-                      label: context.tr('redo'),
-                      onPressed: paper.canRedo ? paper.redo : null,
-                    ),
-                  ],
+                          if (compactToolbar)
+                            ListenableBuilder(
+                              listenable: paper,
+                              builder: (context, _) => Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AppIconButton(
+                                    key: const Key('typed-undo'),
+                                    icon: AppIcons.undo,
+                                    label: context.tr('undo'),
+                                    onPressed: paper.canUndo
+                                        ? paper.undo
+                                        : null,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  AppIconButton(
+                                    key: const Key('typed-redo'),
+                                    icon: AppIcons.redo,
+                                    label: context.tr('redo'),
+                                    onPressed: paper.canRedo
+                                        ? paper.redo
+                                        : null,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          const SizedBox(width: 8),
+                          SaveStateIndicator(
+                            state: paper.saveState,
+                            onRetry: paper.retrySave,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: ListenableBuilder(
+                          listenable: Listenable.merge([typed, paper]),
+                          builder: (context, _) => Container(
+                            key: const Key('typed-toolbar'),
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              color: c.surface,
+                              borderRadius: BorderRadius.circular(
+                                appPanelRadius,
+                              ),
+                              border: Border.all(color: c.border),
+                            ),
+                            child: Wrap(
+                              spacing: 4,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                AppMenuButton(
+                                  key: const Key('typed-line-style'),
+                                  icon: AppIcons.type,
+                                  label: _styleLabel(context, typed.lineStyle),
+                                  entries: [
+                                    for (final s in TypedLineStyle.values)
+                                      AppMenuEntry(
+                                        key: Key('line-${s.name}'),
+                                        label: _styleLabel(context, s),
+                                        checked: typed.lineStyle == s,
+                                        onSelected: () => typed.setLineStyle(s),
+                                      ),
+                                  ],
+                                ),
+                                TextTools(
+                                  format: typed.format,
+                                  baseSize: typed.engine.style.fontSize ?? 16,
+                                  settings: paper.settings,
+                                  onToggle: typed.toggle,
+                                  onSize: typed.size,
+                                  onColor: typed.color,
+                                  bare: true,
+                                ),
+                                if (!compactToolbar)
+                                  AppIconButton(
+                                    key: const Key('typed-undo'),
+                                    icon: AppIcons.undo,
+                                    label: context.tr('undo'),
+                                    onPressed: paper.canUndo
+                                        ? paper.undo
+                                        : null,
+                                  ),
+                                if (!compactToolbar)
+                                  AppIconButton(
+                                    key: const Key('typed-redo'),
+                                    icon: AppIcons.redo,
+                                    label: context.tr('redo'),
+                                    onPressed: paper.canRedo
+                                        ? paper.redo
+                                        : null,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

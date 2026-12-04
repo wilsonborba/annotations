@@ -25,6 +25,9 @@ class PlatformRelease {
     this.date,
     this.checksum,
     this.installCommand,
+    this.filename,
+    this.sizeBytes,
+    this.downloadUrl,
   });
 
   final String? version;
@@ -37,6 +40,11 @@ class PlatformRelease {
 
   /// The copy command that installs this release (Mac and Linux).
   final String? installCommand;
+
+  /// The validated public artifact metadata returned by the app release API.
+  final String? filename;
+  final int? sizeBytes;
+  final Uri? downloadUrl;
 
   bool get released => version != null;
 }
@@ -86,8 +94,8 @@ abstract final class LandingSettings {
   static const cloneCommand =
       'git clone https://github.com/wilsonborba/annotations.git';
 
-  /// Release facts per platform. iPhone and iPad are not available to the
-  /// public yet (X1); the other platforms have no v2 release yet.
+  /// Static release facts for previews and tests. Android and Linux
+  /// availability is loaded from the public release metadata API at runtime.
   static const releases = <DownloadPlatform, PlatformRelease>{
     DownloadPlatform.mac: PlatformRelease(),
     DownloadPlatform.linux: PlatformRelease(),
