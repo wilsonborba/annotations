@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -838,13 +839,34 @@ void main() {
         tester
             .widget<Text>(find.byKey(const Key('install-iphone-status')))
             .data,
-        'Not available to the public yet.',
+        'Native iPhone and iPad app builds are deferred to a future release.',
       );
-      for (final p in ['mac', 'linux', 'tablets', 'androidPhones']) {
+      expect(
+        tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
+        'The macOS app build is deferred for this release.',
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('install-tablets-status')))
+            .data,
+        'No Android tablet release yet. Native iPad app deferred.',
+      );
+      for (final p in ['linux', 'androidPhones']) {
         expect(
           tester.widget<Text>(find.byKey(Key('install-$p-status'))).data,
           'No public release yet.',
         );
+        expect(
+          tester
+              .widget<AppButton>(find.byKey(Key('install-$p-action')))
+              .onPressed,
+          isNull,
+        );
+      }
+      for (final p in ['mac', 'tablets', 'iphone']) {
+        final source = find.byKey(Key('install-$p-source'));
+        expect(source, findsOneWidget);
+        expect(tester.widget<AppLink>(source).label, 'Source on GitHub');
         expect(
           tester
               .widget<AppButton>(find.byKey(Key('install-$p-action')))
@@ -857,6 +879,159 @@ void main() {
       await tester.tap(find.byKey(const Key('install-mac-how')));
       await tester.pumpAndSettle();
       expect(find.text(translate('downloadTitle', 'en')), findsWidgets);
+    });
+
+    testWidgets('deferred platform source links use localized copy', (
+      tester,
+    ) async {
+      const locales = ['en', 'pt-BR', 'th'];
+      for (var index = 0; index < locales.length; index++) {
+        final locale = locales[index];
+        await open(tester, '/v1/home/download', locale: locale);
+        for (final entry in [
+          ('mac', 'statusMacDeferred'),
+          ('tablets', 'statusAndroidTabletNoRelease'),
+          ('iphone', 'statusIos'),
+        ]) {
+          expect(
+            tester
+                .widget<Text>(find.byKey(Key('install-${entry.$1}-status')))
+                .data,
+            landingStrings[entry.$2]![index],
+            reason: '${entry.$1} status in $locale',
+          );
+          final source = find.byKey(Key('install-${entry.$1}-source'));
+          expect(
+            source,
+            findsOneWidget,
+            reason: '${entry.$1} source in $locale',
+          );
+          expect(
+            tester.widget<AppLink>(source).label,
+            landingStrings['repoLink']![index],
+            reason: '${entry.$1} source label in $locale',
+          );
+        }
+      }
+    });
+
+    testWidgets(
+      'public Android and Linux metadata enable their artifact links',
+      (tester) async {
+        final requests = <String>[];
+        final service = fixtureService(
+          releaseHandler: (request) async {
+            requests.add(request.url.path);
+            final isAndroid = request.url.path == '/downloads/android';
+            return http.Response(
+              jsonEncode({
+                'available': true,
+                'version': isAndroid ? '2.4.0+1' : '2.4.0',
+                'filename': isAndroid
+                    ? 'annotations-2.4.0.apk'
+                    : 'annotations-linux-x64.tar.gz',
+                'size_bytes': isAndroid ? 4096 : 8192,
+                'sha256': isAndroid ? 'a' * 64 : 'b' * 64,
+                'download_path': isAndroid
+                    ? '/downloads/android/apk'
+                    : '/downloads/linux-x64/tar.gz',
+              }),
+              200,
+            );
+          },
+        );
+        await open(tester, '/v1/home/download', service: service);
+
+        expect(requests.toSet(), {
+          '/downloads/android',
+          '/downloads/linux-x64',
+        });
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('install-linux-status')))
+              .data,
+          'Available',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('install-tablets-status')))
+              .data,
+          'Android tablet app available. Native iPad app deferred.',
+        );
+        expect(
+          tester
+              .widget<AppButton>(find.byKey(const Key('install-linux-action')))
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          tester
+              .widget<AppButton>(
+                find.byKey(const Key('install-androidPhones-action')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          find.text('Version 2.4.0 · annotations-linux-x64.tar.gz'),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
+          'The macOS app build is deferred for this release.',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('install-iphone-status')))
+              .data,
+          'Native iPhone and iPad app builds are deferred to a future release.',
+        );
+      },
+    );
+
+    testWidgets('release lookup shows loading and service failure separately', (
+      tester,
+    ) async {
+      stillMotion(tester);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1300, 1000);
+      addTearDown(tester.view.reset);
+      final pending = Completer<http.Response>();
+      final service = fixtureService(releaseHandler: (_) => pending.future);
+      await tester.pumpWidget(
+        AnnotationsApp(
+          trackingEnabled: false,
+          initialLocation: '/v1/home/download',
+          service: service,
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Checking for the current release…'), findsWidgets);
+      expect(
+        tester
+            .widget<AppButton>(find.byKey(const Key('install-linux-action')))
+            .onPressed,
+        isNull,
+      );
+
+      pending.complete(http.Response('{}', 503));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('install-linux-status'))).data,
+        'Release availability could not be checked.',
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('install-tablets-status')))
+            .data,
+        'Android tablet availability could not be checked. Native iPad app deferred.',
+      );
+      expect(
+        tester
+            .widget<AppButton>(find.byKey(const Key('install-linux-action')))
+            .onPressed,
+        isNull,
+      );
     });
 
     testWidgets('copying the address and the source command', (tester) async {
@@ -897,11 +1072,20 @@ void main() {
         bare(
           const DownloadPage(
             releases: {
+              DownloadPlatform.mac: PlatformRelease(
+                version: '2.0.0',
+                date: '2026-12-01',
+                installCommand: 'install-mac.sh',
+              ),
               DownloadPlatform.linux: PlatformRelease(
                 version: '2.0.0',
                 date: '2026-12-01',
                 checksum: 'abc123',
                 installCommand: 'sh install.sh',
+              ),
+              DownloadPlatform.android: PlatformRelease(
+                version: '2.0.0',
+                date: '2026-12-01',
               ),
             },
           ),
@@ -934,7 +1118,17 @@ void main() {
         tester
             .widget<AppButton>(find.byKey(const Key('install-mac-action')))
             .onPressed,
-        isNull,
+        isNotNull,
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
+        'Available',
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('install-tablets-status')))
+            .data,
+        'Android tablet app available. Native iPad app deferred.',
       );
     });
   });

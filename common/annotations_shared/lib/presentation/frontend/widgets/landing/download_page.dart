@@ -14,9 +14,9 @@ import 'landing_sections.dart';
 /// 2026-11-20): the install block of every platform with its status, its
 /// steps and its copy command, the public source and the update steps.
 class DownloadPage extends StatelessWidget {
-  const DownloadPage({super.key, this.releases = LandingSettings.releases});
+  const DownloadPage({super.key, this.releases});
 
-  final Map<DownloadPlatform, PlatformRelease> releases;
+  final Map<DownloadPlatform, PlatformRelease>? releases;
 
   @override
   Widget build(BuildContext context) {
