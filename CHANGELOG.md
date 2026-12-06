@@ -1,4 +1,4 @@
-## [unreleased]
+## [2.0.0] - 2026-12-06
 
 ### 🚀 Features
 
@@ -58,7 +58,29 @@
 - Add Certifications browser continuation adapter
 - *(notes)* Prepare and resume selected quiz sources
 - *(instant)* Integrate reviewed room editor and sharing fixes (#44)
+- *(ui)* Export dialog with print preview, preflight and PDF or ZIP save, work in progress (#42)
+- *(export)* Recover print preview WIP
+- Add Reports embed data adapters
+- *(export)* Embed authorized Reports charts in PDF
 - *(notes)* Add saved quiz card on browser return
+- *(ui)* Render Reports and task note cards
+- *(quiz)* Consume owner summaries in cards and exports
+- *(reports)* Add owner-scoped catalog embeds
+- *(reports)* Create chart cards from attached tables
+- *(reports)* Import bounded xlsx chart sources
+- *(notes)* Attach existing tasks to paper cards
+- *(notes)* Create task cards from note editor
+- Add transcription API and model download core
+- Persist mandatory transcription feedback retries (#45)
+- *(transcription)* Coordinate durable local runs
+- *(transcription)* Add local review flow
+- *(notes)* Add explicit content job review
+- *(notes)* Reconcile saved prepared quiz on return
+- *(study)* Show typed source in editor
+- *(ui)* Add copy actions beside QR links
+- *(notes)* Compact narrow full writer controls
+- *(reports)* Hydrate bound templates in Notes
+- *(landing)* Expose verified Android and Linux releases
 
 ### 🐛 Bug Fixes
 
@@ -115,12 +137,90 @@
 - Stop room file selection when disconnected
 - Close instant room failure and edit gates
 - Report disabled room edits as editor rejections
+- *(export)* Validate representations and report placeholders
+- *(export)* Restrict typed pair discovery
+- *(export)* Draw Original strokes and shapes from their stored outlines (#42)
+- *(export)* Say 1 page, not 1 pages, under the preview (#42)
+- *(export)* Print free text at the editor size and place (#42)
+- *(export)* An untitled note prints its title in the interface language (#42)
+- *(export)* Measure and style native PDF text per span (#42)
+- Enforce Reports reference and cache identity
+- *(export)* Capture Reports charts above opaque routes
+- *(export)* Fix the Reports capture viewport
 - *(account)* Guard browser session response races
 - *(account)* Discard stale private list results
 - *(account)* Reset private list on account replacement
 - *(account)* Verify exchange session after identity check
 - *(account)* Bind notes to verified session revision
 - *(notes)* Integrate reviewed account guard and saved quiz return (#38, #51)
+- *(export)* Declare archive as a direct dependency
+- *(export)* Keep partial chart captions on print theme
+- *(export)* Preserve typed list, table, and figure captions
+- *(pdf)* Preserve referenced note content in exports
+- *(export)* Preserve large and referenced note items
+- *(export)* Fit visual previews and tall ink
+- *(export)* Preserve oversized original content
+- *(export)* Render oversized originals proportionally
+- *(export)* Pad oversized ink previews
+- *(export)* Fence account changes and native saves
+- *(export)* Keep first oversized unit with title
+- *(ios)* Preserve export filename in picker
+- *(notes)* Load saved quiz summaries in readers
+- *(notes)* Finalize quiz reader guards
+- *(export)* Guard context after async entry checks
+- *(reports)* Distinguish published template versions
+- *(notes)* Show embedded cards in read-only views
+- *(notes)* Scope public embedded cards and refresh references
+- *(reports)* Preserve create intent across retries
+- *(notes)* Paginate owner task card picker
+- *(notes)* Guard task picker during pending retry
+- *(reader)* Bound QR dialog and hide restricted embeds
+- *(transcription)* Bind local runs and allow empty feedback
+- *(transcription)* Stream cloud results and parse resumed drafts
+- *(content-jobs)* Stream resumed progress events
+- *(content-jobs)* Scope persistence to verified owner
+- *(content-jobs)* Cancel stale event response bodies
+- *(tasks)* Localize create dialog title
+- *(transcription)* Persist feedback with corrections
+- *(ui)* Carry approved photo-free landing into V2 (#53)
+- *(content-jobs)* Retain terminal and upload recovery state
+- *(transcription)* Fail closed on stale source review
+- *(transcription)* Restore retryable feedback drafts
+- *(content-jobs)* Fence terminal result projections
+- *(content-jobs)* Preserve handled terminal results
+- *(transcription)* Protect typed notes across owners
+- *(transcription)* Serialize typed owner acceptance
+- *(transcription)* Fence source revisions at typed save
+- *(notes)* Replace phone device collage with drawn notes
+- *(notes)* Label mobile showcase scenes
+- *(notes)* Size docked toolbar clearance
+- *(i18n)* Reconcile study-source labels after integration
+- *(tracking)* Include the handwriting review entry action
+- *(study)* Refresh source status without build-phase state
+- *(study)* Verify the typed source document before linking
+- *(study)* Show source on original handwritten notes
+- *(notes)* Preserve edits before opening study source
+- *(notes)* Preserve study source in read-only views
+- Preserve Notes view center on rotation
+- Preserve Notes view center across resizes
+- Separate internal My notes navigation
+- Classify My notes shell by matched route
+- Wrap note editor actions on narrow screens
+- *(branding)* Use Asodya launcher icons across native apps
+- *(installer)* Validate desktop launcher paths and rollback
+- *(installer)* Add Android release package workflow
+- *(installer)* Validate staged Android package
+- *(linux)* Track Krilla source and lock inputs
+- *(notes)* Constrain sign-in and content review layouts
+- *(notes)* Keep review actions compact on full writers
+- *(auth)* Resolve unavailable installed session storage
+- *(paper)* Keep narrow focus exit compact
+- *(paper)* Keep focus controls in compact row
+- *(paper)* Preserve expand in typed focus
+- *(annotations#38)* Align task card selection bounds
+- *(annotations)* Measure task cards during resize
+- *(annotations)* Defer task geometry notifications
+- *(account)* Recheck replacement CSRF session
 
 ### 💼 Other
 
@@ -182,12 +282,32 @@
 - Compact language switch for narrow app bar
 - Accept reviewed responsive navigation and locale coverage
 - Add readable public note and room QR sharing controls (#65)
+- Align Notes print export with accepted main
 - Integrate verified account session guard
+- Carry verified browser session guard into export topic
+- Align print export with accepted annotations main
+- Include frozen #42 export foundation
+- Align annotations #52 with accepted main
+- *(export)* Include visible previews in quiz summary topic
+- Integrate saved quiz summary card consumer
+- Include existing Notes 45 feedback support
+- *(notes)* Combine reviewed cards and owner-scoped helpers
+- Include transcription feedback durability fixes
+- Include approved photo-free landing update
+- Combine transcription owner and revision protections
+- Carry approved mobile illustration requirements
+- Include prepared-study promotion service
+- Retain toolbar sizing after child layout changes
+- Combine study-source metadata with transcription persistence
+- Combine reviewed QR sharing with internal navigation
+- Compose reviewed installed app branding and installer
 
 ### 🚜 Refactor
 
 - *(workspace)* Split the app into apps/cloud, apps/local and common/annotations_shared
 - *(ui)* One join link for the Instant room (#44)
+- *(export)* Keep padded bounds explicit
+- Keep SQLite note store Dart-only
 
 ### 📚 Documentation
 
@@ -214,6 +334,7 @@
 - *(changelog)* Record installed workspace and verified session isolation
 - *(changelog)* Record browser storage build fix (#69)
 - *(changelog)* Record reviewed Instant room delivery
+- *(changelog)* Record reviewed account and quiz return fixes
 
 ### ⚡ Performance
 
@@ -222,6 +343,9 @@
 ### 🎨 Styling
 
 - Format integrated writer shell
+- *(export)* Format merged editor controls
+- *(notes)* Resolve composed layout analysis findings
+- *(notes)* Brace status panel condition
 
 ### 🧪 Testing
 
@@ -239,14 +363,41 @@
 - Scope QR dialog label assertion
 - Cover stale prepared handoff cancellation
 - Make prepared editor race fixtures explicit
+- *(export)* Cover report preflight and save picker errors
+- *(export)* Cover unavailable report preflight
+- *(annotations)* Prove paired report chart PDF export
+- Prove paired Reports PDF artifact flow
 - *(notes)* Prepare account and quiz return integration review
+- *(export)* Cover Thai text with Reports images
+- *(export)* Compare Thai marks with native PDF
+- *(export)* Verify reference companion archive bytes
+- *(export)* Forward preview mapper arguments
+- *(export)* Forward summary mapper arguments
+- *(export)* Forward preview mapper arguments
+- *(export)* Verify oversized fallback companions
+- *(paper)* Align references with approved toolbar clearance
+- *(notes)* Refresh paper goldens after toolbar clearance
+- *(notes)* Verify source revalidation after study creation
+- *(installer)* Exercise link rejection on valid bundle
+- Expect Notes61 schema version 7
+- *(notes)* Verify owner layout corrections
+- *(notes)* Capture with normal shadows
+- *(notes)* Enable normal shadows before capture rendering
+- *(notes)* Repaint captures before restoring shadow setting
+- *(annotations#38)* Import task card loading widget
+- *(annotations#38)* Match captured task card fixture
+- *(annotations#38)* Use additive overlap selection
+- *(annotations)* Align task-card resize fixture
+- *(annotations)* Refresh task-card resize geometry
+- *(annotations)* Resize standalone task card
+- *(account)* Keep stale notes response pending in race
 
 ### ⚙️ Miscellaneous Tasks
 
 - *(test)* Format contract files and fix backend references/content_jobs text rule
 - *(changelog)* Record public reader and QR sharing
 - *(changelog)* Record prepared quiz handoff
-
+- *(review)* Compose studied-note source navigation candidate
 ## [1.1.0] - 2026-10-26
 
 ### 🚀 Features

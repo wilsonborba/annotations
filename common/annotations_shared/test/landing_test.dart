@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:annotations_shared/app.dart';
 import 'package:annotations_shared/core/landing_settings.dart';
@@ -32,19 +34,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'design_goldens_test.dart' show loadAppFonts;
 import 'fixtures.dart';
 
-/// The landing pages and their photos (annotations#53 redesign: at most
-/// three photos on the whole site, from the allowed set).
-const pages = {
-  '/v1/home': <String>[],
-  '/v1/home/features': <String>[],
-  '/v1/home/how-it-works': <String>[],
-  '/v1/home/engineering': ['E02'],
-  '/v1/home/download': <String>[],
-};
-
-/// The allowed photo slots (owner direction 2026-11-20): the stickers, the
-/// library shelves, a computer in use.
-const allowedPhotos = {'E02', 'F15', 'O09'};
+/// The landing pages. The site has no photographs (owner, 2026-11-24).
+const pages = [
+  '/v1/home',
+  '/v1/home/features',
+  '/v1/home/how-it-works',
+  '/v1/home/engineering',
+  '/v1/home/download',
+];
 
 /// Turns on reduced motion for one test: the hero marks stay still and the
 /// showcase does not move, so pumpAndSettle can settle.
@@ -322,7 +319,7 @@ void main() {
     final unbreakable = <String>{};
     for (final locale in ['en', 'pt-BR', 'th']) {
       for (final width in [390.0, 768.0, 1001.0, 1300.0]) {
-        for (final route in pages.keys) {
+        for (final route in pages) {
           await open(tester, route, width: width, locale: locale);
           expect(
             tester.takeException(),
@@ -347,21 +344,53 @@ void main() {
     expect(unbreakable, isEmpty);
   });
 
-  testWidgets('at most three photos, only allowed ones, none of people', (
+  testWidgets('no photographs and no internet images on the site', (
     tester,
   ) async {
-    expect(landingImages.length, lessThanOrEqualTo(3));
-    expect(allowedPhotos.containsAll(landingImages.keys), isTrue);
-    for (final MapEntry(key: route, value: ids) in pages.entries) {
+    // The image folder holds only the logo and the app's own screenshots.
+    final files = Directory(
+      'lib/presentation/frontend/assets/images',
+    ).listSync().map((f) => f.uri.pathSegments.last).toSet();
+    expect(
+      files.where(
+        (f) =>
+            f != 'asodya_logo.png' &&
+            !RegExp(r'^showcase_[a-z]+_(light|dark)\.webp$').hasMatch(f),
+      ),
+      isEmpty,
+    );
+    // The licence manifest lists no photo.
+    final manifest = File(
+      'lib/presentation/frontend/assets/image_sources.md',
+    ).readAsStringSync();
+    expect(manifest.contains('|'), isFalse);
+    expect(manifest.contains('http'), isFalse);
+    // No page shows an image other than the logo and the app screenshots.
+    for (final route in pages) {
       await open(tester, route);
-      for (final id in landingImages.keys) {
+      for (final element in find.byType(Image).evaluate()) {
+        final image = (element.widget as Image).image;
+        final name = switch (image) {
+          AssetImage(:final assetName) => assetName,
+          ExactAssetImage(:final assetName) => assetName,
+          _ => '$image',
+        };
         expect(
-          find.byKey(Key('image-$id')),
-          ids.contains(id) ? findsOneWidget : findsNothing,
-          reason: '$route $id',
+          name.endsWith('asodya_logo.png') || name.contains('/showcase_'),
+          isTrue,
+          reason: '$route $name',
         );
       }
     }
+    // Engineering "Open source" is drawn in code.
+    await open(tester, '/v1/home/engineering');
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('art-open-source')),
+        matching: find.byKey(const Key('sketch-openSource')),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the state images are drawn and sit above their messages', (
@@ -601,7 +630,7 @@ void main() {
     testWidgets('one strong purple action per page; it is Download here', (
       tester,
     ) async {
-      for (final route in pages.keys) {
+      for (final route in pages) {
         await open(tester, route);
         expect(primaryButtons(tester), 1, reason: route);
       }
@@ -620,9 +649,11 @@ void main() {
     Future<ProductShowcaseState> pumpShowcase(
       WidgetTester tester, {
       bool still = false,
+      double width = 1300,
+      double height = 1200,
     }) async {
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1300, 1200);
+      tester.view.physicalSize = Size(width, height);
       addTearDown(tester.view.reset);
       if (still) stillMotion(tester);
       await tester.pumpWidget(
@@ -645,6 +676,78 @@ void main() {
       final phone = tester.getRect(find.byKey(const Key('phone-frame')));
       expect(window.overlaps(phone), isTrue);
       expect(phone.right, greaterThan(window.right));
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+      'phone uses a full-width drawn note animation, not device shots',
+      (tester) async {
+        final showcase = await pumpShowcase(tester, width: 390, height: 844);
+        expect(find.byKey(const Key('sketch-notes')), findsOneWidget);
+        expect(find.byKey(const Key('window-mac')), findsNothing);
+        expect(find.byKey(const Key('phone-frame')), findsNothing);
+        expect(find.byKey(const Key('showcase-switch')), findsNothing);
+        expect(find.byType(Image), findsNothing);
+        final notesSemantics = tester.widget<Semantics>(
+          find
+              .ancestor(
+                of: find.byKey(const Key('sketch-notes')),
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Semantics &&
+                      widget.properties.label?.isNotEmpty == true,
+                ),
+              )
+              .first,
+        );
+        expect(notesSemantics.properties.image, isTrue);
+        expect(
+          notesSemantics.properties.label,
+          translate('modeNotesTitle', 'en'),
+        );
+        expect(
+          tester.getSize(find.byKey(const Key('sketch-notes'))).width,
+          390,
+        );
+        await tester.pump(const Duration(seconds: 2));
+        expect(showcase.platform, ShowcasePlatform.linux);
+        expect(find.byKey(const Key('sketch-writing')), findsOneWidget);
+        expect(find.byType(Image), findsNothing);
+        final writingSemantics = tester.widget<Semantics>(
+          find
+              .ancestor(
+                of: find.byKey(const Key('sketch-writing')),
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Semantics &&
+                      widget.properties.label?.isNotEmpty == true,
+                ),
+              )
+              .first,
+        );
+        expect(writingSemantics.properties.image, isTrue);
+        expect(
+          writingSemantics.properties.label,
+          translate('featureF02Title', 'en'),
+        );
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets('phone illustration stays still under reduced motion', (
+      tester,
+    ) async {
+      final showcase = await pumpShowcase(
+        tester,
+        still: true,
+        width: 390,
+        height: 844,
+      );
+      await tester.pump(const Duration(seconds: 10));
+      expect(showcase.platform, ShowcasePlatform.mac);
+      expect(find.byKey(const Key('sketch-notes')), findsOneWidget);
+      expect(find.byKey(const Key('sketch-writing')), findsNothing);
+      expect(find.byType(Image), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -736,13 +839,34 @@ void main() {
         tester
             .widget<Text>(find.byKey(const Key('install-iphone-status')))
             .data,
-        'Not available to the public yet.',
+        'Native iPhone and iPad app builds are deferred to a future release.',
       );
-      for (final p in ['mac', 'linux', 'tablets', 'androidPhones']) {
+      expect(
+        tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
+        'The macOS app build is deferred for this release.',
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('install-tablets-status')))
+            .data,
+        'No Android tablet release yet. Native iPad app deferred.',
+      );
+      for (final p in ['linux', 'androidPhones']) {
         expect(
           tester.widget<Text>(find.byKey(Key('install-$p-status'))).data,
           'No public release yet.',
         );
+        expect(
+          tester
+              .widget<AppButton>(find.byKey(Key('install-$p-action')))
+              .onPressed,
+          isNull,
+        );
+      }
+      for (final p in ['mac', 'tablets', 'iphone']) {
+        final source = find.byKey(Key('install-$p-source'));
+        expect(source, findsOneWidget);
+        expect(tester.widget<AppLink>(source).label, 'Source on GitHub');
         expect(
           tester
               .widget<AppButton>(find.byKey(Key('install-$p-action')))
@@ -755,6 +879,159 @@ void main() {
       await tester.tap(find.byKey(const Key('install-mac-how')));
       await tester.pumpAndSettle();
       expect(find.text(translate('downloadTitle', 'en')), findsWidgets);
+    });
+
+    testWidgets('deferred platform source links use localized copy', (
+      tester,
+    ) async {
+      const locales = ['en', 'pt-BR', 'th'];
+      for (var index = 0; index < locales.length; index++) {
+        final locale = locales[index];
+        await open(tester, '/v1/home/download', locale: locale);
+        for (final entry in [
+          ('mac', 'statusMacDeferred'),
+          ('tablets', 'statusAndroidTabletNoRelease'),
+          ('iphone', 'statusIos'),
+        ]) {
+          expect(
+            tester
+                .widget<Text>(find.byKey(Key('install-${entry.$1}-status')))
+                .data,
+            landingStrings[entry.$2]![index],
+            reason: '${entry.$1} status in $locale',
+          );
+          final source = find.byKey(Key('install-${entry.$1}-source'));
+          expect(
+            source,
+            findsOneWidget,
+            reason: '${entry.$1} source in $locale',
+          );
+          expect(
+            tester.widget<AppLink>(source).label,
+            landingStrings['repoLink']![index],
+            reason: '${entry.$1} source label in $locale',
+          );
+        }
+      }
+    });
+
+    testWidgets(
+      'public Android and Linux metadata enable their artifact links',
+      (tester) async {
+        final requests = <String>[];
+        final service = fixtureService(
+          releaseHandler: (request) async {
+            requests.add(request.url.path);
+            final isAndroid = request.url.path == '/downloads/android';
+            return http.Response(
+              jsonEncode({
+                'available': true,
+                'version': isAndroid ? '2.4.0+1' : '2.4.0',
+                'filename': isAndroid
+                    ? 'annotations-2.4.0.apk'
+                    : 'annotations-linux-x64.tar.gz',
+                'size_bytes': isAndroid ? 4096 : 8192,
+                'sha256': isAndroid ? 'a' * 64 : 'b' * 64,
+                'download_path': isAndroid
+                    ? '/downloads/android/apk'
+                    : '/downloads/linux-x64/tar.gz',
+              }),
+              200,
+            );
+          },
+        );
+        await open(tester, '/v1/home/download', service: service);
+
+        expect(requests.toSet(), {
+          '/downloads/android',
+          '/downloads/linux-x64',
+        });
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('install-linux-status')))
+              .data,
+          'Available',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('install-tablets-status')))
+              .data,
+          'Android tablet app available. Native iPad app deferred.',
+        );
+        expect(
+          tester
+              .widget<AppButton>(find.byKey(const Key('install-linux-action')))
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          tester
+              .widget<AppButton>(
+                find.byKey(const Key('install-androidPhones-action')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          find.text('Version 2.4.0 · annotations-linux-x64.tar.gz'),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
+          'The macOS app build is deferred for this release.',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('install-iphone-status')))
+              .data,
+          'Native iPhone and iPad app builds are deferred to a future release.',
+        );
+      },
+    );
+
+    testWidgets('release lookup shows loading and service failure separately', (
+      tester,
+    ) async {
+      stillMotion(tester);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1300, 1000);
+      addTearDown(tester.view.reset);
+      final pending = Completer<http.Response>();
+      final service = fixtureService(releaseHandler: (_) => pending.future);
+      await tester.pumpWidget(
+        AnnotationsApp(
+          trackingEnabled: false,
+          initialLocation: '/v1/home/download',
+          service: service,
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Checking for the current release…'), findsWidgets);
+      expect(
+        tester
+            .widget<AppButton>(find.byKey(const Key('install-linux-action')))
+            .onPressed,
+        isNull,
+      );
+
+      pending.complete(http.Response('{}', 503));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('install-linux-status'))).data,
+        'Release availability could not be checked.',
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('install-tablets-status')))
+            .data,
+        'Android tablet availability could not be checked. Native iPad app deferred.',
+      );
+      expect(
+        tester
+            .widget<AppButton>(find.byKey(const Key('install-linux-action')))
+            .onPressed,
+        isNull,
+      );
     });
 
     testWidgets('copying the address and the source command', (tester) async {
@@ -795,11 +1072,20 @@ void main() {
         bare(
           const DownloadPage(
             releases: {
+              DownloadPlatform.mac: PlatformRelease(
+                version: '2.0.0',
+                date: '2026-12-01',
+                installCommand: 'install-mac.sh',
+              ),
               DownloadPlatform.linux: PlatformRelease(
                 version: '2.0.0',
                 date: '2026-12-01',
                 checksum: 'abc123',
                 installCommand: 'sh install.sh',
+              ),
+              DownloadPlatform.android: PlatformRelease(
+                version: '2.0.0',
+                date: '2026-12-01',
               ),
             },
           ),
@@ -832,7 +1118,17 @@ void main() {
         tester
             .widget<AppButton>(find.byKey(const Key('install-mac-action')))
             .onPressed,
-        isNull,
+        isNotNull,
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
+        'Available',
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('install-tablets-status')))
+            .data,
+        'Android tablet app available. Native iPad app deferred.',
       );
     });
   });
@@ -1002,7 +1298,7 @@ void main() {
     tester,
   ) async {
     for (final theme in ['light', 'dark']) {
-      for (final route in pages.keys) {
+      for (final route in pages) {
         await open(tester, route, theme: theme);
         // Purple: the page's one main action.
         expect(primaryButtons(tester), 1, reason: '$route $theme');
@@ -1088,9 +1384,9 @@ void main() {
     final title = tester.getTopLeft(
       find.text(translate('engSourceTitle', 'en')),
     );
-    final image = tester.getTopLeft(find.byKey(const Key('image-E02')));
+    final image = tester.getTopLeft(find.byKey(const Key('art-open-source')));
     expect(image.dy, greaterThan(title.dy));
-    expect(tester.getSize(find.byKey(const Key('image-E02'))).width, 350);
+    expect(tester.getSize(find.byKey(const Key('art-open-source'))).width, 350);
   });
 
   testWidgets('training notice links Terms and Privacy on two pages', (
@@ -1147,7 +1443,7 @@ void main() {
     ]);
     expect(
       tester.getTopLeft(find.byKey(const Key('footer-content'))).dx,
-      tester.getTopLeft(find.byKey(const Key('image-E02'))).dx,
+      tester.getTopLeft(find.byKey(const Key('art-open-source'))).dx,
     );
   });
 
@@ -1192,7 +1488,7 @@ void main() {
       caseSensitive: false,
     );
     for (final locale in ['en', 'pt-BR', 'th']) {
-      for (final route in pages.keys) {
+      for (final route in pages) {
         await open(tester, route, locale: locale);
         for (final text in texts(tester)) {
           expect(forbidden.hasMatch(text), isFalse, reason: '$route: $text');

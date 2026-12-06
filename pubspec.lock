@@ -809,10 +809,10 @@ packages:
     dependency: transitive
     description:
       name: reports_view
-      sha256: "73ee52a53e0d5ce4af8ff6f6197276fba940f77b711f8027b8f073e3446cec32"
+      sha256: c5e4f42af08689095852037bd0a10d5ba1d78f6399b5e9485eee33472b0808f2
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.0"
+    version: "0.3.0"
   rxdart:
     dependency: transitive
     description:

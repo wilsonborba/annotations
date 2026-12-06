@@ -82,6 +82,10 @@ class AppButton extends StatelessWidget {
 
   /// An icon after the label, for forward navigation.
   final AppIconData? trailingIcon;
+
+  /// Render this action with the existing icon-only control and its accessible
+  /// label. Used for compact mobile actions that already have an icon.
+  final bool iconOnly;
   const AppButton({
     super.key,
     required this.label,
@@ -89,6 +93,7 @@ class AppButton extends StatelessWidget {
     this.kind = AppButtonKind.secondary,
     this.icon,
     this.trailingIcon,
+    this.iconOnly = false,
   });
 
   const AppButton.primary({
@@ -97,6 +102,7 @@ class AppButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.trailingIcon,
+    this.iconOnly = false,
   }) : kind = AppButtonKind.primary;
 
   const AppButton.subtle({
@@ -105,6 +111,7 @@ class AppButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.trailingIcon,
+    this.iconOnly = false,
   }) : kind = AppButtonKind.subtle;
 
   const AppButton.danger({
@@ -113,10 +120,15 @@ class AppButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.trailingIcon,
+    this.iconOnly = false,
   }) : kind = AppButtonKind.danger;
 
   @override
   Widget build(BuildContext context) {
+    if (iconOnly) {
+      assert(icon != null, 'An icon-only action needs an icon.');
+      return AppIconButton(icon: icon!, label: label, onPressed: onPressed);
+    }
     final theme = Theme.of(context);
     return _Focusable(
       child: TextButton(

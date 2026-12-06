@@ -8,6 +8,8 @@ import 'package:annotations_shared/dal/remote/fernet_token.dart';
 import 'package:annotations_shared/domain/services/account_service.dart';
 import 'package:annotations_shared/domain/services/my_notes_service.dart';
 import 'package:annotations_shared/presentation/frontend/components/controls.dart';
+import 'package:annotations_shared/presentation/frontend/components/shell.dart'
+    show tabsMenuWidth;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -92,7 +94,12 @@ class FakeGateway {
         });
         final heldResponse = holdNextNotesResponse;
         holdNextNotesResponse = null;
-        return heldResponse == null ? response : heldResponse.future;
+        return heldResponse == null
+            ? response
+            : heldResponse.future.then((result) {
+                calls.add('NOTES_RESPONSE_RELEASED');
+                return result;
+              });
     }
     return json({'detail': 'Not Found'}, 404);
   }
@@ -540,6 +547,46 @@ void main() {
   });
 
   group('My notes', () {
+    testWidgets('internal notes keeps app actions without landing navigation', (
+      tester,
+    ) async {
+      for (final (width, route) in [
+        (390.0, '/v1/me/notes'),
+        (820.0, '/v1/me/notes/?filter=recent'),
+        (1440.0, '/v1/me/notes?filter=recent'),
+      ]) {
+        final g = signedIn();
+        await openApp(tester, g, route, width: width);
+        expect(location(tester), startsWith('/v1/me/notes'));
+        expect(find.byKey(const Key('account-avatar')), findsOneWidget);
+        expect(find.byKey(const Key('language-switch')), findsOneWidget);
+        expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
+        expect(find.byKey(const Key('tab-tabOverview')), findsNothing);
+        expect(find.byKey(const Key('tab-tabFeatures')), findsNothing);
+
+        if (width >= tabsMenuWidth) {
+          expect(find.byKey(const Key('bar-notes')), findsOneWidget);
+          expect(find.byKey(const Key('bar-instant')), findsOneWidget);
+          expect(find.byKey(const Key('tabs-menu')), findsNothing);
+        } else {
+          await tester.tap(find.byKey(const Key('tabs-menu')));
+          await tester.pumpAndSettle();
+          for (final key in [
+            'menu-tabOverview',
+            'menu-tabFeatures',
+            'menu-tabHowItWorks',
+            'menu-tabEngineering',
+            'menu-tabDownload',
+          ]) {
+            expect(find.byKey(Key(key)), findsNothing, reason: '$width px');
+          }
+          expect(find.byKey(const Key('menu-barNotes')), findsOneWidget);
+          expect(find.byKey(const Key('menu-barInstant')), findsOneWidget);
+        }
+        expect(g.count('GET /user/info/v1/'), 1);
+      }
+    });
+
     testWidgets('lists the notes read only, Untitled until named', (
       tester,
     ) async {
@@ -595,12 +642,19 @@ void main() {
       g.holdNextNotesResponse = delayed;
       await openApp(tester, g, '/v1/me/notes', settle: false);
       await tester.pump();
-      await tester.idle();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
       await tester.pump();
+      expect(g.count('GET /user/info/v1/'), 1);
       expect(g.count('GET /apps/annotations/v1/me/notes'), 1);
       expect(find.byKey(const Key('my-notes-loading')), findsOneWidget);
+      expect(g.holdNextNotesResponse, isNull, reason: 'the A request is held');
+      expect(find.text('A private note'), findsNothing);
+      final oldGuard = g.account.captureSessionGuard();
 
       g.cookies['csrf'] = 'csrf-b';
+      expect(g.account.isCurrentSession(oldGuard), isFalse);
       g.email = 'bea@example.com';
       g.notes = [
         {
@@ -624,9 +678,15 @@ void main() {
           'sync_cursor': 'old-a',
         }),
       );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
       await tester.pump();
       expect(find.text('A private note'), findsNothing);
       await tester.pumpAndSettle();
+      expect(g.calls, contains('NOTES_RESPONSE_RELEASED'));
+      expect(g.calls, contains('GET /user/info/v1/'));
+      expect(g.account.email, 'bea@example.com');
       expect(find.text('B private note'), findsOneWidget);
       expect(find.text('A private note'), findsNothing);
     });

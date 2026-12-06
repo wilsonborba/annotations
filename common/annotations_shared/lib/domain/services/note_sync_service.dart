@@ -4,8 +4,11 @@ import 'dart:io';
 import '../models/local_note.dart';
 import '../models/note_document.dart';
 import '../../dal/remote/api_adapter.dart';
+import 'installed_account.dart';
 import 'local_note_store.dart';
 import 'sync_operation.dart';
+
+export 'local_note_store.dart' show DeletableLocalNoteStore;
 
 class AccountOwnershipException implements Exception {
   final String message;
@@ -67,11 +70,6 @@ final class ServerPublicationState {
 
   final bool published;
   final int revision;
-}
-
-/// Store extension for deleting a local note copy without affecting cloud state.
-abstract interface class DeletableLocalNoteStore implements LocalNoteStore {
-  Future<void> deleteNote(String id);
 }
 
 /// Counts non-public/restricted embedded cards (`reports_embed`, `task_card`, `quiz_card`)
@@ -402,6 +400,10 @@ class NoteSyncService {
     int? baseRevision,
   }) async {
     _requireOwner(note, accountId);
+    if (note.schema.family == DocumentFamily.typed &&
+        note.transcriptionSourceNoteId != null) {
+      return _syncTranscribedTyped(note, accountId: accountId);
+    }
 
     final isFirstUpload = note.accountId == null && note.serverNoteId == null;
     final op = (!isFirstUpload && baseDocument != null)
@@ -420,6 +422,21 @@ class NoteSyncService {
     final usePatch =
         op != null && note.schema.family == DocumentFamily.original;
 
+    final sessionSnapshot = isFirstUpload && api.client is SessionClient
+        ? (api.client as SessionClient).captureSnapshot()
+        : null;
+    if (sessionSnapshot != null &&
+        (!sessionSnapshot.isCurrent ||
+            sessionSnapshot.session?.verifiedUserId != accountId)) {
+      throw AccountOwnershipException(
+        'The installed account changed before the note upload started.',
+      );
+    }
+    final requestApi = sessionSnapshot == null
+        ? api
+        : (ApiAdapter(client: sessionSnapshot.client, base: api.base)
+            ..onError = api.onError);
+
     if (isFirstUpload) {
       path = '/me/notes';
       method = 'POST';
@@ -429,6 +446,8 @@ class NoteSyncService {
         'main_representation': repKey,
         if (note.title != null && note.title!.trim().isNotEmpty)
           'metadata': {'title': note.title},
+        if (note.studySource != null)
+          'study_source_note_id': note.studySource!.noteId,
         'representations': {
           repKey: {
             'schema_version': note.schema.version,
@@ -466,13 +485,43 @@ class NoteSyncService {
     }
 
     try {
-      final resp = await api.request(
-        path,
-        method: method,
-        body: payload,
-        headers: headers,
-        compress: true,
-      );
+      Map<String, dynamic> resp;
+      try {
+        resp = await requestApi.request(
+          path,
+          method: method,
+          body: payload,
+          headers: headers,
+          compress: true,
+        );
+      } on ApiError catch (err) {
+        // The API validates study_source_note_id before reserving/creating a
+        // note. If the public source disappeared while this study was offline,
+        // retry once with the same note id and document, dropping only the
+        // optional remote relation. The local source reference stays intact.
+        if (!isFirstUpload ||
+            note.studySource == null ||
+            err.details?['code'] != 'study_source_unavailable') {
+          rethrow;
+        }
+        if (sessionSnapshot != null && !sessionSnapshot.isCurrent) {
+          rethrow;
+        }
+        final contentOnly = Map<String, dynamic>.of(payload)
+          ..remove('study_source_note_id');
+        resp = await requestApi.request(
+          path,
+          method: method,
+          body: contentOnly,
+          headers: headers,
+          compress: true,
+        );
+      }
+      if (sessionSnapshot != null && !sessionSnapshot.isCurrent) {
+        throw AccountOwnershipException(
+          'The installed account changed during the note upload.',
+        );
+      }
       final serverNoteId = knownServerNoteId ?? _requireServerNoteId(resp);
       final serverRev = (resp['revision'] as num?)?.toInt();
       final (origRevId, typedRevId) = _parseRevisions(resp);
@@ -485,6 +534,19 @@ class NoteSyncService {
         serverOriginalRevisionId: origRevId,
         serverTypedRevisionId: typedRevId,
       );
+      if (isFirstUpload && note.studySource != null) {
+        final responseSource = resp['study_source'];
+        final relationAttached =
+            responseSource is Map &&
+            responseSource['note_id'] == note.studySource!.noteId;
+        if (store is StudySourceMetadataStore) {
+          final metadataStore = store as StudySourceMetadataStore;
+          await metadataStore.setStudySourceRelationAttached(
+            note.id,
+            relationAttached,
+          );
+        }
+      }
       final updated = (await store.load(note.id)) ?? note;
       return SyncResult.synced(localNote: updated, serverRevision: serverRev);
     } on ApiError catch (err) {
@@ -523,6 +585,109 @@ class NoteSyncService {
         serverRevision: serverRev,
       );
     }
+  }
+
+  Future<SyncResult> _syncTranscribedTyped(
+    LocalNote typed, {
+    required String accountId,
+  }) async {
+    final sourceId = typed.transcriptionSourceNoteId!;
+    final runId = typed.transcriptionRunId;
+    final acceptedAtLocalRevision = typed.transcriptionSourceLocalRevision;
+    if (runId == null ||
+        runId.trim().isEmpty ||
+        acceptedAtLocalRevision == null) {
+      throw CloudIdentityException(
+        'Accepted Typed source metadata is incomplete for ${typed.id}.',
+      );
+    }
+    var source = await store.load(sourceId);
+    if (source == null ||
+        source.schema.family != DocumentFamily.original ||
+        source.revision != acceptedAtLocalRevision) {
+      throw CloudIdentityException(
+        'The Original changed after this Typed version was accepted.',
+      );
+    }
+    _requireOwner(source, accountId);
+    if (typed.transcriptionSourceRevisionId != null &&
+        source.serverOriginalRevisionId !=
+            typed.transcriptionSourceRevisionId) {
+      throw CloudIdentityException(
+        'The accepted source revision is no longer current.',
+      );
+    }
+    if (source.accountId == null ||
+        source.serverNoteId == null ||
+        source.serverRevision == null ||
+        source.serverOriginalRevisionId == null ||
+        source.syncState != LocalSyncState.synced) {
+      final sourceSync = await syncNote(source, accountId: accountId);
+      if (sourceSync.isConflict) {
+        throw CloudIdentityException(
+          'The Original must sync before its Typed version.',
+        );
+      }
+      source = await store.load(sourceId) ?? sourceSync.localNote;
+    }
+    _requireOwner(source, accountId);
+    if (source.serverNoteId == null ||
+        source.serverRevision == null ||
+        source.serverOriginalRevisionId == null) {
+      throw CloudIdentityException(
+        'The Original is missing authoritative server revision metadata.',
+      );
+    }
+    if (source.revision != acceptedAtLocalRevision) {
+      throw CloudIdentityException(
+        'The Original changed after this Typed version was accepted.',
+      );
+    }
+    final response = await api.request(
+      '/me/notes/${source.serverNoteId}',
+      method: 'PUT',
+      headers: {'if-match': '"${source.serverRevision}"'},
+      body: {
+        'representation': 'typed',
+        'schema_version': typed.schema.version,
+        'document': typed.document.toJson(),
+        'source_revision_id': source.serverOriginalRevisionId,
+      },
+      compress: true,
+    );
+    final newServerRevision = (response['revision'] as num?)?.toInt();
+    final (responseOriginalRevision, typedRevision) = _parseRevisions(response);
+    final originalRevision =
+        responseOriginalRevision ?? source.serverOriginalRevisionId;
+    if (newServerRevision == null || typedRevision == null) {
+      throw CloudIdentityException(
+        'Typed sync response is missing authoritative revision metadata.',
+      );
+    }
+    await store.setSync(
+      source.id,
+      state: LocalSyncState.synced,
+      accountId: accountId,
+      serverNoteId: source.serverNoteId,
+      serverRevision: newServerRevision,
+      serverOriginalRevisionId: originalRevision,
+      serverTypedRevisionId: typedRevision,
+    );
+    await store.setSync(
+      typed.id,
+      state: LocalSyncState.synced,
+      accountId: accountId,
+      serverNoteId: source.serverNoteId,
+      serverRevision: newServerRevision,
+      serverOriginalRevisionId: originalRevision,
+      serverTypedRevisionId: typedRevision,
+    );
+    final updated = await store.load(typed.id);
+    if (updated == null) throw LocalStoreException('missing_note', typed.id);
+    return SyncResult.synced(
+      localNote: updated,
+      serverRevision: newServerRevision,
+    );
   }
 
   /// Publishes [note] via `PUT /me/notes/{serverNoteId}/publication` (`If-Match: <pubRev>`).

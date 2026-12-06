@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/tracking_manifest.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/platform_profile.dart';
+import '../../../../core/tracking_manifest.dart';
 import '../../../../domain/services/account_service.dart' show AccountStatus;
 import '../../components/account_menu.dart' show AccountAvatar;
 import '../../components/controls.dart';
@@ -13,13 +14,19 @@ import '../../components/shell.dart';
 /// The minimal bar of the installed writer (A2/F1 minimal UI; installed-app
 /// rule: no browser landing): the brand, language and theme only.
 class WriterShell extends StatelessWidget {
-  const WriterShell({super.key, required this.child});
+  const WriterShell({
+    super.key,
+    required this.child,
+    this.centerInViewport = false,
+  });
 
   final Widget child;
+  final bool centerInViewport;
 
   @override
   Widget build(BuildContext context) {
     final prefs = AppScope.of(context).preferences;
+    final workspace = AppScope.of(context).workspace;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final width = MediaQuery.sizeOf(context).width;
     return Scaffold(
@@ -49,7 +56,16 @@ class WriterShell extends StatelessWidget {
           const SizedBox(width: 12),
         ],
       ),
-      body: SingleChildScrollView(child: child),
+      body: centerInViewport && workspace?.profile == PlatformProfile.fullWriter
+          ? LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: child,
+                ),
+              ),
+            )
+          : SingleChildScrollView(child: child),
     );
   }
 }

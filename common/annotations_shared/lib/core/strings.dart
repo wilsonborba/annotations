@@ -4,8 +4,83 @@ const strings = <String, List<String>>{
   // Account (annotations#38, H6 section 3 point 2).
   'signIn': ['Sign in', 'Entrar', 'เข้าสู่ระบบ'],
   'myNotes': ['My notes', 'Minhas anotações', 'บันทึกของฉัน'],
+  'startHandwrittenStudy': [
+    'Start a handwritten study',
+    'Começar um estudo manuscrito',
+    'เริ่มการศึกษาแบบเขียนด้วยมือ',
+  ],
+  'studySourceCreateFailed': [
+    'Could not start the study. Try again.',
+    'Não foi possível iniciar o estudo. Tente novamente.',
+    'เริ่มการศึกษาไม่ได้ ลองอีกครั้ง',
+  ],
   'logOut': ['Log out', 'Sair', 'ออกจากระบบ'],
   'account': ['Account', 'Conta', 'บัญชี'],
+  // Export and print preview (annotations#42).
+  'exportPdf': ['Export PDF', 'Exportar PDF', 'ส่งออก PDF'],
+  'paperA4': ['A4', 'A4', 'A4'],
+  'paperLetter': ['Letter', 'Carta', 'Letter'],
+  'portrait': ['Portrait', 'Retrato', 'แนวตั้ง'],
+  'landscape': ['Landscape', 'Paisagem', 'แนวนอน'],
+  'previewPage': ['page', 'página', 'หน้า'],
+  'previewPages': ['pages', 'páginas', 'หน้า'],
+  'preflightTitle': [
+    'Some content is not ready',
+    'Algum conteúdo não está pronto',
+    'เนื้อหาบางส่วนยังไม่พร้อม',
+  ],
+  'issueMissingFile': ['Missing file', 'Arquivo ausente', 'ไม่พบไฟล์'],
+  'issueUnsupportedContent': [
+    'Some content needs a marked placeholder',
+    'Alguns conteúdos precisam de um marcador para impressão',
+    'เนื้อหาบางส่วนต้องใช้ข้อความแจ้งเตือนในเอกสาร',
+  ],
+  'issueFailedChart': [
+    'Report snapshot unavailable',
+    'Instantâneo do relatório indisponível',
+    'ไม่มีภาพตัวอย่างรายงาน',
+  ],
+  'issuePartialReport': [
+    'Report has partial data',
+    'O relatório tem dados parciais',
+    'รายงานมีข้อมูลเพียงบางส่วน',
+  ],
+  'partialReportRows': [
+    'Report has partial data: {shown} of {total} rows',
+    'O relatório tem dados parciais: {shown} de {total} linhas',
+    'รายงานมีข้อมูลบางส่วน: {shown} จาก {total} แถว',
+  ],
+  'issueMissingFont': ['Font unavailable', 'Fonte indisponível', 'ไม่มีฟอนต์'],
+  'continuePlaceholders': [
+    'Continue with marked placeholders',
+    'Continuar com marcadores',
+    'ทำต่อโดยใช้ตัวแทนที่ทำเครื่องหมายไว้',
+  ],
+  'privateWarning': [
+    'This export contains private content, such as a private chart. Share the file with care.',
+    'Esta exportação tem conteúdo privado, como um gráfico privado. Compartilhe com cuidado.',
+    'การส่งออกนี้มีเนื้อหาส่วนตัว เช่น แผนภูมิส่วนตัว แชร์ไฟล์อย่างระมัดระวัง',
+  ],
+  'exportSavePdf': ['Save PDF', 'Salvar PDF', 'บันทึก PDF'],
+  'exportSaveZip': [
+    'Save ZIP with files',
+    'Salvar ZIP com arquivos',
+    'บันทึก ZIP พร้อมไฟล์',
+  ],
+  'exportBoth': ['Both', 'Ambos', 'ทั้งสองแบบ'],
+  'exportOriginal': ['Original', 'Original', 'ต้นฉบับ'],
+  'exportTyped': ['Typed', 'Digitado', 'แบบพิมพ์'],
+  'exportSaved': ['Export saved.', 'Exportação salva.', 'บันทึกการส่งออกแล้ว'],
+  'exportFailed': [
+    'The export could not be made.',
+    'Não foi possível exportar.',
+    'ไม่สามารถส่งออกได้',
+  ],
+  'exportSaveFailed': [
+    'Could not save the file. Try again.',
+    'Não foi possível salvar o arquivo. Tente novamente.',
+    'ไม่สามารถบันทึกไฟล์ได้ ลองใหม่อีกครั้ง',
+  ],
   // Installed login messages by FINAL status (annotations#38).
   'loginUnavailable': [
     'The login cannot start on this device. Try again later.',
@@ -75,6 +150,238 @@ const strings = <String, List<String>>{
     'จำนวนคำถาม',
   ],
   'quizTitle': ['Study title', 'Título do estudo', 'ชื่อการศึกษา'],
+  // Local handwriting transcription review (held behind its release switch).
+  'transcriptionTitle': [
+    'Review handwriting',
+    'Revisar escrita à mão',
+    'ตรวจทานลายมือ',
+  ],
+  'transcriptionConvert': [
+    'Convert handwriting',
+    'Converter escrita à mão',
+    'แปลงลายมือ',
+  ],
+  // Optional, explicitly started media extraction (annotations#47).
+  'contentJobTitle': [
+    'Extract selected content',
+    'Extrair conteúdo selecionado',
+    'ดึงเนื้อหาที่เลือก',
+  ],
+  'contentJobUnavailable': [
+    'Content jobs are unavailable for this account.',
+    'As tarefas de conteúdo não estão disponíveis para esta conta.',
+    'งานเนื้อหาไม่พร้อมใช้งานสำหรับบัญชีนี้',
+  ],
+  'contentJobSelectionFailed': [
+    'The selected files could not be read.',
+    'Não foi possível ler os arquivos selecionados.',
+    'อ่านไฟล์ที่เลือกไม่สำเร็จ',
+  ],
+  'contentJobTooManyFiles': [
+    'Choose no more than 20 files.',
+    'Escolha no máximo 20 arquivos.',
+    'เลือกไฟล์ได้ไม่เกิน 20 ไฟล์',
+  ],
+  'contentJobFilenameTooLong': [
+    'A selected file name is too long.',
+    'O nome de um arquivo selecionado é muito longo.',
+    'ชื่อไฟล์ที่เลือกยาวเกินไป',
+  ],
+  'contentJobFileTooLarge': [
+    'Each selected file must be 100 MB or smaller.',
+    'Cada arquivo selecionado deve ter até 100 MB.',
+    'ไฟล์ที่เลือกแต่ละไฟล์ต้องมีขนาดไม่เกิน 100 MB',
+  ],
+  'contentJobKind': ['Content type', 'Tipo de conteúdo', 'ประเภทเนื้อหา'],
+  'contentJobExtraction': ['Extract text', 'Extrair texto', 'ดึงข้อความ'],
+  'contentJobStudyNotes': [
+    'Create study notes',
+    'Criar notas de estudo',
+    'สร้างบันทึกการเรียน',
+  ],
+  'contentJobSelectFiles': ['Choose files', 'Escolher arquivos', 'เลือกไฟล์'],
+  'contentJobStart': [
+    'Start extraction',
+    'Iniciar extração',
+    'เริ่มดึงเนื้อหา',
+  ],
+  'contentJobContinueUpload': [
+    'Continue upload',
+    'Continuar envio',
+    'อัปโหลดต่อ',
+  ],
+  'contentJobStarting': ['Starting…', 'Iniciando…', 'กำลังเริ่ม…'],
+  'contentJobStartFailed': [
+    'The job could not be started. Your selected files are still here.',
+    'Não foi possível iniciar. Os arquivos selecionados continuam aqui.',
+    'เริ่มงานไม่สำเร็จ ไฟล์ที่เลือกยังอยู่',
+  ],
+  'contentJobResume': ['Resume job', 'Retomar tarefa', 'ทำงานต่อ'],
+  'contentJobResumeFailed': [
+    'The job could not be resumed. Try again.',
+    'Não foi possível retomar a tarefa. Tente novamente.',
+    'ทำงานต่อไม่สำเร็จ ลองอีกครั้ง',
+  ],
+  'contentJobCancel': ['Cancel job', 'Cancelar tarefa', 'ยกเลิกงาน'],
+  'contentJobCancelling': ['Cancelling…', 'Cancelando…', 'กำลังยกเลิก…'],
+  'contentJobCancelFailed': [
+    'The job could not be cancelled. You can try again.',
+    'Não foi possível cancelar a tarefa. Tente novamente.',
+    'ยกเลิกงานไม่สำเร็จ ลองอีกครั้ง',
+  ],
+  'contentJobBackendError': [
+    'Processing error',
+    'Erro de processamento',
+    'ข้อผิดพลาดในการประมวลผล',
+  ],
+  'studySourceUnavailable': [
+    'Source unavailable',
+    'Fonte indisponível',
+    'แหล่งที่มาไม่พร้อมใช้งาน',
+  ],
+  'studySource': ['Source', 'Fonte', 'แหล่งที่มา'],
+  'contentJobReviewResult': [
+    'Result ready for review',
+    'Resultado pronto para revisão',
+    'ผลลัพธ์พร้อมตรวจทาน',
+  ],
+  'contentJobStatus': ['Job status', 'Status da tarefa', 'สถานะงาน'],
+  'contentJobResultTitle': [
+    'Review the result',
+    'Revise o resultado',
+    'ตรวจทานผลลัพธ์',
+  ],
+  'contentJobInsert': [
+    'Insert into note',
+    'Inserir na anotação',
+    'แทรกในบันทึก',
+  ],
+  'contentJobDiscard': ['Discard result', 'Descartar resultado', 'ทิ้งผลลัพธ์'],
+  'contentJobAlreadyInserted': [
+    'This result was already inserted into the note.',
+    'Este resultado já foi inserido na anotação.',
+    'แทรกผลลัพธ์นี้ในบันทึกแล้ว',
+  ],
+  'contentJobResultDiscarded': [
+    'The result was discarded. You can start a new job.',
+    'O resultado foi descartado. Você pode iniciar uma nova tarefa.',
+    'ทิ้งผลลัพธ์แล้ว คุณเริ่มงานใหม่ได้',
+  ],
+  'contentJobInsertFailed': [
+    'The result could not be saved in this note. Retry after checking the save status.',
+    'Não foi possível salvar o resultado nesta anotação. Confira o salvamento e tente novamente.',
+    'บันทึกผลลัพธ์ในบันทึกนี้ไม่สำเร็จ ตรวจสถานะการบันทึกแล้วลองอีกครั้ง',
+  ],
+  'contentJobDiscardFailed': [
+    'The saved result could not be discarded.',
+    'Não foi possível descartar o resultado salvo.',
+    'ทิ้งผลลัพธ์ที่บันทึกไว้ไม่สำเร็จ',
+  ],
+  'transcriptionChooseSource': [
+    'Choose the note parts to convert',
+    'Escolha as partes da anotação para converter',
+    'เลือกส่วนของบันทึกที่จะแปลง',
+  ],
+  'transcriptionSelectionInvalid': [
+    'The selected note parts changed. Choose the parts again before converting.',
+    'As partes selecionadas mudaram. Escolha as partes novamente antes de converter.',
+    'ส่วนที่เลือกของบันทึกเปลี่ยนไป โปรดเลือกส่วนอีกครั้งก่อนแปลง',
+  ],
+  'transcriptionChooseModel': [
+    'Choose a model',
+    'Escolher modelo',
+    'เลือกโมเดล',
+  ],
+  'transcriptionModel': ['Model', 'Modelo', 'โมเดล'],
+  'transcriptionDownloading': [
+    'Downloading the verified model…',
+    'Baixando o modelo verificado…',
+    'กำลังดาวน์โหลดโมเดลที่ตรวจสอบแล้ว…',
+  ],
+  'transcriptionResuming': [
+    'Resuming the saved draft…',
+    'Retomando o rascunho salvo…',
+    'กำลังเปิดฉบับร่างที่บันทึกไว้…',
+  ],
+  'transcriptionResumeFailed': [
+    'The saved draft could not be resumed.',
+    'Não foi possível retomar o rascunho salvo.',
+    'เปิดฉบับร่างที่บันทึกไว้ไม่ได้',
+  ],
+  'transcriptionModelsFailed': [
+    'Available models could not be loaded.',
+    'Não foi possível carregar os modelos disponíveis.',
+    'โหลดโมเดลที่ใช้ได้ไม่สำเร็จ',
+  ],
+  'transcriptionConvertFailed': [
+    'The conversion did not finish. Your saved draft is unchanged.',
+    'A conversão não terminou. O rascunho salvo não foi alterado.',
+    'แปลงไม่สำเร็จ ฉบับร่างที่บันทึกไว้ไม่เปลี่ยนแปลง',
+  ],
+  'transcriptionFeedbackFailed': [
+    'Your change is saved and will be retried when you review it again.',
+    'Sua alteração foi salva e poderá ser reenviada ao retomar a revisão.',
+    'บันทึกการแก้ไขแล้ว ระบบจะลองส่งอีกครั้งเมื่อกลับมาตรวจทาน',
+  ],
+  'transcriptionRetryFeedback': [
+    'Retry saved feedback',
+    'Tentar enviar o feedback salvo',
+    'ลองส่งผลตอบรับที่บันทึกไว้อีกครั้ง',
+  ],
+  'transcriptionAcceptFailed': [
+    'The Typed note could not be saved. The Original is unchanged.',
+    'Não foi possível salvar a anotação digitada. A Original não foi alterada.',
+    'บันทึกโน้ตแบบพิมพ์ไม่ได้ ต้นฉบับไม่เปลี่ยนแปลง',
+  ],
+  'transcriptionSourceChanged': [
+    'The Original note changed. Review the updated source before accepting.',
+    'A anotação Original mudou. Revise a fonte atualizada antes de aceitar.',
+    'ต้นฉบับมีการเปลี่ยนแปลง โปรดตรวจทานแหล่งข้อมูลก่อนยอมรับ',
+  ],
+  'transcriptionSessionChanged': [
+    'This account session changed. Reopen the note to continue.',
+    'A sessão da conta mudou. Abra a anotação novamente para continuar.',
+    'เซสชันบัญชีเปลี่ยนแล้ว เปิดบันทึกอีกครั้งเพื่อดำเนินการต่อ',
+  ],
+  'transcriptionReviewSaved': [
+    'Saved draft. Review each passage before accepting.',
+    'Rascunho salvo. Revise cada trecho antes de aceitar.',
+    'บันทึกฉบับร่างแล้ว ตรวจทานแต่ละส่วนก่อนยอมรับ',
+  ],
+  'transcriptionUncertain': [
+    'Needs review',
+    'Precisa de revisão',
+    'ต้องตรวจทาน',
+  ],
+  'transcriptionResult': [
+    'Recognized text',
+    'Texto reconhecido',
+    'ข้อความที่รู้จำได้',
+  ],
+  'transcriptionAcceptText': ['Accept text', 'Aceitar texto', 'ยอมรับข้อความ'],
+  'transcriptionTextAccepted': [
+    'Text accepted',
+    'Texto aceito',
+    'ยอมรับข้อความแล้ว',
+  ],
+  'transcriptionKeepInk': [
+    'Keep handwriting',
+    'Manter escrita à mão',
+    'เก็บลายมือไว้',
+  ],
+  'transcriptionKeptAsInk': [
+    'Handwriting will stay in the Typed note.',
+    'A escrita à mão será mantida na anotação digitada.',
+    'ลายมือจะอยู่ในโน้ตแบบพิมพ์',
+  ],
+  'transcriptionMoveUp': ['Move up', 'Mover para cima', 'เลื่อนขึ้น'],
+  'transcriptionMoveDown': ['Move down', 'Mover para baixo', 'เลื่อนลง'],
+  'transcriptionAcceptTyped': [
+    'Accept as Typed note',
+    'Aceitar como anotação digitada',
+    'ยอมรับเป็นโน้ตแบบพิมพ์',
+  ],
+  'transcriptionCancel': ['Cancel', 'Cancelar', 'ยกเลิก'],
   'quizOriginal': [
     'Original note text only',
     'Somente texto da anotação original',
@@ -354,6 +661,256 @@ const strings = <String, List<String>>{
     'ไม่พบบันทึกนี้หรือบันทึกนี้ไม่ได้เผยแพร่',
   ],
   'retry': ['Try again', 'Tentar novamente', 'ลองอีกครั้ง'],
+  'reportsLive': ['Live', 'Ao vivo', 'สด'],
+  'reportsSnapshot': ['Snapshot', 'Instantâneo', 'ภาพถ่ายข้อมูล'],
+  'reportsCaptured': [
+    'Captured {date}',
+    'Capturado em {date}',
+    'บันทึกเมื่อ {date}',
+  ],
+  'reportsOffline': ['Offline', 'Sem conexão', 'ออฟไลน์'],
+  'reportsLastSaved': [
+    'Last saved {date}',
+    'Salvo em {date}',
+    'บันทึกล่าสุด {date}',
+  ],
+  'reportsRestricted': [
+    'This report is restricted.',
+    'Este relatório tem acesso restrito.',
+    'รายงานนี้จำกัดสิทธิ์การเข้าถึง',
+  ],
+  'reportsSignInRequired': [
+    'Sign in to view this report.',
+    'Entre para ver este relatório.',
+    'เข้าสู่ระบบเพื่อดูรายงานนี้',
+  ],
+  'reportsUnavailable': [
+    'This report is unavailable.',
+    'Este relatório não está disponível.',
+    'รายงานนี้ไม่พร้อมใช้งาน',
+  ],
+  'reportsOfflineUnavailable': [
+    'No saved report is available offline.',
+    'Não há relatório salvo disponível sem conexão.',
+    'ไม่มีรายงานที่บันทึกไว้สำหรับดูออฟไลน์',
+  ],
+  'reportsLoading': [
+    'Loading report…',
+    'Carregando relatório…',
+    'กำลังโหลดรายงาน…',
+  ],
+  'reportsOpen': ['Open in Reports', 'Abrir no Reports', 'เปิดใน Reports'],
+  'reportsRetry': ['Retry', 'Tentar novamente', 'ลองอีกครั้ง'],
+  'reportsSignIn': ['Sign in', 'Entrar', 'เข้าสู่ระบบ'],
+  'reportsSearchTitle': [
+    'Add a Reports chart',
+    'Adicionar um gráfico do Reports',
+    'เพิ่มแผนภูมิ Reports',
+  ],
+  'reportsSearchLabel': [
+    'Search reports',
+    'Pesquisar relatórios',
+    'ค้นหารายงาน',
+  ],
+  'reportsSearchAction': ['Search', 'Pesquisar', 'ค้นหา'],
+  'reportsSearchError': [
+    'Reports could not load this result.',
+    'Não foi possível carregar este resultado do Reports.',
+    'ไม่สามารถโหลดผลลัพธ์จาก Reports ได้',
+  ],
+  'reportsSearchEmpty': [
+    'No reports are available here.',
+    'Nenhum relatório disponível.',
+    'ไม่มีรายงานที่ใช้ได้',
+  ],
+  'reportsNoDatasets': [
+    'No chart data is available.',
+    'Não há dados de gráfico disponíveis.',
+    'ไม่มีข้อมูลแผนภูมิ',
+  ],
+  'reportsSearchBack': [
+    'Back to results',
+    'Voltar aos resultados',
+    'กลับไปที่ผลลัพธ์',
+  ],
+  'reportsAdd': ['Add chart', 'Adicionar gráfico', 'เพิ่มแผนภูมิ'],
+  'reportsCreateFromTable': [
+    'Create chart from table',
+    'Criar gráfico da tabela',
+    'สร้างแผนภูมิจากตาราง',
+  ],
+  'reportsCreateTitle': [
+    'Create a Reports chart',
+    'Criar um gráfico no Reports',
+    'สร้างแผนภูมิใน Reports',
+  ],
+  'reportsCreatePersonalNotice': [
+    'The selected table will be sent to your personal Reports space. The note stays unchanged.',
+    'A tabela selecionada será enviada ao seu espaço pessoal do Reports. A anotação não será alterada.',
+    'ตารางที่เลือกจะถูกส่งไปยังพื้นที่ Reports ส่วนตัวของคุณ โดยบันทึกจะไม่เปลี่ยนแปลง',
+  ],
+  'reportsCreateSourceTable': [
+    'Table in this note',
+    'Tabela nesta anotação',
+    'ตารางในบันทึกนี้',
+  ],
+  'reportsCreateTemplate': ['Chart type', 'Tipo de gráfico', 'ชนิดแผนภูมิ'],
+  'reportsCreateOptional': ['Not used', 'Não usar', 'ไม่ใช้'],
+  'reportsCreateUnavailable': [
+    'Add a CSV table and choose an available chart template to continue.',
+    'Adicione uma tabela CSV e escolha um modelo de gráfico disponível para continuar.',
+    'เพิ่มตาราง CSV และเลือกแม่แบบแผนภูมิที่ใช้ได้เพื่อดำเนินการต่อ',
+  ],
+  'reportsCreateAction': ['Create chart', 'Criar gráfico', 'สร้างแผนภูมิ'],
+  'reportsCreateFailed': [
+    'The chart could not be created. You can retry safely.',
+    'Não foi possível criar o gráfico. Você pode tentar novamente com segurança.',
+    'สร้างแผนภูมิไม่ได้ คุณสามารถลองอีกครั้งได้อย่างปลอดภัย',
+  ],
+  'reportsCreateOperationConflict': [
+    'This chart request conflicts with an earlier attempt. Check Reports before starting another chart.',
+    'Esta solicitação de gráfico conflita com uma tentativa anterior. Confira o Reports antes de iniciar outro gráfico.',
+    'คำขอสร้างแผนภูมินี้ขัดแย้งกับความพยายามก่อนหน้า โปรดตรวจสอบ Reports ก่อนเริ่มสร้างแผนภูมิใหม่',
+  ],
+  'reportsCreateRequiresSavedNote': [
+    'Sync this note and sign in before creating a Reports chart.',
+    'Sincronize esta anotação e entre antes de criar um gráfico no Reports.',
+    'ซิงก์บันทึกนี้และเข้าสู่ระบบก่อนสร้างแผนภูมิใน Reports',
+  ],
+  'reportsProjectsTitle': [
+    'Choose a Reports project',
+    'Escolha um projeto do Reports',
+    'เลือกโปรเจกต์ Reports',
+  ],
+  'reportsProjectsEmpty': [
+    'No active Reports projects are available.',
+    'Não há projetos ativos do Reports disponíveis.',
+    'ไม่มีโปรเจกต์ Reports ที่เปิดใช้งาน',
+  ],
+  'reportsSaving': [
+    'Saving snapshot…',
+    'Salvando instantâneo…',
+    'กำลังบันทึกภาพข้อมูล…',
+  ],
+  'reportsAudiencePublic': ['Public', 'Público', 'สาธารณะ'],
+  'reportsAudienceSignedIn': [
+    'Signed-in',
+    'Com sessão iniciada',
+    'เข้าสู่ระบบแล้ว',
+  ],
+  'reportsAudiencePersonal': ['Personal', 'Pessoal', 'ส่วนตัว'],
+  'reportsAudienceRestricted': ['Restricted', 'Restrito', 'จำกัดสิทธิ์'],
+  'taskDue': ['Due', 'Prazo', 'กำหนดส่ง'],
+  'taskAddToNote': [
+    'Add existing task',
+    'Adicionar tarefa existente',
+    'เพิ่มงานที่มีอยู่',
+  ],
+  'taskCreateAction': ['Create new task', 'Criar nova tarefa', 'สร้างงานใหม่'],
+  'taskCreateTitle': ['Create task', 'Criar tarefa', 'สร้างงาน'],
+  'taskCreateDescription': [
+    'Description (optional)',
+    'Descrição (opcional)',
+    'คำอธิบาย (ไม่บังคับ)',
+  ],
+  'taskCreateDueDate': [
+    'Due date (optional)',
+    'Prazo (opcional)',
+    'วันครบกำหนด (ไม่บังคับ)',
+  ],
+  'taskCreateStatus': ['Status', 'Status', 'สถานะ'],
+  'taskCreateActionSubmit': ['Create task', 'Criar tarefa', 'สร้างงาน'],
+  'taskCreateSaving': ['Creating…', 'Criando…', 'กำลังสร้าง…'],
+  'taskCreateFailed': [
+    'The task was rejected. Review the details and try again.',
+    'A tarefa foi rejeitada. Revise os dados e tente novamente.',
+    'คำขอสร้างงานถูกปฏิเสธ โปรดตรวจรายละเอียดแล้วลองอีกครั้ง',
+  ],
+  'taskCreateInvalidDueDate': [
+    'Use YYYY-MM-DD.',
+    'Use AAAA-MM-DD.',
+    'ใช้รูปแบบ YYYY-MM-DD',
+  ],
+  'taskCreateOutcomeUnknown': [
+    'The task may have been created. Check your task list before trying again.',
+    'A tarefa pode ter sido criada. Confira sua lista antes de tentar novamente.',
+    'งานอาจถูกสร้างแล้ว โปรดตรวจสอบรายการงานก่อนลองอีกครั้ง',
+  ],
+  'taskCreateCheckExisting': [
+    'Check my tasks',
+    'Conferir minhas tarefas',
+    'ตรวจสอบงานของฉัน',
+  ],
+  'taskCreateChecking': [
+    'Checking tasks…',
+    'Verificando tarefas…',
+    'กำลังตรวจสอบงาน…',
+  ],
+  'taskCreateCheckFailed': [
+    'Could not load tasks to verify the result.',
+    'Não foi possível carregar as tarefas para verificar o resultado.',
+    'โหลดรายการงานเพื่อตรวจสอบผลลัพธ์ไม่ได้',
+  ],
+  'taskCreateAgain': [
+    'I checked; create again',
+    'Conferi; criar novamente',
+    'ตรวจแล้ว; สร้างอีกครั้ง',
+  ],
+  'taskLoadMore': ['Load more tasks', 'Carregar mais tarefas', 'โหลดงานเพิ่ม'],
+  'taskLoadingMore': ['Loading tasks…', 'Carregando tarefas…', 'กำลังโหลดงาน…'],
+  'taskLoadMoreFailed': [
+    'Could not load more tasks. Try again.',
+    'Não foi possível carregar mais tarefas. Tente novamente.',
+    'โหลดงานเพิ่มเติมไม่ได้ โปรดลองอีกครั้ง',
+  ],
+  'taskPickerEmpty': [
+    'You have no tasks to add to this note.',
+    'Você não tem tarefas para adicionar a esta nota.',
+    'ไม่มีงานให้เพิ่มในบันทึกนี้',
+  ],
+  'taskCompleted': ['Completed', 'Concluída', 'เสร็จแล้ว'],
+  'taskOpen': ['Open', 'Aberta', 'ยังไม่เสร็จ'],
+  'taskRestricted': [
+    'Task is restricted.',
+    'A tarefa tem acesso restrito.',
+    'งานนี้จำกัดสิทธิ์การเข้าถึง',
+  ],
+  'taskUnavailable': [
+    'Task is unavailable.',
+    'A tarefa não está disponível.',
+    'งานนี้ไม่พร้อมใช้งาน',
+  ],
+  'taskLoading': ['Loading task…', 'Carregando tarefa…', 'กำลังโหลดงาน…'],
+  'taskRetry': ['Retry', 'Tentar novamente', 'ลองอีกครั้ง'],
+  'quizCardTitleUnavailable': [
+    'Quiz title unavailable',
+    'Título do quiz indisponível',
+    'ไม่มีชื่อแบบทดสอบ',
+  ],
+  'quizCardSubjectUnavailable': [
+    'Subject unavailable',
+    'Assunto indisponível',
+    'ไม่มีหัวข้อ',
+  ],
+  'quizCardSubject': ['Subject', 'Assunto', 'หัวข้อ'],
+  'quizCardCountUnknown': [
+    'Question count unavailable',
+    'Número de perguntas indisponível',
+    'ไม่มีจำนวนคำถาม',
+  ],
+  'quizCardQuestions': ['questions', 'perguntas', 'คำถาม'],
+  'quizCardUnavailable': [
+    'Quiz details unavailable',
+    'Detalhes do quiz indisponíveis',
+    'รายละเอียดแบบทดสอบไม่พร้อมใช้งาน',
+  ],
+  'quizCardRestricted': [
+    'Quiz details are private',
+    'Os detalhes do quiz são privados',
+    'รายละเอียดแบบทดสอบเป็นส่วนตัว',
+  ],
+  'quizCardRetry': ['Retry', 'Tentar novamente', 'ลองอีกครั้ง'],
+  'quizCardOpen': ['Open quiz', 'Abrir quiz', 'เปิดแบบทดสอบ'],
   'reference': ['Reference', 'Referência', 'รหัสอ้างอิง'],
   'waitTitle': [
     'A little room for more voices.',
@@ -500,6 +1057,16 @@ const strings = <String, List<String>>{
   'paperDots': ['Dots', 'Pontilhado', 'จุด'],
   'paperSpacing': ['Spacing', 'Espaçamento', 'ระยะห่าง'],
   'paperVisibility': ['Visibility', 'Visibilidade', 'ความชัดเจน'],
+  'viewControlsShow': [
+    'Show view controls',
+    'Mostrar controles da vista',
+    'แสดงตัวควบคุมมุมมอง',
+  ],
+  'viewControlsHide': [
+    'Hide view controls',
+    'Ocultar controles da vista',
+    'ซ่อนตัวควบคุมมุมมอง',
+  ],
   'zoomIn': ['Zoom in', 'Aumentar zoom', 'ซูมเข้า'],
   'zoomOut': ['Zoom out', 'Diminuir zoom', 'ซูมออก'],
   'zoomLevel': ['Zoom', 'Zoom', 'การซูม'],
@@ -769,11 +1336,26 @@ const strings = <String, List<String>>{
   'qrRoom': ['Room QR code', 'Código QR da sala', 'คิวอาร์โค้ดห้อง'],
   'openNote': ['Open note', 'Abrir anotação', 'เปิดบันทึก'],
 };
-String translate(String key, String locale) {
+String translate(
+  String key,
+  String locale, [
+  Map<String, String> args = const {},
+]) {
   final index = locale == 'pt-BR'
       ? 1
       : locale == 'th'
       ? 2
       : 0;
-  return (strings[key] ?? landingStrings[key])?[index] ?? key;
+  var value = (strings[key] ?? landingStrings[key])?[index] ?? key;
+  for (final entry in args.entries) {
+    value = value.replaceAll('{${entry.key}}', entry.value);
+  }
+  return value;
+}
+
+String partialReportRowsLabel(int shown, int total, String locale) {
+  return translate(
+    'partialReportRows',
+    locale,
+  ).replaceAll('{shown}', '$shown').replaceAll('{total}', '$total');
 }

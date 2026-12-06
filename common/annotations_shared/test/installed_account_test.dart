@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show ImageByteFormat;
 
 import 'package:annotations_shared/app.dart';
 import 'package:annotations_shared/core/platform_profile.dart';
@@ -8,20 +9,24 @@ import 'package:annotations_shared/core/strings.dart';
 import 'package:annotations_shared/dal/local/sqlite_note_store.dart';
 import 'package:annotations_shared/dal/remote/aes_cbc.dart';
 import 'package:annotations_shared/dal/remote/fernet_token.dart';
+import 'package:annotations_shared/domain/services/account_service.dart'
+    show AccountStatus;
 import 'package:annotations_shared/domain/services/installed_account.dart';
 import 'package:annotations_shared/domain/services/local_workspace.dart';
 import 'package:annotations_shared/domain/services/native_auth_service.dart';
 import 'package:annotations_shared/domain/services/note_sync_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:pointycastle/export.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'design_goldens_test.dart' show loadAppFonts;
 import 'fixtures.dart';
+import 'support/layout_capture_fonts.dart'
+    show invalidateLayoutCapturePaint, loadLayoutCaptureFonts;
 
 /// annotations#38 stage 3: the installed sign-in with the native handoff.
 
@@ -115,6 +120,39 @@ class DelayedVerifiedStorage implements SecureSessionStorage {
   }
 }
 
+class UnavailableReadStorage implements SecureSessionStorage {
+  NativeSession? session;
+  int deleteCount = 0;
+  final readStarted = Completer<void>();
+  final releaseFirstRead = Completer<void>();
+  final bool delayFirstRead;
+  int _readCount = 0;
+
+  UnavailableReadStorage({this.delayFirstRead = false});
+
+  @override
+  Future<NativeSession?> readSession() async {
+    _readCount++;
+    if (_readCount == 1) {
+      if (!readStarted.isCompleted) readStarted.complete();
+      if (delayFirstRead) await releaseFirstRead.future;
+      throw const SecureStorageUnavailableException();
+    }
+    return session;
+  }
+
+  @override
+  Future<void> writeSession(NativeSession value) async {
+    session = value;
+  }
+
+  @override
+  Future<void> deleteSession() async {
+    deleteCount++;
+    session = null;
+  }
+}
+
 /// Opens a Fernet token with the real cipher (the inverse of the app).
 Map<String, dynamic> openToken(String token) {
   final raw = base64Url.decode(token);
@@ -144,29 +182,67 @@ Future<void> openApp(
   FakeGateway g, {
   String? at,
   String locale = 'en',
+  PlatformProfile profile = PlatformProfile.fullWriter,
+  double width = 1300,
+  double height = 1000,
 }) async {
   tester.platformDispatcher.accessibilityFeaturesTestValue =
       const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   SharedPreferences.setMockInitialValues({'annotations.locale': locale});
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(1300, 1000);
+  tester.view.physicalSize = Size(width, height);
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    AnnotationsApp(
-      key: UniqueKey(),
-      trackingEnabled: false,
-      service: fixtureService(),
-      workspace: LocalWorkspace(
-        store: store,
-        catalog: ProjectTagCatalog(),
-        profile: PlatformProfile.fullWriter,
+    RepaintBoundary(
+      key: const Key('installed-layout-capture'),
+      child: AnnotationsApp(
+        key: UniqueKey(),
+        trackingEnabled: false,
+        service: fixtureService(),
+        workspace: LocalWorkspace(
+          store: store,
+          catalog: ProjectTagCatalog(),
+          profile: profile,
+        ),
+        installed: g.account,
+        initialLocation: at,
       ),
-      installed: g.account,
-      initialLocation: at,
     ),
   );
   await settle(tester);
+}
+
+Future<void> captureLayoutIfRequested(WidgetTester tester, String name) async {
+  final directory = Platform.environment['NOTES_LAYOUT_CAPTURE_DIR'];
+  if (directory == null || directory.isEmpty) return;
+  final previousShadowSetting = debugDisableShadows;
+  debugDisableShadows = false;
+  try {
+    await tester.runAsync(() async {
+      for (final element in find.byType(Image).evaluate()) {
+        await precacheImage((element.widget as Image).image, element);
+      }
+    });
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(const Key('installed-layout-capture')),
+    );
+    invalidateLayoutCapturePaint(boundary);
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 1);
+      try {
+        final png = (await image.toByteData(
+          format: ImageByteFormat.png,
+        ))!.buffer.asUint8List();
+        await File('$directory/$name.png').writeAsBytes(png, flush: true);
+      } finally {
+        image.dispose();
+      }
+    });
+  } finally {
+    debugDisableShadows = previousShadowSetting;
+  }
 }
 
 Future<void> settle(WidgetTester tester) async {
@@ -179,7 +255,7 @@ Future<void> settle(WidgetTester tester) async {
 String t(String k) => translate(k, 'en');
 
 void main() {
-  setUpAll(loadAppFonts);
+  setUpAll(loadLayoutCaptureFonts);
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     root = await Directory.systemTemp.createTemp('installed_');
@@ -204,6 +280,99 @@ void main() {
     );
     expect(token, reference);
   });
+
+  test(
+    'unavailable secure storage signs out without blocking local notes',
+    () async {
+      final storage = UnavailableReadStorage();
+      var requests = 0;
+      final client = MockClient((_) async {
+        requests++;
+        return http.Response('', 500);
+      });
+      final auth = NativeAuthService(
+        client: client,
+        storage: storage,
+        gatewayBaseUrl: gateway,
+      );
+      final account = InstalledAccount(
+        auth: auth,
+        client: client,
+        platform: 'linux',
+        open: (_) async {},
+        aes: aesCbcEncrypt,
+        appContextKey: key,
+      );
+
+      await account.check();
+
+      expect(account.status, AccountStatus.signedOut);
+      expect(account.signedIn, isFalse);
+      expect(account.activeSession, isNull);
+      expect(account.localOwnerId, isNull);
+      expect(account.headers(), isNull);
+      expect(requests, 0);
+      expect(storage.deleteCount, 0);
+      expect(auth.canWriteLocal, isTrue);
+
+      final noteId = await LocalWorkspace(
+        store: store,
+        catalog: ProjectTagCatalog(),
+        profile: PlatformProfile.phone,
+      ).createNote();
+      expect(await store.load(noteId), isNotNull);
+    },
+  );
+
+  test(
+    'a stale unavailable read cannot override a newer verified session',
+    () async {
+      final storage = UnavailableReadStorage(delayFirstRead: true);
+      var requests = 0;
+      final client = MockClient((request) async {
+        requests++;
+        expect(request.headers['cookie'], 'sid=sid-current; csrf=csrf-current');
+        return http.Response(
+          '{"data":{"id":"owner-current","email":"current@test"}}',
+          200,
+        );
+      });
+      final auth = NativeAuthService(
+        client: client,
+        storage: storage,
+        gatewayBaseUrl: gateway,
+      );
+      final account = InstalledAccount(
+        auth: auth,
+        client: client,
+        platform: 'linux',
+        open: (_) async {},
+        aes: aesCbcEncrypt,
+        appContextKey: key,
+      );
+
+      final earlierCheck = account.check();
+      await storage.readStarted.future;
+      final replacementWrite = auth.writeSession(
+        const NativeSession(
+          sessionId: 'sid-current',
+          csrfToken: 'csrf-current',
+        ),
+      );
+      final currentCheck = account.check();
+      storage.releaseFirstRead.complete();
+
+      await Future.wait([earlierCheck, replacementWrite, currentCheck]);
+
+      expect(account.status, AccountStatus.signedIn);
+      expect(account.localOwnerId, 'owner-current');
+      expect(account.userId, 'owner-current');
+      expect((await storage.readSession())?.sessionId, 'sid-current');
+      expect((await storage.readSession())?.verifiedUserId, 'owner-current');
+      expect(requests, 1);
+      expect(storage.deleteCount, 0);
+    },
+  );
 
   test(
     'verified owner survives outage, but a replacement session has no owner',
@@ -462,6 +631,75 @@ void main() {
     expect(find.byKey(const Key('bar-sign-in')), findsNothing);
     // Finish is a click, never a poll.
     expect(g.calls.where((c) => c.contains('exchange')), hasLength(2));
+  });
+
+  testWidgets('desktop sign-in centers in the writer viewport', (tester) async {
+    final g = FakeGateway();
+    await openApp(tester, g, at: '/v1/sign-in');
+    final form = find.byWidgetPredicate(
+      (widget) =>
+          widget is ConstrainedBox && widget.constraints.maxWidth == 520,
+    );
+    final viewport = find.byType(SingleChildScrollView).first;
+    expect(form, findsOneWidget);
+    await captureLayoutIfRequested(tester, 'sign-in-desktop');
+    expect(
+      tester.getCenter(form).dy,
+      closeTo(tester.getCenter(viewport).dy, 4),
+    );
+  });
+
+  testWidgets('tablet sign-in centers in the writer viewport', (tester) async {
+    final g = FakeGateway();
+    await openApp(tester, g, at: '/v1/sign-in', width: 834, height: 1112);
+    final form = find.byWidgetPredicate(
+      (widget) =>
+          widget is ConstrainedBox && widget.constraints.maxWidth == 520,
+    );
+    final viewport = find.byType(SingleChildScrollView).first;
+    expect(form, findsOneWidget);
+    await captureLayoutIfRequested(tester, 'sign-in-tablet');
+    expect(
+      tester.getCenter(form).dy,
+      closeTo(tester.getCenter(viewport).dy, 4),
+    );
+  });
+
+  testWidgets('phone sign-in keeps its prior top aligned placement', (
+    tester,
+  ) async {
+    final g = FakeGateway();
+    await openApp(
+      tester,
+      g,
+      at: '/v1/sign-in',
+      profile: PlatformProfile.phone,
+      width: 390,
+      height: 844,
+    );
+    final form = find.byWidgetPredicate(
+      (widget) =>
+          widget is ConstrainedBox && widget.constraints.maxWidth == 520,
+    );
+    final viewport = tester.getRect(find.byType(SingleChildScrollView).first);
+    expect(form, findsOneWidget);
+    expect(tester.getRect(form).top, closeTo(viewport.top, 4));
+  });
+
+  testWidgets('short full writer sign-in remains scrollable', (tester) async {
+    final g = FakeGateway();
+    await openApp(tester, g, at: '/v1/sign-in', width: 390, height: 240);
+    final scroll = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    expect(scroll.maxScrollExtent, greaterThan(0));
+    await tester.ensureVisible(find.byKey(const Key('sign-in-start')));
+    expect(
+      tester
+          .getRect(find.byKey(const Key('sign-in-start')))
+          .overlaps(Offset.zero & tester.view.physicalSize),
+      isTrue,
+    );
   });
 
   testWidgets('a stored but dead session signs out once', (tester) async {

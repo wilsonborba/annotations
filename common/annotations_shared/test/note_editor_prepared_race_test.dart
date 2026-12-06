@@ -11,21 +11,26 @@ import 'package:annotations_shared/domain/models/local_note.dart';
 import 'package:annotations_shared/domain/models/note_document.dart';
 import 'package:annotations_shared/domain/services/annotations_service.dart';
 import 'package:annotations_shared/domain/services/installed_account.dart';
+import 'package:annotations_shared/domain/services/local_note_store.dart';
 import 'package:annotations_shared/domain/services/local_workspace.dart';
 import 'package:annotations_shared/domain/services/native_auth_service.dart';
 import 'package:annotations_shared/domain/services/note_sync_service.dart';
 import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
+import 'package:annotations_shared/presentation/frontend/components/controls.dart'
+    show AppButton;
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/note_editor_page.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'design_goldens_test.dart' show loadAppFonts;
+import 'paper_canvas_test.dart' show setWindow;
 
 Future<void> pumpEditorFrames(WidgetTester tester) async {
   for (var frame = 0; frame < 12; frame++) {
@@ -58,6 +63,9 @@ class SwitchableInstalledAccount extends InstalledAccount {
 
   @override
   String? get localOwnerId => _session?.verifiedUserId;
+
+  @override
+  String get userId => _session?.verifiedUserId ?? '';
 
   void switchTo(NativeSession? session) {
     _session = session;
@@ -224,12 +232,19 @@ class _QuizReturnFixture {
     required this.account,
     required this.apiClient,
     required this.accountClient,
+    required this.accountRequestPaths,
+    required this.apiRequestPaths,
     required this.workspace,
+    required this.workspaceStore,
     required this.preferences,
     required this.studyReads,
     required this.releaseReturnStudy,
     required this.overrides,
     required this.launchCalls,
+    this.exportTaskStarted,
+    this.releaseExportTask,
+    required this.exportLoadStarted,
+    required this.releaseExportLoad,
   });
 
   final SqliteNoteStore store;
@@ -237,12 +252,73 @@ class _QuizReturnFixture {
   final SwitchableInstalledAccount account;
   final MockClient apiClient;
   final MockClient accountClient;
-  final LocalWorkspace workspace;
+  final List<String> accountRequestPaths;
+  final List<String> apiRequestPaths;
+  LocalWorkspace workspace;
+  final _ExportLoadGateStore workspaceStore;
   final Preferences preferences;
   final List<int> studyReads;
   final Completer<http.Response> releaseReturnStudy;
   final _TestHttpOverrides overrides;
   final List<String> launchCalls;
+  final Completer<void>? exportTaskStarted;
+  final Completer<http.Response>? releaseExportTask;
+  final Completer<void> exportLoadStarted;
+  final Completer<LocalNote?> releaseExportLoad;
+}
+
+final class _ExportLoadGateStore implements LocalNoteStore {
+  _ExportLoadGateStore(this.delegate, this.started, this.release);
+
+  final LocalNoteStore delegate;
+  final Completer<void> started;
+  final Completer<LocalNote?> release;
+  bool _gateNextLoad = false;
+  bool _failNextSave = false;
+  var saveCalls = 0;
+  Completer<void>? _saveStarted;
+  Completer<void>? _releaseSave;
+
+  void gateNextLoad() => _gateNextLoad = true;
+
+  void failNextSave() => _failNextSave = true;
+
+  Completer<void> gateNextSave() {
+    _saveStarted = Completer<void>();
+    _releaseSave = Completer<void>();
+    return _saveStarted!;
+  }
+
+  void releaseSave() => _releaseSave!.complete();
+
+  @override
+  Future<LocalNote?> load(String id) {
+    if (!_gateNextLoad) return delegate.load(id);
+    _gateNextLoad = false;
+    if (!started.isCompleted) started.complete();
+    return release.future;
+  }
+
+  @override
+  Future<LocalNote> save(LocalNoteDraft draft) async {
+    saveCalls++;
+    if (_failNextSave) {
+      _failNextSave = false;
+      throw StateError('controlled note-save failure');
+    }
+    final started = _saveStarted;
+    final release = _releaseSave;
+    if (started != null && release != null) {
+      if (!started.isCompleted) started.complete();
+      await release.future;
+      _saveStarted = null;
+      _releaseSave = null;
+    }
+    return delegate.save(draft);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Future<_QuizReturnFixture> _makeQuizReturnFixture(
@@ -252,6 +328,8 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
   bool existingCard = false,
   bool failReturnStudy = false,
   bool launchAccepted = true,
+  bool includeExportTask = false,
+  bool gateExportTask = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   late Directory root;
@@ -288,6 +366,16 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
         'height': 120,
         'study_id': 'study-existing',
         'quiz_id': 'quiz-old',
+      },
+    if (includeExportTask)
+      {
+        'id': 'export-task-card',
+        'kind': 'task_card',
+        'task_id': 'task-export-pending',
+        'x': 16,
+        'y': 220,
+        'width': 320,
+        'height': 90,
       },
   ];
   final document = NoteDocument.fromJson({
@@ -328,7 +416,21 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
     ),
   );
 
-  final accountClient = MockClient((_) async => http.Response('{}', 200));
+  final exportTaskStarted = Completer<void>();
+  final releaseExportTask = Completer<http.Response>();
+  final exportLoadStarted = Completer<void>();
+  final releaseExportLoad = Completer<LocalNote?>();
+  final accountRequestPaths = <String>[];
+  final accountClient = MockClient((request) async {
+    accountRequestPaths.add(request.url.path);
+    if (gateExportTask &&
+        request.method == 'GET' &&
+        request.url.path.endsWith('/me/tasks/task-export-pending')) {
+      if (!exportTaskStarted.isCompleted) exportTaskStarted.complete();
+      return releaseExportTask.future;
+    }
+    return http.Response('{}', 200);
+  });
   addTearDown(accountClient.close);
   final account = SwitchableInstalledAccount(
     const NativeSession(
@@ -340,7 +442,11 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
   );
   final studyReads = <int>[];
   final releaseReturnStudy = Completer<http.Response>();
+  final apiRequestPaths = <String>[];
   final apiClient = MockClient((request) async {
+    apiRequestPaths.add(
+      '${request.method} ${request.url.path}?${request.url.query}',
+    );
     if (request.method == 'GET' &&
         request.url.path == '/apps/annotations/v1/me/notes/server-note-a') {
       return http.Response(
@@ -353,6 +459,37 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
               'representation': 'original',
               'revision_id': 'original-revision-1',
               'document': document.toJson(),
+            },
+          ],
+        }),
+        200,
+      );
+    }
+    if (request.method == 'GET' &&
+        request.url.path == '/apps/annotations/v1/notes/public-source' &&
+        request.url.query == 'view=typed') {
+      return http.Response(
+        jsonEncode({
+          'note_id': 'public-source',
+          'title': 'Published typed source',
+          'author_name': 'Public author',
+          'published': false,
+          'sync_cursor': '42',
+          'views': ['typed'],
+          'representations': [
+            {
+              'representation': 'typed',
+              'document': {
+                'blocks': [
+                  {
+                    'id': 'source-paragraph',
+                    'kind': 'paragraph',
+                    'spans': [
+                      {'text': 'Public typed content'},
+                    ],
+                  },
+                ],
+              },
             },
           ],
         }),
@@ -387,8 +524,13 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
     return http.Response('{}', 404);
   });
   addTearDown(apiClient.close);
+  final workspaceStore = _ExportLoadGateStore(
+    store,
+    exportLoadStarted,
+    releaseExportLoad,
+  );
   final workspace = LocalWorkspace(
-    store: store,
+    store: workspaceStore,
     catalog: ProjectTagCatalog(),
     profile: PlatformProfile.fullWriter,
   );
@@ -439,7 +581,8 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
 
   await tester.pumpWidget(
     MaterialApp(
-      home: AppScope(
+      home: const NoteEditorPage(noteId: 'note-return'),
+      builder: (_, child) => AppScope(
         preferences: preferences,
         service: AnnotationsService(
           api: ApiAdapter(
@@ -449,7 +592,7 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
         ),
         workspace: workspace,
         installed: account,
-        child: const NoteEditorPage(noteId: 'note-return'),
+        child: child!,
       ),
     ),
   );
@@ -461,17 +604,251 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
     account: account,
     apiClient: apiClient,
     accountClient: accountClient,
+    accountRequestPaths: accountRequestPaths,
+    apiRequestPaths: apiRequestPaths,
     workspace: workspace,
+    workspaceStore: workspaceStore,
     preferences: preferences,
     studyReads: studyReads,
     releaseReturnStudy: releaseReturnStudy,
     overrides: overrides,
     launchCalls: launchCalls,
+    exportTaskStarted: gateExportTask ? exportTaskStarted : null,
+    releaseExportTask: gateExportTask ? releaseExportTask : null,
+    exportLoadStarted: exportLoadStarted,
+    releaseExportLoad: releaseExportLoad,
   );
+}
+
+Future<String> _createHandwrittenStudy(
+  WidgetTester tester,
+  _QuizReturnFixture fixture,
+) async {
+  final id = await tester.runAsync(
+    () => fixture.workspace.createHandwrittenStudy(
+      const StudySourceReference(
+        noteId: 'public-source',
+        title: 'Saved source title',
+        authorId: 'public-author',
+        authorName: 'Saved author',
+      ),
+    ),
+  );
+  return id!;
+}
+
+Future<GoRouter> _mountHandwrittenStudyEditor(
+  WidgetTester tester,
+  _QuizReturnFixture fixture,
+  String studyNoteId,
+) async {
+  final router = GoRouter(
+    initialLocation: '/v1/write/$studyNoteId',
+    routes: [
+      GoRoute(
+        path: '/v1/write/:id',
+        builder: (context, state) =>
+            NoteEditorPage(noteId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: '/v1/notes/:id',
+        builder: (context, state) =>
+            Text('Opened typed source: ${state.pathParameters['id']}'),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    AppScope(
+      preferences: fixture.preferences,
+      service: AnnotationsService(
+        api: ApiAdapter(
+          base: 'https://api.asodya.com/apps/annotations/v1',
+          client: fixture.apiClient,
+        ),
+      ),
+      workspace: fixture.workspace,
+      installed: fixture.account,
+      child: MaterialApp.router(routerConfig: router),
+    ),
+  );
+  await pumpEditorFrames(tester);
+  return router;
 }
 
 void main() {
   setUpAll(loadAppFonts);
+
+  testWidgets('a new full-writer Original shows its public Typed source', (
+    tester,
+  ) async {
+    final fixture = await _makeQuizReturnFixture(tester);
+    final studyNoteId = await _createHandwrittenStudy(tester, fixture);
+    final study = await tester.runAsync(() => fixture.store.load(studyNoteId));
+    final storedStudy = study!;
+    expect(storedStudy.schema.family, DocumentFamily.original);
+    expect(storedStudy.studySource!.relationAttached, isFalse);
+    await _mountHandwrittenStudyEditor(tester, fixture, studyNoteId);
+
+    expect(find.byType(PaperScreen), findsOneWidget);
+    expect(find.textContaining('Published typed source'), findsOneWidget);
+    expect(find.textContaining('Public author'), findsOneWidget);
+    expect(
+      fixture.apiRequestPaths,
+      contains('GET /apps/annotations/v1/notes/public-source?view=typed'),
+    );
+  });
+
+  testWidgets('phone source note keeps its link and export action reachable', (
+    tester,
+  ) async {
+    final fixture = await _makeQuizReturnFixture(tester);
+    final studyNoteId = await _createHandwrittenStudy(tester, fixture);
+    fixture.workspace = LocalWorkspace(
+      store: fixture.workspaceStore,
+      catalog: ProjectTagCatalog(),
+      profile: PlatformProfile.phone,
+    );
+    await setWindow(tester, const Size(390, 844));
+    final router = await _mountHandwrittenStudyEditor(
+      tester,
+      fixture,
+      studyNoteId,
+    );
+    await pumpEditorFrames(tester);
+
+    expect(find.textContaining('Published typed source'), findsOneWidget);
+    expect(find.textContaining('Public author'), findsOneWidget);
+    expect(find.byKey(const Key('editor-export')), findsOneWidget);
+    expect(find.byKey(const Key('editor-prepare-quiz')), findsOneWidget);
+    expect(
+      fixture.apiRequestPaths.where(
+        (path) =>
+            path == 'GET /apps/annotations/v1/notes/public-source?view=typed',
+      ),
+      hasLength(1),
+    );
+    expect(fixture.workspaceStore.saveCalls, 1);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.textContaining('Published typed source'));
+    await pumpEditorFrames(tester);
+    expect(
+      router.routeInformationProvider.value.uri.path,
+      '/v1/notes/public-source',
+    );
+    expect(fixture.workspaceStore.saveCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('narrow full writer wraps source and Prepare at larger text', (
+    tester,
+  ) async {
+    final fixture = await _makeQuizReturnFixture(tester);
+    fixture.preferences.locale = 'pt-BR';
+    final studyNoteId = await _createHandwrittenStudy(tester, fixture);
+    await setWindow(tester, const Size(390, 844));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _mountHandwrittenStudyEditor(tester, fixture, studyNoteId);
+    await pumpEditorFrames(tester);
+
+    expect(find.textContaining('Published typed source'), findsOneWidget);
+    expect(find.byKey(const Key('editor-prepare-quiz')), findsOneWidget);
+    expect(find.bySemanticsLabel('Preparar quiz'), findsOneWidget);
+    expect(find.byKey(const Key('editor-export')), findsOneWidget);
+    expect(fixture.workspaceStore.saveCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('narrow full writer keeps Continue quiz reachable', (
+    tester,
+  ) async {
+    final fixture = await _makeQuizReturnFixture(tester);
+    fixture.preferences.locale = 'pt-BR';
+    await setWindow(tester, const Size(390, 844));
+    await tester.pump();
+    await pumpEditorFrames(tester);
+
+    expect(find.byType(NoteEditorPage), findsOneWidget);
+    expect(find.byKey(const Key('editor-prepare-quiz')), findsOneWidget);
+    expect(find.bySemanticsLabel('Continuar quiz'), findsOneWidget);
+    expect(find.byKey(const Key('editor-export')), findsOneWidget);
+    expect(find.textContaining('Public author'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('source navigation preserves retry when the note save fails', (
+    tester,
+  ) async {
+    await setWindow(tester, const Size(1440, 1200));
+    final fixture = await _makeQuizReturnFixture(tester);
+    final studyNoteId = await _createHandwrittenStudy(tester, fixture);
+    final study = await tester.runAsync(() => fixture.store.load(studyNoteId));
+    expect(study!.schema.family, DocumentFamily.original);
+    await _mountHandwrittenStudyEditor(tester, fixture, studyNoteId);
+    final handler = tester
+        .widget<PaperScreen>(find.byType(PaperScreen))
+        .handler;
+
+    fixture.workspaceStore.failNextSave();
+    handler.rename('Edited study title');
+    await tester.tap(find.textContaining('Published typed source'));
+    await pumpEditorFrames(tester);
+
+    expect(find.byType(NoteEditorPage), findsOneWidget);
+    expect(find.textContaining('Opened typed source'), findsNothing);
+    expect(find.byKey(const Key('save-state-failed')), findsOneWidget);
+    expect(find.byKey(const Key('save-retry')), findsOneWidget);
+    expect(find.textContaining('Published typed source'), findsOneWidget);
+
+    final retryButton = tester.widget<AppButton>(
+      find.byKey(const Key('save-retry')),
+    );
+    expect(retryButton.onPressed, isNotNull);
+    retryButton.onPressed!.call();
+    await pumpEditorFrames(tester);
+    expect(find.byKey(const Key('save-state-saved')), findsOneWidget);
+    await tester.tap(find.textContaining('Published typed source'));
+    await pumpEditorFrames(tester);
+
+    expect(find.text('Opened typed source: public-source'), findsOneWidget);
+    final saved = await tester.runAsync(() => fixture.store.load(studyNoteId));
+    expect(saved!.title, 'Edited study title');
+  });
+
+  testWidgets('source navigation waits for a pending note save', (
+    tester,
+  ) async {
+    await setWindow(tester, const Size(1440, 1200));
+    final fixture = await _makeQuizReturnFixture(tester);
+    final studyNoteId = await _createHandwrittenStudy(tester, fixture);
+    final study = await tester.runAsync(() => fixture.store.load(studyNoteId));
+    expect(study!.schema.family, DocumentFamily.original);
+    await _mountHandwrittenStudyEditor(tester, fixture, studyNoteId);
+    final handler = tester
+        .widget<PaperScreen>(find.byType(PaperScreen))
+        .handler;
+    final saveStarted = fixture.workspaceStore.gateNextSave();
+
+    handler.rename('Pending study title');
+    await tester.tap(find.textContaining('Published typed source'));
+    await tester.runAsync(
+      () => saveStarted.future.timeout(const Duration(seconds: 2)),
+    );
+    await tester.pump();
+    expect(find.byType(NoteEditorPage), findsOneWidget);
+    expect(find.textContaining('Opened typed source'), findsNothing);
+
+    fixture.workspaceStore.releaseSave();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await pumpEditorFrames(tester);
+    expect(find.text('Opened typed source: public-source'), findsOneWidget);
+    final saved = await tester.runAsync(() => fixture.store.load(studyNoteId));
+    expect(saved!.title, 'Pending study title');
+  });
 
   testWidgets('one app return reads the saved quiz once and adds one card', (
     tester,
@@ -511,6 +888,123 @@ void main() {
       );
     }, createHttpClient: fixture.overrides.createHttpClient);
   });
+
+  testWidgets(
+    'account change while export loads the saved note prevents dialog admission',
+    (tester) async {
+      final fixture = await _makeQuizReturnFixture(tester);
+      await tester.runAsync(
+        () => fixture.account.auth.writeSession(
+          const NativeSession(
+            sessionId: 'session-a',
+            csrfToken: 'csrf-a',
+            verifiedUserId: 'account-a',
+          ),
+        ),
+      );
+
+      await HttpOverrides.runZoned(() async {
+        fixture.workspaceStore.gateNextLoad();
+        await tester.tap(find.byKey(const Key('editor-export')));
+        await tester.pump();
+        await tester.runAsync(
+          () => fixture.exportLoadStarted.future.timeout(
+            const Duration(seconds: 5),
+            onTimeout: () =>
+                throw TimeoutException('export note load did not start'),
+          ),
+        );
+        expect(find.byKey(const Key('export-dialog')), findsNothing);
+
+        fixture.account.switchTo(
+          const NativeSession(
+            sessionId: 'session-b',
+            csrfToken: 'csrf-b',
+            verifiedUserId: 'account-b',
+          ),
+        );
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await pumpEditorFrames(tester);
+
+        final oldAccountNote = await tester.runAsync(
+          () => fixture.store.load('note-return'),
+        );
+        fixture.releaseExportLoad.complete(oldAccountNote);
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await pumpEditorFrames(tester);
+
+        final dialogAdmitted = find
+            .byKey(const Key('export-dialog'))
+            .evaluate()
+            .isNotEmpty;
+        final ownerCardPaths = fixture.accountRequestPaths.where(
+          (path) =>
+              path.contains('/me/tasks/') || path.contains('/me/quizzes/'),
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+
+        expect(dialogAdmitted, isFalse);
+        expect(ownerCardPaths, isEmpty);
+      }, createHttpClient: fixture.overrides.createHttpClient);
+    },
+  );
+
+  testWidgets(
+    'account change invalidates an open export with a task lookup pending',
+    (tester) async {
+      final fixture = await _makeQuizReturnFixture(
+        tester,
+        includeExportTask: true,
+        gateExportTask: true,
+      );
+      const sessionA = NativeSession(
+        sessionId: 'session-a',
+        csrfToken: 'csrf-a',
+        verifiedUserId: 'account-a',
+      );
+      await tester.runAsync(() => fixture.account.auth.writeSession(sessionA));
+
+      await HttpOverrides.runZoned(() async {
+        await tester.tap(find.byKey(const Key('editor-export')));
+        await tester.pump();
+        await tester.runAsync(
+          () => fixture.exportTaskStarted!.future.timeout(
+            const Duration(seconds: 5),
+            onTimeout: () =>
+                throw TimeoutException('export task lookup did not start'),
+          ),
+        );
+        expect(find.byKey(const Key('export-preview')), findsNothing);
+
+        fixture.account.switchTo(
+          const NativeSession(
+            sessionId: 'session-b',
+            csrfToken: 'csrf-b',
+            verifiedUserId: 'account-b',
+          ),
+        );
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await pumpEditorFrames(tester);
+        expect(find.byKey(const Key('export-save')), findsNothing);
+
+        fixture.releaseExportTask!.complete(
+          http.Response(
+            jsonEncode({
+              'task_id': 'task-export-pending',
+              'title': 'OLD_ACCOUNT_TASK_SENTINEL',
+              'status': 'open',
+            }),
+            200,
+          ),
+        );
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await pumpEditorFrames(tester);
+        expect(find.text('OLD_ACCOUNT_TASK_SENTINEL'), findsNothing);
+        expect(find.byKey(const Key('export-save')), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }, createHttpClient: fixture.overrides.createHttpClient);
+    },
+  );
 
   testWidgets('no quiz card is added until the study has a saved quiz id', (
     tester,
