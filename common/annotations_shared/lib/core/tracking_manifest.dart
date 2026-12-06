@@ -390,6 +390,16 @@ const annotationElements = <String, TrailElement>{
     label: 'Workspace note prepare quiz',
     path: 'workspace > note > prepare_quiz',
   ),
+  'workspace.note.convert_handwriting': TrailElement(
+    id: 'workspace.note.convert_handwriting',
+    label: 'Workspace note convert handwriting',
+    path: 'workspace > note > convert_handwriting',
+  ),
+  'workspace.note.content_jobs': TrailElement(
+    id: 'workspace.note.content_jobs',
+    label: 'Workspace note content jobs',
+    path: 'workspace > note > content_jobs',
+  ),
   'account.installed.start': TrailElement(
     id: 'account.installed.start',
     label: 'Account installed start',
@@ -419,6 +429,26 @@ const annotationElements = <String, TrailElement>{
     id: 'workspace.cloud.retry',
     label: 'Workspace cloud retry',
     path: 'workspace > cloud > retry',
+  ),
+  'export.retry': TrailElement(
+    id: 'export.retry',
+    label: 'Export retry',
+    path: 'export > retry',
+  ),
+  'export.placeholders': TrailElement(
+    id: 'export.placeholders',
+    label: 'Export placeholders',
+    path: 'export > placeholders',
+  ),
+  'export.save': TrailElement(
+    id: 'export.save',
+    label: 'Export save',
+    path: 'export > save',
+  ),
+  'workspace.note.export': TrailElement(
+    id: 'workspace.note.export',
+    label: 'Workspace note export',
+    path: 'workspace > note > export',
   ),
   'shell.navigation.instant': TrailElement(
     id: 'shell.navigation.instant',

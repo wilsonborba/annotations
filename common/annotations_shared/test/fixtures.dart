@@ -7,21 +7,31 @@ import 'package:annotations_shared/domain/models/stroke_samples_codec.dart';
 
 AnnotationsService fixtureService({
   Future<http.Response> Function(http.Request)? handler,
+  Future<http.Response> Function(http.Request)? releaseHandler,
 }) => AnnotationsService(
   api: ApiAdapter(
     base: 'http://annotations.test',
-    client: MockClient(
-      handler ??
-          (request) async => http.Response(
-            jsonEncode(
-              request.url.path == '/catalog'
-                  ? {'topics': [], 'channels': [], 'languages': []}
-                  : {'items': []},
-            ),
-            200,
-            headers: {'content-type': 'application/json'},
-          ),
-    ),
+    client: MockClient((request) async {
+      if (request.url.path == '/downloads/android' ||
+          request.url.path == '/downloads/linux-x64') {
+        if (releaseHandler != null) return releaseHandler(request);
+        return http.Response(
+          jsonEncode({'available': false}),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      if (handler != null) return handler(request);
+      return http.Response(
+        jsonEncode(
+          request.url.path == '/catalog'
+              ? {'topics': [], 'channels': [], 'languages': []}
+              : {'items': []},
+        ),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }),
   ),
 );
 

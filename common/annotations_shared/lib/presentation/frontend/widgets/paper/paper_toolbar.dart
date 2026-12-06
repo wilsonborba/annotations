@@ -20,6 +20,9 @@ import 'attachment_layer.dart';
 import 'point_edit_layer.dart';
 import 'selection_layer.dart';
 
+/// Extent already used by the toolbar's narrow-screen More and compact modes.
+const narrowToolbarExtent = 640.0;
+
 /// The editor toolbar (annotations#31; B7 rules and behaviors).
 ///
 /// 1. It starts at the top; it docks at any edge or floats.
@@ -49,6 +52,9 @@ class PaperToolbar extends StatefulWidget {
 
   /// The Add menu and the card actions (annotations#34).
   final AttachmentHandler? attachments;
+  final VoidCallback? onAddReport;
+  final VoidCallback? onAddTaskCard;
+  final VoidCallback? onCreateReport;
   final ToolbarPlacement placement;
   final ValueChanged<ToolbarPlacement> onPlacement;
 
@@ -66,6 +72,9 @@ class PaperToolbar extends StatefulWidget {
   /// Simple typed controls: no Type and Draw switch, only the text tools.
   final bool typedOnly;
 
+  /// Compact controls are limited to a narrow fullWriter by PaperScreen.
+  final bool compactFullWriter;
+
   const PaperToolbar({
     super.key,
     required this.paper,
@@ -74,6 +83,9 @@ class PaperToolbar extends StatefulWidget {
     required this.points,
     this.selection,
     this.attachments,
+    this.onAddReport,
+    this.onAddTaskCard,
+    this.onCreateReport,
     required this.placement,
     required this.onPlacement,
     required this.onDrag,
@@ -81,6 +93,7 @@ class PaperToolbar extends StatefulWidget {
     required this.extent,
     this.onExitFocus,
     this.typedOnly = false,
+    this.compactFullWriter = false,
   });
 
   @override
@@ -88,7 +101,13 @@ class PaperToolbar extends StatefulWidget {
 }
 
 class _PaperToolbarState extends State<PaperToolbar> {
-  bool _collapsed = false;
+  late bool _collapsed;
+
+  @override
+  void initState() {
+    super.initState();
+    _collapsed = widget.compactFullWriter;
+  }
 
   /// The space of one icon control in the toolbar direction (the button
   /// with its tap target and focus ring), and of a divider.
@@ -96,9 +115,7 @@ class _PaperToolbarState extends State<PaperToolbar> {
   static const _gap = 9.0;
 
   /// Below this length the position and collapse controls share one menu.
-  static const _narrow = 640.0;
-
-  bool get _isNarrow => widget.extent < _narrow;
+  bool get _isNarrow => widget.extent < narrowToolbarExtent;
 
   Axis get _axis =>
       widget.placement.edge.vertical ? Axis.vertical : Axis.horizontal;
@@ -311,19 +328,20 @@ class _PaperToolbarState extends State<PaperToolbar> {
     final points = widget.points;
     final vertical = _axis == Axis.vertical;
     final drawMode = draw.isDrawMode;
+    final compactFocusRow =
+        widget.compactFullWriter &&
+        _collapsed &&
+        widget.onExitFocus != null &&
+        !vertical;
     final children = <Widget>[
       _handle(context),
       _positionMenu(context),
       if (!_isNarrow || _collapsed) _collapse(context),
-      _divider(c),
+      if (!compactFocusRow) _divider(c),
     ];
     final fixedControls = children.length;
     if (_collapsed) {
-      // The active tool stays visible, and the Delete anything warning.
-      if (drawMode) {
-        children.add(DrawToolButton(draw: draw, tool: draw.tools.active));
-        if (draw.dangerous) children.add(_dangerNotice(context));
-      } else if (!widget.typedOnly) {
+      if (!widget.typedOnly && (widget.compactFullWriter || !drawMode)) {
         children.add(
           ModeSwitch(
             mode: draw.mode,
@@ -332,6 +350,11 @@ class _PaperToolbarState extends State<PaperToolbar> {
             compact: true,
           ),
         );
+      }
+      // The active tool stays visible, and the Delete anything warning.
+      if (drawMode) {
+        children.add(DrawToolButton(draw: draw, tool: draw.tools.active));
+        if (draw.dangerous) children.add(_dangerNotice(context));
       }
     } else {
       if (!widget.typedOnly) {
@@ -350,7 +373,14 @@ class _PaperToolbarState extends State<PaperToolbar> {
           when !drawMode &&
               text.controller == null &&
               (widget.selection?.selection.isEmpty ?? true)) {
-        children.add(AddMenu(attachments: files));
+        children.add(
+          AddMenu(
+            attachments: files,
+            onAddReport: widget.onAddReport,
+            onAddTaskCard: widget.onAddTaskCard,
+            onCreateReport: widget.onCreateReport,
+          ),
+        );
       }
       if (drawMode && points.active) {
         children.addAll([
@@ -413,17 +443,27 @@ class _PaperToolbarState extends State<PaperToolbar> {
       }
     }
     // Simple typed controls with no open block: no divider after the handle.
-    if (widget.typedOnly && children.length == fixedControls) {
+    if (widget.typedOnly &&
+        !compactFocusRow &&
+        children.length == fixedControls) {
       children.removeLast();
     }
     if (widget.onExitFocus case final exit?) {
       children.addAll([
-        _divider(c),
-        AppButton(
-          key: const Key('toolbar-exit-focus'),
-          label: context.tr('exitFocus'),
-          onPressed: exit,
-        ),
+        if (!compactFocusRow) _divider(c),
+        if (widget.compactFullWriter)
+          AppIconButton(
+            key: const Key('toolbar-exit-focus'),
+            icon: AppIcons.collapse,
+            label: context.tr('exitFocus'),
+            onPressed: exit,
+          )
+        else
+          AppButton(
+            key: const Key('toolbar-exit-focus'),
+            label: context.tr('exitFocus'),
+            onPressed: exit,
+          ),
       ]);
     }
     return Semantics(
@@ -431,7 +471,10 @@ class _PaperToolbarState extends State<PaperToolbar> {
       label: context.tr('toolbar'),
       child: Container(
         key: const Key('paper-toolbar'),
-        padding: const EdgeInsets.all(2),
+        padding: EdgeInsets.symmetric(
+          horizontal: compactFocusRow ? 0 : 2,
+          vertical: 2,
+        ),
         decoration: BoxDecoration(
           color: c.surface,
           borderRadius: BorderRadius.circular(appPanelRadius),

@@ -25,6 +25,9 @@ class PlatformRelease {
     this.date,
     this.checksum,
     this.installCommand,
+    this.filename,
+    this.sizeBytes,
+    this.downloadUrl,
   });
 
   final String? version;
@@ -37,6 +40,11 @@ class PlatformRelease {
 
   /// The copy command that installs this release (Mac and Linux).
   final String? installCommand;
+
+  /// The validated public artifact metadata returned by the app release API.
+  final String? filename;
+  final int? sizeBytes;
+  final Uri? downloadUrl;
 
   bool get released => version != null;
 }
@@ -58,13 +66,13 @@ abstract final class LandingSettings {
   /// The public repositories of the architecture (H6 section 3 point 11).
   /// screen_trail is the public usage tracking package; asodya_tracking is
   /// not a public repository.
-  static const app = PublicRepo('annotations', 'v1.1.0');
-  static const notesApi = PublicRepo('annotations_api', 'v1.1.0');
-  static const gateway = PublicRepo('api_for_apps', 'v1.3.0');
+  static const app = PublicRepo('annotations', 'v2.0.0');
+  static const notesApi = PublicRepo('annotations_api', 'v2.0.0');
+  static const gateway = PublicRepo('api_for_apps', 'v1.4.9');
   static const files = PublicRepo('fsm', 'v0.3.1');
-  static const reportsRepo = PublicRepo('reports', 'v3.1.2');
+  static const reportsRepo = PublicRepo('reports', 'v3.2.0');
   static const certificationsRepo = PublicRepo('certifications', 'v1.0.0');
-  static const cortexRepo = PublicRepo('cortex', 'v2.3.2');
+  static const cortexRepo = PublicRepo('cortex', 'v2.5.4');
   static const tracking = PublicRepo('screen_trail', 'v0.1.0');
 
   static const repos = [
@@ -86,8 +94,8 @@ abstract final class LandingSettings {
   static const cloneCommand =
       'git clone https://github.com/wilsonborba/annotations.git';
 
-  /// Release facts per platform. iPhone and iPad are not available to the
-  /// public yet (X1); the other platforms have no v2 release yet.
+  /// Static release facts for previews and tests. Android and Linux
+  /// availability is loaded from the public release metadata API at runtime.
   static const releases = <DownloadPlatform, PlatformRelease>{
     DownloadPlatform.mac: PlatformRelease(),
     DownloadPlatform.linux: PlatformRelease(),
@@ -95,26 +103,6 @@ abstract final class LandingSettings {
     DownloadPlatform.iosIpados: PlatformRelease(),
   };
 }
-
-/// One photo of the landing by its H6 slot id. The owner's design review
-/// (2026-11-20) cut the 43-place map to the few allowed photos; the rest of
-/// the visuals are drawn in code or real app screenshots.
-class LandingImage {
-  const LandingImage(this.id, this.file, this.ratio);
-
-  final String id;
-  final String file;
-
-  /// Width divided by height of the slot.
-  final double ratio;
-
-  String get asset => 'lib/presentation/frontend/assets/images/$file';
-}
-
-/// The photos of the whole site: at most three, from the allowed set.
-const landingImages = <String, LandingImage>{
-  'E02': LandingImage('E02', 'E02_engineering_open_source_board.webp', 3 / 2),
-};
 
 /// A real screenshot of the app in light and dark (H6 point 13), rendered
 /// from the app widgets by test/landing_screens_capture_test.dart.

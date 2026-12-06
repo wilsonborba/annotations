@@ -152,7 +152,10 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
           GoRoute(path: '/v1/welcome', builder: (_, _) => const IntroPage()),
           GoRoute(
             path: '/v1/sign-in',
-            builder: (_, _) => const WriterShell(child: InstalledSignInPage()),
+            builder: (_, _) => const WriterShell(
+              centerInViewport: true,
+              child: InstalledSignInPage(),
+            ),
           ),
           GoRoute(
             path: '/v1/write',
@@ -174,8 +177,11 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
           ),
         ),
         ShellRoute(
-          builder: (_, state, child) =>
-              PageShell(location: state.uri.path, child: child),
+          builder: (_, state, child) => PageShell(
+            location: state.uri.path,
+            internal: state.fullPath == AccountService.myNotesPath,
+            child: child,
+          ),
           routes: [
             GoRoute(
               path: '/v1/home',

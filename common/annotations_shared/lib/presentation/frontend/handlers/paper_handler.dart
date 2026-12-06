@@ -13,14 +13,17 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../../core/paper_settings.dart';
-import '../../../dal/local/quill_text_engine.dart' show annotationsTextStyle;
+import '../../../dal/local/quill_text_engine.dart'
+    show QuillTextEngine, annotationsTextStyle;
 import '../../../domain/models/ink.dart';
 import '../../../domain/models/local_note.dart';
 import '../../../domain/models/note_document.dart';
@@ -30,6 +33,7 @@ import '../../../domain/services/note_autosave.dart';
 import '../../../domain/services/note_history.dart';
 import '../../../domain/services/object_selection.dart';
 import '../../../domain/services/paper_page.dart';
+import '../../../domain/services/text_blocks.dart';
 import 'attachment_cache.dart';
 
 /// What the notice after Undo or Redo says: the steps back and forward.
@@ -42,6 +46,29 @@ final class HistoryNotice {
   });
   final bool undo;
   final int back, forward;
+}
+
+typedef TaskCardDryHeightAtScreenWidth = double? Function(double screenWidth);
+
+typedef TaskCardMeasurementChanged =
+    void Function(
+      String id,
+      Object owner,
+      double width,
+      double? height,
+      TaskCardDryHeightAtScreenWidth? dryHeightAtScreenWidth,
+    );
+
+final class _TaskCardWidthMeasurement {
+  const _TaskCardWidthMeasurement({
+    required this.owner,
+    required this.width,
+    required this.dryHeightAtScreenWidth,
+  });
+
+  final Object owner;
+  final double width;
+  final TaskCardDryHeightAtScreenWidth dryHeightAtScreenWidth;
 }
 
 /// What the viewport shows: [scroll] is the page point at the top left of
@@ -242,6 +269,163 @@ class PaperHandler extends ChangeNotifier {
   /// The layout of the current document state, kept for hover.
   DocumentLayout? get layout => _layout ??= DocumentLayout.of(document);
 
+  final _measuredTaskCardHeights = <String, Size>{};
+  final _taskCardWidthMeasurements = <String, _TaskCardWidthMeasurement>{};
+  bool _taskCardMeasurementNotificationPending = false;
+  bool _disposed = false;
+
+  /// Records the natural, current layout of an owner task card in page units.
+  /// Task details stay remote; only transient geometry is retained here so
+  /// selection follows a card after its authorized summary loads.
+  void reportTaskCardMeasurement(
+    String id,
+    Object owner,
+    double width,
+    double? height,
+    TaskCardDryHeightAtScreenWidth? dryHeightAtScreenWidth,
+  ) {
+    if (height == null || dryHeightAtScreenWidth == null) {
+      _unregisterTaskCardMeasurement(id, owner);
+      return;
+    }
+    final layout = this.layout;
+    final rect = layout?.rectOf(id);
+    if (layout?.kindOf(id) != 'task_card' ||
+        rect == null ||
+        !width.isFinite ||
+        !height.isFinite ||
+        width <= 0 ||
+        height <= 0 ||
+        (rect.width - width).abs() > 0.01) {
+      _unregisterTaskCardMeasurement(id, owner);
+      return;
+    }
+    final next = Size(width, height);
+    final changed = _measuredTaskCardHeights[id] != next;
+    _measuredTaskCardHeights[id] = next;
+    _taskCardWidthMeasurements[id] = _TaskCardWidthMeasurement(
+      owner: owner,
+      width: width,
+      dryHeightAtScreenWidth: dryHeightAtScreenWidth,
+    );
+    if (changed) _notifyTaskCardMeasurementChanged();
+  }
+
+  void _unregisterTaskCardMeasurement(String id, Object owner) {
+    if (!identical(_taskCardWidthMeasurements[id]?.owner, owner)) return;
+    _taskCardWidthMeasurements.remove(id);
+    if (_measuredTaskCardHeights.remove(id) != null) {
+      _notifyTaskCardMeasurementChanged(defer: true);
+    }
+  }
+
+  void _notifyTaskCardMeasurementChanged({bool defer = false}) {
+    if (_disposed) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (!defer && phase == SchedulerPhase.idle) {
+      notifyListeners();
+      return;
+    }
+    if (_taskCardMeasurementNotificationPending) return;
+    _taskCardMeasurementNotificationPending = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _taskCardMeasurementNotificationPending = false;
+      if (!_disposed) notifyListeners();
+    });
+    if ((defer && phase == SchedulerPhase.idle) ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      SchedulerBinding.instance.scheduleFrame();
+    }
+  }
+
+  /// Measures a rendered task card at a proposed page width using only its
+  /// transient render geometry. Task details stay in the widget/auth scope.
+  double? taskCardHeightAtWidth(String id, double pageWidth, double zoom) {
+    if (!pageWidth.isFinite || pageWidth <= 0 || !zoom.isFinite || zoom <= 0) {
+      return null;
+    }
+    final layout = this.layout;
+    final rect = layout?.rectOf(id);
+    final current = _measuredTaskCardHeights[id];
+    final measurement = _taskCardWidthMeasurements[id];
+    if (layout?.kindOf(id) != 'task_card' ||
+        rect == null ||
+        current == null ||
+        measurement == null ||
+        (rect.width - current.width).abs() > 0.01 ||
+        (rect.width - measurement.width).abs() > 0.01) {
+      return null;
+    }
+    try {
+      final screenHeight = measurement.dryHeightAtScreenWidth(pageWidth * zoom);
+      if (screenHeight == null || !screenHeight.isFinite || screenHeight <= 0) {
+        return null;
+      }
+      final height = screenHeight / zoom;
+      return height.isFinite && height > 0 ? height : null;
+    } on FlutterError {
+      return null;
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
+  /// The task card's current painted bounds, or null when it has not yet
+  /// reported a measurement for its current width.
+  Rect? measuredTaskCardBoundsOf(String id) {
+    final layout = this.layout;
+    if (layout?.kindOf(id) != 'task_card') return null;
+    final rect = layout?.rectOf(id);
+    final measurement = _measuredTaskCardHeights[id];
+    if (rect == null ||
+        measurement == null ||
+        (rect.width - measurement.width).abs() > 0.01) {
+      return null;
+    }
+    final height = math.max(rect.height, measurement.height);
+    return Rect.fromLTWH(
+      rect.left.toDouble(),
+      rect.top.toDouble(),
+      rect.width.toDouble(),
+      height.toDouble(),
+    );
+  }
+
+  /// The measured task-card portions inside a selected unit. Groups may
+  /// contain task cards whose natural height extends their stored group rect.
+  Rect? measuredTaskCardBoundsWithin(String id) {
+    final layout = this.layout;
+    if (layout?.kindOf(id) == 'task_card') {
+      return measuredTaskCardBoundsOf(id);
+    }
+    if (layout?.kindOf(id) != 'group') return null;
+    Rect? area;
+    for (final member in layout!.withDescendants(id)) {
+      final measured = measuredTaskCardBoundsOf(member);
+      if (measured != null) {
+        area = area == null ? measured : area.expandToInclude(measured);
+      }
+    }
+    return area;
+  }
+
+  /// Uses the visible task-card geometry for pointer hit testing while
+  /// retaining the document layout for every other object.
+  String? hitAt(InkVec point, SelectionTool selectionTool) {
+    final layout = this.layout;
+    if (layout == null) return null;
+    return selector.hitIn(
+      layout,
+      point,
+      selectionTool,
+      hitTestOverride: selectionTool == SelectionTool.type
+          ? (id, at) => measuredTaskCardBoundsOf(
+              id,
+            )?.contains(Offset(at.x.toDouble(), at.y.toDouble()))
+          : null,
+    );
+  }
+
   /// The stored background, or [PaperGuides.blank] for a kind unknown to
   /// this app.
   PaperGuides get storedGuides => page.guidesOf(document) ?? PaperGuides.blank;
@@ -296,6 +480,47 @@ class PaperHandler extends ChangeNotifier {
   /// editor commits through its text binding (annotations#27).
   void edited() {
     if (editingEnabled) _changed();
+  }
+
+  /// Inserts a reviewed content-job result as one ordinary text item.
+  /// Repeating the same job is idempotent by its stable local item id.
+  bool insertContentJobText(String jobId, String text) {
+    final paper = _paper;
+    if (!editingEnabled || paper == null || text.trim().isEmpty) return false;
+    final id =
+        'content-job-${base64Url.encode(utf8.encode(jobId)).replaceAll('=', '')}';
+    final layout = DocumentLayout.of(document);
+    if (layout?.ids.contains(id) == true) return true;
+    final pageBottom = layout?.boundsOf(layout.units)?.bottom ?? 0;
+    final engine = QuillTextEngine(style: textStyle);
+    final width = math.min(settings.textBlockWidth, paper.page.width);
+    final place = const TextBlocks().place(
+      session.rules,
+      document,
+      id: id,
+      x: 0,
+      y: pageBottom + 24,
+      width: width,
+      minWidth: settings.minTextBlockWidth,
+      lineHeight: (w) => engine.measureHeight(const [], w),
+    );
+    if (place == null) return false;
+    final spans = <Map<String, Object?>>[
+      {'text': text},
+    ];
+    final item = <String, Object?>{
+      'id': id,
+      'kind': 'text',
+      'x': place.x,
+      'y': place.y,
+      'width': place.width,
+      'height': engine.measureHeight(spans, place.width),
+      'spans': spans,
+    };
+    return apply(
+      HistoryCommand(CommandKind.paste),
+      (rules, current) => rules.check(current, {'op': 'add', 'item': item}),
+    ).accepted;
   }
 
   String? _editingText;
@@ -410,13 +635,20 @@ class PaperHandler extends ChangeNotifier {
   /// The page keeps clear of it, so every part of the page stays reachable.
   EdgeInsets get toolbarInsets => _insets;
   EdgeInsets _insets = EdgeInsets.zero;
+  Size? _toolbarInsetsSize;
   set toolbarInsets(EdgeInsets value) {
-    if (value == _insets) return;
     final before = _insets;
-    _insets = value;
     final v = view.value;
+    _insets = value;
     // A locked paper stays where it is (B8): only the toolbar moves.
-    if (v == null || _locked) return;
+    if (v == null) return;
+    final previousSize = _toolbarInsetsSize;
+    final resized = previousSize != null && previousSize != v.size;
+    _toolbarInsetsSize = v.size;
+    if (value == before) return;
+    // layoutView already preserves the central page point after a resize. Do
+    // not apply a second translation for the new toolbar extent.
+    if (_locked || resized) return;
     // The page moves by the room the toolbar takes or gives back.
     final shift = Offset(value.left - before.left, value.top - before.top);
     view.value = _clamped(v.scroll - shift / v.zoom, v.zoom, v.size);
@@ -501,7 +733,7 @@ class PaperHandler extends ChangeNotifier {
       return;
     }
     final p = v.toPage(screen);
-    hover.value = selector.hitIn(l, InkVec(p.dx, p.dy), tool);
+    hover.value = hitAt(InkVec(p.dx, p.dy), tool);
   }
 
   void endHover() => hover.value = null;
@@ -514,6 +746,9 @@ class PaperHandler extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _taskCardWidthMeasurements.clear();
+    _measuredTaskCardHeights.clear();
     view.dispose();
     hover.dispose();
     selection.dispose();

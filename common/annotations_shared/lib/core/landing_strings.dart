@@ -520,10 +520,40 @@ const landingStrings = <String, List<String>>{
     'ยัง​ไม่​มี​รุ่น​สาธารณะ',
   ],
   'statusReleased': ['Available', 'Disponível', 'พร้อม​ใช้งาน'],
+  'statusCheckingRelease': [
+    'Checking for the current release…',
+    'Verificando a versão atual…',
+    'กำลังตรวจสอบรุ่นล่าสุด…',
+  ],
+  'statusReleaseCheckFailed': [
+    'Release availability could not be checked.',
+    'Não foi possível verificar a disponibilidade da versão.',
+    'ตรวจสอบความพร้อมของรุ่นไม่สำเร็จ',
+  ],
   'statusIos': [
-    'Not available to the public yet.',
-    'Ainda não está disponível ao público.',
-    'ยัง​ไม่​เปิด​ให้​ใช้งาน​แบบ​สาธารณะ',
+    'Native iPhone and iPad app builds are deferred to a future release.',
+    'Os builds nativos para iPhone e iPad ficam para uma versão futura.',
+    'แอป iPhone และ iPad แบบเนทีฟจะเลื่อนไปเป็นรุ่นในอนาคต',
+  ],
+  'statusMacDeferred': [
+    'The macOS app build is deferred for this release.',
+    'O aplicativo para macOS fica para uma versão futura.',
+    'แอป macOS จะเลื่อนไปเป็นรุ่นในอนาคต',
+  ],
+  'statusAndroidTabletRelease': [
+    'Android tablet app available. Native iPad app deferred.',
+    'App para tablets Android disponível. O app nativo para iPad fica para uma versão futura.',
+    'มีแอปสำหรับแท็บเล็ต Android แล้ว ส่วนแอป iPad จะมาในรุ่นถัดไป',
+  ],
+  'statusAndroidTabletNoRelease': [
+    'No Android tablet release yet. Native iPad app deferred.',
+    'Ainda não há versão para tablets Android. O app nativo para iPad fica para uma versão futura.',
+    'ยังไม่มีรุ่นสำหรับแท็บเล็ต Android ส่วนแอป iPad จะมาในรุ่นถัดไป',
+  ],
+  'statusAndroidTabletCheckFailed': [
+    'Android tablet availability could not be checked. Native iPad app deferred.',
+    'Não foi possível verificar tablets Android. O app nativo para iPad fica para uma versão futura.',
+    'ตรวจสอบแอปแท็บเล็ต Android ไม่สำเร็จ ส่วนแอป iPad จะมาในรุ่นถัดไป',
   ],
   'releaseVersion': ['Version', 'Versão', 'เวอร์ชัน'],
   'releaseDate': ['Date', 'Data', 'วันที่'],

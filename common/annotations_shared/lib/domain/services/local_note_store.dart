@@ -119,3 +119,26 @@ abstract interface class LocalNoteStore implements EditorFiles {
   /// Closes the store. Pending saves must finish first.
   Future<void> close();
 }
+
+/// Store extension for deleting a local note copy without affecting cloud state.
+abstract interface class DeletableLocalNoteStore implements LocalNoteStore {
+  Future<void> deleteNote(String id);
+}
+
+/// A local store that can atomically verify Typed-pair ownership and persist
+/// the accepted representation in the same transaction.
+abstract interface class AtomicTypedNoteStore {
+  Future<LocalNote> saveTypedForSource(
+    LocalNoteDraft draft, {
+    required String sourceNoteId,
+    required String? targetOwnerId,
+    required int expectedSourceRevision,
+    required String? expectedServerSourceRevisionId,
+  });
+}
+
+/// Optional metadata-only capability for stores that persist source-link
+/// delivery separately from paper content and autosave revision numbers.
+abstract interface class StudySourceMetadataStore {
+  Future<void> setStudySourceRelationAttached(String id, bool attached);
+}

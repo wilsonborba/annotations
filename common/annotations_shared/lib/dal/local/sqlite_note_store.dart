@@ -28,7 +28,6 @@ import '../../core/local_store_settings.dart';
 import '../../domain/models/local_note.dart';
 import '../../domain/models/note_document.dart';
 import '../../domain/services/local_note_store.dart';
-import '../../domain/services/note_sync_service.dart';
 
 /// Schema steps, applied in order. Step n moves `user_version` from n - 1 to
 /// n. A later change adds a step; a released step never changes.
@@ -88,6 +87,18 @@ const _schemaSteps = [
   // NotesUI51: retain only the owner-scoped prepared study id. The setup stays
   // in Certifications and clears when the trusted note identity/revision changes.
   'ALTER TABLE notes ADD COLUMN prepared_study_id TEXT;',
+  // An accepted private transcription stays a separate local Typed document,
+  // with an explicit source/run relation for later owner-authorized sync.
+  '''
+  ALTER TABLE notes ADD COLUMN transcription_source_note_id TEXT;
+  ALTER TABLE notes ADD COLUMN transcription_run_id TEXT;
+  ALTER TABLE notes ADD COLUMN transcription_source_revision_id TEXT;
+  ALTER TABLE notes ADD COLUMN transcription_source_hash TEXT;
+  ALTER TABLE notes ADD COLUMN transcription_source_local_revision INTEGER;
+  ''',
+  // Notes61: keep a public Typed source reference outside note content so it
+  // survives autosaves, restart, offline use, and source unpublication.
+  'ALTER TABLE notes ADD COLUMN study_source TEXT;',
 ];
 
 /// A stable 64-bit hash of an item body, to find changed items: FNV-1a and
@@ -106,7 +117,11 @@ int _hash(String body) {
 /// the same file system, so the rename to the final name is atomic.
 const _partialFolder = '.partial';
 
-final class SqliteNoteStore implements DeletableLocalNoteStore {
+final class SqliteNoteStore
+    implements
+        DeletableLocalNoteStore,
+        AtomicTypedNoteStore,
+        StudySourceMetadataStore {
   SqliteNoteStore._(this._db, this._files);
 
   final Database _db;
@@ -235,6 +250,18 @@ final class SqliteNoteStore implements DeletableLocalNoteStore {
       serverOriginalRevisionId: row['server_original_revision_id'] as String?,
       serverTypedRevisionId: row['server_typed_revision_id'] as String?,
       preparedStudyId: row['prepared_study_id'] as String?,
+      transcriptionSourceNoteId: row['transcription_source_note_id'] as String?,
+      transcriptionRunId: row['transcription_run_id'] as String?,
+      transcriptionSourceRevisionId:
+          row['transcription_source_revision_id'] as String?,
+      transcriptionSourceHash: row['transcription_source_hash'] as String?,
+      transcriptionSourceLocalRevision:
+          row['transcription_source_local_revision'] as int?,
+      studySource: row['study_source'] == null
+          ? null
+          : StudySourceReference.fromJson(
+              jsonDecode(row['study_source'] as String) as Map<String, dynamic>,
+            ),
       isConflictCopy: row['is_conflict_copy'] == 1,
     );
   }
@@ -243,6 +270,21 @@ final class SqliteNoteStore implements DeletableLocalNoteStore {
   Future<LocalNote?> load(String id) async {
     final rows = _db.select('SELECT * FROM notes WHERE id = ?', [id]);
     return rows.isEmpty ? null : _note(rows.first);
+  }
+
+  @override
+  Future<void> setStudySourceRelationAttached(String id, bool attached) async {
+    final rows = _db.select('SELECT study_source FROM notes WHERE id = ?', [
+      id,
+    ]);
+    if (rows.isEmpty || rows.first['study_source'] == null) return;
+    final source = StudySourceReference.fromJson(
+      jsonDecode(rows.first['study_source'] as String) as Map<String, dynamic>,
+    );
+    _db.execute('UPDATE notes SET study_source = ? WHERE id = ?', [
+      jsonEncode(source.copyWith(relationAttached: attached).toJson()),
+      id,
+    ]);
   }
 
   @override
@@ -262,7 +304,30 @@ final class SqliteNoteStore implements DeletableLocalNoteStore {
   final _bodies = Expando<(String, int)>('item bodies');
 
   @override
-  Future<LocalNote> save(LocalNoteDraft draft) async {
+  Future<LocalNote> save(LocalNoteDraft draft) => _save(draft);
+
+  @override
+  Future<LocalNote> saveTypedForSource(
+    LocalNoteDraft draft, {
+    required String sourceNoteId,
+    required String? targetOwnerId,
+    required int expectedSourceRevision,
+    required String? expectedServerSourceRevisionId,
+  }) => _save(
+    draft,
+    expectedTypedSourceNoteId: sourceNoteId,
+    typedTargetOwnerId: targetOwnerId,
+    expectedOriginalLocalRevision: expectedSourceRevision,
+    expectedOriginalServerRevisionId: expectedServerSourceRevisionId,
+  );
+
+  Future<LocalNote> _save(
+    LocalNoteDraft draft, {
+    String? expectedTypedSourceNoteId,
+    String? typedTargetOwnerId,
+    int? expectedOriginalLocalRevision,
+    String? expectedOriginalServerRevisionId,
+  }) async {
     final document = draft.document;
     final List<(String, String, int)>? items;
     final String body;
@@ -285,6 +350,42 @@ final class SqliteNoteStore implements DeletableLocalNoteStore {
     final files = referencedFiles(draft.document);
     final now = DateTime.now().millisecondsSinceEpoch;
     _transaction(_db, () {
+      if (expectedTypedSourceNoteId != null) {
+        final sourceRows = _db.select(
+          'SELECT revision, account_id, server_original_revision_id FROM notes WHERE id = ?',
+          [expectedTypedSourceNoteId],
+        );
+        if (sourceRows.isEmpty) {
+          throw StateError('The Original note is unavailable.');
+        }
+        final source = sourceRows.first;
+        final sourceOwnerId = source['account_id'] as String?;
+        if (source['revision'] != expectedOriginalLocalRevision ||
+            source['server_original_revision_id'] !=
+                expectedOriginalServerRevisionId) {
+          throw StateError(
+            'The Original changed; review its updated source first.',
+          );
+        }
+        if (sourceOwnerId != null && sourceOwnerId != typedTargetOwnerId) {
+          throw StateError('Original note is unavailable for this owner.');
+        }
+        final existing = _db.select(
+          'SELECT account_id, transcription_source_note_id FROM notes WHERE id = ?',
+          [draft.id],
+        );
+        if (existing.isNotEmpty) {
+          final sourceNoteId =
+              existing.first['transcription_source_note_id'] as String?;
+          final ownerId = existing.first['account_id'] as String?;
+          if (sourceNoteId != expectedTypedSourceNoteId) {
+            throw StateError('The Typed note id is used by another source.');
+          }
+          if (ownerId != null && ownerId != typedTargetOwnerId) {
+            throw StateError('The Typed note belongs to another owner.');
+          }
+        }
+      }
       for (final id in files) {
         final rows = _db.select('SELECT file FROM attachments WHERE id = ?', [
           id,
@@ -297,8 +398,11 @@ final class SqliteNoteStore implements DeletableLocalNoteStore {
         '''
         INSERT INTO notes (id, family, schema_version, document, title,
           revision, created_at, updated_at, sync_state, account_id,
-          is_conflict_copy)
-        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+          is_conflict_copy, transcription_source_note_id,
+          transcription_run_id, transcription_source_revision_id,
+          transcription_source_hash, transcription_source_local_revision,
+          study_source)
+        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET
           family = excluded.family,
           schema_version = excluded.schema_version,
@@ -308,6 +412,21 @@ final class SqliteNoteStore implements DeletableLocalNoteStore {
           updated_at = excluded.updated_at,
           sync_state = CASE notes.sync_state
             WHEN ? THEN ? ELSE notes.sync_state END
+          , transcription_source_note_id = COALESCE(
+              excluded.transcription_source_note_id,
+              notes.transcription_source_note_id)
+          , transcription_run_id = COALESCE(
+              excluded.transcription_run_id, notes.transcription_run_id)
+          , transcription_source_revision_id = COALESCE(
+              excluded.transcription_source_revision_id,
+              notes.transcription_source_revision_id)
+          , transcription_source_hash = COALESCE(
+              excluded.transcription_source_hash,
+              notes.transcription_source_hash)
+          , transcription_source_local_revision = COALESCE(
+              excluded.transcription_source_local_revision,
+              notes.transcription_source_local_revision),
+          study_source = COALESCE(notes.study_source, excluded.study_source)
         ''',
         [
           draft.id,
@@ -320,6 +439,14 @@ final class SqliteNoteStore implements DeletableLocalNoteStore {
           LocalSyncState.local.code,
           draft.accountId,
           draft.isConflictCopy ? 1 : 0,
+          draft.transcriptionSourceNoteId,
+          draft.transcriptionRunId,
+          draft.transcriptionSourceRevisionId,
+          draft.transcriptionSourceHash,
+          draft.transcriptionSourceLocalRevision,
+          draft.studySource == null
+              ? null
+              : jsonEncode(draft.studySource!.toJson()),
           LocalSyncState.synced.code,
           LocalSyncState.changed.code,
         ],

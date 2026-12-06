@@ -375,6 +375,7 @@ void main() {
     );
 
     test('live link maps the authorized view and complete data page', () async {
+      SharedPreferences.setMockInitialValues({});
       final paths = <String>[];
       final api = ReportsApiAdapter(
         client: MockClient((request) async {
@@ -464,6 +465,214 @@ void main() {
         '/apps/reports/v1/me',
       ]);
     });
+
+    test(
+      'live bound link resolves the exact published template and preserves its private cache pair',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final paths = <String>[];
+        var metadataUnavailable = false;
+        var networkUnavailable = false;
+        final api = ReportsApiAdapter(
+          client: MockClient((request) async {
+            paths.add(request.url.path);
+            if (networkUnavailable) {
+              throw http.ClientException('offline', request.url);
+            }
+            if (request.url.path.endsWith('/me')) {
+              return http.Response(jsonEncode({'user_id': 'reader'}), 200);
+            }
+            if (request.url.path.endsWith('/reports/sales')) {
+              return http.Response(
+                jsonEncode({
+                  'project': 'public',
+                  'report': 'sales',
+                  'title': 'Sales',
+                  'updated_at': '2026-11-24T00:00:00Z',
+                  'datasets': [
+                    {
+                      'dataset_id': 'monthly',
+                      'title': 'Monthly',
+                      'can_view': true,
+                      'fields': [
+                        {'name': 'month', 'type': 'string', 'role': 'dimension'},
+                        {'name': 'sales', 'type': 'integer', 'role': 'measure'},
+                      ],
+                    },
+                  ],
+                }),
+                200,
+              );
+            }
+            if (request.url.path.endsWith('/datasets/monthly')) {
+              return http.Response(
+                jsonEncode({
+                  'dataset_id': 'monthly',
+                  'title': 'Monthly',
+                  'can_view': true,
+                  'fields': [
+                    {'name': 'month', 'type': 'string', 'role': 'dimension'},
+                    {'name': 'sales', 'type': 'integer', 'role': 'measure'},
+                  ],
+                  'rows': [
+                    {'month': 'Jan', 'sales': 11},
+                  ],
+                  'offset': 0,
+                  'limit': 5000,
+                  'total_rows': 1,
+                  'lineage': {
+                    'calculation_id': 'monthly-sales',
+                    'calculation_version': 3,
+                    'calculated_at': '2026-11-24T00:00:00Z',
+                  },
+                  'visual': {
+                    'template': 'monthly-bars',
+                    'version': 2,
+                    'mapping': {
+                      'category': ['month'],
+                      'value': ['sales'],
+                    },
+                    'options': {'orientation': 'horizontal'},
+                  },
+                }),
+                200,
+              );
+            }
+            if (request.url.path.endsWith('/projects/public/templates')) {
+              expect(request.url.queryParameters['lang'], 'pt-BR');
+              if (metadataUnavailable) {
+                return http.Response(jsonEncode({'error': 'Unavailable'}), 503);
+              }
+              final slot = (String name, String role, String type) => {
+                'slot_name': name,
+                'role': role,
+                'is_required': true,
+                'min_count': 1,
+                'max_count': 1,
+                'accepted_types': [type],
+              };
+              final definition = (
+                int version,
+                String visual,
+                String title,
+              ) => {
+                'template_id': 'monthly-bars',
+                'version': version,
+                'kind': 'chart',
+                'visual': visual,
+                'title': title,
+                'slots': [
+                  slot('category', 'dimension', 'string'),
+                  slot('value', 'measure', 'integer'),
+                ],
+                'options': [
+                  {
+                    'option_name': 'orientation',
+                    'value_type': 'enum',
+                    'default_value': 'horizontal',
+                    'allowed_values': ['horizontal', 'vertical'],
+                  },
+                ],
+              };
+              return http.Response(
+                jsonEncode({
+                  'templates': [
+                    definition(1, 'donut', 'Older chart'),
+                    definition(2, 'horizontal_bar', 'Bound monthly bars'),
+                    definition(3, 'vertical_bar', 'Newer chart'),
+                  ],
+                }),
+                200,
+              );
+            }
+            fail('Unexpected Reports request: ${request.url.path}');
+          }),
+          headersProvider: ({required mutation}) async => const {},
+        );
+        final source = ReportsEmbedSource(
+          api: api,
+          hasStoredViewerSession: () async => true,
+        );
+        const item = {
+          'kind': 'reports_embed',
+          'report_id': 'sales',
+          'project_slug': 'public',
+          'report_slug': 'sales',
+          'dataset_id': 'monthly',
+          'mode': 'live',
+          'source': 'link',
+        };
+
+        final live = await source.loadDocument(
+          item,
+          trustedAccountId: 'reader',
+          language: 'pt-BR',
+        );
+        final page = live.page!;
+        expect(page.visual?.template, 'monthly-bars');
+        expect(page.visual?.version, 2);
+        expect(page.visualTemplate?.templateId, 'monthly-bars');
+        expect(page.visualTemplate?.version, 2);
+        expect(page.visualTemplate?.visual, 'horizontal_bar');
+        expect(page.visualTemplate?.slots, hasLength(2));
+        expect(page.visualTemplate?.options.single.optionName, 'orientation');
+        expect(page.descriptor.datasetId, 'monthly');
+        expect(page.rows, [
+          {'month': 'Jan', 'sales': 11},
+        ]);
+        expect(page.offset, 0);
+        expect(page.limit, 5000);
+        expect(page.totalRows, 1);
+        expect(page.lineage?.calculationId, 'monthly-sales');
+        expect(paths, [
+          '/apps/reports/v1/me',
+          '/apps/reports/v1/projects/public/reports/sales',
+          '/apps/reports/v1/projects/public/reports/sales/datasets/monthly',
+          '/apps/reports/v1/projects/public/templates',
+          '/apps/reports/v1/me',
+        ]);
+
+        metadataUnavailable = true;
+        paths.clear();
+        final unresolved = await source.loadDocument(
+          item,
+          trustedAccountId: 'reader',
+          language: 'pt-BR',
+        );
+        expect(unresolved.state, ReportsEmbedState.readable);
+        expect(unresolved.page?.visual?.version, 2);
+        expect(unresolved.page?.visualTemplate, isNull);
+        expect(unresolved.page?.rows.single['sales'], 11);
+        expect(paths, contains('/apps/reports/v1/projects/public/templates'));
+
+        networkUnavailable = true;
+        paths.clear();
+        final offline = await source.loadDocument(
+          item,
+          trustedAccountId: 'reader',
+          language: 'pt-BR',
+        );
+        expect(offline.state, ReportsEmbedState.offline);
+        expect(offline.page?.visualTemplate?.version, 2);
+        expect(offline.page?.visualTemplate?.visual, 'horizontal_bar');
+        expect(paths, ['/apps/reports/v1/me']);
+
+        final otherLanguage = await source.loadDocument(
+          item,
+          trustedAccountId: 'reader',
+          language: 'en',
+        );
+        expect(otherLanguage.state, ReportsEmbedState.unavailable);
+        expect(otherLanguage.page, isNull);
+        final otherAccount = await source.loadDocument(
+          item,
+          trustedAccountId: 'other-reader',
+          language: 'pt-BR',
+        );
+        expect(otherAccount.state, ReportsEmbedState.unavailable);
+        expect(otherAccount.page, isNull);
+      },
+    );
 
     test(
       'live data stays on one bounded page and marks partial data',
