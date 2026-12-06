@@ -18,6 +18,18 @@ final class DownloadedModel {
   final ModelReleaseManifest manifest;
 }
 
+final class AuthorizedModelGrant {
+  const AuthorizedModelGrant({
+    required this.grant,
+    required this.artifact,
+    required this.manifest,
+  });
+
+  final ModelDownloadGrant grant;
+  final ModelArtifactManifest artifact;
+  final ModelReleaseManifest manifest;
+}
+
 abstract interface class ModelArtifactStore {
   Future<int> partialSize(String downloadId);
   Future<void> clearPartial(String downloadId);
@@ -151,7 +163,7 @@ final class ModelDownloadService {
   final TranscriptionSessionProvider sessionProvider;
   final bool enabled;
 
-  Future<DownloadedModel> download({
+  Future<AuthorizedModelGrant> authorize({
     required String version,
     required String platform,
   }) async {
@@ -174,6 +186,24 @@ final class ModelDownloadService {
         grant.sha256 != artifact.sha256) {
       throw const ModelManifestChangedException();
     }
+    session.requireCurrent();
+    return AuthorizedModelGrant(
+      grant: grant,
+      artifact: artifact,
+      manifest: manifest,
+    );
+  }
+
+  Future<DownloadedModel> download({
+    required String version,
+    required String platform,
+  }) async {
+    final authorized = await authorize(version: version, platform: platform);
+    final grant = authorized.grant;
+    final artifact = authorized.artifact;
+    final manifest = authorized.manifest;
+    final session = await sessionProvider();
+    if (session == null) throw const TranscriptionSignInRequiredException();
     session.requireCurrent();
 
     if (!await store.hasValidArtifact(

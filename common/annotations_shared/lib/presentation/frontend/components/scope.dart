@@ -6,6 +6,7 @@ import '../../../domain/services/my_notes_service.dart';
 import '../../../domain/services/preferences.dart';
 import '../../../domain/services/annotations_service.dart';
 import '../../../core/strings.dart';
+import '../widgets/workspace/transcription_review_page.dart';
 
 class AppScope extends InheritedWidget {
   final Preferences preferences;
@@ -23,6 +24,9 @@ class AppScope extends InheritedWidget {
 
   /// The installed-app account (native handoff); null in the browser.
   final InstalledAccount? installed;
+
+  /// Production handwriting transcription workflow access when enabled.
+  final TranscriptionReviewAccess? transcriptionAccess;
   const AppScope({
     super.key,
     required this.preferences,
@@ -31,6 +35,7 @@ class AppScope extends InheritedWidget {
     this.myNotes,
     this.workspace,
     this.installed,
+    this.transcriptionAccess,
     required super.child,
   });
   static AppScope of(BuildContext context) =>
