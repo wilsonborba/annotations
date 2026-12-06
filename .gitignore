@@ -24,4 +24,5 @@ coverage/
 
 __pycache__/
 native/pdf_krilla/target/
+native/handwriting_ocr/target/
 common/annotations_shared/lib/presentation/frontend/assets/wasm/pdf_krilla.wasm

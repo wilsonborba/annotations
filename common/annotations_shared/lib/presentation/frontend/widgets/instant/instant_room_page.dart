@@ -11,8 +11,6 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/features.dart';
-import '../../../../core/platform_profile.dart';
 import '../../../../core/tracking.dart';
 import '../../../../core/tracking_manifest.dart';
 import '../../../../dal/local/read_path.dart';
@@ -40,15 +38,9 @@ class InstantRoomPage extends StatefulWidget {
   static Uri joinUri(String code) =>
       publicAppUri(pathSegments: ['v1', 'instant', code]);
 
-  /// Phones get simple typed controls; the browser gets them on a phone
-  /// sized screen and the full editor otherwise (A2 matrix, Instant rows).
-  static bool typedOnly(BuildContext context) =>
-      switch (AppFeatures.profile ?? PlatformProfile.browser) {
-        PlatformProfile.phone => true,
-        PlatformProfile.fullWriter => false,
-        PlatformProfile.browser =>
-          MediaQuery.sizeOf(context).shortestSide < androidTabletShortestSideDp,
-      };
+  /// Mobile browsers and phones use compact full-screen options instead of
+  /// cramped inline toolbars while keeping drawing and attachments enabled.
+  static bool typedOnly(BuildContext context) => false;
 
   @override
   State<InstantRoomPage> createState() => _InstantRoomPageState();
@@ -113,6 +105,11 @@ class _InstantRoomPageState extends State<InstantRoomPage> {
               preferences: AppScope.of(context).preferences,
             ),
             typedOnly: InstantRoomPage.typedOnly(context),
+            compactMobileOptions: true,
+            mobileRoomOptions: _MobileRoomOptionsCard(
+              code: widget.code,
+              handler: h,
+            ),
             readOnly: h.sharing == InstantSharingState.connectionLost,
             status: RoomStatus(
               state: h.sharing,
@@ -148,7 +145,7 @@ class RoomHeader extends StatelessWidget {
     );
     return Container(
       key: const Key('room-header'),
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      padding: EdgeInsets.fromLTRB(phone ? 10 : 16, 8, phone ? 10 : 16, 8),
       decoration: BoxDecoration(
         color: c.surface,
         border: Border(bottom: BorderSide(color: c.border)),
@@ -378,6 +375,71 @@ class RoomConflicts extends StatelessWidget {
 
 /// The expired room (C1.7): the S02 picture and "This room has expired".
 /// The content is gone from the editor; nothing extends or saves the room.
+class _MobileRoomOptionsCard extends StatelessWidget {
+  const _MobileRoomOptionsCard({
+    required this.code,
+    required this.handler,
+  });
+
+  final String code;
+  final InstantRoomHandler handler;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(appPanelRadius),
+        border: Border.all(color: c.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${context.tr('instant')} · $code',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 10),
+          RoomStatus(
+            state: handler.sharing,
+            saveState: handler.share!.state,
+            onRetry: handler.retry,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              AppButton(
+                label: context.tr('copy'),
+                icon: AppIcons.copy,
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(
+                      text: InstantRoomPage.joinUri(code).toString(),
+                    ),
+                  );
+                  if (context.mounted) {
+                    showAppToast(context, context.tr('copied'));
+                  }
+                },
+              ),
+              QrShareControl(
+                url: InstantRoomPage.joinUri(code),
+                caption: context.tr('qrInstantCaption'),
+                labelKey: 'qrRoom',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class RoomExpiredView extends StatelessWidget {
   const RoomExpiredView({super.key});
 
