@@ -16,8 +16,8 @@ enum Availability {
 
 /// Code switches for features that wait for a release.
 abstract final class FeatureSwitches {
-  /// Stays off until a handwriting model release exists (plan Phase 7).
-  static const bool transcription = false;
+  /// Handwriting transcription is enabled with the 1.0.0 model release.
+  static const bool transcription = true;
 }
 
 /// One feature per row of the A2 capability matrix, in matrix order.

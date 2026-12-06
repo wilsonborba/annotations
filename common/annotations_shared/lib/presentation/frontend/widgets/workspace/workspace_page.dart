@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/features.dart';
 import '../../../../core/tracking_manifest.dart';
 
 import '../../../../dal/remote/api_adapter.dart';
 import '../../../../domain/models/local_note.dart';
 import '../../../../domain/services/installed_account.dart';
+import '../../../../domain/services/local_workspace.dart';
 import '../../../../domain/services/note_sync_service.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
@@ -134,6 +136,15 @@ class _WorkspacePageState extends State<WorkspacePage> {
                             _run(handler.restoreBackup, 'backupRestored'),
                       ),
                     ),
+                    if (Features(
+                      handler.workspace.profile,
+                    ).isAvailable(Feature.instantRooms))
+                      AppButton(
+                        key: const Key('workspace-instant'),
+                        label: context.tr('instant'),
+                        icon: AppIcons.peopleGroup,
+                        onPressed: () => context.go('/v1/instant'),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 24),
@@ -489,9 +500,13 @@ class _NoteRow extends StatelessWidget {
     }
   }
 
-  Future<void> _project(BuildContext context) => showDialog<void>(
-    context: context,
-    builder: (_) => _ProjectDialog(handler: handler, note: note),
+  Future<void> _project(BuildContext context) => showNoteProjectDialog(
+    context,
+    workspace: handler.workspace,
+    note: note,
+    availableProjects: handler.visibleProjects,
+    onSelectProject: (id) => handler.setProject(note, projectId: id),
+    onCreateProject: (name) => handler.setProject(note, newName: name),
   );
 
   Future<void> _tag(BuildContext context) async {
@@ -526,12 +541,44 @@ class _NoteRow extends StatelessWidget {
   }
 }
 
+/// Opens a dialog to assign [note] to an existing project or create a new one.
+Future<void> showNoteProjectDialog(
+  BuildContext context, {
+  required LocalWorkspace workspace,
+  required LocalNote note,
+  Map<String, String>? availableProjects,
+  bool Function(String projectId)? onSelectProject,
+  bool Function(String newName)? onCreateProject,
+  VoidCallback? onUpdated,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => _ProjectDialog(
+    workspace: workspace,
+    note: note,
+    availableProjects: availableProjects,
+    onSelectProject: onSelectProject,
+    onCreateProject: onCreateProject,
+    onUpdated: onUpdated,
+  ),
+);
+
 /// Chooses a project for a note or creates one; the dialog owns its field.
 class _ProjectDialog extends StatefulWidget {
-  const _ProjectDialog({required this.handler, required this.note});
+  const _ProjectDialog({
+    required this.workspace,
+    required this.note,
+    this.availableProjects,
+    this.onSelectProject,
+    this.onCreateProject,
+    this.onUpdated,
+  });
 
-  final WorkspaceHandler handler;
+  final LocalWorkspace workspace;
   final LocalNote note;
+  final Map<String, String>? availableProjects;
+  final bool Function(String projectId)? onSelectProject;
+  final bool Function(String newName)? onCreateProject;
+  final VoidCallback? onUpdated;
 
   @override
   State<_ProjectDialog> createState() => _ProjectDialogState();
@@ -547,36 +594,70 @@ class _ProjectDialogState extends State<_ProjectDialog> {
     super.dispose();
   }
 
+  void _assignExisting(String id) {
+    final handled = widget.onSelectProject?.call(id);
+    if (handled == null) {
+      widget.workspace.catalog.assignNoteToProject(widget.note.id, id);
+    }
+    widget.onUpdated?.call();
+    Navigator.pop(context);
+  }
+
+  void _createNew() {
+    final trimmed = _name.text.trim();
+    if (trimmed.isEmpty) return;
+    final created = widget.onCreateProject != null
+        ? widget.onCreateProject!(trimmed)
+        : () {
+            try {
+              final id = widget.workspace.catalog.createLocalProject(
+                'p${DateTime.now().microsecondsSinceEpoch}',
+                trimmed,
+              );
+              widget.workspace.catalog.assignNoteToProject(widget.note.id, id);
+              return true;
+            } on StateError {
+              return false;
+            }
+          }();
+    if (created) {
+      widget.onUpdated?.call();
+      Navigator.pop(context);
+    } else {
+      setState(() => _error = context.tr('projectExists'));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final handler = widget.handler;
-    final catalog = handler.workspace.catalog;
+    final catalog = widget.workspace.catalog;
+    final projects = widget.availableProjects ?? catalog.projects;
     return AppDialog(
       title: context.tr('setProject'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final e in handler.visibleProjects.entries)
-            ListTile(
-              key: Key('choose-project-${e.key}'),
-              contentPadding: EdgeInsets.zero,
-              title: Text(e.value),
-              selected: catalog.projectForNote(widget.note.id) == e.key,
-              onTap: () {
-                handler.setProject(widget.note, projectId: e.key);
-                Navigator.pop(context);
-              },
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final e in projects.entries)
+              ListTile(
+                key: Key('choose-project-${e.key}'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(e.value),
+                selected: catalog.projectForNote(widget.note.id) == e.key,
+                onTap: () => _assignExisting(e.key),
+              ),
+            TextField(
+              key: const Key('new-project-name'),
+              controller: _name,
+              onSubmitted: (_) => _createNew(),
+              decoration: InputDecoration(
+                labelText: context.tr('newProjectName'),
+                errorText: _error,
+              ),
             ),
-          TextField(
-            key: const Key('new-project-name'),
-            controller: _name,
-            decoration: InputDecoration(
-              labelText: context.tr('newProjectName'),
-              errorText: _error,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
       actions: [
         AppButton.subtle(
@@ -586,13 +667,7 @@ class _ProjectDialogState extends State<_ProjectDialog> {
         AppButton.primary(
           key: const Key('project-save'),
           label: context.tr('save'),
-          onPressed: () {
-            if (handler.setProject(widget.note, newName: _name.text)) {
-              Navigator.pop(context);
-            } else {
-              setState(() => _error = context.tr('projectExists'));
-            }
-          },
+          onPressed: _createNew,
         ),
       ],
     );

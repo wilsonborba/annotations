@@ -125,13 +125,28 @@ add_custom_command(
 add_custom_target(krilla_pdf_native ALL DEPENDS "${KRILLA_SO_PATH}")
 add_dependencies(${BINARY_NAME} krilla_pdf_native)
 
+# Build and bundle the Rust PP-OCRv5 handwriting FFI library.
+set(OCR_CRATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../native/handwriting_ocr")
+set(OCR_BUILD_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/../../../scripts/build_handwriting_ocr.sh")
+set(OCR_SO_PATH "${OCR_CRATE_DIR}/target/release/libhandwriting_ocr.so")
+add_custom_command(
+  OUTPUT "${OCR_SO_PATH}"
+  COMMAND "${OCR_BUILD_SCRIPT}"
+  WORKING_DIRECTORY "${OCR_CRATE_DIR}"
+  DEPENDS "${OCR_CRATE_DIR}/Cargo.toml" "${OCR_CRATE_DIR}/src/lib.rs"
+          "${OCR_BUILD_SCRIPT}"
+  COMMENT "Building libhandwriting_ocr.so via scripts/build_handwriting_ocr.sh"
+)
+add_custom_target(handwriting_ocr_native ALL DEPENDS "${OCR_SO_PATH}")
+add_dependencies(${BINARY_NAME} handwriting_ocr_native)
+
 foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
   install(FILES "${bundled_library}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endforeach(bundled_library)
 
-install(FILES "${KRILLA_SO_PATH}"
+install(FILES "${KRILLA_SO_PATH}" "${OCR_SO_PATH}"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 

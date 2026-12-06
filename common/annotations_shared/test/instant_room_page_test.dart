@@ -293,8 +293,8 @@ void main() {
     await closeRoom(tester);
   });
 
-  testWidgets('a phone-sized browser gets simple typed controls; every '
-      'object stays visible', (tester) async {
+  testWidgets('a phone-sized browser gets compact mobile bar and full-screen '
+      'options while keeping drawing and attachments available', (tester) async {
     final server = FakeRoomServer();
     server.items['ink'] = {
       'id': 'ink',
@@ -311,10 +311,19 @@ void main() {
     server.itemRevisions['ink'] = 1;
     await openRoom(tester, server, size: const Size(390, 844));
     expect(tester.takeException(), isNull);
-    expect(find.byKey(const Key('mode-switch')), findsNothing);
-    expect(find.byKey(const Key('add-menu')), findsNothing);
-    expect(find.byKey(const Key('paper-button')), findsNothing);
+    expect(find.byKey(const Key('paper-compact-bar')), findsOneWidget);
+    expect(find.byKey(const Key('mobile-options-screen')), findsOneWidget);
+    expect(find.byKey(const Key('mobile-mode-toggle')), findsOneWidget);
     expect(find.byKey(const Key('room-state-shared')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('mobile-options-screen')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('mobile-options-page')), findsOneWidget);
+    expect(find.byKey(const Key('mobile-opt-add-file')), findsOneWidget);
+    expect(find.byKey(const Key('mobile-opt-add-link')), findsOneWidget);
+    expect(find.byKey(const Key('mode-draw')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('mobile-options-close')));
+    await tester.pumpAndSettle();
     await closeRoom(tester);
   });
 
