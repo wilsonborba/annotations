@@ -15,8 +15,7 @@ An author can distribute the same post through multiple channels.
 
 The repository is a Dart workspace (root `pubspec.yaml`) with one lock file:
 
-- `apps/cloud`: browser application (web target, `web/`, `_worker.js`, routes and
-  Cloudflare scripts).
+- `apps/cloud`: browser application (web target, `web/`, `_worker.js`, and routes).
 - `apps/local`: installed application for Android, iOS (iPhone and iPad), Linux and
   macOS.
 - `common/annotations_shared`: shared code in `lib/` with `core`, `dal`, `domain` and
@@ -46,7 +45,7 @@ repository, then explicitly populate its localhost API with `scripts/populate_de
 Build this frontend with:
 
 ```
-API_BASE_URL=http://127.0.0.1:18111 apps/cloud/scripts/build_cloudflare.sh
+API_BASE_URL=http://127.0.0.1:18111 ./scripts/build_cloudflare.sh
 ```
 
 ### Native & Web PDF renderer (`native/pdf_krilla`)
@@ -57,7 +56,7 @@ are gitignored; on a fresh checkout `flutter analyze` and `flutter test` pass
 (krilla native/wasm tests skip cleanly when unbuilt). Build the renderer on
 demand with `scripts/build_pdf_krilla.sh`:
 
-- Linux & Web (`pdf_krilla.wasm`): `./scripts/build_pdf_krilla.sh all` (builds both outputs so `krilla_pdf_ffi_test.dart` executes in full; also run automatically by `apps/local/linux/CMakeLists.txt` and `apps/cloud/scripts/build_cloudflare.sh`).
+- Linux & Web (`pdf_krilla.wasm`): `./scripts/build_pdf_krilla.sh all` (builds both outputs so `krilla_pdf_ffi_test.dart` executes in full; also run automatically by `apps/local/linux/CMakeLists.txt` and `scripts/build_cloudflare.sh`).
 - Android: built automatically by `apps/local/android/app/build.gradle.kts` (`./scripts/build_pdf_krilla.sh android`).
 - macOS & iOS (run on a Mac with Xcode + `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-apple-ios`, `aarch64-apple-ios-sim` Rust targets installed):
   `cd apps/local && flutter build macos --debug && flutter build ios --no-codesign --debug` (their Xcode `Run Script` phases invoke `scripts/build_pdf_krilla.sh macos` / `ios` and link the static library via `-force_load`).
@@ -88,14 +87,13 @@ are downloaded through expiry-checked service URLs, not permanent storage links.
 
 ## Cloudflare Pages
 
-Run `apps/cloud/scripts/deploy_cloudflare.sh`. It follows the existing Asodya Pages API upload
-protocol, loads credentials through the established workspace helper, attaches the
-Pages advanced-mode worker, and configures `annotations.asodya.com`. No credentials
-are included in browser assets. `_worker.js` is uploaded as a worker, not a public
-static file. It derives article metadata from the public API only, escapes HTML,
-preserves content language and returns generic metadata for unavailable/private
-posts. The deployer requires the sibling `domain` or `certifications` deployment
-helper and the existing local Cloudflare credential configuration.
+Run `./scripts/deploy_cloudflare.sh`. It runs a standalone Cloudflare Pages API uploader
+from `scripts/cloudflare_deployer.py`, attaches the Pages advanced-mode worker, and
+configures `annotations.asodya.com`. No credentials are included in browser assets.
+`_worker.js` is uploaded as a worker, not a public static file. It derives article metadata
+from the public API only, escapes HTML, preserves content language and returns generic
+metadata for unavailable/private posts. Credentials come from environment variables or the
+current user's `~/.config/cloudflare/env` file.
 
 ## Telemetry
 
