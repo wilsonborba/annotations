@@ -1,0 +1,714 @@
+{
+  "app_id": "annotations",
+  "screens": [
+    {
+      "name": "landing",
+      "route": "/v1/home",
+      "label": "Annotations home"
+    },
+    {
+      "name": "catalog",
+      "route": "/v1/menu",
+      "label": "Articles catalog"
+    },
+    {
+      "name": "article",
+      "route": "/v1/menu/:channel/:slug",
+      "label": "Article"
+    },
+    {
+      "name": "instant",
+      "route": "/v1/instant",
+      "label": "Instant Share"
+    },
+    {
+      "name": "instant",
+      "route": "/v1/instant/:code",
+      "label": "Instant Share room",
+      "sensitive_path": true
+    },
+    {
+      "name": "features",
+      "route": "/v1/home/features",
+      "label": "Annotations features"
+    },
+    {
+      "name": "how_it_works",
+      "route": "/v1/home/how-it-works",
+      "label": "Annotations how it works"
+    },
+    {
+      "name": "engineering",
+      "route": "/v1/home/engineering",
+      "label": "Annotations engineering"
+    },
+    {
+      "name": "download",
+      "route": "/v1/home/download",
+      "label": "Annotations download"
+    }
+  ],
+  "elements": [
+    {
+      "id": "landing.catalog.all",
+      "label": "Landing catalog all",
+      "path": "landing > catalog > all",
+      "description": "Interaction for landing catalog all in widgets/landing/landing_page.dart",
+      "source": "lib/presentation/frontend/widgets/landing/landing_page.dart"
+    },
+    {
+      "id": "landing.instant.open",
+      "label": "Landing instant open",
+      "path": "landing > instant > open",
+      "description": "Interaction for landing instant open in widgets/landing/landing_page.dart",
+      "source": "lib/presentation/frontend/widgets/landing/landing_page.dart"
+    },
+    {
+      "id": "landing.browse.open",
+      "label": "Landing browse open",
+      "path": "landing > browse > open",
+      "description": "Interaction for landing browse open in widgets/landing/landing_page.dart",
+      "source": "lib/presentation/frontend/widgets/landing/landing_page.dart"
+    },
+    {
+      "id": "catalog.pagination.more",
+      "label": "Catalog pagination more",
+      "path": "catalog > pagination > more",
+      "description": "Interaction for catalog pagination more in widgets/catalog/catalog_page.dart",
+      "source": "lib/presentation/frontend/widgets/catalog/catalog_page.dart"
+    },
+    {
+      "id": "catalog.channel.select",
+      "label": "Catalog channel select",
+      "path": "catalog > channel > select",
+      "description": "Interaction for catalog channel select in widgets/catalog/catalog_page.dart",
+      "source": "lib/presentation/frontend/widgets/catalog/catalog_page.dart"
+    },
+    {
+      "id": "catalog.topic.select",
+      "label": "Catalog topic select",
+      "path": "catalog > topic > select",
+      "description": "Interaction for catalog topic select in widgets/catalog/catalog_page.dart",
+      "source": "lib/presentation/frontend/widgets/catalog/catalog_page.dart"
+    },
+    {
+      "id": "catalog.search.input",
+      "label": "Catalog search input",
+      "path": "catalog > search > input",
+      "description": "Interaction for catalog search input in widgets/catalog/catalog_page.dart",
+      "source": "lib/presentation/frontend/widgets/catalog/catalog_page.dart"
+    },
+    {
+      "id": "article.author.open",
+      "label": "Article author open",
+      "path": "article > author > open",
+      "description": "Interaction for article author open in widgets/article/article_page.dart",
+      "source": "lib/presentation/frontend/widgets/article/article_page.dart"
+    },
+    {
+      "id": "article.content_language.dropdown",
+      "label": "Article content language dropdown",
+      "path": "article > content_language > dropdown",
+      "description": "Interaction for article content_language dropdown in widgets/article/article_page.dart",
+      "source": "lib/presentation/frontend/widgets/article/article_page.dart"
+    },
+    {
+      "id": "article.share.copy",
+      "label": "Article share copy",
+      "path": "article > share > copy",
+      "description": "Interaction for article share copy in widgets/article/article_page.dart",
+      "source": "lib/presentation/frontend/widgets/article/article_page.dart"
+    },
+    {
+      "id": "article.catalog.back",
+      "label": "Article catalog back",
+      "path": "article > catalog > back",
+      "description": "Interaction for article catalog back in widgets/article/article_page.dart",
+      "source": "lib/presentation/frontend/widgets/article/article_page.dart"
+    },
+    {
+      "id": "instant.room.open",
+      "label": "Instant room open",
+      "path": "instant > room > open",
+      "description": "Interaction for instant room open in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.room.code",
+      "label": "Instant room code",
+      "path": "instant > room > code",
+      "description": "Interaction for instant room code in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.item.download",
+      "label": "Instant item download",
+      "path": "instant > item > download",
+      "description": "Interaction for instant item download in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.item.edit",
+      "label": "Instant item edit",
+      "path": "instant > item > edit",
+      "description": "Interaction for instant item edit in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.item.link",
+      "label": "Instant item link",
+      "path": "instant > item > link",
+      "description": "Interaction for instant item link in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.room.copy",
+      "label": "Instant room copy",
+      "path": "instant > room > copy",
+      "description": "Interaction for instant room copy in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.room.reopen",
+      "label": "Instant room reopen",
+      "path": "instant > room > reopen",
+      "description": "Interaction for instant room reopen in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.composer.upload",
+      "label": "Instant composer upload",
+      "path": "instant > composer > upload",
+      "description": "Interaction for instant composer upload in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.composer.add",
+      "label": "Instant composer add",
+      "path": "instant > composer > add",
+      "description": "Interaction for instant composer add in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.composer.text",
+      "label": "Instant composer text",
+      "path": "instant > composer > text",
+      "description": "Interaction for instant composer text in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.item.remove",
+      "label": "Instant item remove",
+      "path": "instant > item > remove",
+      "description": "Interaction for instant item remove in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.edit.save",
+      "label": "Instant edit save",
+      "path": "instant > edit > save",
+      "description": "Interaction for instant edit save in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.edit.cancel",
+      "label": "Instant edit cancel",
+      "path": "instant > edit > cancel",
+      "description": "Interaction for instant edit cancel in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "instant.edit.content",
+      "label": "Instant edit content",
+      "path": "instant > edit > content",
+      "description": "Interaction for instant edit content in widgets/instant/instant_page.dart",
+      "source": "lib/presentation/frontend/widgets/instant/instant_page.dart"
+    },
+    {
+      "id": "article.media.report",
+      "label": "Article media report",
+      "path": "article > media > report",
+      "description": "Interaction for article media report in components/media_block.dart",
+      "source": "lib/presentation/frontend/components/media_block.dart"
+    },
+    {
+      "id": "article.media.link",
+      "label": "Article media link",
+      "path": "article > media > link",
+      "description": "Interaction for article media link in components/media_block.dart",
+      "source": "lib/presentation/frontend/components/media_block.dart"
+    },
+    {
+      "id": "catalog.article.open",
+      "label": "Catalog article open",
+      "path": "catalog > article > open",
+      "description": "Interaction for catalog article open in components/post_card.dart",
+      "source": "lib/presentation/frontend/components/post_card.dart"
+    },
+    {
+      "id": "shell.error.retry",
+      "label": "Shell error retry",
+      "path": "shell > error > retry",
+      "description": "Interaction for shell error retry in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.error.back",
+      "label": "Shell error back",
+      "path": "shell > error > back",
+      "description": "Interaction for shell error back in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.footer.link",
+      "label": "Shell footer link",
+      "path": "shell > footer > link",
+      "description": "Interaction for shell footer link in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.language.select",
+      "label": "Shell language select",
+      "path": "shell > language > select",
+      "description": "Interaction for shell language select in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.navigation.menu",
+      "label": "Shell navigation menu",
+      "path": "shell > navigation > menu",
+      "description": "Interaction for shell navigation menu in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.theme.toggle",
+      "label": "Shell theme toggle",
+      "path": "shell > theme > toggle",
+      "description": "Interaction for shell theme toggle in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.navigation.instant",
+      "label": "Shell navigation instant",
+      "path": "shell > navigation > instant",
+      "description": "Interaction for shell navigation instant in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.navigation.notes",
+      "label": "Shell navigation notes",
+      "path": "shell > navigation > notes",
+      "description": "Interaction for shell navigation notes in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.navigation.home",
+      "label": "Shell navigation home",
+      "path": "shell > navigation > home",
+      "description": "Interaction for shell navigation home in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.language.english",
+      "label": "Shell language english",
+      "path": "shell > language > english",
+      "description": "Named shell action"
+    },
+    {
+      "id": "shell.language.portuguese",
+      "label": "Shell language portuguese",
+      "path": "shell > language > portuguese",
+      "description": "Named shell action"
+    },
+    {
+      "id": "shell.language.thai",
+      "label": "Shell language thai",
+      "path": "shell > language > thai",
+      "description": "Named shell action"
+    },
+    {
+      "id": "landing.surface",
+      "label": "Landing surface",
+      "path": "landing > surface",
+      "description": "Screen surface and nearest ancestor fallback"
+    },
+    {
+      "id": "catalog.surface",
+      "label": "Catalog surface",
+      "path": "catalog > surface",
+      "description": "Screen surface and nearest ancestor fallback"
+    },
+    {
+      "id": "article.surface",
+      "label": "Article surface",
+      "path": "article > surface",
+      "description": "Screen surface and nearest ancestor fallback"
+    },
+    {
+      "id": "instant.surface",
+      "label": "Instant surface",
+      "path": "instant > surface",
+      "description": "Screen surface and nearest ancestor fallback"
+    },
+    {
+      "id": "shell.navigation.overview",
+      "label": "Shell navigation overview",
+      "path": "shell > navigation > overview",
+      "description": "Interaction for shell navigation overview in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.navigation.features",
+      "label": "Shell navigation features",
+      "path": "shell > navigation > features",
+      "description": "Interaction for shell navigation features in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.navigation.how_it_works",
+      "label": "Shell navigation how it works",
+      "path": "shell > navigation > how_it_works",
+      "description": "Interaction for shell navigation how it works in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.navigation.engineering",
+      "label": "Shell navigation engineering",
+      "path": "shell > navigation > engineering",
+      "description": "Interaction for shell navigation engineering in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.navigation.download",
+      "label": "Shell navigation download",
+      "path": "shell > navigation > download",
+      "description": "Interaction for shell navigation download in components/shell.dart",
+      "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "landing.download.open",
+      "label": "Landing download open",
+      "path": "landing > download > open",
+      "description": "Interaction for landing download open in widgets/landing/landing_page.dart",
+      "source": "lib/presentation/frontend/widgets/landing/landing_page.dart"
+    },
+    {
+      "id": "landing.card.instant",
+      "label": "Landing card instant",
+      "path": "landing > card > instant",
+      "description": "Interaction for landing card instant in widgets/landing/landing_page.dart",
+      "source": "lib/presentation/frontend/widgets/landing/landing_page.dart"
+    },
+    {
+      "id": "landing.notice.terms",
+      "label": "Landing notice terms",
+      "path": "landing > notice > terms",
+      "description": "Interaction for landing notice terms in widgets/landing/landing_blocks.dart",
+      "source": "lib/presentation/frontend/widgets/landing/landing_blocks.dart"
+    },
+    {
+      "id": "landing.notice.privacy",
+      "label": "Landing notice privacy",
+      "path": "landing > notice > privacy",
+      "description": "Interaction for landing notice privacy in widgets/landing/landing_blocks.dart",
+      "source": "lib/presentation/frontend/widgets/landing/landing_blocks.dart"
+    },
+    {
+      "id": "engineering.diagram.open",
+      "label": "Engineering diagram open",
+      "path": "engineering > diagram > open",
+      "description": "Interaction for engineering diagram open in widgets/landing/engineering_page.dart",
+      "source": "lib/presentation/frontend/widgets/landing/engineering_page.dart"
+    },
+    {
+      "id": "engineering.repo.open",
+      "label": "Engineering repo open",
+      "path": "engineering > repo > open",
+      "description": "Interaction for engineering repo open in widgets/landing/engineering_page.dart",
+      "source": "lib/presentation/frontend/widgets/landing/engineering_page.dart"
+    },
+    {
+      "id": "download.command.copy",
+      "label": "Download command copy",
+      "path": "download > command > copy",
+      "description": "Interaction for download command copy in widgets/landing/download_page.dart",
+      "source": "lib/presentation/frontend/widgets/landing/download_page.dart"
+    },
+    {
+      "id": "download.releases.open",
+      "label": "Download releases open",
+      "path": "download > releases > open",
+      "description": "Interaction for download releases open in widgets/landing/download_page.dart",
+      "source": "lib/presentation/frontend/widgets/landing/download_page.dart"
+    },
+    {
+      "id": "download.repo.open",
+      "label": "Download repo open",
+      "path": "download > repo > open",
+      "description": "Interaction for download repo open in widgets/landing/download_page.dart",
+      "source": "lib/presentation/frontend/widgets/landing/download_page.dart"
+    },
+    {
+      "id": "features.surface",
+      "label": "Features surface",
+      "path": "features > surface",
+      "description": "Screen surface and nearest ancestor fallback"
+    },
+    {
+      "id": "how_it_works.surface",
+      "label": "How it works surface",
+      "path": "how_it_works > surface",
+      "description": "Screen surface and nearest ancestor fallback"
+    },
+    {
+      "id": "engineering.surface",
+      "label": "Engineering surface",
+      "path": "engineering > surface",
+      "description": "Screen surface and nearest ancestor fallback"
+    },
+    {
+      "id": "download.surface",
+      "label": "Download surface",
+      "path": "download > surface",
+      "description": "Screen surface and nearest ancestor fallback"
+    },
+    {
+      "id": "landing.card.notes",
+      "label": "Landing card notes",
+      "path": "landing > card > notes",
+      "description": "Interaction for landing card notes in widgets/landing/landing_page.dart",
+      "source": "lib/presentation/frontend/widgets/landing/landing_page.dart"
+    },
+    {
+      "id": "landing.card.feature",
+      "label": "Landing card feature",
+      "path": "landing > card > feature",
+      "description": "Interaction for landing card feature in widgets/landing/landing_page.dart",
+      "source": "lib/presentation/frontend/widgets/landing/landing_page.dart"
+    },
+    {
+      "id": "landing.showcase.select",
+      "label": "Landing showcase select",
+      "path": "landing > showcase > select",
+      "description": "Interaction for landing showcase select in widgets/landing/landing_sections.dart",
+      "source": "lib/presentation/frontend/widgets/landing/landing_sections.dart"
+    },
+    {
+      "id": "landing.install.action",
+      "label": "Landing install action",
+      "path": "landing > install > action",
+      "description": "Interaction for landing install action in widgets/landing/landing_sections.dart",
+      "source": "lib/presentation/frontend/widgets/landing/landing_sections.dart"
+    },
+    {
+      "id": "landing.install.how",
+      "label": "Landing install how",
+      "path": "landing > install > how",
+      "description": "Interaction for landing install how in widgets/landing/landing_sections.dart",
+      "source": "lib/presentation/frontend/widgets/landing/landing_sections.dart"
+    },
+    {
+      "id": "shell.account.sign_in",
+      "label": "Shell account sign in",
+      "path": "shell > account > sign_in",
+      "description": "Top bar Sign in button (or its row in the phone menu) that opens the central login.",
+      "source": "lib/presentation/frontend/components/account_menu.dart"
+    },
+    {
+      "id": "shell.account.my_notes",
+      "label": "Shell account my notes",
+      "path": "shell > account > my_notes",
+      "description": "Account menu row that opens the signed-in user's notes.",
+      "source": "lib/presentation/frontend/components/account_menu.dart"
+    },
+    {
+      "id": "shell.account.log_out",
+      "label": "Shell account log out",
+      "path": "shell > account > log_out",
+      "description": "Account menu row that ends this browser session.",
+      "source": "lib/presentation/frontend/components/account_menu.dart"
+    },
+    {
+      "id": "landing.account.open",
+      "label": "Landing account open",
+      "path": "landing > account > open",
+      "description": "Overview hero action: Sign in when signed out, My notes when signed in.",
+      "source": "lib/presentation/frontend/widgets/landing/landing_page.dart"
+    },
+    {
+      "id": "account.sync.retry",
+      "label": "Account sync retry",
+      "path": "account > sync > retry",
+      "description": "Retry on the sign-in return page after the token was refused.",
+      "source": "lib/presentation/frontend/widgets/account/sync_page.dart"
+    },
+    {
+      "id": "account.notes.retry",
+      "label": "Account notes retry",
+      "path": "account > notes > retry",
+      "description": "Retry after the My notes list failed to load.",
+      "source": "lib/presentation/frontend/widgets/account/my_notes_page.dart"
+    },
+    {
+      "id": "account.notes.sign_in",
+      "label": "Account notes sign in",
+      "path": "account > notes > sign_in",
+      "description": "Sign in button on My notes when signed out.",
+      "source": "lib/presentation/frontend/widgets/account/my_notes_page.dart"
+    },
+    {
+      "id": "intro.skip",
+      "label": "Intro skip",
+      "path": "intro > skip",
+      "description": "Skip on the installed first-start screens.",
+      "source": "lib/presentation/frontend/widgets/workspace/intro_page.dart"
+    },
+    {
+      "id": "intro.next",
+      "label": "Intro next",
+      "path": "intro > next",
+      "description": "Next or Start writing on the installed first-start screens.",
+      "source": "lib/presentation/frontend/widgets/workspace/intro_page.dart"
+    },
+    {
+      "id": "workspace.note.new",
+      "label": "Workspace note new",
+      "path": "workspace > note > new",
+      "description": "New note in the writer workspace.",
+      "source": "lib/presentation/frontend/widgets/workspace/workspace_page.dart"
+    },
+    {
+      "id": "workspace.backup.restore",
+      "label": "Workspace backup restore",
+      "path": "workspace > backup > restore",
+      "description": "Restore a note backup file in the writer workspace.",
+      "source": "lib/presentation/frontend/widgets/workspace/workspace_page.dart"
+    },
+    {
+      "id": "workspace.note.back",
+      "label": "Workspace note back",
+      "path": "workspace > note > back",
+      "description": "Back from the editor to the writer workspace.",
+      "source": "lib/presentation/frontend/widgets/workspace/note_editor_page.dart"
+    },
+    {
+      "id": "workspace.note.prepare_quiz",
+      "label": "Workspace note prepare quiz",
+      "path": "workspace > note > prepare_quiz",
+      "description": "Prepare a quiz from sources selected in the note.",
+      "source": "lib/presentation/frontend/widgets/workspace/note_editor_page.dart"
+    },
+    {
+      "id": "workspace.note.content_jobs",
+      "label": "Workspace note content jobs",
+      "path": "workspace > note > content_jobs",
+      "description": "Open the explicitly started content job workflow for a note.",
+      "source": "lib/presentation/frontend/widgets/workspace/note_editor_page.dart"
+    },
+    {
+      "id": "account.installed.start",
+      "label": "Account installed start",
+      "path": "account > installed > start",
+      "description": "Opens the browser login of the installed app.",
+      "source": "lib/presentation/frontend/widgets/workspace/installed_sign_in_page.dart"
+    },
+    {
+      "id": "account.installed.finish",
+      "label": "Account installed finish",
+      "path": "account > installed > finish",
+      "description": "Finish of the installed login after the browser step.",
+      "source": "lib/presentation/frontend/widgets/workspace/installed_sign_in_page.dart"
+    },
+    {
+      "id": "account.installed.reopen",
+      "label": "Account installed reopen",
+      "path": "account > installed > reopen",
+      "description": "Opens the browser login again while a login waits.",
+      "source": "lib/presentation/frontend/widgets/workspace/installed_sign_in_page.dart"
+    },
+    {
+      "id": "account.installed.cancel",
+      "label": "Account installed cancel",
+      "path": "account > installed > cancel",
+      "description": "Cancels the waiting installed login.",
+      "source": "lib/presentation/frontend/widgets/workspace/installed_sign_in_page.dart"
+    },
+    {
+      "id": "account.installed.back",
+      "label": "Account installed back",
+      "path": "account > installed > back",
+      "description": "Back from the installed sign-in to Notes.",
+      "source": "lib/presentation/frontend/widgets/workspace/installed_sign_in_page.dart"
+    },
+    {
+      "id": "workspace.cloud.retry",
+      "label": "Workspace cloud retry",
+      "path": "workspace > cloud > retry",
+      "description": "Retry of a failed sync, publication or deletion in the writer workspace.",
+      "source": "lib/presentation/frontend/widgets/workspace/workspace_page.dart"
+    },
+    {
+      "id": "discovery.more",
+      "label": "Discovery more",
+      "path": "discovery > more",
+      "description": "Show more results in public browsing.",
+      "source": "lib/presentation/frontend/widgets/discovery/discovery_pages.dart"
+    },
+    {
+      "id": "reader.view.switch",
+      "label": "Reader view switch",
+      "path": "reader > view > switch",
+      "description": "Switch between the Original and Typed views of a public note.",
+      "source": "lib/presentation/frontend/widgets/discovery/discovery_pages.dart"
+    },
+    {
+      "id": "reader.link.copy",
+      "label": "Reader link copy",
+      "path": "reader > link > copy",
+      "description": "Copy the canonical public reader link.",
+      "source": "lib/presentation/frontend/widgets/discovery/discovery_pages.dart"
+    },
+    {
+      "id": "reader.link.open",
+      "label": "Reader link open",
+      "path": "reader > link > open",
+      "description": "Open the canonical public reader link.",
+      "source": "lib/presentation/frontend/widgets/discovery/discovery_pages.dart"
+    },
+    {
+      "id": "export.retry",
+      "label": "Export retry",
+      "path": "export > retry",
+      "description": "Retry the export preflight.",
+      "source": "lib/presentation/frontend/widgets/export/export_dialog.dart"
+    },
+    {
+      "id": "export.placeholders",
+      "label": "Export placeholders",
+      "path": "export > placeholders",
+      "description": "Continue the export with marked placeholders.",
+      "source": "lib/presentation/frontend/widgets/export/export_dialog.dart"
+    },
+    {
+      "id": "export.save",
+      "label": "Export save",
+      "path": "export > save",
+      "description": "Save the exported PDF or ZIP.",
+      "source": "lib/presentation/frontend/widgets/export/export_dialog.dart"
+    },
+    {
+      "id": "workspace.note.export",
+      "label": "Workspace note export",
+      "path": "workspace > note > export",
+      "description": "Open the export of the note in the editor.",
+      "source": "lib/presentation/frontend/widgets/workspace/note_editor_page.dart"
+    },
+    {
+      "id": "workspace.note.convert_handwriting",
+      "label": "Workspace note convert handwriting",
+      "path": "workspace > note > convert_handwriting",
+      "description": "Open the owner-scoped review for explicitly selected Original handwriting units.",
+      "source": "lib/presentation/frontend/widgets/workspace/note_editor_page.dart"
+    }
+  ]
+}

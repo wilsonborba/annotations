@@ -11,21 +11,61 @@ editor, administrative dashboard, login requirement for public reading, comments
 or automatic translation. Article language and interface language are independent.
 An author can distribute the same post through multiple channels.
 
+## Workspace layout
+
+The repository is a Dart workspace (root `pubspec.yaml`) with one lock file:
+
+- `apps/cloud`: browser application (web target, `web/`, `_worker.js`, routes and
+  Cloudflare scripts).
+- `apps/local`: installed application for Android, iOS (iPhone and iPad), Linux and
+  macOS.
+- `common/annotations_shared`: shared code in `lib/` with `core`, `dal`, `domain` and
+  `presentation`, its assets and its tests.
+
+The entry points in `apps/cloud/lib/main.dart` and `apps/local/lib/main.dart` stay thin.
+
+## Platform profiles
+
+Each app decides its profile once at start: full writer (macOS, Linux, iPad, Android
+tablet), phone (Android phone, iPhone) or browser (`apps/cloud`). iOS uses the iPad
+interface idiom from the runner. Android uses the shortest display side, 600 dp or
+more for a tablet. Window resize and rotation never change the profile.
+`common/annotations_shared/lib/core/features.dart` maps each feature to available,
+read-only or absent per profile. Code asks `AppFeatures.current.isAvailable(feature)`
+and `isReadOnly(feature)`. Transcription stays off in `FeatureSwitches` until a model
+release exists. Hidden features give no authorization; the server checks access.
+
 ## Development and verification
 
-Run `flutter pub get`, `flutter analyze` and `flutter test`. To use the isolated
+Run `flutter pub get` and `flutter analyze` at the workspace root. Run the shared
+tests from the package folder: `cd common/annotations_shared && flutter test`. Flutter
+builds the test asset bundle from the current package, so tests do not run from the
+root. To use the isolated
 backend, run `cargo run --example browser_fixture` in the sibling `annotations_api`
 repository, then explicitly populate its localhost API with `scripts/populate_demo.py`.
 Build this frontend with:
 
 ```
-API_BASE_URL=http://127.0.0.1:18111 scripts/build_cloudflare.sh
+API_BASE_URL=http://127.0.0.1:18111 apps/cloud/scripts/build_cloudflare.sh
 ```
 
-Serve `build/web` with an SPA fallback to `index.html` for browser checks. Production
+### Native & Web PDF renderer (`native/pdf_krilla`)
+
+PDF export uses `krilla 0.7.0` and `icu_segmenter 2.4.0` from `native/pdf_krilla`
+via `dart:ffi` on native platforms and `wasm32` in the browser. Compiled outputs
+are gitignored; on a fresh checkout `flutter analyze` and `flutter test` pass
+(krilla native/wasm tests skip cleanly when unbuilt). Build the renderer on
+demand with `scripts/build_pdf_krilla.sh`:
+
+- Linux & Web (`pdf_krilla.wasm`): `./scripts/build_pdf_krilla.sh all` (builds both outputs so `krilla_pdf_ffi_test.dart` executes in full; also run automatically by `apps/local/linux/CMakeLists.txt` and `apps/cloud/scripts/build_cloudflare.sh`).
+- Android: built automatically by `apps/local/android/app/build.gradle.kts` (`./scripts/build_pdf_krilla.sh android`).
+- macOS & iOS (run on a Mac with Xcode + `aarch64-apple-darwin`, `x86_64-apple-darwin`, `aarch64-apple-ios`, `aarch64-apple-ios-sim` Rust targets installed):
+  `cd apps/local && flutter build macos --debug && flutter build ios --no-codesign --debug` (their Xcode `Run Script` phases invoke `scripts/build_pdf_krilla.sh macos` / `ios` and link the static library via `-force_load`).
+
+Serve `apps/cloud/build/web` with an SPA fallback to `index.html` for browser checks. Production
 builds default to the central gateway and set `DEVELOPMENT_MODE=false`. They include
 an explicit Bangkok build timestamp in the footer. To verify initial HTML metadata,
-run `node test/web/share_worker_test.mjs` with an available Node runtime.
+run `node apps/cloud/test/web/share_worker_test.mjs` with an available Node runtime.
 
 ## Routes and media
 
@@ -48,7 +88,7 @@ are downloaded through expiry-checked service URLs, not permanent storage links.
 
 ## Cloudflare Pages
 
-Run `scripts/deploy_cloudflare.sh`. It follows the existing Asodya Pages API upload
+Run `apps/cloud/scripts/deploy_cloudflare.sh`. It follows the existing Asodya Pages API upload
 protocol, loads credentials through the established workspace helper, attaches the
 Pages advanced-mode worker, and configures `annotations.asodya.com`. No credentials
 are included in browser assets. `_worker.js` is uploaded as a worker, not a public
@@ -56,3 +96,17 @@ static file. It derives article metadata from the public API only, escapes HTML,
 preserves content language and returns generic metadata for unavailable/private
 posts. The deployer requires the sibling `domain` or `certifications` deployment
 helper and the existing local Cloudflare credential configuration.
+
+## Telemetry
+
+The [`screen_trail`](https://pub.dev/packages/screen_trail) package sends
+errors and mapped usage to separate SQL-backed gateway routes. `common/annotations_shared/tracking_manifest.json` lists screens, actions,
+labels, tree paths and descriptions. The matching Dart constants live in
+`common/annotations_shared/lib/core/tracking_manifest.dart`.
+
+Navigation uses the router observer and concrete-route listener. The root listener
+records mapped clicks and scrolling. Existing field controllers supply typed input.
+Form callbacks record submits. No control layout or authentication flow changes.
+Instant Share capability values and room path tokens are excluded on the device.
+Existing consent remains in place. Tests inject fake transports and disable periodic
+network delivery. The API adapter also reports handled service failures.
