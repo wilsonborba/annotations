@@ -733,7 +733,8 @@ final class TranscriptionRunService {
     required String downloadId,
     required String modelVersion,
     required String language,
-    required String sourceRevisionId,
+    String? sourceRevisionId,
+    String? sourceHash,
     required Map<String, Object?> selectedInkDocument,
     required int schemaVersion,
   }) => register(
@@ -742,16 +743,74 @@ final class TranscriptionRunService {
     language: language,
     mode: 'cloud',
     sourceRevisionId: sourceRevisionId,
+    sourceHash: sourceHash,
     selectedInkDocument: selectedInkDocument,
     schemaVersion: schemaVersion,
   );
 
+  /// Registers a cloud run, persists association via [onRegistered], and streams
+  /// server execution stages until completion.
+  Future<TranscriptionRun> runCloud({
+    required String downloadId,
+    required String modelVersion,
+    required String language,
+    String? platform,
+    String? sourceRevisionId,
+    String? sourceHash,
+    required Map<String, Object?> selectedInkDocument,
+    required int schemaVersion,
+    required void Function(TranscriptionEvent event) onEvent,
+    Future<void> Function(TranscriptionRun run)? onRegistered,
+    TranscriptionSession? expectedSession,
+  }) async {
+    _validateRegistration(
+      mode: 'cloud',
+      sourceRevisionId: sourceRevisionId,
+      sourceHash: sourceHash,
+      selectedInkDocument: selectedInkDocument,
+    );
+    final session = expectedSession == null
+        ? await _requireSession()
+        : await _requireExpectedSession(expectedSession);
+    final run = await _registerWithSession(
+      session,
+      downloadId: downloadId,
+      modelVersion: modelVersion,
+      language: language,
+      mode: 'cloud',
+      sourceRevisionId: sourceRevisionId,
+      sourceHash: sourceHash,
+      selectedInkDocument: selectedInkDocument,
+      schemaVersion: schemaVersion,
+    );
+    if (run.mode != 'cloud' ||
+        run.downloadId != downloadId ||
+        run.modelVersion != modelVersion ||
+        (platform != null && run.platform != platform) ||
+        run.language != language ||
+        run.sourceRevisionId != sourceRevisionId ||
+        run.sourceHash != sourceHash) {
+      throw const TranscriptionRunStateException();
+    }
+    if (onRegistered != null) await onRegistered(run);
+    session.requireCurrent();
+    if (run.status != 'registered') return run;
+    return waitForCloudResult(
+      run.runId,
+      onEvent: onEvent,
+      expectedSession: session,
+    );
+  }
+
   Future<TranscriptionRun> waitForCloudResult(
     String runId, {
     required void Function(TranscriptionEvent event) onEvent,
+    TranscriptionSession? expectedSession,
   }) async {
     _requireEnabled();
-    final session = await _requireSession();
+    final session = expectedSession == null
+        ? await _requireSession()
+        : await _requireExpectedSession(expectedSession);
     session.requireCurrent();
     var run = await api.getRun(session, runId);
     session.requireCurrent();

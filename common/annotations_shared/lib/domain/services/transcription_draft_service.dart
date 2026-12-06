@@ -104,6 +104,7 @@ final class TranscriptionDraft {
   final String? downloadId;
   final String? modelVersion;
   final String? platform;
+  final String? mode;
   final List<String> selectedSourceItemIds;
   final Map<String, Object?>? selectedInkDocument;
   final int? schemaVersion;
@@ -129,6 +130,7 @@ final class TranscriptionDraft {
     this.downloadId,
     this.modelVersion,
     this.platform,
+    this.mode,
     this.selectedSourceItemIds = const [],
     this.selectedInkDocument,
     this.schemaVersion,
@@ -150,6 +152,7 @@ final class TranscriptionDraft {
     String? downloadId,
     String? modelVersion,
     String? platform,
+    String? mode,
     List<String>? selectedSourceItemIds,
     Map<String, Object?>? selectedInkDocument,
     int? schemaVersion,
@@ -171,6 +174,7 @@ final class TranscriptionDraft {
     downloadId: downloadId ?? this.downloadId,
     modelVersion: modelVersion ?? this.modelVersion,
     platform: platform ?? this.platform,
+    mode: mode ?? this.mode,
     selectedSourceItemIds: selectedSourceItemIds ?? this.selectedSourceItemIds,
     selectedInkDocument: selectedInkDocument ?? this.selectedInkDocument,
     schemaVersion: schemaVersion ?? this.schemaVersion,
@@ -199,6 +203,7 @@ final class TranscriptionDraft {
     if (downloadId != null) 'download_id': downloadId,
     if (modelVersion != null) 'model_version': modelVersion,
     if (platform != null) 'platform': platform,
+    if (mode != null) 'mode': mode,
     if (selectedSourceItemIds.isNotEmpty)
       'selected_source_item_ids': selectedSourceItemIds,
     if (selectedInkDocument != null)
@@ -227,6 +232,7 @@ final class TranscriptionDraft {
         downloadId: j['download_id'] as String?,
         modelVersion: j['model_version'] as String?,
         platform: j['platform'] as String?,
+        mode: j['mode'] as String?,
         selectedSourceItemIds: ((j['selected_source_item_ids'] as List?) ?? [])
             .whereType<String>()
             .toList(growable: false),
@@ -361,6 +367,7 @@ class TranscriptionDraftService {
     String? downloadId,
     String? modelVersion,
     String? platform,
+    String? mode,
     List<String> selectedSourceItemIds = const [],
     Map<String, Object?>? selectedInkDocument,
     int? schemaVersion,
@@ -381,6 +388,7 @@ class TranscriptionDraftService {
       downloadId: downloadId,
       modelVersion: modelVersion,
       platform: platform,
+      mode: mode,
       selectedSourceItemIds: List.unmodifiable(selectedSourceItemIds),
       selectedInkDocument: selectedInkDocument,
       schemaVersion: schemaVersion,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../components/controls.dart';
+import '../../components/icons.dart';
 import '../../components/scope.dart';
 import '../../components/shell.dart';
 import '../../components/tokens.dart';
@@ -11,7 +12,8 @@ import '../../components/tokens.dart';
 /// itself, with the shared editor, is [InstantRoomPage] at
 /// /v1/instant/{code}.
 class InstantPage extends StatefulWidget {
-  const InstantPage({super.key});
+  final bool backToWorkspace;
+  const InstantPage({super.key, this.backToWorkspace = false});
   @override
   State<InstantPage> createState() => _InstantPageState();
 }
@@ -69,15 +71,25 @@ class _InstantPageState extends State<InstantPage> {
           sensitive: true,
         ),
         const SizedBox(height: 16),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: track(
-            'instant.room.open',
-            AppButton.primary(
-              label: context.tr('openRoom'),
-              onPressed: () => openCode(code.text),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            track(
+              'instant.room.open',
+              AppButton.primary(
+                label: context.tr('openRoom'),
+                onPressed: () => openCode(code.text),
+              ),
             ),
-          ),
+            if (widget.backToWorkspace)
+              AppButton.subtle(
+                key: const Key('instant-back-notes'),
+                label: context.tr('backToNotes'),
+                icon: AppIcons.chevronLeft,
+                onPressed: () => context.go('/v1/write'),
+              ),
+          ],
         ),
         const SizedBox(height: 20),
         Text(context.tr('roomNote')),
