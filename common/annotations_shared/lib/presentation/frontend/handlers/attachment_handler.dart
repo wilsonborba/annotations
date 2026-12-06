@@ -116,6 +116,17 @@ class AttachmentHandler extends ChangeNotifier {
 
   // Adding ---------------------------------------------------------------
 
+  Future<AttachmentSource> _sourceForPickedFile(fs.XFile f) async {
+    final fallbackName = f.path.isEmpty
+        ? 'attachment'
+        : f.path.split(RegExp(r'[/\\]')).last;
+    final name = f.name.isNotEmpty ? f.name : fallbackName;
+    if (kIsWeb || f.path.isEmpty || f.path.startsWith('content://')) {
+      return AttachmentSource.bytes(await f.readAsBytes(), name: name);
+    }
+    return AttachmentSource.path(f.path, name: name);
+  }
+
   /// Opens the file picker and adds the chosen files at [at].
   Future<void> pick({Offset? at}) async {
     if (!paper.editingEnabled) return;
@@ -123,7 +134,7 @@ class AttachmentHandler extends ChangeNotifier {
     if (!paper.editingEnabled) return;
     var place = defaultPlace(at);
     for (final f in files) {
-      add(AttachmentSource.path(f.path, name: f.name), place);
+      add(await _sourceForPickedFile(f), place);
       place += const Offset(0, 16);
     }
   }
@@ -498,6 +509,9 @@ class AttachmentHandler extends ChangeNotifier {
         ? null
         : await paper.autosave.files.attachment(fileId);
     if (file == null) return false;
+    if (file.path.isEmpty) {
+      return kIsWeb ? saveCopy(id) : false;
+    }
     return _launch(Uri.file(file.path));
   }
 
@@ -509,6 +523,14 @@ class AttachmentHandler extends ChangeNotifier {
     final file = await store.attachment(fileId);
     final bytes = await store.readAttachment(fileId);
     if (file == null || bytes == null) return false;
+    if (kIsWeb) {
+      await fs.XFile.fromData(
+        bytes,
+        name: file.name,
+        mimeType: file.type,
+      ).saveTo(file.name);
+      return true;
+    }
     final path = await (saveLocation ?? _saveLocation)(file.name);
     if (path == null) return false;
     await fs.XFile.fromData(bytes, name: file.name).saveTo(path);
@@ -525,9 +547,10 @@ class AttachmentHandler extends ChangeNotifier {
     if (it == null) return;
     final files = await (pickFiles ?? fs.openFiles)();
     if (files.isEmpty) return;
-    final f = files.first;
+    final source = await _sourceForPickedFile(files.first);
+    if (!paper.editingEnabled) return;
     add(
-      AttachmentSource.path(f.path, name: f.name),
+      source,
       Offset((it['x'] as num).toDouble(), (it['y'] as num).toDouble()),
       replacing: id,
     );
