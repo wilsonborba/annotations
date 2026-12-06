@@ -40,8 +40,9 @@ import '../../components/reports_search_dialog.dart';
 import '../../components/reports_create_dialog.dart';
 import '../../components/task_card_picker.dart';
 import '../typed/note_screen.dart';
-import 'transcription_review_page.dart';
 import 'content_job_review_page.dart';
+import 'transcription_review_page.dart';
+import 'workspace_page.dart' show showNoteProjectDialog;
 
 /// `/v1/write/<id>`: one local note in the editor of this platform.
 class NoteEditorPage extends StatefulWidget {
@@ -958,7 +959,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   }
 
   Future<void> _openTranscriptionReview() async {
-    final access = widget.transcriptionReviewForTesting;
+    final access =
+        widget.transcriptionReviewForTesting ??
+        AppScope.of(context).transcriptionAccess;
     final handler = _handler;
     final noteBefore = _note;
     final installed = _installed;
@@ -1332,7 +1335,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final workspace = scope.workspace;
     final handler = _handler;
     final note = _note;
-    final transcriptionAccess = widget.transcriptionReviewForTesting;
+    final transcriptionAccess =
+        widget.transcriptionReviewForTesting ?? scope.transcriptionAccess;
     final transcriptionEntryVisible =
         transcriptionAccess != null &&
         (FeatureSwitches.transcription || kDebugMode) &&
@@ -1374,6 +1378,24 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                       ),
                     ),
                     if (!useWrappedActions) const Spacer(),
+                    if (workspace != null && note != null)
+                      AppButton(
+                        key: const Key('editor-project'),
+                        label:
+                            workspace.catalog.projects[workspace.catalog
+                                .projectForNote(note.id)] ??
+                            context.tr('setProject'),
+                        icon: AppIcons.fileText,
+                        iconOnly: useCompactActions,
+                        onPressed: () => showNoteProjectDialog(
+                          context,
+                          workspace: workspace,
+                          note: note,
+                          onUpdated: () {
+                            if (mounted) setState(() {});
+                          },
+                        ),
+                      ),
                     if (workspace != null &&
                         Features(
                           workspace.profile,

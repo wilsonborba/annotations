@@ -1,3 +1,17 @@
+## [2.1.0] - 2026-12-07
+
+### 🚀 Features
+
+- *(ocr)* Add native Rust `handwriting_ocr` PP-OCRv5 library with ONNX Runtime dynamic loading, FFI/Web runtime selection, passage decoding, durable access grants, and cloud transcription fallback (#45, #46, #48)
+- *(ui)* Add compact mobile Instant top bar opening a full-screen `Options` screen so the writing/drawing canvas stays clear and avoids overlapping scroll controls
+- *(workspace)* Allow opening Instant rooms directly from the workspace without signing in, and add direct Project assignment from the note editor
+
+### 🐛 Bug Fixes
+
+- *(android)* Declare `android.permission.INTERNET` and browser `<queries>` intents in the main `AndroidManifest.xml` so release APKs can complete sign-in
+- *(web)* Read attachment bytes directly from `XFile` when `kIsWeb` or the picker returns an empty or `content://` path
+- *(ui)* Keep `AppDialog` `minWidth` unconstrained below 400 px width and make the note Project picker scrollable
+
 ## [2.0.0] - 2026-12-06
 
 ### 🚀 Features

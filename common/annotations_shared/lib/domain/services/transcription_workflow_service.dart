@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../../dal/remote/transcription_api_adapter.dart';
 import '../models/transcription_session.dart';
 import 'model_download_service.dart';
 import 'transcription_draft_service.dart';
@@ -50,36 +51,19 @@ final class TranscriptionWorkflowService {
     required int schemaVersion,
     required TranscriptionRuntime runtime,
     required void Function(String stage) onStage,
-  }) async {
-    _validateSourceIdentity(sourceRevisionId, sourceHash);
-    _validateSelection(selectedSourceItems, selectedSourceItemIds);
-    final documentItems = _selectedItems(selectedInkDocument);
-    _validateSelectedDocument(
-      documentItems,
-      selectedSourceItems,
-      selectedSourceItemIds,
-    );
-    if (noteId.trim().isEmpty ||
-        localSourceRevision < 1 ||
-        selectedInkDocument.isEmpty ||
-        schemaVersion < 1 ||
-        language.trim().isEmpty) {
-      throw ArgumentError('The selected transcription input is incomplete.');
-    }
-    final session = await _requireSession();
-    final key = '${session.accountId}::$noteId';
-    if (!_starting.add(key)) {
-      throw const TranscriptionWorkflowAlreadyExistsException();
-    }
-    try {
-      if (!drafts.hasDurableStorage ||
-          !runs.hasDurableResultQueue ||
-          !runs.hasDurableFeedbackQueue) {
-        throw const TranscriptionWorkflowUnavailableException();
-      }
-      if (drafts.reopenDraft(noteId, accountId: session.accountId) != null) {
-        throw const TranscriptionWorkflowAlreadyExistsException();
-      }
+  }) => _runStart(
+    mode: 'local',
+    noteId: noteId,
+    localSourceRevision: localSourceRevision,
+    sourceRevisionId: sourceRevisionId,
+    sourceHash: sourceHash,
+    selectedSourceItems: selectedSourceItems,
+    selectedSourceItemIds: selectedSourceItemIds,
+    selectedInkDocument: selectedInkDocument,
+    grant: downloaded.grant,
+    language: language,
+    schemaVersion: schemaVersion,
+    execute: (session, documentItems, onRegistered) async {
       final grant = downloaded.grant;
       if (!await downloaded.file.exists() ||
           grant.downloadId.trim().isEmpty ||
@@ -112,41 +96,150 @@ final class TranscriptionWorkflowService {
         runtime: runtime,
         onStage: onStage,
         expectedSession: session,
-        onRegistered: (run) async {
-          session.requireCurrent();
-          if (run.mode != 'local' ||
-              run.status != 'registered' ||
-              run.downloadId != grant.downloadId ||
-              run.modelVersion != grant.modelVersion ||
-              run.platform != grant.platform ||
-              run.language != language ||
-              run.sourceRevisionId != sourceRevisionId ||
-              run.sourceHash != sourceHash) {
-            throw const TranscriptionRunStateException();
-          }
-          drafts.saveDraft(
-            noteId: noteId,
-            accountId: session.accountId,
-            runId: run.runId,
-            downloadId: grant.downloadId,
-            modelVersion: grant.modelVersion,
-            platform: grant.platform,
-            language: language,
-            schemaVersion: schemaVersion,
-            selectedSourceItemIds: selectedSourceItemIds,
-            selectedInkDocument: _freezeMap(selectedInkDocument),
-            sourceRevision: localSourceRevision,
-            sourceRevisionId: sourceRevisionId,
-            sourceHash: sourceHash,
-            passages: const [],
-          );
-        },
+        onRegistered: onRegistered,
       );
+    },
+  );
+
+  /// Starts a cloud transcription run for explicitly selected source items.
+  /// Registers the run, saves the empty draft association, and streams SSE
+  /// stage events until the server writes the recognized result.
+  Future<TranscriptionDraft> startCloud({
+    required String noteId,
+    required int localSourceRevision,
+    String? sourceRevisionId,
+    String? sourceHash,
+    required List<Map<String, dynamic>> selectedSourceItems,
+    required List<String> selectedSourceItemIds,
+    required Map<String, Object?> selectedInkDocument,
+    required ModelDownloadGrant grant,
+    required ModelReleaseManifest manifest,
+    required String language,
+    required int schemaVersion,
+    required void Function(String stage) onStage,
+  }) {
+    if (!manifest.capabilities.contains('cloud') ||
+        !manifest.languages.contains(language)) {
+      throw const ModelManifestChangedException();
+    }
+    return _runStart(
+      mode: 'cloud',
+      noteId: noteId,
+      localSourceRevision: localSourceRevision,
+      sourceRevisionId: sourceRevisionId,
+      sourceHash: sourceHash,
+      selectedSourceItems: selectedSourceItems,
+      selectedSourceItemIds: selectedSourceItemIds,
+      selectedInkDocument: selectedInkDocument,
+      grant: grant,
+      language: language,
+      schemaVersion: schemaVersion,
+      execute: (session, documentItems, onRegistered) async {
+        final run = await runs.runCloud(
+          downloadId: grant.downloadId,
+          modelVersion: grant.modelVersion,
+          language: language,
+          platform: grant.platform,
+          sourceRevisionId: sourceRevisionId,
+          sourceHash: sourceHash,
+          selectedInkDocument: _freezeMap(selectedInkDocument),
+          schemaVersion: schemaVersion,
+          onEvent: (event) => onStage(event.stage),
+          expectedSession: session,
+          onRegistered: onRegistered,
+        );
+        session.requireCurrent();
+        if (run.status != 'completed') {
+          throw const TranscriptionRunStateException();
+        }
+      },
+    );
+  }
+
+  Future<TranscriptionDraft> _runStart({
+    required String mode,
+    required String noteId,
+    required int localSourceRevision,
+    required String? sourceRevisionId,
+    required String? sourceHash,
+    required List<Map<String, dynamic>> selectedSourceItems,
+    required List<String> selectedSourceItemIds,
+    required Map<String, Object?> selectedInkDocument,
+    required ModelDownloadGrant grant,
+    required String language,
+    required int schemaVersion,
+    required Future<void> Function(
+      TranscriptionSession session,
+      List<Map<String, dynamic>> documentItems,
+      Future<void> Function(TranscriptionRun run) onRegistered,
+    )
+    execute,
+  }) async {
+    _validateSourceIdentity(sourceRevisionId, sourceHash);
+    _validateSelection(selectedSourceItems, selectedSourceItemIds);
+    final documentItems = _selectedItems(selectedInkDocument);
+    _validateSelectedDocument(
+      documentItems,
+      selectedSourceItems,
+      selectedSourceItemIds,
+    );
+    if (noteId.trim().isEmpty ||
+        localSourceRevision < 1 ||
+        selectedInkDocument.isEmpty ||
+        schemaVersion < 1 ||
+        language.trim().isEmpty) {
+      throw ArgumentError('The selected transcription input is incomplete.');
+    }
+    final session = await _requireSession();
+    final key = '${session.accountId}::$noteId';
+    if (!_starting.add(key)) {
+      throw const TranscriptionWorkflowAlreadyExistsException();
+    }
+    try {
+      if (!drafts.hasDurableStorage ||
+          !runs.hasDurableResultQueue ||
+          !runs.hasDurableFeedbackQueue) {
+        throw const TranscriptionWorkflowUnavailableException();
+      }
+      if (drafts.reopenDraft(noteId, accountId: session.accountId) != null) {
+        throw const TranscriptionWorkflowAlreadyExistsException();
+      }
+      await execute(session, documentItems, (run) async {
+        session.requireCurrent();
+        if (run.mode != mode ||
+            run.status != 'registered' ||
+            run.downloadId != grant.downloadId ||
+            run.modelVersion != grant.modelVersion ||
+            run.platform != grant.platform ||
+            run.language != language ||
+            run.sourceRevisionId != sourceRevisionId ||
+            run.sourceHash != sourceHash) {
+          throw const TranscriptionRunStateException();
+        }
+        drafts.saveDraft(
+          noteId: noteId,
+          accountId: session.accountId,
+          runId: run.runId,
+          downloadId: grant.downloadId,
+          modelVersion: grant.modelVersion,
+          platform: grant.platform,
+          mode: mode,
+          language: language,
+          schemaVersion: schemaVersion,
+          selectedSourceItemIds: selectedSourceItemIds,
+          selectedInkDocument: _freezeMap(selectedInkDocument),
+          sourceRevision: localSourceRevision,
+          sourceRevisionId: sourceRevisionId,
+          sourceHash: sourceHash,
+          passages: const [],
+        );
+      });
       session.requireCurrent();
       return _loadRecognizedDraft(
         noteId: noteId,
         session: session,
         selectedSourceItems: documentItems,
+        expectedMode: mode,
       );
     } finally {
       _starting.remove(key);
@@ -213,6 +306,47 @@ final class TranscriptionWorkflowService {
       noteId: noteId,
       session: session,
       selectedSourceItems: _selectedItems(draft.selectedInkDocument!),
+      expectedMode: 'local',
+    );
+  }
+
+  /// Resumes a saved cloud transcription run for the current verified owner.
+  Future<TranscriptionDraft> resumeCloud({
+    required String noteId,
+    required void Function(String stage) onStage,
+  }) async {
+    if (!drafts.hasDurableStorage ||
+        !runs.hasDurableResultQueue ||
+        !runs.hasDurableFeedbackQueue) {
+      throw const TranscriptionWorkflowUnavailableException();
+    }
+    final session = await _requireSession();
+    final draft = drafts.reopenDraft(noteId, accountId: session.accountId);
+    if (draft == null ||
+        draft.runId == null ||
+        draft.downloadId == null ||
+        draft.modelVersion == null ||
+        draft.platform == null ||
+        draft.language == null ||
+        draft.schemaVersion == null ||
+        draft.selectedInkDocument == null) {
+      throw const TranscriptionWorkflowUnavailableException();
+    }
+    if (draft.passages.isNotEmpty) return draft;
+    final run = await runs.waitForCloudResult(
+      draft.runId!,
+      onEvent: (event) => onStage(event.stage),
+      expectedSession: session,
+    );
+    session.requireCurrent();
+    if (run.status != 'completed') {
+      throw const TranscriptionRunStateException();
+    }
+    return _loadRecognizedDraft(
+      noteId: noteId,
+      session: session,
+      selectedSourceItems: _selectedItems(draft.selectedInkDocument!),
+      expectedMode: 'cloud',
     );
   }
 
@@ -382,6 +516,7 @@ final class TranscriptionWorkflowService {
     required String noteId,
     required TranscriptionSession session,
     required List<Map<String, dynamic>> selectedSourceItems,
+    required String expectedMode,
   }) async {
     final draft = drafts.reopenDraft(noteId, accountId: session.accountId);
     if (draft == null || draft.runId == null) {
@@ -390,7 +525,7 @@ final class TranscriptionWorkflowService {
     final result = await runs.readRun(draft.runId!, expectedSession: session);
     session.requireCurrent();
     if (result.runId != draft.runId ||
-        result.mode != 'local' ||
+        result.mode != expectedMode ||
         result.downloadId != draft.downloadId ||
         result.modelVersion != draft.modelVersion ||
         result.platform != draft.platform ||

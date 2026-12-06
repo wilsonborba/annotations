@@ -1235,6 +1235,7 @@ const strings = <String, List<String>>{
   ],
   'editPoints': ['Edit points', 'Editar pontos', 'แก้ไขจุด'],
   'toolbar': ['Toolbar', 'Barra de ferramentas', 'แถบเครื่องมือ'],
+  'roomOptions': ['Options', 'Opções', 'ตัวเลือก'],
   'toolbarMove': ['Move toolbar', 'Mover barra', 'ย้ายแถบเครื่องมือ'],
   'toolbarPosition': [
     'Toolbar position',

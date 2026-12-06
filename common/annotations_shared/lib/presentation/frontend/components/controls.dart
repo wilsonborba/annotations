@@ -427,15 +427,21 @@ class AppDialog extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(title),
-    content: ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 320, maxWidth: 480),
-      child: content,
-    ),
-    actionsAlignment: MainAxisAlignment.end,
-    actions: actions,
-  );
+  Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < 400;
+    return AlertDialog(
+      title: Text(title),
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: narrow ? 0 : 320,
+          maxWidth: 480,
+        ),
+        child: content,
+      ),
+      actionsAlignment: MainAxisAlignment.end,
+      actions: actions,
+    );
+  }
 }
 
 /// Opens a dialog with no see-through layer behind it.
