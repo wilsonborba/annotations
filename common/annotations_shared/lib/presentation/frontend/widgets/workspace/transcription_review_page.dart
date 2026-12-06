@@ -25,11 +25,13 @@ final class TranscriptionReviewAccess {
     required this.workflow,
     required this.runtime,
     required this.platform,
+    this.canRunLocal,
   });
 
   final TranscriptionWorkflowService workflow;
   final TranscriptionRuntime runtime;
   final String platform;
+  final Future<bool> Function()? canRunLocal;
 }
 
 /// Explicitly converts selected Original units into a saved review draft.
@@ -153,11 +155,16 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
       _error = null;
     });
     try {
-      final recovered = await _workflow.resumeLocal(
-        noteId: widget.note.id,
-        runtime: widget.access.runtime,
-        onStage: _setStage,
-      );
+      final recovered = existing.mode == 'cloud'
+          ? await _workflow.resumeCloud(
+              noteId: widget.note.id,
+              onStage: _setStage,
+            )
+          : await _workflow.resumeLocal(
+              noteId: widget.note.id,
+              runtime: widget.access.runtime,
+              onStage: _setStage,
+            );
       if (!mounted || !widget.isOwnerScopeCurrent()) return;
       setState(() {
         _draft = recovered;
@@ -210,7 +217,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
       if (!widget.isOwnerScopeCurrent()) return;
       final available = listing.models.where(
         (model) =>
-            model.status == 'published' &&
+            (model.status == 'active' || model.status == 'published') &&
             model.artifactFor(widget.access.platform) != null &&
             model.languages.contains(_language),
       );
@@ -273,25 +280,61 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
             if (include.contains('${item['id']}')) item,
         ],
       };
-      final downloaded = await _workflow.downloads.download(
-        version: version,
-        platform: widget.access.platform,
-      );
-      if (!widget.isOwnerScopeCurrent()) return;
-      final draft = await _workflow.startLocal(
-        noteId: widget.note.id,
-        localSourceRevision: widget.note.revision,
-        sourceRevisionId: _sourceRevisionId,
-        sourceHash: _sourceRevisionId == null ? _documentHash : null,
-        selectedSourceItems: sourceItems,
-        selectedSourceItemIds: selectedIds,
-        selectedInkDocument: selectedDocument,
-        downloaded: downloaded,
-        language: _language,
-        schemaVersion: widget.note.schema.version,
-        runtime: widget.access.runtime,
-        onStage: _setStage,
-      );
+      final manifest = (_listing?.models ?? const <ModelReleaseManifest>[])
+          .cast<ModelReleaseManifest?>()
+          .firstWhere(
+            (m) => m?.version == version,
+            orElse: () => null,
+          );
+      final localSupported =
+          manifest != null &&
+          manifest.capabilities.contains('local') &&
+          (widget.access.canRunLocal == null ||
+              await widget.access.canRunLocal!());
+      final TranscriptionDraft draft;
+      if (localSupported) {
+        final downloaded = await _workflow.downloads.download(
+          version: version,
+          platform: widget.access.platform,
+        );
+        if (!widget.isOwnerScopeCurrent()) return;
+        draft = await _workflow.startLocal(
+          noteId: widget.note.id,
+          localSourceRevision: widget.note.revision,
+          sourceRevisionId: _sourceRevisionId,
+          sourceHash: _sourceRevisionId == null ? _documentHash : null,
+          selectedSourceItems: sourceItems,
+          selectedSourceItemIds: selectedIds,
+          selectedInkDocument: selectedDocument,
+          downloaded: downloaded,
+          language: _language,
+          schemaVersion: widget.note.schema.version,
+          runtime: widget.access.runtime,
+          onStage: _setStage,
+        );
+      } else if (manifest != null && manifest.capabilities.contains('cloud')) {
+        final authorized = await _workflow.downloads.authorize(
+          version: version,
+          platform: widget.access.platform,
+        );
+        if (!widget.isOwnerScopeCurrent()) return;
+        draft = await _workflow.startCloud(
+          noteId: widget.note.id,
+          localSourceRevision: widget.note.revision,
+          sourceRevisionId: _sourceRevisionId,
+          sourceHash: _sourceRevisionId == null ? _documentHash : null,
+          selectedSourceItems: sourceItems,
+          selectedSourceItemIds: selectedIds,
+          selectedInkDocument: selectedDocument,
+          grant: authorized.grant,
+          manifest: authorized.manifest,
+          language: _language,
+          schemaVersion: widget.note.schema.version,
+          onStage: _setStage,
+        );
+      } else {
+        throw const ModelManifestChangedException();
+      }
       if (!mounted || !widget.isOwnerScopeCurrent()) return;
       setState(() {
         _draft = draft;

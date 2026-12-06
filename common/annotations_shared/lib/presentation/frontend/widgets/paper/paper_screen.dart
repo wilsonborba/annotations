@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 
 import '../../../../core/platform_profile.dart';
+import '../../../../domain/services/object_selection.dart' show SelectionTool;
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/paper_controls.dart';
@@ -21,7 +22,9 @@ import '../../handlers/point_edit_handler.dart';
 import '../../handlers/selection_handler.dart';
 import '../../handlers/text_handler.dart';
 import 'attachment_layer.dart';
+import 'draw_toolbar.dart';
 import 'eraser_layer.dart';
+import 'mobile_paper_options_page.dart';
 import 'paper_canvas.dart';
 import 'paper_toolbar.dart';
 import 'point_edit_layer.dart';
@@ -111,6 +114,12 @@ class PaperScreen extends StatefulWidget {
 
   /// Disables document editing while an Instant room is disconnected.
   final bool readOnly;
+
+  /// Uses a single compact header + full-screen options page on narrow screens.
+  final bool compactMobileOptions;
+
+  /// Extra actions displayed at the top of [MobilePaperOptionsPage].
+  final Widget? mobileRoomOptions;
   const PaperScreen({
     super.key,
     required this.handler,
@@ -134,6 +143,8 @@ class PaperScreen extends StatefulWidget {
     this.status,
     this.typedOnly = false,
     this.readOnly = false,
+    this.compactMobileOptions = false,
+    this.mobileRoomOptions,
   });
 
   @override
@@ -392,6 +403,10 @@ class _PaperScreenState extends State<PaperScreen> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      if (widget.compactMobileOptions &&
+          constraints.maxWidth < narrowToolbarExtent) {
+        return _buildCompactMobileScreen(context);
+      }
       final compactFullWriter = _isCompactFullWriter(
         context,
         constraints.maxWidth,
@@ -400,74 +415,200 @@ class _PaperScreenState extends State<PaperScreen> {
     },
   );
 
+  void _openMobileOptions(BuildContext context) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MobilePaperOptionsPage(
+          paper: widget.handler,
+          draw: draw,
+          text: text,
+          points: points,
+          selection: widget.typedOnly ? null : selection,
+          attachments: attachments,
+          typedOnly: widget.typedOnly,
+          focusMode: _focus,
+          onToggleFocus: () => _setFocus(!_focus),
+          roomActions: widget.mobileRoomOptions,
+          onAddReport: widget.onAddReport == null
+              ? null
+              : () => widget.onAddReport!(context, widget.handler, attachments),
+          onAddTaskCard: widget.onAddTaskCard == null
+              ? null
+              : () => widget.onAddTaskCard!(context, widget.handler, attachments),
+          onCreateReport: widget.onCreateReport == null
+              ? null
+              : () => widget.onCreateReport!(
+                  context,
+                  widget.handler,
+                  attachments,
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactMobileScreen(BuildContext context) {
+    final c = context.colors;
+    widget.handler.toolbarInsets = EdgeInsets.zero;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          key: const Key('paper-compact-bar'),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: c.surface,
+            border: Border(bottom: BorderSide(color: c.border)),
+          ),
+          child: ListenableBuilder(
+            listenable: Listenable.merge([draw, widget.handler]),
+            builder: (context, _) => Row(
+              children: [
+                if (!widget.typedOnly)
+                  AppIconButton(
+                    key: const Key('mobile-mode-toggle'),
+                    icon: draw.isDrawMode ? AppIcons.type : AppIcons.roundPen,
+                    label: context.tr(
+                      draw.isDrawMode ? 'modeType' : 'modeDraw',
+                    ),
+                    selected: draw.isDrawMode,
+                    onPressed: widget.readOnly
+                        ? null
+                        : () => draw.setMode(
+                            draw.isDrawMode
+                                ? SelectionTool.type
+                                : SelectionTool.draw,
+                          ),
+                  ),
+                if (!widget.typedOnly && draw.isDrawMode)
+                  DrawToolButton(draw: draw, tool: draw.tools.active),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      key: const Key('paper-status'),
+                      child:
+                          widget.status ??
+                          SaveStateIndicator(
+                            state: widget.handler.saveState,
+                            onRetry: widget.handler.retrySave,
+                          ),
+                    ),
+                  ),
+                ),
+                if (_focus)
+                  AppIconButton(
+                    key: const Key('toolbar-exit-focus'),
+                    icon: AppIcons.collapse,
+                    label: context.tr('exitFocus'),
+                    onPressed: () => _setFocus(false),
+                  ),
+                ViewLockButton(handler: widget.handler),
+                const SizedBox(width: 4),
+                AppIconButton(
+                  key: const Key('mobile-options-screen'),
+                  icon: AppIcons.menu,
+                  label: context.tr('roomOptions'),
+                  onPressed: () => _openMobileOptions(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: ClipRect(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _paperSurface(context),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 16,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: HistoryNoticeView(paper: widget.handler),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _paperSurface(BuildContext context) => _droppable(
+    enabled: !widget.typedOnly && !widget.readOnly,
+    formats: dropFormats,
+    hitTestBehavior: HitTestBehavior.opaque,
+    onDropOver: (_) => DropOperation.copy,
+    onPerformDrop: (event) async {
+      final view = widget.handler.view.value;
+      if (view == null) return;
+      final dropped = await readDropped([
+        for (final item in event.session.items) ?item.dataReader,
+      ]);
+      await attachments.drop(
+        dropped.paths,
+        dropped.texts,
+        view.toPage(event.position.local),
+      );
+    },
+    child: IgnorePointer(
+      ignoring: widget.readOnly,
+      child: PaperCanvas(
+        handler: widget.handler,
+        onTap: widget.typedOnly
+            ? (local, global) => text.tapAt(local, global: global)
+            : selection.tap,
+        input: widget.typedOnly ? null : selection,
+        onKey: widget.readOnly
+            ? (_) => KeyEventResult.handled
+            : widget.typedOnly
+            ? null
+            : selection.key,
+        onWheel: attachments.wheel,
+        foreground: (context, view) => Stack(
+          fit: StackFit.expand,
+          children: [
+            TextBlockLayer(text: text, view: view),
+            if (!widget.typedOnly) ...[
+              EraserLayer(draw: draw, view: view),
+              PointEditLayer(points: points, view: view),
+              SelectionLayer(selection: selection, view: view),
+              AttachmentJobsLayer(attachments: attachments, view: view),
+            ],
+            if (widget.reportsSource != null ||
+                widget.loadTaskCard != null ||
+                widget.loadQuizCard != null ||
+                widget.publicProjection)
+              NoteEmbeddedCardsLayer(
+                document: widget.handler.document,
+                view: view,
+                reportsSource: widget.reportsSource,
+                trustedAccountId: widget.trustedReportsAccountId,
+                publicProjection: widget.publicProjection,
+                language: widget.reportsLanguage,
+                loadTask: widget.loadTaskCard,
+                loadQuiz: widget.loadQuizCard,
+                onTaskCardMeasurementChanged:
+                    widget.handler.reportTaskCardMeasurement,
+              ),
+            if (widget.foreground != null) widget.foreground!(context, view),
+          ],
+        ),
+      ),
+    ),
+  );
+
   Widget _buildPaperScreen(BuildContext context, bool compactFullWriter) =>
       Stack(
         fit: StackFit.expand,
         children: [
-          _droppable(
-            enabled: !widget.typedOnly && !widget.readOnly,
-            formats: dropFormats,
-            hitTestBehavior: HitTestBehavior.opaque,
-            onDropOver: (_) => DropOperation.copy,
-            onPerformDrop: (event) async {
-              final view = widget.handler.view.value;
-              if (view == null) return;
-              final dropped = await readDropped([
-                for (final item in event.session.items) ?item.dataReader,
-              ]);
-              await attachments.drop(
-                dropped.paths,
-                dropped.texts,
-                view.toPage(event.position.local),
-              );
-            },
-            child: IgnorePointer(
-              ignoring: widget.readOnly,
-              child: PaperCanvas(
-                handler: widget.handler,
-                onTap: widget.typedOnly
-                    ? (local, global) => text.tapAt(local, global: global)
-                    : selection.tap,
-                input: widget.typedOnly ? null : selection,
-                onKey: widget.readOnly
-                    ? (_) => KeyEventResult.handled
-                    : widget.typedOnly
-                    ? null
-                    : selection.key,
-                onWheel: attachments.wheel,
-                foreground: (context, view) => Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    TextBlockLayer(text: text, view: view),
-                    if (!widget.typedOnly) ...[
-                      EraserLayer(draw: draw, view: view),
-                      PointEditLayer(points: points, view: view),
-                      SelectionLayer(selection: selection, view: view),
-                      AttachmentJobsLayer(attachments: attachments, view: view),
-                    ],
-                    if (widget.reportsSource != null ||
-                        widget.loadTaskCard != null ||
-                        widget.loadQuizCard != null ||
-                        widget.publicProjection)
-                      NoteEmbeddedCardsLayer(
-                        document: widget.handler.document,
-                        view: view,
-                        reportsSource: widget.reportsSource,
-                        trustedAccountId: widget.trustedReportsAccountId,
-                        publicProjection: widget.publicProjection,
-                        language: widget.reportsLanguage,
-                        loadTask: widget.loadTaskCard,
-                        loadQuiz: widget.loadQuizCard,
-                        onTaskCardMeasurementChanged:
-                            widget.handler.reportTaskCardMeasurement,
-                      ),
-                    if (widget.foreground != null)
-                      widget.foreground!(context, view),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          _paperSurface(context),
           Positioned.fill(
             child: LayoutBuilder(
               builder: (context, box) => ListenableBuilder(

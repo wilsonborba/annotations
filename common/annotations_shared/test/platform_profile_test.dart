@@ -91,14 +91,25 @@ void main() {
   });
 
   group('transcription switch', () {
-    test('is off in code configuration until a model release exists', () {
-      expect(FeatureSwitches.transcription, isFalse);
-      expect(const Features(PlatformProfile.fullWriter).transcription, isFalse);
+    test('is enabled in code configuration with the released model', () {
+      expect(FeatureSwitches.transcription, isTrue);
+      expect(const Features(PlatformProfile.fullWriter).transcription, isTrue);
     });
 
     for (final profile in PlatformProfile.values) {
-      test('off keeps transcription features absent on ${profile.name}', () {
+      test('default enabled matches matrix on ${profile.name}', () {
         final features = Features(profile);
+        for (final feature in Feature.values) {
+          expect(
+            features.availability(feature),
+            expected(feature, profile),
+            reason: feature.name,
+          );
+        }
+      });
+
+      test('off keeps transcription features absent on ${profile.name}', () {
+        final features = Features(profile, transcription: false);
         for (final feature in Feature.values) {
           final want = transcriptionFeatures.contains(feature)
               ? Availability.absent
