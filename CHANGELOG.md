@@ -1,4 +1,404 @@
-## [1.1.0] - 2026-10-27
+## [2.0.0] - 2026-12-06
+
+### 🚀 Features
+
+- *(telemetry)* Adopt shared tracking with mapped Annotations controls
+- *(core)* Add platform profiles and feature availability
+- *(core)* Share settings, logs, screen_trail tracking and client errors
+- *(domain)* Add lossless versioned note document models (#19)
+- *(domain)* Add offline editor placement rules with shared rule fixtures (#20)
+- *(domain)* Add one Notes command history with 100 steps and no history in Instant (#21)
+- *(domain)* Add the ink model with four brushes, editable nodes, shapes and partial erasing (#22)
+- *(editor)* Pin flutter_quill 11.5.0 behind the Annotations text adapter (#23)
+- *(domain)* Add the selection and clipboard model for blocks, ink and groups (#24)
+- *(dal)* Add the durable local note store with managed attachments and crash recovery (#25)
+- *(ui)* Build the Annotations design system with tokens, typography, Spectrum 2 icons and solid surfaces (#18)
+- *(canvas)* Build the long paper canvas with zoom and pan, paper backgrounds, hover borders and honest save states (#26)
+- *(ui)* Add typed text blocks with the text tools and the type C limit feedback (#27)
+- *(ui)* Add Type and Draw modes, the four pens, tool settings and shapes (#28)
+- *(ui)* Add Figma-style point and curve editing for drawings and shapes (#29)
+- *(ui)* Add the normal and dangerous erasers with live erasing (#30)
+- *(ui)* Add the toolbar icons from Spectrum 2 (#31)
+- *(ui)* Add the toolbar with docking, floating, collapse and contextual controls (#31)
+- *(domain)* Compact samples, item-row autosave and sync operations (#19)
+- *(ui)* Selection, move, resize, grouping, clipboard and the Undo notice (#32)
+- *(ui)* View lock, finger settings and Focus (#33)
+- *(ui)* Attachments and cards for pictures, files, links, websites, YouTube, CSV and PDF (#34)
+- *(ui)* Simple typed editor for phones and read-only notes (#35)
+- *(domain)* Add manual private sync, publication, deletion scopes, projects/tags, and backup (#37)
+- *(dal)* Add public discovery, reader and synced notes adapters (#39)
+- *(domain)* Add PDF export mapper for Original and Typed with B13 print rules (#41)
+- *(dal)* Add Instant room adapter with revisions, sharing states and expiry (#43)
+- *(domain)* Add transcription drafts, typed ordering, and changed-part updates (#46)
+- *(dal)* Add optional Cortex content-job adapter with resume (#47)
+- *(dal)* Add task card adapter for /me/tasks (#50)
+- *(dal)* Add FINAL native handoff sign-in and secure session storage (#36)
+- *(ui)* Build the v2 landing pages (#53)
+- *(ui)* Add the 43 landing images with their licence manifest (#53)
+- *(ui)* Redesign the landing pages after the owner's design review (#53)
+- *(#41)* Wire krilla + icu_segmenter PDF backend via FFI and wasm32
+- *(#41)* Rename pdf_krilla, add build_pdf_krilla.sh, wire macOS/iOS, remove tracked wasm
+- *(domain)* Share Instant room edits per item, with room operations for groups and the page (#44)
+- *(domain)* The editor saves through a port; an Instant room shares through it (#44)
+- *(domain)* Instant room files for the editor (#44)
+- *(ui)* The Instant room page with the shared editor (#44)
+- *(ui)* Simple typed controls for an Instant room on phones (#44)
+- *(44)* Add QR sharing for active rooms
+- Add Reports embed data adapters
+- *(reports)* Merge authorized embed adapters (#49)
+- *(ui)* Browser account menu, sign-in flow and My notes, work in progress (#38)
+- *(ui)* Installed intro, writer workspace and note editor route, work in progress (#38)
+- *(ui)* Installed sign-in with the native handoff and match code (#38)
+- *(ui)* Sync, publish, unpublish and delete everywhere in the writer workspace (#38)
+- *(ui)* Projects and tags for a note from the workspace menu (#38)
+- *(ui)* Public browsing, author and project pages and the reader, work in progress (#40)
+- *(64)* Link landing notes to public reader
+- *(65)* Add local expandable QR sharing
+- Reuse canonical QR share control in Instant rooms
+- Add Certifications browser continuation adapter
+- *(notes)* Prepare and resume selected quiz sources
+- *(instant)* Integrate reviewed room editor and sharing fixes (#44)
+- *(ui)* Export dialog with print preview, preflight and PDF or ZIP save, work in progress (#42)
+- *(export)* Recover print preview WIP
+- Add Reports embed data adapters
+- *(export)* Embed authorized Reports charts in PDF
+- *(notes)* Add saved quiz card on browser return
+- *(ui)* Render Reports and task note cards
+- *(quiz)* Consume owner summaries in cards and exports
+- *(reports)* Add owner-scoped catalog embeds
+- *(reports)* Create chart cards from attached tables
+- *(reports)* Import bounded xlsx chart sources
+- *(notes)* Attach existing tasks to paper cards
+- *(notes)* Create task cards from note editor
+- Add transcription API and model download core
+- Persist mandatory transcription feedback retries (#45)
+- *(transcription)* Coordinate durable local runs
+- *(transcription)* Add local review flow
+- *(notes)* Add explicit content job review
+- *(notes)* Reconcile saved prepared quiz on return
+- *(study)* Show typed source in editor
+- *(ui)* Add copy actions beside QR links
+- *(notes)* Compact narrow full writer controls
+- *(reports)* Hydrate bound templates in Notes
+- *(landing)* Expose verified Android and Linux releases
+
+### 🐛 Bug Fixes
+
+- *(local)* Set the installed app identifier to com.asodya.annotations
+- *(local)* Show Annotations as the installed app name
+- *(changelog)* Restore released sections after regeneration
+- *(privacy)* Exclude Instant content from tracking and error reports (#17)
+- *(editor)* Resolve the text engine font family to the package fonts (#59)
+- *(ui)* Keep the space limit message readable over short text blocks (#27)
+- *(domain)* Place structured blocks on the invisible grid and allow CSV and PDF cards in Instant (#20)
+- *(ui)* Make ink transparent in Type mode and give text the pen palette (#27, #60)
+- *(ui)* Add the explicit Apply pen style action for selected strokes (#28)
+- *(domain)* Erase part of a shape in partial mode (#22)
+- *(domain)* Copy text and pictures together and duplicate to the first free place (#24)
+- *(ui)* Hide the eraser line choice while Delete anything is on (#30)
+- *(shell)* Give each page its own scroll view (#58)
+- *(annotations#37)* Align sync, publication, conflict, deletion, and catalog with annotations_api
+- *(annotations#39)* Parse real annotations_api public discovery and reader shapes
+- *(annotations#43)* Align InstantRoomService routes and 409/upload shapes with annotations_api
+- *(annotations#46)* Persist transcription drafts and write accepted Typed note into LocalNoteStore
+- *(annotations#47)* Align content job client_job_id, kind, SSE ?after/Last-Event-ID, and /me/files upload
+- *(annotations#50)* Use status open/completed and persist task_card reference in LocalNoteStore
+- *(ui)* Show the first page in the PDF card with pdfrx (#34)
+- *(annotations#36)* Map api_for_apps data.code, add OS secure storage handlers, and wire log/telemetry redaction
+- *(annotations#36)* Extract pure-Dart log redactor so local_store_writer runs without dart:ui
+- *(annotations#37,#43,#47)* Align request bodies with annotations_api and add strict contract fake
+- *(ui)* Replace three landing images with text or symbol problems (#53)
+- *(ui)* Use escapes instead of dash characters in the landing code (#53)
+- *(pdf)* Honour CARGO_TARGET_DIR in scripts/build_pdf_krilla.sh (#41)
+- *(pdf)* Build both x86_64 and arm64 iOS simulator slices via lipo (#41)
+- *(krilla)* Pass fresh-worktree analyze and test gates (#41)
+- *(sync)* Persist server note identity and revisions for cloud calls (#63)
+- *(sync)* Isolate conflict copies and require revision ids (#63)
+- *(ui)* A shared change to the open text block closes it (#44)
+- Enforce Reports reference and cache identity
+- *(66)* Retain typed body focus across rebuilds
+- *(editor)* Merge retained phone body focus (#66)
+- *(ui)* The installed login says when it cannot start (#38)
+- *(ui)* Installed login messages in the interface language (#38)
+- Retry publication for local notes
+- *(workspace)* Isolate notes by verified account
+- *(auth)* Guard installed session checks against replacement
+- *(web)* Keep native device store out of bundle
+- Prevent narrow app bar overflow
+- Prevent app bar overflow across viewport widths
+- Scale wide navigation cutoff with text size
+- *(ui)* Reader and browse use the app icons; the typed page lines up with its title (#40)
+- *(ui)* Resolve #40 project author lookup, transient error retry, and restricted card guard
+- *(40)* Sync browse query with route
+- Remove unused QR component import
+- Use public QR origin in native development
+- Guard instant room lifecycle and page conflicts
+- *(notes)* Parse study detail and stop stale prepare flows
+- Stop room file selection when disconnected
+- Close instant room failure and edit gates
+- Report disabled room edits as editor rejections
+- *(export)* Validate representations and report placeholders
+- *(export)* Restrict typed pair discovery
+- *(export)* Draw Original strokes and shapes from their stored outlines (#42)
+- *(export)* Say 1 page, not 1 pages, under the preview (#42)
+- *(export)* Print free text at the editor size and place (#42)
+- *(export)* An untitled note prints its title in the interface language (#42)
+- *(export)* Measure and style native PDF text per span (#42)
+- Enforce Reports reference and cache identity
+- *(export)* Capture Reports charts above opaque routes
+- *(export)* Fix the Reports capture viewport
+- *(account)* Guard browser session response races
+- *(account)* Discard stale private list results
+- *(account)* Reset private list on account replacement
+- *(account)* Verify exchange session after identity check
+- *(account)* Bind notes to verified session revision
+- *(notes)* Integrate reviewed account guard and saved quiz return (#38, #51)
+- *(export)* Declare archive as a direct dependency
+- *(export)* Keep partial chart captions on print theme
+- *(export)* Preserve typed list, table, and figure captions
+- *(pdf)* Preserve referenced note content in exports
+- *(export)* Preserve large and referenced note items
+- *(export)* Fit visual previews and tall ink
+- *(export)* Preserve oversized original content
+- *(export)* Render oversized originals proportionally
+- *(export)* Pad oversized ink previews
+- *(export)* Fence account changes and native saves
+- *(export)* Keep first oversized unit with title
+- *(ios)* Preserve export filename in picker
+- *(notes)* Load saved quiz summaries in readers
+- *(notes)* Finalize quiz reader guards
+- *(export)* Guard context after async entry checks
+- *(reports)* Distinguish published template versions
+- *(notes)* Show embedded cards in read-only views
+- *(notes)* Scope public embedded cards and refresh references
+- *(reports)* Preserve create intent across retries
+- *(notes)* Paginate owner task card picker
+- *(notes)* Guard task picker during pending retry
+- *(reader)* Bound QR dialog and hide restricted embeds
+- *(transcription)* Bind local runs and allow empty feedback
+- *(transcription)* Stream cloud results and parse resumed drafts
+- *(content-jobs)* Stream resumed progress events
+- *(content-jobs)* Scope persistence to verified owner
+- *(content-jobs)* Cancel stale event response bodies
+- *(tasks)* Localize create dialog title
+- *(transcription)* Persist feedback with corrections
+- *(ui)* Carry approved photo-free landing into V2 (#53)
+- *(content-jobs)* Retain terminal and upload recovery state
+- *(transcription)* Fail closed on stale source review
+- *(transcription)* Restore retryable feedback drafts
+- *(content-jobs)* Fence terminal result projections
+- *(content-jobs)* Preserve handled terminal results
+- *(transcription)* Protect typed notes across owners
+- *(transcription)* Serialize typed owner acceptance
+- *(transcription)* Fence source revisions at typed save
+- *(notes)* Replace phone device collage with drawn notes
+- *(notes)* Label mobile showcase scenes
+- *(notes)* Size docked toolbar clearance
+- *(i18n)* Reconcile study-source labels after integration
+- *(tracking)* Include the handwriting review entry action
+- *(study)* Refresh source status without build-phase state
+- *(study)* Verify the typed source document before linking
+- *(study)* Show source on original handwritten notes
+- *(notes)* Preserve edits before opening study source
+- *(notes)* Preserve study source in read-only views
+- Preserve Notes view center on rotation
+- Preserve Notes view center across resizes
+- Separate internal My notes navigation
+- Classify My notes shell by matched route
+- Wrap note editor actions on narrow screens
+- *(branding)* Use Asodya launcher icons across native apps
+- *(installer)* Validate desktop launcher paths and rollback
+- *(installer)* Add Android release package workflow
+- *(installer)* Validate staged Android package
+- *(linux)* Track Krilla source and lock inputs
+- *(notes)* Constrain sign-in and content review layouts
+- *(notes)* Keep review actions compact on full writers
+- *(auth)* Resolve unavailable installed session storage
+- *(paper)* Keep narrow focus exit compact
+- *(paper)* Keep focus controls in compact row
+- *(paper)* Preserve expand in typed focus
+- *(annotations#38)* Align task card selection bounds
+- *(annotations)* Measure task cards during resize
+- *(annotations)* Defer task geometry notifications
+- *(account)* Recheck replacement CSRF session
+
+### 💼 Other
+
+- Back-merge v1.1.0 into feature/main
+- Add mapped frontend telemetry (#13)
+- Align Annotations shared tracking revision (#13)
+- Replace asodya_tracking with screen_trail (#14)
+- Split the app into a Dart workspace (#15)
+- Record the workspace split in the changelog (#15)
+- Set the installed app identifier (#15)
+- Show Annotations as the installed app name (#15)
+- Add platform profiles and feature availability (#16)
+- Record platform profiles in the changelog (#16)
+- Restore the released changelog sections (#16)
+- Share settings, logs, tracking and client errors (#17)
+- Exclude Instant content from telemetry (#17)
+- Add lossless note document models (#19)
+- Add offline editor placement rules (#20)
+- Add one Notes command history (#21)
+- Add the ink model (#22)
+- Pin the text engine behind the Annotations adapter (#23)
+- Add the selection and clipboard model (#24)
+- Add the durable local note store (#25)
+- Add the Annotations design system (#18)
+- Add the paper canvas (#26)
+- Resolve the text engine font family (#59)
+- Add typed text blocks (#27)
+- Keep the space limit message readable (#27)
+- Add Type and Draw modes and the pens (#28)
+- Place structured blocks on the invisible grid and allow CSV and PDF cards in Instant (#20)
+- Make ink transparent in Type mode and give text the pen palette (#27, #60)
+- Add the explicit Apply pen style action for selected strokes (#28)
+- Erase part of a shape in partial mode (#22)
+- Copy text and pictures together and duplicate to the first free place (#24)
+- Add point and curve editing for drawings and shapes (#29)
+- Add the normal and dangerous erasers with live erasing (#30)
+- *(ui)* Toolbar with docking, collapse, More and contextual controls (#31)
+- *(ui)* Toolbar tests, touch selection, narrow layout (#31)
+- Add the editor toolbar (#31)
+- Hide the eraser line choice while Delete anything is on (#30)
+- *(domain)* Compact stroke samples in the app (#19)
+- Compact samples, larger notes, item-row autosave and sync operations (#19)
+- Check only the changed items of each edit (#62)
+- *(ui)* Selection gestures, move, resize and object actions (#32)
+- Selection, move, resize, grouping, clipboard and the Undo notice (#32)
+- *(ui)* View lock, finger settings and Focus (#33)
+- View lock, finger settings and Focus (#33)
+- *(ui)* Card layouts, attachment cache and attachment handler (#34)
+- *(ui)* Attachments wiring, drop, paste, card menu (#34)
+- Attachments and cards (#34)
+- Give each shell page its own scroll view (#58)
+- *(ui)* Phone typed editor and read-only notes (#35)
+- Phone typed editor and read-only notes (#35)
+- *(ui)* Try pdfrx for the PDF card page (#34)
+- PDF card shows the first page (#34)
+- *(#41)* Option B krilla 0.7.0 + icu_segmenter 2.4.0 Thai PDF spike
+- Annotations#63 account isolation and revision fixes
+- Integrate verified-account workspace and session guards (#38)
+- Compact language switch for narrow app bar
+- Accept reviewed responsive navigation and locale coverage
+- Add readable public note and room QR sharing controls (#65)
+- Align Notes print export with accepted main
+- Integrate verified account session guard
+- Carry verified browser session guard into export topic
+- Align print export with accepted annotations main
+- Include frozen #42 export foundation
+- Align annotations #52 with accepted main
+- *(export)* Include visible previews in quiz summary topic
+- Integrate saved quiz summary card consumer
+- Include existing Notes 45 feedback support
+- *(notes)* Combine reviewed cards and owner-scoped helpers
+- Include transcription feedback durability fixes
+- Include approved photo-free landing update
+- Combine transcription owner and revision protections
+- Carry approved mobile illustration requirements
+- Include prepared-study promotion service
+- Retain toolbar sizing after child layout changes
+- Combine study-source metadata with transcription persistence
+- Combine reviewed QR sharing with internal navigation
+- Compose reviewed installed app branding and installer
+
+### 🚜 Refactor
+
+- *(workspace)* Split the app into apps/cloud, apps/local and common/annotations_shared
+- *(ui)* One join link for the Instant room (#44)
+- *(export)* Keep padded bounds explicit
+- Keep SQLite note store Dart-only
+
+### 📚 Documentation
+
+- *(changelog)* Record frontend telemetry adoption
+- *(changelog)* Record the shared tracking revision alignment
+- *(changelog)* Record the workspace split
+- *(changelog)* Record platform profiles
+- *(changelog)* Record shared settings, logs and tracking
+- *(changelog)* Record Instant telemetry privacy correction
+- *(changelog)* Record versioned note document models
+- *(changelog)* Record offline editor placement rules
+- *(changelog)* Record the Notes command history
+- *(changelog)* Record the ink model
+- *(changelog)* Record the text engine adapter
+- *(changelog)* Record the selection and clipboard model
+- *(changelog)* Record the durable local note store
+- *(changelog)* Record the Annotations design system
+- *(changelog)* Record the paper canvas
+- *(changelog)* Record the text engine font fix
+- *(changelog)* Record typed text blocks
+- *(changelog)* Record Type and Draw modes and the pens
+- *(changelog)* Record Reports embed adapters (#49)
+- *(changelog)* Record retained phone input focus (#66)
+- *(changelog)* Record installed workspace and verified session isolation
+- *(changelog)* Record browser storage build fix (#69)
+- *(changelog)* Record reviewed Instant room delivery
+- *(changelog)* Record reviewed account and quiz return fixes
+
+### ⚡ Performance
+
+- *(editor)* Check only the changed items of each edit (#62)
+
+### 🎨 Styling
+
+- Format integrated writer shell
+- *(export)* Format merged editor controls
+- *(notes)* Resolve composed layout analysis findings
+- *(notes)* Brace status panel condition
+
+### 🧪 Testing
+
+- *(ui)* Selection gestures, move, resize, actions and the Undo notice (#32)
+- *(annotations#41)* Split PDF export tests per scope item and verify redaction with pdftotext + image XObject check
+- *(ui)* Signed-in state everywhere, dead session and My notes tests (#38)
+- *(ui)* The fake gateway answers 401 on /me without a session (#38)
+- *(ui)* Installed intro and writer workspace tests (#38)
+- *(ui)* Installed sign-in, match code, Finish, dead session and Fernet reference (#38)
+- *(auth)* Initialize preferences for integrated sign-out checks
+- Cover annotations toolbar breakpoints
+- Update wide navigation boundary expectations
+- *(ui)* Browsing, author and project pages, reader views and locks (#40)
+- *(64)* Expect legacy article not found
+- Scope QR dialog label assertion
+- Cover stale prepared handoff cancellation
+- Make prepared editor race fixtures explicit
+- *(export)* Cover report preflight and save picker errors
+- *(export)* Cover unavailable report preflight
+- *(annotations)* Prove paired report chart PDF export
+- Prove paired Reports PDF artifact flow
+- *(notes)* Prepare account and quiz return integration review
+- *(export)* Cover Thai text with Reports images
+- *(export)* Compare Thai marks with native PDF
+- *(export)* Verify reference companion archive bytes
+- *(export)* Forward preview mapper arguments
+- *(export)* Forward summary mapper arguments
+- *(export)* Forward preview mapper arguments
+- *(export)* Verify oversized fallback companions
+- *(paper)* Align references with approved toolbar clearance
+- *(notes)* Refresh paper goldens after toolbar clearance
+- *(notes)* Verify source revalidation after study creation
+- *(installer)* Exercise link rejection on valid bundle
+- Expect Notes61 schema version 7
+- *(notes)* Verify owner layout corrections
+- *(notes)* Capture with normal shadows
+- *(notes)* Enable normal shadows before capture rendering
+- *(notes)* Repaint captures before restoring shadow setting
+- *(annotations#38)* Import task card loading widget
+- *(annotations#38)* Match captured task card fixture
+- *(annotations#38)* Use additive overlap selection
+- *(annotations)* Align task-card resize fixture
+- *(annotations)* Refresh task-card resize geometry
+- *(annotations)* Resize standalone task card
+- *(account)* Keep stale notes response pending in race
+
+### ⚙️ Miscellaneous Tasks
+
+- *(test)* Format contract files and fix backend references/content_jobs text rule
+- *(changelog)* Record public reader and QR sharing
+- *(changelog)* Record prepared quiz handoff
+- *(review)* Compose studied-note source navigation candidate
+## [1.1.0] - 2026-10-26
 
 ### 🚀 Features
 
@@ -20,12 +420,16 @@
 
 - Promote release/v1.0.0 to development
 - Promote feature/main to development for v1.1.0
+- Promote v1.1.0
 
 ### 🧪 Testing
 
 - Cover waitlist error, empty and failing catalog, and preview fallback (#10)
 - Merge acceptance state coverage (#10)
 
+### ⚙️ Miscellaneous Tasks
+
+- *(release)* V1.1.0
 ## [1.0.0] - 2026-10-26
 
 ### 🚀 Features
@@ -57,3 +461,4 @@
 - Initialise repository root
 - Add project baseline and ignore local context (#1)
 - Merge repository bootstrap (#1)
+- *(release)* Document Annotations v1.0.0
