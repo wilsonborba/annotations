@@ -66,13 +66,13 @@ abstract final class LandingSettings {
   /// The public repositories of the architecture (H6 section 3 point 11).
   /// screen_trail is the public usage tracking package; asodya_tracking is
   /// not a public repository.
-  static const app = PublicRepo('annotations', 'v1.1.0');
-  static const notesApi = PublicRepo('annotations_api', 'v1.1.0');
-  static const gateway = PublicRepo('api_for_apps', 'v1.3.0');
+  static const app = PublicRepo('annotations', 'v2.0.0');
+  static const notesApi = PublicRepo('annotations_api', 'v2.0.0');
+  static const gateway = PublicRepo('api_for_apps', 'v1.4.9');
   static const files = PublicRepo('fsm', 'v0.3.1');
-  static const reportsRepo = PublicRepo('reports', 'v3.1.2');
+  static const reportsRepo = PublicRepo('reports', 'v3.2.0');
   static const certificationsRepo = PublicRepo('certifications', 'v1.0.0');
-  static const cortexRepo = PublicRepo('cortex', 'v2.3.2');
+  static const cortexRepo = PublicRepo('cortex', 'v2.5.4');
   static const tracking = PublicRepo('screen_trail', 'v0.1.0');
 
   static const repos = [
