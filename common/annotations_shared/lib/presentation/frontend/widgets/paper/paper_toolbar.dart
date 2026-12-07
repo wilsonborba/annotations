@@ -72,6 +72,9 @@ class PaperToolbar extends StatefulWidget {
   /// Simple typed controls: no Type and Draw switch, only the text tools.
   final bool typedOnly;
 
+  /// Allows switching to Draw mode and ink tools.
+  final bool allowHandwriting;
+
   /// Compact controls are limited to a narrow fullWriter by PaperScreen.
   final bool compactFullWriter;
 
@@ -93,6 +96,7 @@ class PaperToolbar extends StatefulWidget {
     required this.extent,
     this.onExitFocus,
     this.typedOnly = false,
+    this.allowHandwriting = true,
     this.compactFullWriter = false,
   });
 
@@ -327,7 +331,7 @@ class _PaperToolbarState extends State<PaperToolbar> {
     final paper = widget.paper, draw = widget.draw, text = widget.text;
     final points = widget.points;
     final vertical = _axis == Axis.vertical;
-    final drawMode = draw.isDrawMode;
+    final drawMode = widget.allowHandwriting && draw.isDrawMode;
     final compactFocusRow =
         widget.compactFullWriter &&
         _collapsed &&
@@ -341,7 +345,9 @@ class _PaperToolbarState extends State<PaperToolbar> {
     ];
     final fixedControls = children.length;
     if (_collapsed) {
-      if (!widget.typedOnly && (widget.compactFullWriter || !drawMode)) {
+      if (!widget.typedOnly &&
+          widget.allowHandwriting &&
+          (widget.compactFullWriter || !drawMode)) {
         children.add(
           ModeSwitch(
             mode: draw.mode,
@@ -357,7 +363,7 @@ class _PaperToolbarState extends State<PaperToolbar> {
         if (draw.dangerous) children.add(_dangerNotice(context));
       }
     } else {
-      if (!widget.typedOnly) {
+      if (!widget.typedOnly && widget.allowHandwriting) {
         children.add(
           ModeSwitch(
             mode: draw.mode,
@@ -443,7 +449,7 @@ class _PaperToolbarState extends State<PaperToolbar> {
       }
     }
     // Simple typed controls with no open block: no divider after the handle.
-    if (widget.typedOnly &&
+    if ((widget.typedOnly || !widget.allowHandwriting) &&
         !compactFocusRow &&
         children.length == fixedControls) {
       children.removeLast();

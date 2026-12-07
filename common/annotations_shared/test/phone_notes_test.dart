@@ -106,7 +106,7 @@ void main() {
   test('the view of each note on each device', () {
     final paper = studyNote();
     expect(noteViewFor(PlatformProfile.fullWriter, paper), NoteView.paper);
-    expect(noteViewFor(PlatformProfile.phone, paper), NoteView.readOnly);
+    expect(noteViewFor(PlatformProfile.phone, paper), NoteView.paper);
     expect(noteViewFor(PlatformProfile.browser, paper), NoteView.readOnly);
     expect(noteViewFor(PlatformProfile.phone, simpleTyped()), NoteView.typed);
     expect(
@@ -149,7 +149,6 @@ void main() {
   }
 
   for (final (name, make) in [
-    ('a paper note with ink, layout and cards', studyNote),
     ('a typed note with a table and a card', complexTyped),
   ]) {
     testWidgets('$name opens read-only on a phone and closes byte for byte '

@@ -123,14 +123,14 @@ const Map<Feature, FeatureRow> featureTable = {
   Feature.localNotesOffline: FeatureRow(_a, _a, _x),
   // Phones: simple controls. Browser: read-only.
   Feature.typedNotesEditing: FeatureRow(_a, _a, _r),
-  // Phones preserve all objects read-only; browser reads own synced notes.
-  Feature.complexOwnNotes: FeatureRow(_a, _r, _r),
+  // Phones preserve own paper notes without handwriting; browser reads own synced notes.
+  Feature.complexOwnNotes: FeatureRow(_a, _a, _r),
   // Full writers: own authoring preview; other authors open the browser.
   Feature.publishedNotesReading: FeatureRow(_a, _a, _a),
-  // Phones preserve it on complex-note read; browser Instant per device.
-  Feature.fixedLogicalPaper: FeatureRow(_a, _r, _a),
-  // No complex authoring UI on phones; browser Instant on desktop.
-  Feature.placementControls: FeatureRow(_a, _x, _a),
+  // Phones use fixed logical paper without handwriting; browser Instant per device.
+  Feature.fixedLogicalPaper: FeatureRow(_a, _a, _a),
+  // Phones move/resize text, files, reports and tasks; browser Instant on desktop.
+  Feature.placementControls: FeatureRow(_a, _a, _a),
   // Phones: supported typed editing. Browser: Instant editing.
   Feature.textLimitFeedback: FeatureRow(_a, _a, _a),
   // Where the device exposes useful input; browser Instant full editor.
@@ -139,8 +139,8 @@ const Map<Feature, FeatureRow> featureTable = {
   Feature.editableCurves: FeatureRow(_a, _r, _a),
   // No drawing editor on phones.
   Feature.erasers: FeatureRow(_a, _x, _a),
-  // Phones display existing backgrounds; browser Instant editor.
-  Feature.paperBackgrounds: FeatureRow(_a, _r, _a),
+  // Phones can change paper backgrounds; browser Instant editor.
+  Feature.paperBackgrounds: FeatureRow(_a, _a, _a),
   // Phones: only relevant simple controls. Browser: Instant adapts.
   Feature.toolbarFocusViewLock: FeatureRow(_a, _a, _a),
   // System and hardware input only, no custom keyboard.
@@ -151,9 +151,8 @@ const Map<Feature, FeatureRow> featureTable = {
   Feature.notesUndoRedo: FeatureRow(_a, _a, _x),
   // Explicit exclusion on every profile.
   Feature.instantUndoRedo: FeatureRow(_x, _x, _x),
-  // Phones display existing cards; browser displays published, Instant per
-  // device.
-  Feature.fileCards: FeatureRow(_a, _r, _a),
+  // Phones attach and manage non-handwriting files; browser displays published, Instant per device.
+  Feature.fileCards: FeatureRow(_a, _a, _a),
   // Phones: native backup/restore, complex restored notes stay read-only.
   Feature.editableBackupRestore: FeatureRow(_a, _a, _x),
   // Export of the available reading representations.
@@ -168,12 +167,12 @@ const Map<Feature, FeatureRow> featureTable = {
   Feature.trainingFeedback: FeatureRow(_a, _x, _x),
   // Explicit and default-off on full writers; others read results.
   Feature.cortexProcessing: FeatureRow(_a, _r, _r),
-  // Writer workflow online; existing embeds read-only elsewhere.
-  Feature.reportsCreateUpdate: FeatureRow(_a, _r, _r),
+  // Online owners create/add Reports on full writers and phones.
+  Feature.reportsCreateUpdate: FeatureRow(_a, _a, _r),
   Feature.reportsSnapshotDisplay: FeatureRow(_a, _a, _a),
   Feature.reportsExportProtection: FeatureRow(_a, _a, _a),
-  // Writer workflow online; others read existing or permitted cards.
-  Feature.taskCards: FeatureRow(_a, _r, _r),
+  // Online owners add/create task cards on full writers and phones.
+  Feature.taskCards: FeatureRow(_a, _a, _r),
   // Writer workflow; existing quiz links open the browser elsewhere.
   Feature.quizPreparation: FeatureRow(_a, _r, _r),
   // No quiz player in Annotations: quizzes run in Certifications.
