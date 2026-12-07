@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:reports_view/reports_view.dart';
@@ -74,13 +76,21 @@ class _ReportsProjectPickerDialogState
   }
 
   @override
-  Widget build(BuildContext dialogContext) => AlertDialog(
-    title: Text(dialogContext.tr('reportsProjectsTitle')),
-    content: SizedBox(
-      width: 420,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 480),
-        child: widget.projects.isEmpty
+  Widget build(BuildContext dialogContext) {
+    final narrow = MediaQuery.sizeOf(dialogContext).width < 600;
+    return AlertDialog(
+      insetPadding: narrow
+          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+      title: Text(dialogContext.tr('reportsProjectsTitle')),
+      content: SizedBox(
+        width: math.min(
+          420.0,
+          math.max(240.0, MediaQuery.sizeOf(dialogContext).width - 80),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 480),
+          child: widget.projects.isEmpty
             ? Text(dialogContext.tr('reportsProjectsEmpty'))
             : ListView.builder(
                 shrinkWrap: true,
@@ -96,15 +106,16 @@ class _ReportsProjectPickerDialogState
                   );
                 },
               ),
+        ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(dialogContext).pop(),
-        child: Text(dialogContext.tr('cancel')),
-      ),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: Text(dialogContext.tr('cancel')),
+        ),
+      ],
+    );
+  }
 }
 
 /// Compact, permission-filtered Reports search for one known project.
@@ -338,10 +349,17 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
   @override
   Widget build(BuildContext context) {
     final t = context.tr;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return AlertDialog(
+      insetPadding: narrow
+          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
       title: Text(t('reportsSearchTitle')),
       content: SizedBox(
-        width: 520,
+        width: math.min(
+          520.0,
+          math.max(240.0, MediaQuery.sizeOf(context).width - 80),
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 520),
           child: Column(
@@ -436,8 +454,8 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
                     ],
                   ),
                 ),
-            ],
-          ),
+          ],
+        ),
         ),
       ),
       actions: [
