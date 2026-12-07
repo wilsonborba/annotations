@@ -16,6 +16,7 @@ import 'package:annotations_shared/presentation/frontend/components/theme.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/attachment_handler.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/instant/instant_page.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/note_editor_page.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/workspace_page.dart';
 import 'package:file_selector/file_selector.dart' as fs;
@@ -165,6 +166,101 @@ void main() {
     expect(projectId, isNotNull);
     expect(catalog.projects[projectId], 'Research');
   });
+
+  testWidgets(
+    'compactMobileOptions shows attach button on portrait and landscape phones without bottom overlap',
+    (tester) async {
+      for (final size in const [Size(360, 800), Size(800, 360)]) {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        addTearDown(tester.view.reset);
+
+        final preferences = Preferences();
+        final files = _BytesOnlyFiles();
+        final paper = PaperHandler(
+          noteId: 'mobile-instant-test',
+          document: NoteDocument.fromJson({
+            'page': {
+              'width': 1000,
+              'background': {'kind': 'blank'},
+            },
+            'items': <Object>[],
+          }, schema: DocumentSchema('note-original', 1)),
+          autosave: _MemorySave(files),
+        );
+        addTearDown(paper.dispose);
+
+        await tester.pumpWidget(
+          AppScope(
+            preferences: preferences,
+            service: AnnotationsService(),
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              home: Scaffold(
+                body: PaperScreen(
+                  handler: paper,
+                  compactMobileOptions: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('mobile-attach-file')), findsOneWidget);
+        expect(find.byKey(const Key('mobile-options-screen')), findsOneWidget);
+        expect(find.byType(PaperStatusPanel), findsNothing);
+        expect(find.byKey(const Key('paper-toolbar')), findsNothing);
+      }
+    },
+  );
+
+  testWidgets(
+    'PaperScreen lifts ViewLockButton and PaperStatusPanel above bottom-docked toolbar',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(900, 700);
+      addTearDown(tester.view.reset);
+
+      final preferences = Preferences();
+      final files = _BytesOnlyFiles();
+      final paper = PaperHandler(
+        noteId: 'bottom-dock-test',
+        document: NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': <Object>[],
+        }, schema: DocumentSchema('note-original', 1)),
+        autosave: _MemorySave(files),
+      );
+      addTearDown(paper.dispose);
+
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(),
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: Scaffold(body: PaperScreen(handler: paper)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('toolbar-position')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('toolbar-at-bottom')));
+      await tester.pumpAndSettle();
+
+      final toolbarTop = tester.getTopLeft(find.byKey(const Key('paper-toolbar'))).dy;
+      final statusBottom = tester.getBottomRight(find.byType(PaperStatusPanel)).dy;
+      final lockBottom = tester.getBottomLeft(find.byKey(const Key('view-lock'))).dy;
+      expect(statusBottom, lessThanOrEqualTo(toolbarTop));
+      expect(lockBottom, lessThanOrEqualTo(toolbarTop));
+    },
+  );
 }
 
 final class _BytesOnlyFiles implements EditorFiles {
