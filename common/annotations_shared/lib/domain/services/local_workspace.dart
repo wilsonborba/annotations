@@ -38,13 +38,13 @@ class LocalWorkspace {
   final NoteBackupService backup;
 
   static final _original = DocumentSchema('note-original', 1);
-  static final _typed = DocumentSchema('note-typed', 1);
 
-  /// Phones write typed notes only; the full writers start on paper (A2/F1).
-  bool get typedOnly => profile == PlatformProfile.phone;
+  /// Phones create paper notes without handwriting so files, reports and
+  /// tasks are available alongside typed text blocks.
+  bool get typedOnly => false;
 
   /// Creates an empty, untitled note and returns its id.
-  Future<String> createNote() => _createNote(typedOnly ? _typed : _original);
+  Future<String> createNote() => _createNote(_original);
 
   /// Creates a separate blank Original linked to an already published Typed
   /// note. The source page itself is never modified.

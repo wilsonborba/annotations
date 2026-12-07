@@ -85,7 +85,7 @@ void main() {
     await expectLater(ws.createHandwrittenStudy(source), throwsStateError);
     expect(await store.notes(), isEmpty);
     final phoneNoteId = await ws.createNote();
-    expect((await store.load(phoneNoteId))!.schema.name, 'note-typed');
+    expect((await store.load(phoneNoteId))!.schema.name, 'note-original');
   });
 
   test(

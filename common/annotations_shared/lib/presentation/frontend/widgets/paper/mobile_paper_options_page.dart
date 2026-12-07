@@ -32,6 +32,7 @@ class MobilePaperOptionsPage extends StatelessWidget {
     required this.selection,
     required this.attachments,
     required this.typedOnly,
+    this.allowHandwriting = true,
     required this.focusMode,
     required this.onToggleFocus,
     this.roomActions,
@@ -47,6 +48,7 @@ class MobilePaperOptionsPage extends StatelessWidget {
   final SelectionHandler? selection;
   final AttachmentHandler? attachments;
   final bool typedOnly;
+  final bool allowHandwriting;
   final bool focusMode;
   final VoidCallback onToggleFocus;
   final Widget? roomActions;
@@ -89,19 +91,22 @@ class MobilePaperOptionsPage extends StatelessWidget {
                 roomActions!,
                 const SizedBox(height: 16),
               ],
-              if (!typedOnly) ...[
+              if (!typedOnly && (allowHandwriting || paper.hasHistory)) ...[
                 _SectionCard(
-                  title: context.tr('editMode'),
+                  title: context.tr(
+                    allowHandwriting ? 'editMode' : 'addMenu',
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ModeSwitch(
-                        mode: draw.mode,
-                        onChanged: draw.setMode,
-                        axis: Axis.horizontal,
-                      ),
+                      if (allowHandwriting)
+                        ModeSwitch(
+                          mode: draw.mode,
+                          onChanged: draw.setMode,
+                          axis: Axis.horizontal,
+                        ),
                       if (paper.hasHistory) ...[
-                        const SizedBox(height: 12),
+                        if (allowHandwriting) const SizedBox(height: 12),
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -136,7 +141,7 @@ class MobilePaperOptionsPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
               ],
-              if (!typedOnly && draw.isDrawMode) ...[
+              if (!typedOnly && allowHandwriting && draw.isDrawMode) ...[
                 _SectionCard(
                   title: context.tr('drawTools'),
                   child: Column(
@@ -378,12 +383,13 @@ class MobilePaperOptionsPage extends StatelessWidget {
                         preferences.setFingerNavigation(on);
                       },
                     ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(context.tr('fingerDrawing')),
-                      value: preferences.fingerDrawing,
-                      onChanged: preferences.setFingerDrawing,
-                    ),
+                    if (allowHandwriting)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(context.tr('fingerDrawing')),
+                        value: preferences.fingerDrawing,
+                        onChanged: preferences.setFingerDrawing,
+                      ),
                     const SizedBox(height: 8),
                     AppButton(
                       key: const Key('mobile-opt-focus'),
