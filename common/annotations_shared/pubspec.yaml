@@ -1,7 +1,7 @@
 name: annotations_shared
 description: Shared Annotations code for the browser and installed applications.
 publish_to: none
-version: 2.1.0+4
+version: 2.1.1+5
 environment:
   sdk: ^3.11.1
 resolution: workspace

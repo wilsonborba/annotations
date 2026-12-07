@@ -5,7 +5,7 @@ CLOUD_DIR="$ROOT_DIR/apps/cloud"
 
 "$ROOT_DIR/scripts/build_pdf_krilla.sh" wasm
 cd "$CLOUD_DIR"
-flutter build web --release --base-href / --no-web-resources-cdn \
+flutter build web --release --base-href / --no-web-resources-cdn --pwa-strategy=none \
   --dart-define=API_BASE_URL="${API_BASE_URL:-https://api.asodya.com/apps/annotations/v1}" \
   --dart-define=DEVELOPMENT_MODE=false \
   --dart-define=AUTH_BASE_URL="${AUTH_BASE_URL:-https://auth.asodya.com}" \
