@@ -187,9 +187,9 @@ void main() {
     expect(find.text(t('stateLocal')), findsOneWidget);
   });
 
-  test('phones create typed notes, full writers paper notes', () async {
+  test('phones and full writers create paper notes', () async {
     for (final (profile, family) in [
-      (PlatformProfile.phone, 'note-typed'),
+      (PlatformProfile.phone, 'note-original'),
       (PlatformProfile.fullWriter, 'note-original'),
     ]) {
       final id = await workspace(profile: profile).createNote();

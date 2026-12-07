@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -158,66 +160,75 @@ class _TaskCardPickerDialogState extends State<_TaskCardPickerDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.tr('taskAddToNote')),
-    content: SizedBox(
-      width: 420,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (_pageError != null)
-            Text(_pageError!, key: const Key('task-load-more-error')),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 300),
-            child: _tasks.isEmpty
-                ? Text(context.tr('taskPickerEmpty'))
-                : ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: _tasks.length,
-                    itemBuilder: (context, index) {
-                      final task = _tasks[index];
-                      return ListTile(
-                        key: Key('task-choice-${task.taskId}'),
-                        title: Text(task.title),
-                        subtitle: Text(
-                          context.tr(
-                            task.completed ? 'taskCompleted' : 'taskOpen',
+  Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    return AlertDialog(
+      insetPadding: narrow
+          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+      title: Text(context.tr('taskAddToNote')),
+      content: SizedBox(
+        width: math.min(
+          420.0,
+          math.max(240.0, MediaQuery.sizeOf(context).width - 80),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_pageError != null)
+              Text(_pageError!, key: const Key('task-load-more-error')),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 300),
+              child: _tasks.isEmpty
+                  ? Text(context.tr('taskPickerEmpty'))
+                  : ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: _tasks.length,
+                      itemBuilder: (context, index) {
+                        final task = _tasks[index];
+                        return ListTile(
+                          key: Key('task-choice-${task.taskId}'),
+                          title: Text(task.title),
+                          subtitle: Text(
+                            context.tr(
+                              task.completed ? 'taskCompleted' : 'taskOpen',
+                            ),
                           ),
-                        ),
-                        onTap: _scopeIsCurrent
-                            ? () => Navigator.of(context).pop(task)
-                            : null,
-                      );
-                    },
-                  ),
-          ),
-        ],
+                          onTap: _scopeIsCurrent
+                              ? () => Navigator.of(context).pop(task)
+                              : null,
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
-    ),
-    actions: [
-      if (_nextCursor != null)
+      actions: [
+        if (_nextCursor != null)
+          TextButton(
+            key: const Key('task-load-more'),
+            onPressed: _loadingMore ? null : _loadMore,
+            child: Text(
+              _loadingMore
+                  ? context.tr('taskLoadingMore')
+                  : context.tr('taskLoadMore'),
+            ),
+          ),
         TextButton(
-          key: const Key('task-load-more'),
-          onPressed: _loadingMore ? null : _loadMore,
-          child: Text(
-            _loadingMore
-                ? context.tr('taskLoadingMore')
-                : context.tr('taskLoadMore'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(context.tr('cancel')),
+        ),
+        if (widget.createTask != null)
+          FilledButton.tonalIcon(
+            key: const Key('task-create-open'),
+            onPressed: _scopeIsCurrent ? _createTask : null,
+            icon: const Icon(Icons.add),
+            label: Text(context.tr('taskCreateAction')),
           ),
-        ),
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: Text(context.tr('cancel')),
-      ),
-      if (widget.createTask != null)
-        FilledButton.tonalIcon(
-          key: const Key('task-create-open'),
-          onPressed: _scopeIsCurrent ? _createTask : null,
-          icon: const Icon(Icons.add),
-          label: Text(context.tr('taskCreateAction')),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class _TaskCreateDialog extends StatefulWidget {
@@ -426,11 +437,19 @@ class _TaskCreateDialogState extends State<_TaskCreateDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(context.tr('taskCreateTitle')),
-    content: SizedBox(
-      width: 440,
-      child: SingleChildScrollView(
+  Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    return AlertDialog(
+      insetPadding: narrow
+          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+      title: Text(context.tr('taskCreateTitle')),
+      content: SizedBox(
+        width: math.min(
+          440.0,
+          math.max(240.0, MediaQuery.sizeOf(context).width - 80),
+        ),
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -469,6 +488,7 @@ class _TaskCreateDialogState extends State<_TaskCreateDialog> {
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               key: const Key('task-create-status'),
+              isExpanded: true,
               initialValue: _completed ? 'completed' : 'open',
               decoration: InputDecoration(
                 labelText: context.tr('taskCreateStatus'),
@@ -587,5 +607,6 @@ class _TaskCreateDialogState extends State<_TaskCreateDialog> {
           ),
         ),
     ],
-  );
+    );
+  }
 }
