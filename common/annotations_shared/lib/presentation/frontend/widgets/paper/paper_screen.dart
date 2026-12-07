@@ -112,6 +112,10 @@ class PaperScreen extends StatefulWidget {
   /// change of the paper background.
   final bool typedOnly;
 
+  /// Allows freehand drawing, shapes, erasers and point editing. False hides
+  /// handwriting tools while keeping typing, cards, files, reports and tasks.
+  final bool allowHandwriting;
+
   /// Disables document editing while an Instant room is disconnected.
   final bool readOnly;
 
@@ -142,6 +146,7 @@ class PaperScreen extends StatefulWidget {
     this.loadQuizCard,
     this.status,
     this.typedOnly = false,
+    this.allowHandwriting = true,
     this.readOnly = false,
     this.compactMobileOptions = false,
     this.mobileRoomOptions,
@@ -179,6 +184,7 @@ class _PaperScreenState extends State<PaperScreen> {
   void didUpdateWidget(PaperScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     widget.handler.editingEnabled = !widget.readOnly;
+    draw.allowDrawing = widget.allowHandwriting;
     if (!oldWidget.readOnly && widget.readOnly) {
       text.end();
       text.focus.unfocus();
@@ -298,6 +304,7 @@ class _PaperScreenState extends State<PaperScreen> {
           ? null
           : () => widget.onCreateReport!(context, widget.handler, attachments),
       typedOnly: widget.typedOnly,
+      allowHandwriting: widget.allowHandwriting,
       placement: p,
       onPlacement: _place,
       onDrag: (g) => setState(() => _dragAt = _local(g)),
@@ -373,6 +380,7 @@ class _PaperScreenState extends State<PaperScreen> {
         onDrawMode: () => text.end(),
       );
     }
+    draw.allowDrawing = widget.allowHandwriting;
     if (widget.points == null && _ownPoints == null) {
       _ownPoints = PointEditHandler(draw: draw);
     }
@@ -432,6 +440,7 @@ class _PaperScreenState extends State<PaperScreen> {
           selection: widget.typedOnly ? null : selection,
           attachments: attachments,
           typedOnly: widget.typedOnly,
+          allowHandwriting: widget.allowHandwriting,
           focusMode: _focus,
           onToggleFocus: () => _setFocus(!_focus),
           roomActions: widget.mobileRoomOptions,
@@ -470,7 +479,7 @@ class _PaperScreenState extends State<PaperScreen> {
             listenable: Listenable.merge([draw, widget.handler]),
             builder: (context, _) => Row(
               children: [
-                if (!widget.typedOnly)
+                if (!widget.typedOnly && widget.allowHandwriting)
                   AppIconButton(
                     key: const Key('mobile-mode-toggle'),
                     icon: draw.isDrawMode ? AppIcons.type : AppIcons.roundPen,
@@ -486,7 +495,9 @@ class _PaperScreenState extends State<PaperScreen> {
                                 : SelectionTool.draw,
                           ),
                   ),
-                if (!widget.typedOnly && draw.isDrawMode)
+                if (!widget.typedOnly &&
+                    widget.allowHandwriting &&
+                    draw.isDrawMode)
                   DrawToolButton(draw: draw, tool: draw.tools.active),
                 const SizedBox(width: 6),
                 Expanded(
@@ -513,6 +524,35 @@ class _PaperScreenState extends State<PaperScreen> {
                     icon: AppIcons.collapse,
                     label: context.tr('exitFocus'),
                     onPressed: () => _setFocus(false),
+                  ),
+                if (!widget.typedOnly &&
+                    !widget.readOnly &&
+                    (widget.onAddReport != null ||
+                        widget.onAddTaskCard != null ||
+                        widget.onCreateReport != null))
+                  AddMenu(
+                    attachments: attachments,
+                    onAddReport: widget.onAddReport == null
+                        ? null
+                        : () => widget.onAddReport!(
+                            context,
+                            widget.handler,
+                            attachments,
+                          ),
+                    onAddTaskCard: widget.onAddTaskCard == null
+                        ? null
+                        : () => widget.onAddTaskCard!(
+                            context,
+                            widget.handler,
+                            attachments,
+                          ),
+                    onCreateReport: widget.onCreateReport == null
+                        ? null
+                        : () => widget.onCreateReport!(
+                            context,
+                            widget.handler,
+                            attachments,
+                          ),
                   ),
                 if (!widget.typedOnly)
                   AppIconButton(
@@ -595,8 +635,10 @@ class _PaperScreenState extends State<PaperScreen> {
           children: [
             TextBlockLayer(text: text, view: view),
             if (!widget.typedOnly) ...[
-              EraserLayer(draw: draw, view: view),
-              PointEditLayer(points: points, view: view),
+              if (widget.allowHandwriting) ...[
+                EraserLayer(draw: draw, view: view),
+                PointEditLayer(points: points, view: view),
+              ],
               SelectionLayer(selection: selection, view: view),
               AttachmentJobsLayer(attachments: attachments, view: view),
             ],

@@ -304,10 +304,17 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
   Widget build(BuildContext context) {
     final template = _template;
     final table = _table;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return AlertDialog(
+      insetPadding: narrow
+          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
       title: Text(context.tr('reportsCreateTitle')),
       content: SizedBox(
-        width: 560,
+        width: math.min(
+          560.0,
+          math.max(240.0, MediaQuery.sizeOf(context).width - 80),
+        ),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -330,6 +337,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: const Key('reports-create-table'),
+                isExpanded: true,
                 initialValue: table?.selectionId,
                 decoration: InputDecoration(
                   labelText: context.tr('reportsCreateSourceTable'),
@@ -354,6 +362,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: const Key('reports-create-template'),
+                isExpanded: true,
                 initialValue: template?.selectionId,
                 decoration: InputDecoration(
                   labelText: context.tr('reportsCreateTemplate'),
@@ -453,6 +462,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
         key: Key(
           'reports-create-slot-$_templateSelectionId-${table.selectionId}-$name',
         ),
+        isExpanded: true,
         initialValue: _mapping[name] ?? (required ? null : ''),
         decoration: InputDecoration(
           labelText: '${_humanize(role)}${required ? ' *' : ''}',
@@ -499,6 +509,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
       child: values.isNotEmpty
           ? DropdownButtonFormField<String>(
               key: Key('reports-create-option-$_templateSelectionId-$name'),
+              isExpanded: true,
               initialValue: values.contains(controller.text)
                   ? controller.text
                   : values.first,

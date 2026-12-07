@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:annotations_shared/core/platform_profile.dart';
+import 'package:annotations_shared/dal/remote/reports_api_adapter.dart';
 import 'package:annotations_shared/domain/models/local_note.dart';
 import 'package:annotations_shared/domain/models/note_document.dart';
 import 'package:annotations_shared/domain/services/annotations_service.dart';
@@ -11,18 +13,26 @@ import 'package:annotations_shared/domain/services/local_workspace.dart';
 import 'package:annotations_shared/domain/services/note_autosave.dart';
 import 'package:annotations_shared/domain/services/note_sync_service.dart';
 import 'package:annotations_shared/domain/services/preferences.dart';
+import 'package:annotations_shared/domain/services/reports_embed_source.dart';
+import 'package:annotations_shared/domain/services/task_card_service.dart';
+import 'package:annotations_shared/presentation/frontend/components/reports_search_dialog.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
+import 'package:annotations_shared/presentation/frontend/components/task_card_picker.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/attachment_handler.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/instant/instant_page.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/typed/note_screen.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/note_editor_page.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/workspace_page.dart';
 import 'package:file_selector/file_selector.dart' as fs;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
   test('AttachmentHandler.pick reads bytes when XFile path is empty or content uri', () async {
@@ -261,6 +271,159 @@ void main() {
       expect(lockBottom, lessThanOrEqualTo(toolbarTop));
     },
   );
+
+  testWidgets(
+    'Phone NoteScreen excludes handwriting while keeping Reports and Tasks available',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 640);
+      addTearDown(tester.view.reset);
+
+      final preferences = Preferences();
+      final files = _BytesOnlyFiles();
+      final paper = PaperHandler(
+        noteId: 'phone-paper-no-draw',
+        document: NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'ruled', 'spacing': 32, 'visibility': 0.5},
+          },
+          'items': <Object>[],
+        }, schema: DocumentSchema('note-original', 1)),
+        autosave: _MemorySave(files),
+      );
+      addTearDown(paper.dispose);
+
+      var reportCalls = 0;
+      var taskCalls = 0;
+      var chartCalls = 0;
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(),
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: Scaffold(
+              body: NoteScreen(
+                handler: paper,
+                profile: PlatformProfile.phone,
+                onAddReport: (_, _, _) async => reportCalls++,
+                onAddTaskCard: (_, _, _) async => taskCalls++,
+                onCreateReport: (_, _, _) async => chartCalls++,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Handwriting mode toggle is excluded on phone.
+      expect(find.byKey(const Key('mobile-mode-toggle')), findsNothing);
+      final stylus = await tester.startGesture(
+        const Offset(180, 320),
+        kind: PointerDeviceKind.stylus,
+      );
+      await stylus.moveBy(const Offset(60, 20));
+      await stylus.up();
+      await tester.pumpAndSettle();
+      expect(paper.document.toJson()['items'], isEmpty);
+
+      // Reports, Tasks, and Charts are reachable from the compact bar Add menu.
+      await tester.tap(find.byKey(const Key('add-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('add-reports-embed')), findsOneWidget);
+      expect(find.byKey(const Key('add-task-card')), findsOneWidget);
+      expect(find.byKey(const Key('create-reports-chart')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('add-reports-embed')));
+      await tester.pumpAndSettle();
+      expect(reportCalls, 1);
+
+      // Options screen hides Draw mode & Finger drawing while keeping Add options.
+      await tester.tap(find.byKey(const Key('mobile-options-screen')));
+      await tester.pumpAndSettle();
+      expect(find.text('Finger drawing'), findsNothing);
+      expect(find.text('Draw tools'), findsNothing);
+      expect(find.byKey(const Key('mobile-opt-add-file')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('mobile-options-close')));
+      await tester.pumpAndSettle();
+      expect(taskCalls, 0);
+      expect(chartCalls, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Phone Report and Task dialogs render without overflow on 360x640 screens',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 640);
+      addTearDown(tester.view.reset);
+
+      final preferences = Preferences();
+      late BuildContext hostContext;
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(),
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: Builder(
+              builder: (context) {
+                hostContext = context;
+                return const Scaffold(body: SizedBox.shrink());
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      unawaited(
+        showTaskCardPicker(
+          hostContext,
+          tasks: const [
+            TaskSummary(
+              taskId: 't1',
+              title: 'Prepare concise weekly status summary on phone',
+              completed: false,
+            ),
+          ],
+          createTask: ({required title, description, dueDate, required completed}) async =>
+              TaskSummary(taskId: 't2', title: title, completed: completed),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('task-choice-t1')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const Key('task-create-open')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('task-create-title')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+
+      unawaited(
+        showReportsSearchDialog(
+          hostContext,
+          source: ReportsEmbedSource(
+            api: ReportsApiAdapter(
+              headersProvider: ({required mutation}) async => const {},
+              client: MockClient((_) async => http.Response('{}', 200)),
+            ),
+          ),
+          project: 'study-project',
+          language: 'en',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reports-search-query')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 final class _BytesOnlyFiles implements EditorFiles {
@@ -337,7 +500,6 @@ final class _MemorySave implements PaperSaver {
 final class _MemoryStore implements LocalNoteStore {
   final _notes = <String, LocalNote>{};
 
-  @override
   Future<void> delete(String id) async => _notes.remove(id);
 
   @override
@@ -346,7 +508,6 @@ final class _MemoryStore implements LocalNoteStore {
   @override
   Future<List<LocalNote>> notes() async => _notes.values.toList();
 
-  @override
   Future<void> purgeDeleted() async {}
 
   @override

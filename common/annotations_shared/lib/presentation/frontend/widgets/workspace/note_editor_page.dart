@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/features.dart';
 import '../../../../core/note_limits.dart';
+import '../../../../core/platform_profile.dart';
 import '../../../../core/tracking_manifest.dart';
 import '../../../../dal/remote/api_adapter.dart';
 import '../../../../dal/remote/reports_api_adapter.dart';
@@ -113,6 +114,25 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       note.accountId == installed.userId &&
       session.verifiedUserId == note.accountId;
 
+  ({double width, double height, Offset? at}) _structuredCardFrame(
+    PaperHandler handler, {
+    required bool isReport,
+  }) {
+    final profile = mounted ? AppScope.of(context).workspace?.profile : null;
+    if (profile == PlatformProfile.phone) {
+      final width = math.min(880.0, math.max(1.0, handler.pageWidth - 48));
+      final height = isReport ? 544.0 : 288.0;
+      final top = (handler.view.value?.visiblePage.top ?? 0) + 24;
+      final x = math.max(0.0, (handler.pageWidth - width) / 2);
+      return (width: width, height: height, at: Offset(x, top));
+    }
+    return (
+      width: math.min(360.0, math.max(1.0, handler.pageWidth - 48)),
+      height: isReport ? 224.0 : 160.0,
+      at: null,
+    );
+  }
+
   Future<void> _addReportsCard(
     BuildContext dialogContext,
     PaperHandler handler,
@@ -159,15 +179,15 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       );
       if (!current() || reference == null) return;
 
-      final width = math.min(360.0, math.max(1.0, handler.pageWidth - 48));
+      final frame = _structuredCardFrame(handler, isReport: true);
       final item = <String, Object?>{
         'id': _newCardId(),
         'kind': 'reports_embed',
-        'width': width,
-        'height': 224,
+        'width': frame.width,
+        'height': frame.height,
         ...reference.toDocumentFields(),
       };
-      if (!attachments.addStructuredCard(item)) {
+      if (!attachments.addStructuredCard(item, at: frame.at)) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(context.tr('reportsSearchError'))),
@@ -245,14 +265,15 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       );
       if (!current() || task == null) return;
 
+      final frame = _structuredCardFrame(handler, isReport: false);
       final item = <String, Object?>{
         'id': _newCardId(),
         'kind': 'task_card',
-        'width': math.min(360.0, math.max(1.0, handler.pageWidth - 48)),
-        'height': 160,
+        'width': frame.width,
+        'height': frame.height,
         'task_id': task.taskId,
       };
-      if (!attachments.addStructuredCard(item)) {
+      if (!attachments.addStructuredCard(item, at: frame.at)) {
         if (mounted && current()) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(context.tr('taskUnavailable'))),
@@ -346,14 +367,15 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         expectedOwnerScopeRevision: generation,
       );
       if (!current() || reference == null) return;
+      final frame = _structuredCardFrame(handler, isReport: true);
       final item = <String, Object?>{
         'id': _newCardId(),
         'kind': 'reports_embed',
-        'width': math.min(360.0, math.max(1.0, handler.pageWidth - 48)),
-        'height': 224,
+        'width': frame.width,
+        'height': frame.height,
         ...reference.toDocumentFields(),
       };
-      if (!attachments.addStructuredCard(item)) {
+      if (!attachments.addStructuredCard(item, at: frame.at)) {
         throw StateError(
           'The report was created but the note card could not be placed.',
         );
@@ -1338,6 +1360,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final transcriptionAccess =
         widget.transcriptionReviewForTesting ?? scope.transcriptionAccess;
     final transcriptionEntryVisible =
+        workspace?.profile == PlatformProfile.fullWriter &&
         transcriptionAccess != null &&
         (FeatureSwitches.transcription || kDebugMode) &&
         note?.document.schema.family == DocumentFamily.original &&

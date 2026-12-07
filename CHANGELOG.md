@@ -1,3 +1,10 @@
+## [2.2.0] - 2026-12-07
+
+### 🚀 Features
+
+- *(phone)* Enable full non-handwriting Paper authoring on phone (`PlatformProfile.phone`): enable text blocks, Reports embeds/charts, Task cards, file/link attachments, Paper backgrounds, and placement controls while excluding handwriting, pens, erasers, and transcription controls
+- *(phone)* Use phone-proportioned card frames (`880x544` Reports cards matching `16:10`, `880x288` Task cards centered on 1000-unit Paper) and responsive viewport-clamped Report and Task dialogs without overflow on `360px` screens
+
 ## [2.1.1] - 2026-12-07
 
 ### 🐛 Bug Fixes
