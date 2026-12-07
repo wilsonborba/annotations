@@ -41,7 +41,9 @@ NoteView noteViewFor(PlatformProfile profile, NoteDocument document) {
   if (document is TypedDocument) {
     return isSimpleTyped(document) ? NoteView.typed : NoteView.readOnly;
   }
-  if (document is PaperDocument && profile == PlatformProfile.fullWriter) {
+  if (document is PaperDocument &&
+      (profile == PlatformProfile.fullWriter ||
+          profile == PlatformProfile.phone)) {
     return NoteView.paper;
   }
   return NoteView.readOnly;

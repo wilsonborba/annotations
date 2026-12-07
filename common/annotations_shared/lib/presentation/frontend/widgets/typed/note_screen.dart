@@ -93,6 +93,8 @@ class NoteScreen extends StatelessWidget {
     final view = switch (noteViewFor(profile, handler.document)) {
       NoteView.paper => PaperScreen(
         handler: handler,
+        allowHandwriting: profile != PlatformProfile.phone,
+        compactMobileOptions: profile == PlatformProfile.phone,
         publicProjection: publicProjection,
         reportsSource: reportsSource,
         trustedReportsAccountId: trustedReportsAccountId,

@@ -76,10 +76,23 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
   SelectionTool get mode => paper.tool;
   bool get isDrawMode => mode == SelectionTool.draw;
 
+  bool _allowDrawing = true;
+  bool get allowDrawing => _allowDrawing;
+  set allowDrawing(bool value) {
+    if (_allowDrawing == value) return;
+    _allowDrawing = value;
+    if (!value && mode == SelectionTool.draw) {
+      setMode(SelectionTool.type);
+    } else {
+      notifyListeners();
+    }
+  }
+
   /// Switches between Type and Draw. Content, selection and history stay;
   /// nothing starts recognition (B5). A stroke in progress is cancelled
   /// first, so no gesture is left open (B8).
   void setMode(SelectionTool value) {
+    if (!_allowDrawing && value == SelectionTool.draw) return;
     if (value == mode) return;
     cancel();
     // Leaving Draw mode leaves the eraser too.
@@ -409,6 +422,7 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
 
   @override
   void pointerDown(PointerDownEvent e) {
+    if (!_allowDrawing) return;
     if (e.kind == PointerDeviceKind.touch) _touches.add(e.pointer);
     if (_pointer != null) {
       // A second finger: the stroke of the first one stops and the two
