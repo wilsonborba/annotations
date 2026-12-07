@@ -161,6 +161,7 @@ class _PaperScreenState extends State<PaperScreen> {
   ToolbarPlacement? _placement;
   final GlobalKey _toolbarSizeKey = GlobalKey();
   bool _toolbarMeasurementScheduled = false;
+  EdgeInsets _measuredToolbarInsets = EdgeInsets.zero;
   bool? _statusOptionsExpanded;
 
   /// Focus (B8): the tools, Type and Draw, the lock and Exit Focus stay;
@@ -248,6 +249,9 @@ class _PaperScreenState extends State<PaperScreen> {
       // was placed while the paper's safe area follows width and text scale.
       final insets = _insetsFor(placement, renderObject.size);
       widget.handler.toolbarInsets = insets;
+      if (_measuredToolbarInsets != insets) {
+        setState(() => _measuredToolbarInsets = insets);
+      }
     });
   }
 
@@ -403,8 +407,10 @@ class _PaperScreenState extends State<PaperScreen> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final shortestSide = MediaQuery.sizeOf(context).shortestSide;
       if (widget.compactMobileOptions &&
-          constraints.maxWidth < narrowToolbarExtent) {
+          (constraints.maxWidth < narrowToolbarExtent ||
+              shortestSide < narrowToolbarExtent)) {
         return _buildCompactMobileScreen(context);
       }
       final compactFullWriter = _isCompactFullWriter(
@@ -486,14 +492,18 @@ class _PaperScreenState extends State<PaperScreen> {
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Container(
-                      key: const Key('paper-status'),
-                      child:
-                          widget.status ??
-                          SaveStateIndicator(
-                            state: widget.handler.saveState,
-                            onRetry: widget.handler.retrySave,
-                          ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        key: const Key('paper-status'),
+                        child:
+                            widget.status ??
+                            SaveStateIndicator(
+                              state: widget.handler.saveState,
+                              onRetry: widget.handler.retrySave,
+                            ),
+                      ),
                     ),
                   ),
                 ),
@@ -503,6 +513,15 @@ class _PaperScreenState extends State<PaperScreen> {
                     icon: AppIcons.collapse,
                     label: context.tr('exitFocus'),
                     onPressed: () => _setFocus(false),
+                  ),
+                if (!widget.typedOnly)
+                  AppIconButton(
+                    key: const Key('mobile-attach-file'),
+                    icon: AppIcons.upload,
+                    label: context.tr('addFile'),
+                    onPressed: widget.readOnly
+                        ? null
+                        : () => attachments.pick(),
                   ),
                 ViewLockButton(handler: widget.handler),
                 const SizedBox(width: 4),
@@ -604,66 +623,80 @@ class _PaperScreenState extends State<PaperScreen> {
     ),
   );
 
-  Widget _buildPaperScreen(BuildContext context, bool compactFullWriter) =>
-      Stack(
-        fit: StackFit.expand,
-        children: [
-          _paperSurface(context),
-          Positioned.fill(
-            child: LayoutBuilder(
-              builder: (context, box) => ListenableBuilder(
-                listenable: Listenable.merge([
-                  draw,
-                  text,
-                  points,
-                  widget.handler,
-                  widget.handler.selection,
-                  selection,
-                ]),
-                builder: (context, _) => _toolbar(
-                  context,
-                  box.biggest,
-                  compactFullWriter: compactFullWriter,
-                ),
+  Widget _buildPaperScreen(BuildContext context, bool compactFullWriter) {
+    final p = placement;
+    final bottomClearance =
+        p.edge == ToolbarEdge.bottom && _measuredToolbarInsets.bottom > 0
+        ? _measuredToolbarInsets.bottom
+        : 12.0;
+    final leftClearance =
+        p.edge == ToolbarEdge.left && _measuredToolbarInsets.left > 0
+        ? _measuredToolbarInsets.left
+        : 12.0;
+    final rightClearance =
+        p.edge == ToolbarEdge.right && _measuredToolbarInsets.right > 0
+        ? _measuredToolbarInsets.right
+        : 12.0;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _paperSurface(context),
+        Positioned.fill(
+          child: LayoutBuilder(
+            builder: (context, box) => ListenableBuilder(
+              listenable: Listenable.merge([
+                draw,
+                text,
+                points,
+                widget.handler,
+                widget.handler.selection,
+                selection,
+              ]),
+              builder: (context, _) => _toolbar(
+                context,
+                box.biggest,
+                compactFullWriter: compactFullWriter,
               ),
             ),
           ),
-          // Right of the corner lock; a narrow screen wraps the panel.
-          if (!_focus)
-            Positioned(
-              left: 12 + _lockSide + 8,
-              right: 12,
-              bottom: 12,
-              child: Align(
-                alignment: Alignment.bottomRight,
-                child: PaperStatusPanel(
-                  handler: widget.handler,
-                  onFocus: () => _setFocus(true),
-                  status: widget.status,
-                  background: !widget.typedOnly && !widget.readOnly,
-                  compact: compactFullWriter,
-                  expanded: _statusOptionsExpanded ?? !compactFullWriter,
-                  onExpandedChanged: (expanded) => setState(() {
-                    _statusOptionsExpanded = expanded;
-                  }),
-                ),
+        ),
+        // Right of the corner lock; clears docked bottom/side toolbars.
+        if (!_focus)
+          Positioned(
+            left: leftClearance + _lockSide + 8,
+            right: rightClearance,
+            bottom: bottomClearance,
+            child: Align(
+              alignment: Alignment.bottomRight,
+              child: PaperStatusPanel(
+                handler: widget.handler,
+                onFocus: () => _setFocus(true),
+                status: widget.status,
+                background: !widget.typedOnly && !widget.readOnly,
+                compact: compactFullWriter,
+                expanded: _statusOptionsExpanded ?? !compactFullWriter,
+                onExpandedChanged: (expanded) => setState(() {
+                  _statusOptionsExpanded = expanded;
+                }),
               ),
             ),
-          Positioned(
-            left: 12,
-            bottom: 12,
-            child: ViewLockButton(handler: widget.handler),
           ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 72,
-            child: IgnorePointer(
-              child: Center(child: HistoryNoticeView(paper: widget.handler)),
-            ),
+        Positioned(
+          left: leftClearance,
+          bottom: bottomClearance,
+          child: ViewLockButton(handler: widget.handler),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: bottomClearance + 60,
+          child: IgnorePointer(
+            child: Center(child: HistoryNoticeView(paper: widget.handler)),
           ),
-        ],
-      );
+        ),
+      ],
+    );
+  }
 }
 
 /// A solid panel at the bottom right: Saving, Saved or Not saved with Retry;
