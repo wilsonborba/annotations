@@ -1,3 +1,10 @@
+## [2.1.1] - 2026-12-07
+
+### 🐛 Bug Fixes
+
+- *(web)* Disable Flutter's PWA service worker (`--pwa-strategy=none`) and unregister stale service workers on load so browser clients receive new deployments immediately
+- *(ui)* Add direct attach-file icon (`mobile-attach-file`) to the compact mobile paper bar, apply compact mobile mode on rotated phones (`shortestSide < 640`), and lift bottom paper overlays above bottom-docked toolbars
+
 ## [2.1.0] - 2026-12-07
 
 ### 🚀 Features
