@@ -343,6 +343,8 @@ void main() {
     await action(tester, 'a', 'sync');
     expect(cloud.calls, contains('POST /apps/annotations/v1/me/notes'));
     expect(stateOf('a', 'stateSynced'), findsOneWidget);
+    // A synced note is not published (annotations#71).
+    expect(find.byKey(const Key('published-a')), findsNothing);
     final saved = await tester.runAsync(() => store.load('a'));
     expect(saved!.accountId, 'user-1');
   });
@@ -499,6 +501,8 @@ void main() {
     // The server accepted the create but its response was lost.
     expect(stateOf('a', 'stateFailed'), findsOneWidget);
     expect(find.byKey(const Key('retry-a')), findsOneWidget);
+    // annotations#71: the failure says why.
+    expect(find.text(translate('cloudUnavailable', 'en')), findsOneWidget);
     expect(
       cloud.calls.where((c) => c == 'POST /apps/annotations/v1/me/notes'),
       hasLength(1),
@@ -516,6 +520,14 @@ void main() {
       contains('PUT /apps/annotations/v1/me/notes/srv-1/publication'),
     );
     expect(stateOf('a', 'stateSynced'), findsOneWidget);
+    // annotations#71: publication is its own state, next to the sync state.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('published-a')),
+        matching: find.text(translate('statePublished', 'en')),
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('retry-a')), findsNothing);
     await tester.tap(find.byKey(const Key('actions-a')));
     await tester.pumpAndSettle();
