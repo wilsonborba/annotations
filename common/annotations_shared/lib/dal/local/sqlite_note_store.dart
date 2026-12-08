@@ -99,6 +99,18 @@ const _schemaSteps = [
   // Notes61: keep a public Typed source reference outside note content so it
   // survives autosaves, restart, offline use, and source unpublication.
   'ALTER TABLE notes ADD COLUMN study_source TEXT;',
+  // annotations#71: the server file of each uploaded attachment, per account,
+  // so an explicit sync uploads a local file once and reuses its server id.
+  '''
+  CREATE TABLE attachment_server_files (
+    attachment_id TEXT NOT NULL REFERENCES attachments (id) ON DELETE CASCADE,
+    account_id TEXT NOT NULL,
+    server_file_id TEXT NOT NULL,
+    PRIMARY KEY (attachment_id, account_id)
+  ) STRICT;
+  CREATE INDEX attachment_server_files_by_server
+    ON attachment_server_files (account_id, server_file_id);
+  ''',
 ];
 
 /// A stable 64-bit hash of an item body, to find changed items: FNV-1a and
@@ -121,7 +133,8 @@ final class SqliteNoteStore
     implements
         DeletableLocalNoteStore,
         AtomicTypedNoteStore,
-        StudySourceMetadataStore {
+        StudySourceMetadataStore,
+        ServerFileStore {
   SqliteNoteStore._(this._db, this._files);
 
   final Database _db;
@@ -270,6 +283,47 @@ final class SqliteNoteStore
   Future<LocalNote?> load(String id) async {
     final rows = _db.select('SELECT * FROM notes WHERE id = ?', [id]);
     return rows.isEmpty ? null : _note(rows.first);
+  }
+
+  @override
+  Future<String?> serverFileFor(
+    String attachmentId, {
+    required String accountId,
+  }) async {
+    final rows = _db.select(
+      'SELECT server_file_id FROM attachment_server_files '
+      'WHERE attachment_id = ? AND account_id = ?',
+      [attachmentId, accountId],
+    );
+    return rows.isEmpty ? null : rows.first['server_file_id'] as String;
+  }
+
+  @override
+  Future<String?> attachmentForServerFile(
+    String serverFileId, {
+    required String accountId,
+  }) async {
+    final rows = _db.select(
+      'SELECT attachment_id FROM attachment_server_files '
+      'WHERE account_id = ? AND server_file_id = ? LIMIT 1',
+      [accountId, serverFileId],
+    );
+    return rows.isEmpty ? null : rows.first['attachment_id'] as String;
+  }
+
+  @override
+  Future<void> rememberServerFile(
+    String attachmentId, {
+    required String accountId,
+    required String serverFileId,
+  }) async {
+    _db.execute(
+      'INSERT INTO attachment_server_files '
+      '(attachment_id, account_id, server_file_id) VALUES (?, ?, ?) '
+      'ON CONFLICT (attachment_id, account_id) '
+      'DO UPDATE SET server_file_id = excluded.server_file_id',
+      [attachmentId, accountId, serverFileId],
+    );
   }
 
   @override

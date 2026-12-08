@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
 
 import '../models/local_note.dart';
 import '../models/note_document.dart';
@@ -71,6 +75,25 @@ final class ServerPublicationState {
   final bool published;
   final int revision;
 }
+
+/// Why a cloud action failed, for the user (annotations#71): a message key,
+/// and the server message when the server refused the request.
+({String key, String? detail}) describeCloudFailure(Object error) =>
+    switch (error) {
+      ApiError(status: 401 || 403) => (key: 'cloudSignInAgain', detail: null),
+      ApiError(status: 413) => (key: 'cloudTooLarge', detail: null),
+      ApiError(:final details?) when details['code'] == 'file_too_large' => (
+        key: 'cloudTooLarge',
+        detail: null,
+      ),
+      ApiError(status: >= 500) => (key: 'cloudUnavailable', detail: null),
+      ApiError(:final message) => (key: 'cloudRefused', detail: message),
+      SocketException() ||
+      HttpException() ||
+      http.ClientException() ||
+      TimeoutException() => (key: 'cloudOffline', detail: null),
+      _ => (key: 'cloudFailed', detail: null),
+    };
 
 /// Counts non-public/restricted embedded cards (`reports_embed`, `task_card`, `quiz_card`)
 /// in [document] before publishing (annotations_api `lib/domain/publication.rs`).
@@ -484,13 +507,20 @@ class NoteSyncService {
             };
     }
 
+    // The API accepts only ready server files of the owner (annotations#71).
+    final body = await _withServerFiles(
+      payload,
+      accountId: accountId,
+      requestApi: requestApi,
+    );
+
     try {
       Map<String, dynamic> resp;
       try {
         resp = await requestApi.request(
           path,
           method: method,
-          body: payload,
+          body: body,
           headers: headers,
           compress: true,
         );
@@ -507,7 +537,7 @@ class NoteSyncService {
         if (sessionSnapshot != null && !sessionSnapshot.isCurrent) {
           rethrow;
         }
-        final contentOnly = Map<String, dynamic>.of(payload)
+        final contentOnly = Map<String, dynamic>.of(body)
           ..remove('study_source_note_id');
         resp = await requestApi.request(
           path,
@@ -557,9 +587,13 @@ class NoteSyncService {
         method: 'GET',
       );
       final serverRev = (serverResp['revision'] as num?)?.toInt() ?? 1;
-      final (serverSchema, serverDoc) = _extractServerConflictDocument(
+      final (serverSchema, serverFileDoc) = _extractServerConflictDocument(
         serverResp,
         note.schema,
+      );
+      final serverDoc = await _withLocalFiles(
+        serverFileDoc,
+        accountId: accountId,
       );
       final conflictIdBase = '${note.id}__conflict_$serverRev';
       var conflictId = conflictIdBase;
@@ -647,12 +681,16 @@ class NoteSyncService {
       '/me/notes/${source.serverNoteId}',
       method: 'PUT',
       headers: {'if-match': '"${source.serverRevision}"'},
-      body: {
-        'representation': 'typed',
-        'schema_version': typed.schema.version,
-        'document': typed.document.toJson(),
-        'transcription_run_id': runId,
-      },
+      body: await _withServerFiles(
+        {
+          'representation': 'typed',
+          'schema_version': typed.schema.version,
+          'document': typed.document.toJson(),
+          'transcription_run_id': runId,
+        },
+        accountId: accountId,
+        requestApi: api,
+      ),
       compress: true,
     );
     final newServerRevision = (response['revision'] as num?)?.toInt();
@@ -688,6 +726,203 @@ class NoteSyncService {
       localNote: updated,
       serverRevision: newServerRevision,
     );
+  }
+
+  /// [payload] with the server ids of the managed local files it references
+  /// (annotations#71). The API accepts only ready files of the same owner, so
+  /// each local file uploads first: `POST /me/files` (purpose `attachment`)
+  /// and `PUT /me/files/{id}/content`. A file uploads once per account; a
+  /// remembered file that is no longer ready uploads again. An id that is not
+  /// a local file already names a server file and stays.
+  Future<Map<String, dynamic>> _withServerFiles(
+    Map<String, dynamic> payload, {
+    required String accountId,
+    required ApiAdapter requestApi,
+  }) async {
+    final ids = <String>{};
+    _collectFileIds(payload, ids);
+    final renamed = <String, String>{};
+    for (final id in ids) {
+      final file = await store.attachment(id);
+      if (file == null) continue;
+      renamed[id] = await _serverFile(
+        file,
+        accountId: accountId,
+        requestApi: requestApi,
+      );
+    }
+    if (renamed.isEmpty) return payload;
+    return Map<String, dynamic>.from(_renameFiles(payload, renamed) as Map);
+  }
+
+  Future<String> _serverFile(
+    LocalAttachment file, {
+    required String accountId,
+    required ApiAdapter requestApi,
+  }) async {
+    final files = store is ServerFileStore ? store as ServerFileStore : null;
+    final known = await files?.serverFileFor(file.id, accountId: accountId);
+    if (known != null && await _serverFileReady(known, requestApi)) {
+      return known;
+    }
+    final bytes = await store.readAttachment(file.id);
+    if (bytes == null) throw LocalStoreException('missing_attachment', file.id);
+    final type = _mediaType(file.type);
+    final reserved = await requestApi.request(
+      '/me/files',
+      method: 'POST',
+      body: {
+        'purpose': 'attachment',
+        'filename': _uploadName(file.name),
+        'content_type': type,
+        'size': bytes.length,
+        'checksum': sha256.convert(bytes).toString(),
+      },
+    );
+    final serverId = reserved['file_id'];
+    if (serverId is! String || serverId.isEmpty) {
+      throw CloudIdentityException('The file reservation has no file id.');
+    }
+    final upload =
+        http.Request(
+            'PUT',
+            Uri.parse(
+              '${requestApi.base}/me/files/'
+              '${Uri.encodeComponent(serverId)}/content',
+            ),
+          )
+          ..headers['content-type'] = '${reserved['content_type'] ?? type}'
+          ..bodyBytes = bytes;
+    final response = await http.Response.fromStream(
+      await requestApi.client.send(upload),
+    );
+    if (response.statusCode >= 400) {
+      throw ApiError(response.statusCode, 'The attachment upload failed.');
+    }
+    await files?.rememberServerFile(
+      file.id,
+      accountId: accountId,
+      serverFileId: serverId,
+    );
+    return serverId;
+  }
+
+  static Future<bool> _serverFileReady(
+    String serverFileId,
+    ApiAdapter requestApi,
+  ) async {
+    try {
+      final found = await requestApi.request(
+        '/me/files/${Uri.encodeComponent(serverFileId)}',
+      );
+      return found['status'] == 'ready';
+    } on ApiError catch (error) {
+      if (error.status == 404) return false;
+      rethrow;
+    }
+  }
+
+  /// [document] from the server with local attachment ids, so the local
+  /// store can save it (annotations#71). A file that this device uploaded
+  /// maps back to its local copy; another file downloads into the store.
+  Future<NoteDocument> _withLocalFiles(
+    NoteDocument document, {
+    required String accountId,
+  }) async {
+    final files = store is ServerFileStore ? store as ServerFileStore : null;
+    final renamed = <String, String>{};
+    for (final id in referencedFiles(document)) {
+      if (await store.attachment(id) != null) continue;
+      final local = await files?.attachmentForServerFile(
+        id,
+        accountId: accountId,
+      );
+      if (local != null && await store.attachment(local) != null) {
+        renamed[id] = local;
+        continue;
+      }
+      final path = '/me/files/${Uri.encodeComponent(id)}';
+      final info = await api.request(path);
+      final response = await api.client.get(
+        Uri.parse('${api.base}$path/content'),
+      );
+      if (response.statusCode >= 400) {
+        throw ApiError(response.statusCode, 'The attachment download failed.');
+      }
+      final kept = await store.importBytes(
+        response.bodyBytes,
+        name: _uploadName('${info['filename'] ?? ''}'),
+        type: _mediaType('${info['content_type'] ?? ''}'),
+      );
+      await files?.rememberServerFile(
+        kept.id,
+        accountId: accountId,
+        serverFileId: id,
+      );
+      renamed[id] = kept.id;
+    }
+    if (renamed.isEmpty) return document;
+    return NoteDocument.fromJson(
+      _renameFiles(document.toJson(), renamed),
+      schema: document.schema,
+    );
+  }
+
+  static void _collectFileIds(Object? value, Set<String> ids) {
+    if (value is Map) {
+      for (final MapEntry(:key, :value) in value.entries) {
+        if (noteFileFields.contains(key) && value is String) {
+          ids.add(value);
+        } else {
+          _collectFileIds(value, ids);
+        }
+      }
+    } else if (value is List) {
+      for (final item in value) {
+        _collectFileIds(item, ids);
+      }
+    }
+  }
+
+  /// A copy of [value] whose file fields name `renamed[id]` where known.
+  static Object? _renameFiles(Object? value, Map<String, String> renamed) {
+    if (value is Map) {
+      return <String, Object?>{
+        for (final MapEntry(:key, :value) in value.entries)
+          '$key': noteFileFields.contains(key) && value is String
+              ? renamed[value] ?? value
+              : _renameFiles(value, renamed),
+      };
+    }
+    if (value is List) {
+      return [for (final item in value) _renameFiles(item, renamed)];
+    }
+    return value;
+  }
+
+  static final _mediaTypePattern = RegExp(
+    r"^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$",
+  );
+
+  /// A lowercase `type/subtype` without parameters, as the API accepts it.
+  static String _mediaType(String type) {
+    final name = type.split(';').first.trim().toLowerCase();
+    return _mediaTypePattern.hasMatch(name) ? name : 'application/octet-stream';
+  }
+
+  /// A file name of 1 to 255 characters without control characters or path
+  /// separators, as the API accepts it.
+  static String _uploadName(String name) {
+    final clean = String.fromCharCodes(
+      name.runes.map(
+        (c) => c < 0x20 || (c >= 0x7f && c <= 0x9f) || c == 0x2f || c == 0x5c
+            ? 0x5f
+            : c,
+      ),
+    ).trim();
+    if (clean.isEmpty) return 'attachment';
+    final runes = clean.runes.toList();
+    return runes.length <= 255 ? clean : String.fromCharCodes(runes.take(255));
   }
 
   /// Publishes [note] via `PUT /me/notes/{serverNoteId}/publication` (`If-Match: <pubRev>`).
