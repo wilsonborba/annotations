@@ -449,7 +449,8 @@ class _PaperScreenState extends State<PaperScreen> {
               : () => widget.onAddReport!(context, widget.handler, attachments),
           onAddTaskCard: widget.onAddTaskCard == null
               ? null
-              : () => widget.onAddTaskCard!(context, widget.handler, attachments),
+              : () =>
+                    widget.onAddTaskCard!(context, widget.handler, attachments),
           onCreateReport: widget.onCreateReport == null
               ? null
               : () => widget.onCreateReport!(
@@ -565,10 +566,12 @@ class _PaperScreenState extends State<PaperScreen> {
                   ),
                 ViewLockButton(handler: widget.handler),
                 const SizedBox(width: 4),
+                // The same icon as the toolbar position menu on larger
+                // screens (annotations#70).
                 AppIconButton(
                   key: const Key('mobile-options-screen'),
-                  icon: AppIcons.menu,
-                  label: context.tr('roomOptions'),
+                  icon: AppIcons.position,
+                  label: context.tr('toolbarAndPageOptions'),
                   onPressed: () => _openMobileOptions(context),
                 ),
               ],

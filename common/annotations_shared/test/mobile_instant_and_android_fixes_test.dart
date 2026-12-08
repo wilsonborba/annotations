@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Directory, File;
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -22,6 +23,9 @@ import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/domain/services/reports_embed_source.dart';
 import 'package:annotations_shared/domain/services/task_card_service.dart';
 import 'package:annotations_shared/presentation/frontend/components/reports_search_dialog.dart';
+import 'package:annotations_shared/presentation/frontend/components/controls.dart'
+    show AppToast;
+import 'package:annotations_shared/presentation/frontend/components/icons.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/components/task_card_picker.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
@@ -762,6 +766,141 @@ void main() {
     );
     expect(draw.isDrawing, isFalse);
     expect(paper.document.toJson()['items'], hasLength(3));
+  });
+
+  group('annotations#70 phone editor top bar', () {
+    AppIconData iconOf(WidgetTester tester, String key) => tester
+        .widget<AppIcon>(
+          find.descendant(
+            of: find.byKey(Key(key)),
+            matching: find.byType(AppIcon),
+          ),
+        )
+        .icon;
+
+    Future<void> pumpPhoneEditor(WidgetTester tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.reset);
+      final store = _MemoryStore();
+      final doc = NoteDocument.fromJson({
+        'page': {
+          'width': 1000,
+          'background': {'kind': 'blank'},
+        },
+        'items': <Object>[],
+      }, schema: DocumentSchema('note-original', 1));
+      await store.save(
+        LocalNoteDraft(
+          id: 'note-70',
+          schema: doc.schema,
+          document: doc,
+          title: 'Phone page',
+        ),
+      );
+      final preferences = Preferences();
+      addTearDown(preferences.dispose);
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(),
+          workspace: LocalWorkspace(
+            store: store,
+            catalog: ProjectTagCatalog(),
+            profile: PlatformProfile.phone,
+          ),
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: const NoteEditorPage(noteId: 'note-70'),
+          ),
+        ),
+      );
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    testWidgets('no top bar button uses the toolbar layout icon', (
+      tester,
+    ) async {
+      await pumpPhoneEditor(tester);
+      expect(iconOf(tester, 'editor-project'), AppIcons.project);
+      expect(iconOf(tester, 'editor-prepare-quiz'), AppIcons.education);
+      expect(iconOf(tester, 'mobile-options-screen'), AppIcons.position);
+      // Only the options button shows the Layout icon.
+      final layout = find.byWidgetPredicate(
+        (widget) => widget is AppIcon && widget.icon == AppIcons.position,
+      );
+      expect(layout, findsOneWidget);
+    });
+
+    testWidgets('the layout icon opens the toolbar and page options', (
+      tester,
+    ) async {
+      await pumpPhoneEditor(tester);
+      await tester.tap(find.byKey(const Key('mobile-options-screen')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mobile-options-page')), findsOneWidget);
+      expect(find.text('Toolbar and page options'), findsOneWidget);
+      expect(find.byKey(const Key('new-project-name')), findsNothing);
+      // Undo and Redo are not under an "Add" heading.
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('mobile-opt-undo')),
+          matching: find.byWidgetPredicate(
+            (widget) => widget.runtimeType.toString() == '_SectionCard',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Edit'), findsOneWidget);
+    });
+
+    testWidgets('a quiz that cannot start says why on a visible panel', (
+      tester,
+    ) async {
+      await pumpPhoneEditor(tester);
+      await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
+      final toast = find.byType(AppToast);
+      expect(toast, findsOneWidget);
+      expect(
+        tester.widget<AppToast>(toast).message,
+        'Sync this note and sign in before preparing a quiz.',
+      );
+      // The panel is dark and the text is light: the message can be read.
+      final panel = tester.widget<Container>(
+        find.descendant(of: toast, matching: find.byType(Container)).first,
+      );
+      final background = (panel.decoration! as BoxDecoration).color!;
+      final text = tester.widget<Text>(
+        find.descendant(of: toast, matching: find.byType(Text)),
+      );
+      expect(
+        (background.computeLuminance() - text.style!.color!.computeLuminance())
+            .abs(),
+        greaterThan(0.5),
+      );
+    });
+
+    test('every snack bar carries the design toast', () {
+      // A plain text snack bar is invisible: the theme gives snack bars no
+      // background.
+      final offenders = <String>[];
+      for (final file in Directory('lib').listSync(recursive: true)) {
+        if (file is! File || !file.path.endsWith('.dart')) continue;
+        final source = file.readAsStringSync();
+        final plain =
+            RegExp(r'SnackBar\(').allMatches(source).length -
+            RegExp(
+              r'(appToastSnackBar|hideCurrentSnackBar|showSnackBar)\(',
+            ).allMatches(source).length;
+        final allowed = file.path.endsWith('components/controls.dart') ? 1 : 0;
+        if (plain > allowed) offenders.add(file.path);
+      }
+      expect(offenders, isEmpty);
+    });
   });
 }
 

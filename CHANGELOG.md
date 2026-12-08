@@ -1,3 +1,11 @@
+## [2.2.5] - 2026-12-08
+
+### 🐛 Bug Fixes
+
+- *(ui)* Show every app message as the design toast, so the Prepare quiz, task and Reports messages are visible on the phone editor instead of white text on a transparent bar
+- *(ui)* Use the Folder icon for Project and the Education icon for Prepare quiz, and name the phone layout button "Toolbar and page options"
+- *(ui)* Title the phone Undo and Redo card Edit, not Add
+
 ## [2.2.4] - 2026-12-08
 
 ### 🐛 Bug Fixes
