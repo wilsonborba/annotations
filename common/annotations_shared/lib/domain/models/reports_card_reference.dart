@@ -87,6 +87,12 @@ final class ReportsCardReference {
   String get reportViewPath =>
       '/projects/${Uri.encodeComponent(project)}/reports/${Uri.encodeComponent(report)}';
 
+  String get showcaseViewPath =>
+      '/projects/${Uri.encodeComponent(project)}/showcase/${Uri.encodeComponent(report)}';
+
+  String get showcaseCardPath =>
+      '$showcaseViewPath/cards/${Uri.encodeComponent(dataset)}';
+
   String get datasetPath =>
       '$reportViewPath/datasets/${Uri.encodeComponent(dataset)}';
 
