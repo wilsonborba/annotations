@@ -430,8 +430,18 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
       if (e.kind == PointerDeviceKind.touch &&
           _kind == PointerDeviceKind.touch) {
         cancel();
+        return;
       }
-      return;
+      // Recover automatically if an earlier stylus or mouse stroke missed its
+      // release event (for example when a tablet pen leaves X11 proximity).
+      if (e.kind == PointerDeviceKind.stylus ||
+          e.kind == PointerDeviceKind.mouse) {
+        if (_capture != null) _commitStroke(_capture!);
+        if (isErasing) _endErase(cancelled: false);
+        _reset();
+      } else {
+        return;
+      }
     }
     final erasing =
         e.kind == PointerDeviceKind.invertedStylus ||
@@ -454,7 +464,9 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
       notifyListeners();
       return;
     }
-    if (!isDrawMode || !(erasing || _accepts(e)) || _touches.length > 1) {
+    if (!isDrawMode ||
+        !(erasing || _accepts(e)) ||
+        (e.kind == PointerDeviceKind.touch && _touches.length > 1)) {
       return;
     }
     if (paper.document is! PaperDocument) return;

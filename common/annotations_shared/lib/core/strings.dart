@@ -1072,6 +1072,16 @@ const strings = <String, List<String>>{
   'zoomLevel': ['Zoom', 'Zoom', 'การซูม'],
   'textTools': ['Text tools', 'Ferramentas de texto', 'เครื่องมือข้อความ'],
   'textSize': ['Text size', 'Tamanho do texto', 'ขนาดตัวอักษร'],
+  'textSizeDecrease': [
+    'Decrease font size',
+    'Diminuir tamanho da fonte',
+    'ลดขนาดตัวอักษร',
+  ],
+  'textSizeIncrease': [
+    'Increase font size',
+    'Aumentar tamanho da fonte',
+    'เพิ่มขนาดตัวอักษร',
+  ],
   'bold': ['Bold', 'Negrito', 'ตัวหนา'],
   'italic': ['Italic', 'Itálico', 'ตัวเอียง'],
   'strikethrough': ['Strikethrough', 'Tachado', 'ขีดฆ่า'],
@@ -1114,6 +1124,7 @@ const strings = <String, List<String>>{
   'selectionCopy': ['Copy', 'Copiar', 'คัดลอก'],
   'selectionCut': ['Cut', 'Recortar', 'ตัด'],
   'selectionPaste': ['Paste', 'Colar', 'วาง'],
+  'selectionSelectAll': ['Select all', 'Selecionar tudo', 'เลือกทั้งหมด'],
   'selectionDuplicate': ['Duplicate', 'Duplicar', 'ทำสำเนา'],
   'selectionGroup': ['Group', 'Agrupar', 'จัดกลุ่ม'],
   'selectionUngroup': ['Ungroup', 'Desagrupar', 'ยกเลิกกลุ่ม'],
@@ -1166,6 +1177,11 @@ const strings = <String, List<String>>{
     'https://example.com',
     'https://exemplo.com',
     'https://example.com',
+  ],
+  'linkInvalid': [
+    'Enter a valid web address (e.g. https://example.com).',
+    'Digite um endereço da web válido (ex.: https://exemplo.com).',
+    'กรุณากรอกที่อยู่เว็บที่ถูกต้อง (เช่น https://example.com)',
   ],
   'cardFileMenu': ['File actions', 'Ações do arquivo', 'การทำงานกับไฟล์'],
   'cardLinkMenu': ['Link actions', 'Ações do link', 'การทำงานกับลิงก์'],
@@ -1336,6 +1352,31 @@ const strings = <String, List<String>>{
   'qrNote': ['Note QR code', 'Código QR da anotação', 'คิวอาร์โค้ดบันทึก'],
   'qrRoom': ['Room QR code', 'Código QR da sala', 'คิวอาร์โค้ดห้อง'],
   'openNote': ['Open note', 'Abrir anotação', 'เปิดบันทึก'],
+  'checkUpdates': [
+    'Check for updates',
+    'Verificar atualizações',
+    'ตรวจสอบอัปเดต',
+  ],
+  'updateApp': [
+    'Update to {version}',
+    'Atualizar para {version}',
+    'อัปเดตเป็น {version}',
+  ],
+  'upToDate': [
+    'Annotations {version} is up to date.',
+    'Annotations {version} está atualizado.',
+    'Annotations {version} เป็นเวอร์ชันล่าสุดแล้ว',
+  ],
+  'updatingApp': [
+    'Updating Annotations…',
+    'Atualizando o Annotations…',
+    'กำลังอัปเดต Annotations…',
+  ],
+  'updateFailed': [
+    'Could not update Annotations.',
+    'Não foi possível atualizar o Annotations.',
+    'อัปเดต Annotations ไม่สำเร็จ',
+  ],
 };
 String translate(
   String key,
