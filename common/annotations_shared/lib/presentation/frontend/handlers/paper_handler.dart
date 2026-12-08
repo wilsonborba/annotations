@@ -21,6 +21,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../../../core/note_limits.dart';
 import '../../../core/paper_settings.dart';
 import '../../../dal/local/quill_text_engine.dart'
     show QuillTextEngine, annotationsTextStyle;
@@ -49,6 +50,17 @@ final class HistoryNotice {
 }
 
 typedef TaskCardDryHeightAtScreenWidth = double? Function(double screenWidth);
+
+/// Whether [a] and [b] share grid cells, as the editor rules compare
+/// collision units: each rectangle widened outward to whole cells, and
+/// shared edges are not an overlap.
+bool overlapsCells(Rect a, Rect b) {
+  final left = math.max(EditorGrid.floor(a.left), EditorGrid.floor(b.left));
+  final top = math.max(EditorGrid.floor(a.top), EditorGrid.floor(b.top));
+  final right = math.min(EditorGrid.ceil(a.right), EditorGrid.ceil(b.right));
+  final bottom = math.min(EditorGrid.ceil(a.bottom), EditorGrid.ceil(b.bottom));
+  return right > left && bottom > top;
+}
 
 typedef TaskCardMeasurementChanged =
     void Function(
@@ -408,6 +420,65 @@ class PaperHandler extends ChangeNotifier {
     }
     return area;
   }
+
+  /// The areas that a new object keeps clear of although the editor rules
+  /// let it cover them (annotations#72): every top-level drawing, and every
+  /// measured task card with the part that wraps past its stored frame.
+  List<Rect> placementObstacles() {
+    final layout = this.layout;
+    if (layout == null) return const [];
+    return [
+      for (final unit in layout.units)
+        if (layout.isDrawing(unit))
+          ?_pageRectOf(layout.rectOf(unit))
+        else
+          ?measuredTaskCardBoundsWithin(unit),
+    ];
+  }
+
+  /// Whether moving the units of [ids] by [dx], [dy] puts a task card that
+  /// wraps past its stored frame over another object, or an object over such
+  /// a card (annotations#72). The editor rules see only the stored frames and
+  /// decide every other overlap. Drawings never collide.
+  bool moveCoversWrappedTaskCard(Iterable<String> ids, num dx, num dy) {
+    final layout = this.layout;
+    if (layout == null || _measuredTaskCardHeights.isEmpty) return false;
+    final moved = {for (final id in ids) ?layout.unitOf(id)};
+    final shift = Offset(dx.toDouble(), dy.toDouble());
+    ({Rect stored, Rect shown})? frameOf(String unit, Offset by) {
+      if (layout.isDrawing(unit)) return null;
+      final stored = _pageRectOf(layout.rectOf(unit));
+      if (stored == null) return null;
+      final measured = measuredTaskCardBoundsWithin(unit);
+      final shown = measured == null
+          ? stored
+          : stored.expandToInclude(measured);
+      return (stored: stored.shift(by), shown: shown.shift(by));
+    }
+
+    final others = [
+      for (final unit in layout.units)
+        if (!moved.contains(unit)) ?frameOf(unit, Offset.zero),
+    ];
+    for (final unit in moved) {
+      final a = frameOf(unit, shift);
+      if (a == null) continue;
+      for (final b in others) {
+        if (a.shown == a.stored && b.shown == b.stored) continue;
+        if (overlapsCells(a.shown, b.shown)) return true;
+      }
+    }
+    return false;
+  }
+
+  static Rect? _pageRectOf(EditorRect? r) => r == null
+      ? null
+      : Rect.fromLTRB(
+          r.left.toDouble(),
+          r.top.toDouble(),
+          r.right.toDouble(),
+          r.bottom.toDouble(),
+        );
 
   /// Uses the visible task-card geometry for pointer hit testing while
   /// retaining the document layout for every other object.
