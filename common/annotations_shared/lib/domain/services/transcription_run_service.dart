@@ -841,6 +841,12 @@ final class TranscriptionRunService {
     return api.cancelRun(session, runId);
   }
 
+  /// Whether a recognized local result of [runId] still waits to be sent.
+  Future<bool> hasPendingResult(String accountId, String runId) async =>
+      (await pendingResults.loadAll()).any(
+        (pending) => pending.accountId == accountId && pending.runId == runId,
+      );
+
   Future<void> _sendPending(
     TranscriptionSession session,
     PendingTranscriptionResult pending,
