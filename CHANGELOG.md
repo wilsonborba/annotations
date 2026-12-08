@@ -1,3 +1,9 @@
+## [2.2.2] - 2026-12-08
+
+### 🐛 Bug Fixes
+
+- *(landing)* Keep the Linux `install.sh` command active regardless of API availability and fall back to the GitHub Releases Android APK download URL when the API download service returns an error
+
 ## [2.2.1] - 2026-12-08
 
 ### 🐛 Bug Fixes
