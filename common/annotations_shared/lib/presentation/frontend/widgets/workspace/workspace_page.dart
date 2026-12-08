@@ -79,14 +79,11 @@ class _WorkspacePageState extends State<WorkspacePage> {
         if (status.updateAvailable && status.release != null) {
           await _runAppUpdate(status);
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                context
-                    .tr('upToDate')
-                    .replaceAll('{version}', status.currentVersion),
-              ),
-            ),
+          showAppToast(
+            context,
+            context
+                .tr('upToDate')
+                .replaceAll('{version}', status.currentVersion),
           );
         }
       }
@@ -101,9 +98,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
     final release = status.release;
     if (release == null || _updatingApp || !mounted) return;
     setState(() => _updatingApp = true);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.tr('updatingApp'))),
-    );
+    showAppToast(context, context.tr('updatingApp'));
     try {
       await _updater.installAndRestart(release);
     } catch (_) {
@@ -129,9 +124,11 @@ class _WorkspacePageState extends State<WorkspacePage> {
     super.dispose();
   }
 
-  void _say(String key) => ScaffoldMessenger.of(
+  void _say(String key) => showAppToast(
     context,
-  ).showSnackBar(SnackBar(content: Text(context.tr(key))));
+    context.tr(key),
+    tone: key.endsWith('Failed') ? AppToastTone.danger : AppToastTone.neutral,
+  );
 
   Future<void> _run(Future<bool> Function() action, String doneKey) async {
     try {
@@ -452,7 +449,7 @@ class _NoteRow extends StatelessWidget {
                 AppMenuEntry(
                   key: Key('project-${note.id}'),
                   label: context.tr('setProject'),
-                  icon: AppIcons.position,
+                  icon: AppIcons.project,
                   onSelected: () => _project(context),
                 ),
                 AppMenuEntry(
