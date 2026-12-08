@@ -582,6 +582,11 @@ const landingStrings = <String, List<String>>{
     'Abra o arquivo e instale.',
     'เปิด​ไฟล์​แล้ว​ติดตั้ง',
   ],
+  'linuxStep1': [
+    'Run the command in a terminal. Run it again to update.',
+    'Execute o comando no terminal. Execute novamente para atualizar.',
+    'รัน​คำสั่ง​นี้​ใน​เทอร์มินัล และ​รัน​ซ้ำ​เมื่อ​ต้อง​การ​อัปเดต',
+  ],
   'releasesPage': ['Release page', 'Página de versões', 'หน้ารุ่น'],
   'updateTitle': ['Updates', 'Atualizações', 'การ​อัปเดต'],
   'updateText': [
