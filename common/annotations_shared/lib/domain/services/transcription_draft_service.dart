@@ -779,6 +779,22 @@ class TranscriptionDraftService {
   TranscriptionDraft? cancel(String noteId, {String? accountId}) =>
       _savedDrafts[_draftKey(noteId, accountId)];
 
+  /// Drops the draft of [noteId] only while it has no recognized passage, so
+  /// the owner can start over after a run that cannot finish (annotations#73).
+  /// A draft with passages stays: completed results are reused (Hippo D5).
+  bool discardUnfinished(String noteId, {required String accountId}) {
+    final key = _draftKey(noteId, accountId);
+    final draft = _savedDrafts[key];
+    if (draft == null ||
+        draft.accountId != accountId ||
+        draft.passages.isNotEmpty) {
+      return false;
+    }
+    _savedDrafts.remove(key);
+    _saveToDisk();
+    return true;
+  }
+
   /// Accepts [noteId]'s draft into a [TypedDocument]. Original strokes are untouched.
   NoteDocument acceptToTyped(String noteId, {String? accountId}) {
     final draft = _savedDrafts[_draftKey(noteId, accountId)];
