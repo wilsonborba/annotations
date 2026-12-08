@@ -318,7 +318,7 @@ class _HandwritingPageViewState extends State<HandwritingPageView> {
 
 /// The mark of one handwriting part: its frame, its number and, in the select
 /// step, the tap that selects or clears it.
-class HandwritingPartMark extends StatelessWidget {
+class HandwritingPartMark extends StatefulWidget {
   const HandwritingPartMark({
     super.key,
     required this.part,
@@ -340,6 +340,20 @@ class HandwritingPartMark extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
+  State<HandwritingPartMark> createState() => _HandwritingPartMarkState();
+}
+
+class _HandwritingPartMarkState extends State<HandwritingPartMark> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  HandwritingPart get part => widget.part;
+  HandwritingPartState get state => widget.state;
+  bool get current => widget.current;
+  Rect? get inner => widget.inner;
+  VoidCallback? get onTap => widget.onTap;
+
+  @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final label = context
@@ -351,13 +365,15 @@ class HandwritingPartMark extends StatelessWidget {
       HandwritingPartState.none => 'transcriptionPartNotSelected',
     });
     // With only some units selected, the inner frame is the strong mark.
+    // Hover and keyboard focus thicken the frame: a highlight fill would be
+    // solid (H7) and hide the writing.
     final strong = current && inner == null;
     final frame = Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: strong ? c.selectionOutline : c.control,
-          width: strong ? 2 : 1,
+          color: strong || _focused ? c.selectionOutline : c.control,
+          width: (strong ? 2 : 1) + (_hovered || _focused ? 1 : 0),
         ),
       ),
     );
@@ -406,7 +422,20 @@ class HandwritingPartMark extends StatelessWidget {
               ),
             ),
           ),
-        Positioned(left: 0, top: -22, child: badge),
+        // The number sits left of the part, in the margin, so it never
+        // covers the writing or the number of the line above.
+        Positioned(
+          left: -4,
+          top: 0,
+          bottom: 0,
+          child: FractionalTranslation(
+            translation: const Offset(-1, 0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [badge],
+            ),
+          ),
+        ),
       ],
     );
     return Semantics(
@@ -423,6 +452,12 @@ class HandwritingPartMark extends StatelessWidget {
                 type: MaterialType.transparency,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(6),
+                  hoverColor: Colors.transparent,
+                  highlightColor: Colors.transparent,
+                  splashColor: Colors.transparent,
+                  focusColor: Colors.transparent,
+                  onHover: (value) => setState(() => _hovered = value),
+                  onFocusChange: (value) => setState(() => _focused = value),
                   onTap: onTap,
                   child: mark,
                 ),

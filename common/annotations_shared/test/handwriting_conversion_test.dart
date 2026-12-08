@@ -262,6 +262,22 @@ void main() {
       expect(cloud.button('transcription-continue').onPressed, isNull);
       expect(find.text('0 of 2 parts selected'), findsOneWidget);
       expect(find.byKey(const Key('transcription-step-0')), findsOneWidget);
+      // The theme hover and press colors are solid (H7): on a part they would
+      // hide the writing, so the mark uses none of them.
+      final tap = tester.widget<InkWell>(
+        find.descendant(
+          of: find.byKey(const Key('transcription-source-s0')),
+          matching: find.byType(InkWell),
+        ),
+      );
+      for (final color in [
+        tap.hoverColor,
+        tap.highlightColor,
+        tap.splashColor,
+        tap.focusColor,
+      ]) {
+        expect(color, Colors.transparent);
+      }
 
       await tester.tap(find.byKey(const Key('transcription-select-all')));
       await tester.pump();
