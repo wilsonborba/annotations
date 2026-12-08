@@ -722,6 +722,7 @@ class InstallBlock extends StatelessWidget {
       },
     };
     final browser = platform == InstallPlatform.browser;
+    final linux = platform == InstallPlatform.linux;
     final command = browser
         ? LandingSettings.siteAddress
         : info?.installCommand;
@@ -737,6 +738,19 @@ class InstallBlock extends StatelessWidget {
         key: Key('install-${platform.name}-action'),
         label: context.tr('actionOpenWeb'),
         onPressed: () => context.go('/v1/menu'),
+      );
+    } else if (linux) {
+      action = AppButton(
+        key: Key('install-${platform.name}-action'),
+        label: context.tr('copyCommand'),
+        onPressed: released && command != null
+            ? () => _copyValue(
+                context,
+                text: command,
+                done: context.tr('commandCopied'),
+                value: platform.name,
+              )
+            : null,
       );
     } else {
       action = AppButton(
@@ -811,7 +825,7 @@ class InstallBlock extends StatelessWidget {
             Text(
               '${context.tr('releaseVersion')} ${info!.version}'
               '${info.date == null ? '' : ' · ${info.date}'}'
-              '${info.filename == null ? '' : ' · ${info.filename}'}',
+              '${linux || info.filename == null ? '' : ' · ${info.filename}'}',
               style: text.bodySmall,
             ),
           ],
@@ -833,6 +847,7 @@ class InstallBlock extends StatelessWidget {
             for (final (i, step) in (switch (platform) {
               InstallPlatform.tablets || InstallPlatform.androidPhones =>
                 const ['androidStep1', 'androidStep2', 'androidStep3'],
+              InstallPlatform.linux => const ['linuxStep1'],
               _ => const ['updateText'],
             }).indexed)
               Padding(
@@ -860,6 +875,17 @@ class InstallBlock extends StatelessWidget {
   }
 }
 
+Future<void> _copyValue(
+  BuildContext context, {
+  required String text,
+  required String done,
+  required String value,
+}) async {
+  trackChoice(context, 'download.command.copy', value);
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) showAppToast(context, done);
+}
+
 /// A command or address with its Copy button.
 class CopyLine extends StatelessWidget {
   const CopyLine({
@@ -876,7 +902,7 @@ class CopyLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 2, 2, 2),
+      padding: const EdgeInsets.fromLTRB(12, 6, 2, 6),
       decoration: BoxDecoration(
         color: c.subtle,
         borderRadius: BorderRadius.circular(8),
@@ -887,7 +913,6 @@ class CopyLine extends StatelessWidget {
           Expanded(
             child: SelectableText(
               text,
-              maxLines: 1,
               style: Theme.of(
                 context,
               ).textTheme.bodySmall!.copyWith(color: c.text),
@@ -898,11 +923,8 @@ class CopyLine extends StatelessWidget {
             AppIconButton(
               icon: AppIcons.copy,
               label: label,
-              onPressed: () async {
-                trackChoice(context, 'download.command.copy', value);
-                await Clipboard.setData(ClipboardData(text: text));
-                if (context.mounted) showAppToast(context, done);
-              },
+              onPressed: () =>
+                  _copyValue(context, text: text, done: done, value: value),
             ),
           ),
         ],
