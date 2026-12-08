@@ -93,7 +93,8 @@ class MobilePaperOptionsPage extends StatelessWidget {
               ],
               if (!typedOnly && (allowHandwriting || paper.hasHistory)) ...[
                 _SectionCard(
-                  title: context.tr(allowHandwriting ? 'editMode' : 'addMenu'),
+                  // Without handwriting this card holds only Undo and Redo.
+                  title: context.tr(allowHandwriting ? 'editMode' : 'edit'),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
