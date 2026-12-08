@@ -1,3 +1,12 @@
+## [2.2.8] - 2026-12-08
+
+### 🐛 Bug Fixes
+
+- *(transcription)* Choose handwriting on a read-only view of the real page: each handwriting part is marked and numbered in reading order, with Select all and Clear; shapes, text and cards are not offered
+- *(transcription)* Check the chosen parts and the model before Convert; the default model loads by itself
+- *(transcription)* Show the real conversion stages, name the cause of a failure, and offer Try again and Back to selection; Back ends an unfinished run but keeps a recognized result that waits to be sent
+- *(transcription)* Mark the source of each passage on the page during review
+
 ## [2.2.7] - 2026-12-08
 
 ### 🐛 Bug Fixes
