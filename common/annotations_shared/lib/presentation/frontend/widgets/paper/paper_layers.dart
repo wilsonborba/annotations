@@ -412,6 +412,7 @@ class ContentLayerPainter extends CustomPainter {
     required this.view,
     required this.cache,
     required this.document,
+    required this.filesVersion,
     this.hidden,
   });
 
@@ -420,6 +421,9 @@ class ContentLayerPainter extends CustomPainter {
 
   /// The document state that [cache] prepared; a new state repaints.
   final NoteDocument document;
+
+  /// The attachment cache version, so newly decoded images repaint.
+  final int filesVersion;
 
   /// The item that the live text editor draws instead.
   final String? hidden;
@@ -438,6 +442,7 @@ class ContentLayerPainter extends CustomPainter {
   bool shouldRepaint(ContentLayerPainter old) =>
       old.view != view ||
       !identical(old.document, document) ||
+      old.filesVersion != filesVersion ||
       old.hidden != hidden;
 }
 

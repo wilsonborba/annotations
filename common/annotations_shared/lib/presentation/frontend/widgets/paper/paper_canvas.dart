@@ -315,6 +315,7 @@ class _PaperCanvasState extends State<PaperCanvas>
             view: view,
             cache: cache,
             document: handler.document,
+            filesVersion: cache.files?.version ?? 0,
             hidden: handler.editingText,
           ),
         ),

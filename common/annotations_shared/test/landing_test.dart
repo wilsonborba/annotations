@@ -1004,7 +1004,7 @@ void main() {
       },
     );
 
-    testWidgets('release lookup falls back on service failure', (
+    testWidgets('release lookup keeps android download disabled on service failure', (
       tester,
     ) async {
       stillMotion(tester);
@@ -1062,13 +1062,13 @@ void main() {
               find.byKey(const Key('install-androidPhones-action')),
             )
             .onPressed,
-        isNotNull,
+        isNull,
       );
       expect(
         tester
             .widget<AppButton>(find.byKey(const Key('install-tablets-action')))
             .onPressed,
-        isNotNull,
+        isNull,
       );
     });
 

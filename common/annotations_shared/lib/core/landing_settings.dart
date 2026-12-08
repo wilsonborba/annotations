@@ -90,10 +90,6 @@ abstract final class LandingSettings {
   static const releasesPage =
       'https://github.com/wilsonborba/annotations/releases';
 
-  /// Fallback APK URL on GitHub Releases when the API download service is unavailable.
-  static const androidFallbackDownloadUrl =
-      'https://github.com/wilsonborba/annotations/releases/latest/download/annotations-android.apk';
-
   /// Copyable terminal installer command for Linux (mirrors Cortex landing).
   static const linuxInstallCommand =
       'curl -fsSL https://annotations.asodya.com/install.sh | bash';

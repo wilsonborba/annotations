@@ -376,8 +376,7 @@ class _PaperToolbarState extends State<PaperToolbar> {
       final history = _history(context);
       if (history.isNotEmpty) children.addAll([_divider(c), ...history]);
       if (widget.attachments case final files?
-          when !drawMode &&
-              text.controller == null &&
+          when text.controller == null &&
               (widget.selection?.selection.isEmpty ?? true)) {
         children.add(
           AddMenu(
