@@ -34,7 +34,11 @@ class AttachmentCache extends ChangeNotifier {
   final _csv = <String, List<List<String>>?>{};
   final _pdf = <String, ({double width, double height, int pages})?>{};
   final _loading = <String>{};
+  final _inFlight = <String>{};
   bool _disposed = false;
+
+  /// Whether [fileId] is still being read or decoded.
+  bool isLoading(String fileId) => _inFlight.contains(fileId);
 
   /// Grows with each finished read or table scroll: drawings made with an
   /// older version are made again.
@@ -102,6 +106,13 @@ class AttachmentCache extends ChangeNotifier {
   void _load(String fileId) {
     final store = this.store;
     if (store == null || !_loading.add(fileId)) return;
+    _inFlight.add(fileId);
+    Future.microtask(() {
+      if (!_disposed && _inFlight.contains(fileId)) {
+        _version++;
+        notifyListeners();
+      }
+    });
     unawaited(() async {
       try {
         final info = await store.attachment(fileId);
@@ -137,6 +148,7 @@ class AttachmentCache extends ChangeNotifier {
       _csv.putIfAbsent(fileId, () => null);
       _pdf.putIfAbsent(fileId, () => null);
       _info.putIfAbsent(fileId, () => null);
+      _inFlight.remove(fileId);
       _version++;
       if (!_disposed) notifyListeners();
     }());
