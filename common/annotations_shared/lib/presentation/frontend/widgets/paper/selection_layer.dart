@@ -61,18 +61,23 @@ class SelectionLayer extends StatelessWidget {
   /// The touch menu above the selection, or below it near the top.
   Widget _menu(BuildContext context) {
     Rect? bounds;
-    for (final id in selection.selection.ids) {
-      final r = selection.paper.layout?.rectOf(id);
-      if (r == null) continue;
-      final s = view.rectToScreen(
-        Rect.fromLTRB(
-          r.left.toDouble(),
-          r.top.toDouble(),
-          r.right.toDouble(),
-          r.bottom.toDouble(),
-        ),
-      );
-      bounds = bounds == null ? s : bounds.expandToInclude(s);
+    if (selection.selection.isNotEmpty) {
+      for (final id in selection.selection.ids) {
+        final r = selection.paper.layout?.rectOf(id);
+        if (r == null) continue;
+        final s = view.rectToScreen(
+          Rect.fromLTRB(
+            r.left.toDouble(),
+            r.top.toDouble(),
+            r.right.toDouble(),
+            r.bottom.toDouble(),
+          ),
+        );
+        bounds = bounds == null ? s : bounds.expandToInclude(s);
+      }
+    } else if (selection.emptyMenuPage case final page?) {
+      final pt = view.toScreen(page);
+      bounds = Rect.fromCenter(center: pt, width: 1, height: 1);
     }
     if (bounds == null) return const SizedBox.shrink();
     // Out of the room of a docked toolbar: above the selection when it
@@ -123,7 +128,25 @@ class SelectionMenu extends StatelessWidget {
 List<Widget> selectionActions(
   BuildContext context,
   SelectionHandler selection,
-) => [
+) {
+  if (selection.selection.isEmpty) {
+    return [
+      AppButton(
+        key: const Key('selection-paste'),
+        label: context.tr('selectionPaste'),
+        onPressed: () async {
+          await selection.paste();
+          selection.dismissEmptyMenu();
+        },
+      ),
+      AppButton(
+        key: const Key('selection-select-all'),
+        label: context.tr('selectionSelectAll'),
+        onPressed: selection.selectAll,
+      ),
+    ];
+  }
+  return [
   AppIconButton(
     key: const Key('selection-copy'),
     icon: AppIcons.copy,
@@ -166,7 +189,8 @@ List<Widget> selectionActions(
     label: context.tr('selectionDelete'),
     onPressed: selection.delete,
   ),
-];
+  ];
+}
 
 class _SelectionPainter extends CustomPainter {
   _SelectionPainter({

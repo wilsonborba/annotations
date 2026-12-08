@@ -342,6 +342,14 @@ class AttachmentHandler extends ChangeNotifier {
         );
         if (decision.accepted) {
           paper.select(ObjectSelection([candidate['id'] as String]));
+          paper.revealRect(
+            Rect.fromLTWH(
+              (candidate['x'] as num).toDouble(),
+              (candidate['y'] as num).toDouble(),
+              (candidate['width'] as num).toDouble(),
+              (candidate['height'] as num? ?? 80).toDouble(),
+            ),
+          );
         }
         return decision.accepted;
       }
@@ -398,7 +406,7 @@ class AttachmentHandler extends ChangeNotifier {
   /// when [text] is not one web link or no place was found.
   Future<bool> addLink(String text, {Offset? at}) async {
     if (!paper.editingEnabled) return false;
-    final url = webLink(text);
+    final url = normalizeWebLinkInput(text);
     if (url == null) return false;
     final item = await _linkItem(newId(), url);
     return _placeNew(item, defaultPlace(at));
@@ -491,10 +499,14 @@ class AttachmentHandler extends ChangeNotifier {
     'youtube_card',
   }.contains(cardKind(id));
 
-  Future<bool> _launch(Uri uri) =>
-      (launch ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication))(
-        uri,
-      );
+  Future<bool> _launch(Uri uri) async {
+    try {
+      return await (launch ??
+          (u) => launchUrl(u, mode: LaunchMode.externalApplication))(uri);
+    } on Object {
+      return false;
+    }
+  }
 
   /// Opens a web link with the system browser.
   Future<bool> launchLink(String url) => _launch(Uri.parse(url));
@@ -578,7 +590,7 @@ class AttachmentHandler extends ChangeNotifier {
   Future<bool> editLink(String id, String text) async {
     if (!paper.editingEnabled) return false;
     final old = _json(id);
-    final url = webLink(text);
+    final url = normalizeWebLinkInput(text);
     if (old == null || url == null) return false;
     final fresh = await _linkItem(id, url);
     final next = {
