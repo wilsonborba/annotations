@@ -1226,5 +1226,278 @@ void main() {
         );
       },
     );
+
+    test(
+      'guest fallback renders public showcase cards when unauthenticated without writing private cache, and hydrates snapshot visual templates',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final requests = <String>[];
+        final source = ReportsEmbedSource(
+          api: ReportsApiAdapter(
+            client: MockClient((request) async {
+              requests.add(request.url.path);
+              if (request.url.path ==
+                  '/apps/reports/v1/projects/public/showcase/sales') {
+                return http.Response(
+                  jsonEncode({
+                    'project': 'public',
+                    'report': 'sales',
+                    'title': 'Sales',
+                    'description': 'Monthly sales',
+                    'can_view': true,
+                    'cards': [
+                      {
+                        'dataset_id': 'monthly',
+                        'title': 'Monthly sales',
+                        'visibility': 'public',
+                        'data_tier': 'real',
+                        'can_view': true,
+                        'descriptor': {
+                          'dataset_id': 'monthly',
+                          'title': 'Monthly sales',
+                          'data_tier': 'real',
+                          'visibility': 'public',
+                          'can_view': true,
+                          'fields': [
+                            {
+                              'name': 'month',
+                              'label': 'Month',
+                              'type': 'string',
+                              'role': 'dimension',
+                            },
+                            {
+                              'name': 'sales',
+                              'label': 'Sales',
+                              'type': 'integer',
+                              'role': 'measure',
+                            },
+                          ],
+                          'filters': [],
+                        },
+                      },
+                    ],
+                  }),
+                  200,
+                );
+              }
+              if (request.url.path ==
+                  '/apps/reports/v1/projects/public/showcase/sales/cards/monthly') {
+                return http.Response(
+                  jsonEncode({
+                    'dataset_id': 'monthly',
+                    'title': 'Monthly sales',
+                    'data_tier': 'real',
+                    'visibility': 'public',
+                    'can_view': true,
+                    'fields': [
+                      {
+                        'name': 'month',
+                        'label': 'Month',
+                        'type': 'string',
+                        'role': 'dimension',
+                      },
+                      {
+                        'name': 'sales',
+                        'label': 'Sales',
+                        'type': 'integer',
+                        'role': 'measure',
+                      },
+                    ],
+                    'filters': [],
+                    'rows': [
+                      {'month': 'Jan', 'sales': 42},
+                    ],
+                    'offset': 0,
+                    'limit': 5000,
+                    'total_rows': 1,
+                  }),
+                  200,
+                );
+              }
+              if (request.url.path ==
+                  '/apps/reports/v1/projects/public/showcase/private-report') {
+                return http.Response(
+                  jsonEncode({
+                    'project': 'public',
+                    'report': 'private-report',
+                    'title': 'Protected',
+                    'description': '',
+                    'can_view': true,
+                    'cards': [],
+                  }),
+                  200,
+                );
+              }
+              if (request.url.path ==
+                  '/apps/reports/v1/projects/public/showcase/private-report/cards/gated') {
+                return http.Response('{"error":"login_required"}', 401);
+              }
+              throw StateError('Unexpected request: ${request.url.path}');
+            }),
+            headersProvider: ({required mutation}) async => const {},
+          ),
+          cache: PreferencesReportsPrivateCache(
+            preferences: SharedPreferences.getInstance,
+          ),
+        );
+
+        final guestPublic = await source.loadDocument(const {
+          'kind': 'reports_embed',
+          'report_id': 'sales',
+          'project_slug': 'public',
+          'report_slug': 'sales',
+          'dataset_id': 'monthly',
+          'mode': 'live',
+          'source': 'link',
+        });
+        expect(guestPublic.state, ReportsEmbedState.readable);
+        expect(guestPublic.page?.rows.single['sales'], 42);
+        expect(
+          requests,
+          contains('/apps/reports/v1/projects/public/showcase/sales/cards/monthly'),
+        );
+        final preferences = await SharedPreferences.getInstance();
+        expect(
+          preferences.getKeys().where(
+            (key) => key.startsWith('annotations.reports.restricted.v1.'),
+          ),
+          isEmpty,
+        );
+
+        final guestGated = await source.loadDocument(const {
+          'kind': 'reports_embed',
+          'report_id': 'private-report',
+          'project_slug': 'public',
+          'report_slug': 'private-report',
+          'dataset_id': 'gated',
+          'mode': 'live',
+          'source': 'link',
+        });
+        expect(guestGated.state, ReportsEmbedState.signInRequired);
+        expect(guestGated.page, isNull);
+      },
+    );
+
+    test(
+      'snapshot embed preserves visual binding and resolves published visual template',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final source = ReportsEmbedSource(
+          api: ReportsApiAdapter(
+            client: MockClient((request) async {
+              if (request.url.path == '/apps/reports/v1/me') {
+                return http.Response(jsonEncode({'user_id': 'reader-1'}), 200);
+              }
+              if (request.url.path ==
+                  '/apps/reports/v1/projects/public/reports/sales/cards/monthly/snapshots/snap-v/content') {
+                return http.Response(
+                  jsonEncode({
+                    'id': 'snap-v',
+                    'project': 'public',
+                    'report': 'sales',
+                    'dataset_id': 'monthly',
+                    'title': 'Monthly Sales',
+                    'captured_at': '2026-12-08T00:00:00Z',
+                    'captured_by': 'reader-1',
+                    'total_rows': 1,
+                    'open_in_reports_url':
+                        'https://reports.asodya.com/v1/menu/public/sales/monthly',
+                    'descriptor': {
+                      'dataset_id': 'monthly',
+                      'title': 'Monthly Sales',
+                      'data_tier': 'real',
+                      'visibility': 'public',
+                      'can_view': true,
+                      'fields': [
+                        {
+                          'name': 'month',
+                          'label': 'Month',
+                          'type': 'string',
+                          'role': 'dimension',
+                        },
+                        {
+                          'name': 'sales',
+                          'label': 'Sales',
+                          'type': 'integer',
+                          'role': 'measure',
+                        },
+                      ],
+                      'filters': [],
+                    },
+                    'visual': {
+                      'template': 'horizontal-bars',
+                      'version': 2,
+                      'mapping': {
+                        'category': ['month'],
+                        'value': ['sales'],
+                      },
+                    },
+                    'rows': [
+                      {'month': 'Jan', 'sales': 19},
+                    ],
+                  }),
+                  200,
+                );
+              }
+              if (request.url.path ==
+                  '/apps/reports/v1/projects/public/templates') {
+                return http.Response(
+                  jsonEncode({
+                    'templates': [
+                      {
+                        'template_id': 'horizontal-bars',
+                        'version': 2,
+                        'kind': 'chart',
+                        'visual': 'horizontal_bar',
+                        'title': 'Horizontal Bars',
+                        'slots': [
+                          {
+                            'slot_name': 'category',
+                            'role': 'dimension',
+                            'is_required': true,
+                            'min_count': 1,
+                            'max_count': 1,
+                            'accepted_types': ['string'],
+                          },
+                          {
+                            'slot_name': 'value',
+                            'role': 'measure',
+                            'is_required': true,
+                            'min_count': 1,
+                            'max_count': 1,
+                            'accepted_types': ['integer'],
+                          },
+                        ],
+                        'options': [],
+                      },
+                    ],
+                  }),
+                  200,
+                );
+              }
+              throw StateError('Unexpected request: ${request.url.path}');
+            }),
+            headersProvider: ({required mutation}) async => const {},
+          ),
+          cache: PreferencesReportsPrivateCache(
+            preferences: SharedPreferences.getInstance,
+          ),
+        );
+
+        final snapshotData = await source.loadDocument(const {
+          'kind': 'reports_embed',
+          'report_id': 'sales',
+          'project_slug': 'public',
+          'report_slug': 'sales',
+          'dataset_id': 'monthly',
+          'mode': 'snapshot',
+          'snapshot_id': 'snap-v',
+          'source': 'link',
+        }, trustedAccountId: 'reader-1');
+        expect(snapshotData.state, ReportsEmbedState.readable);
+        expect(snapshotData.page?.visualTemplate?.version, 2);
+        expect(snapshotData.page?.visualTemplate?.visual, 'horizontal_bar');
+      },
+    );
   });
 }
