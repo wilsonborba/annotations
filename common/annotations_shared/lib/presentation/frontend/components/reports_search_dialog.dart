@@ -265,10 +265,11 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
         Navigator.of(context).pop();
         return;
       }
+      final readable = report.datasets.where((d) => d.canView).toList();
       setState(() {
         _view = report;
-        if (report.datasets.length == 1) {
-          _dataset = report.datasets.single.datasetId;
+        if (readable.length == 1) {
+          _dataset = readable.single.datasetId;
         }
       });
     } on Object catch (error) {
@@ -492,7 +493,10 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
 
   Widget _datasetPicker(BuildContext context) {
     final report = _view;
-    if (report == null || report.datasets.isEmpty) {
+    final readableDatasets =
+        report?.datasets.where((d) => d.canView).toList(growable: false) ??
+        const <DatasetDescriptor>[];
+    if (report == null || readableDatasets.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(12),
         child: Text(context.tr('reportsNoDatasets')),
@@ -519,7 +523,7 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
                 icon: const Icon(Icons.arrow_back),
                 label: Text(context.tr('reportsSearchBack')),
               ),
-              for (final dataset in report.datasets)
+              for (final dataset in readableDatasets)
                 ListTile(
                   key: Key('reports-dataset-${dataset.datasetId}'),
                   selected: _dataset == dataset.datasetId,
