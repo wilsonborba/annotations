@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'support/annotations_api_contract.dart';
+import 'support/fake_server_files.dart';
 
 final _paperSchema = DocumentSchema(DocumentFamily.original.schemaName, 1);
 
@@ -114,9 +115,16 @@ void main() {
           >[];
       var failConflict = false;
       final serverDocJson = _paperWithTextAndFile('server v9', att.id).toJson();
+      final serverFiles = FakeServerFiles();
 
       final mock = AnnotationsApiContract(
         onValid: (req, body) async {
+          final file = serverFiles.handle(req, body, owner: 'acc_1');
+          if (file != null) return file;
+          final refused = req.method == 'GET'
+              ? null
+              : serverFiles.checkNote(body, owner: 'acc_1');
+          if (refused != null) return refused;
           recorded.add((
             method: req.method,
             path: req.url.path,
@@ -786,9 +794,16 @@ void main() {
       final serverNotes = <String, _ServerNoteRecord>{};
       final calls = <({String method, String path, String? ifMatch})>[];
       var forceNextSyncConflict = false;
+      final serverFiles = FakeServerFiles();
 
       final client = AnnotationsApiContract(
         onValid: (req, body) async {
+          final file = serverFiles.handle(req, body, owner: activeAccount);
+          if (file != null) return file;
+          final refused = req.method == 'GET'
+              ? null
+              : serverFiles.checkNote(body, owner: activeAccount);
+          if (refused != null) return refused;
           final path = req.url.path.substring('/apps/annotations/v1'.length);
           calls.add((
             method: req.method,

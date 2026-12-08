@@ -61,6 +61,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
                       ),
               ));
     installed?.addListener(_accountChanged);
+    _handler?.onFailure = _cloudFailed;
     _handler?.load();
     if (_updater.supported && _updateStatus == null && !_checkingUpdate) {
       _checkAppUpdate(silent: true);
@@ -122,6 +123,16 @@ class _WorkspacePageState extends State<WorkspacePage> {
     _installed?.removeListener(_accountChanged);
     if (widget.handler == null) _handler?.dispose();
     super.dispose();
+  }
+
+  void _cloudFailed(({String key, String? detail}) failure) {
+    if (!mounted) return;
+    final message = context.tr(failure.key);
+    showAppToast(
+      context,
+      failure.detail == null ? message : '$message: ${failure.detail}',
+      tone: AppToastTone.danger,
+    );
   }
 
   void _say(String key) => showAppToast(
@@ -382,25 +393,26 @@ class _NoteRow extends StatelessWidget {
               ),
               const SizedBox(width: 8),
             ],
-            Container(
-              key: Key('state-${note.id}'),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: c.subtle,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: c.border),
-              ),
-              child: Text(
-                context.tr(
-                  handler.busy.contains(note.id)
-                      ? 'stateWorking'
-                      : handler.failed.containsKey(note.id)
-                      ? 'stateFailed'
-                      : state,
-                ),
-                style: text.labelMedium,
+            _chip(
+              context,
+              Key('state-${note.id}'),
+              context.tr(
+                handler.busy.contains(note.id)
+                    ? 'stateWorking'
+                    : handler.failed.containsKey(note.id)
+                    ? 'stateFailed'
+                    : state,
               ),
             ),
+            // Sync and publication are separate states (annotations#71).
+            if (handler.published.containsKey(note.id)) ...[
+              const SizedBox(width: 8),
+              _chip(
+                context,
+                Key('published-${note.id}'),
+                context.tr('statePublished'),
+              ),
+            ],
             const SizedBox(width: 8),
             AppMenuButton(
               key: Key('actions-${note.id}'),
@@ -430,6 +442,7 @@ class _NoteRow extends StatelessWidget {
                     AppMenuEntry(
                       key: Key('unpublish-${note.id}'),
                       label: context.tr('unpublish'),
+                      icon: AppIcons.lock,
                       onSelected: () => handler.unpublish(note),
                     ),
                   if (note.accountId != null)
@@ -493,6 +506,20 @@ class _NoteRow extends StatelessWidget {
       ),
     );
     if (ok == true) await handler.deleteEverywhere(note);
+  }
+
+  static Widget _chip(BuildContext context, Key key, String label) {
+    final c = context.colors;
+    return Container(
+      key: key,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: c.subtle,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: c.border),
+      ),
+      child: Text(label, style: Theme.of(context).textTheme.labelMedium),
+    );
   }
 
   /// The publish dialog: the bound account before the first publication
