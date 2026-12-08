@@ -723,13 +723,6 @@ class InstallBlock extends StatelessWidget {
     };
     final browser = platform == InstallPlatform.browser;
     final linux = platform == InstallPlatform.linux;
-    final android =
-        platform == InstallPlatform.androidPhones ||
-        platform == InstallPlatform.tablets;
-    final fallbackDownloadUrl =
-        android && !released && releaseCheck == AppReleaseStatus.error
-        ? Uri.parse(LandingSettings.androidFallbackDownloadUrl)
-        : null;
     final command = browser
         ? LandingSettings.siteAddress
         : (info?.installCommand ??
@@ -763,7 +756,7 @@ class InstallBlock extends StatelessWidget {
     } else {
       final downloadTarget = released
           ? (info!.downloadUrl ?? Uri.parse(LandingSettings.releasesPage))
-          : fallbackDownloadUrl;
+          : null;
       action = AppButton(
         key: Key('install-${platform.name}-action'),
         label: context.tr('actionDownload'),

@@ -5,6 +5,8 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../../../domain/services/card_content.dart'
+    show normalizeWebLinkInput;
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/scope.dart';
@@ -52,21 +54,21 @@ class AddMenu extends StatelessWidget {
         AppMenuEntry(
           key: const Key('add-reports-embed'),
           label: context.tr('reportsAdd'),
-          icon: AppIcons.fileText,
+          icon: AppIcons.paper,
           onSelected: onAddReport!,
         ),
       if (onAddTaskCard != null)
         AppMenuEntry(
           key: const Key('add-task-card'),
           label: context.tr('taskAddToNote'),
-          icon: AppIcons.fileText,
+          icon: AppIcons.checkmarkCircle,
           onSelected: onAddTaskCard!,
         ),
       if (onCreateReport != null)
         AppMenuEntry(
           key: const Key('create-reports-chart'),
           label: context.tr('reportsCreateFromTable'),
-          icon: AppIcons.fileText,
+          icon: AppIcons.path,
           onSelected: onCreateReport!,
         ),
     ],
@@ -152,6 +154,7 @@ class _LinkDialog extends StatefulWidget {
 
 class _LinkDialogState extends State<_LinkDialog> {
   final _value = TextEditingController();
+  String? _error;
 
   @override
   void dispose() {
@@ -160,8 +163,12 @@ class _LinkDialogState extends State<_LinkDialog> {
   }
 
   void _save() {
-    final text = _value.text.trim();
-    if (text.isNotEmpty) Navigator.pop(context, text);
+    final normalized = normalizeWebLinkInput(_value.text);
+    if (normalized == null) {
+      setState(() => _error = context.tr('linkInvalid'));
+      return;
+    }
+    Navigator.pop(context, normalized);
   }
 
   @override
@@ -173,7 +180,13 @@ class _LinkDialogState extends State<_LinkDialog> {
       controller: _value,
       autofocus: true,
       keyboardType: TextInputType.url,
-      decoration: InputDecoration(hintText: context.tr('linkHint')),
+      onChanged: (_) {
+        if (_error != null) setState(() => _error = null);
+      },
+      decoration: InputDecoration(
+        hintText: context.tr('linkHint'),
+        errorText: _error,
+      ),
       onSubmitted: (_) => _save(),
     ),
     actions: [
@@ -225,46 +238,64 @@ class AttachmentJobsLayer extends StatelessWidget {
                         : c.border,
                   ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (job.state == AttachmentJobState.copying)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 10),
-                        child: SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: c.icon,
+                child: IntrinsicWidth(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (job.state == AttachmentJobState.copying)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 10),
+                              child: SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: c.icon,
+                                ),
+                              ),
+                            ),
+                          Flexible(
+                            child: Text(
+                              context
+                                  .tr(
+                                    job.state == AttachmentJobState.failed
+                                        ? 'jobFailed'
+                                        : 'jobCopying',
+                                  )
+                                  .replaceAll('{name}', job.source.name),
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: c.text, fontSize: 14),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          if (job.state == AttachmentJobState.failed)
+                            AppButton(
+                              key: const Key('job-retry'),
+                              label: context.tr('retry'),
+                              onPressed: () => attachments.retry(job),
+                            ),
+                          AppButton(
+                            key: const Key('job-cancel'),
+                            label: context.tr('cancel'),
+                            onPressed: () => attachments.cancel(job),
+                          ),
+                        ],
+                      ),
+                      if (job.state != AttachmentJobState.failed) ...[
+                        const SizedBox(height: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            key: Key('job-progress-${job.source.name}'),
+                            minHeight: 3,
                           ),
                         ),
-                      ),
-                    Flexible(
-                      child: Text(
-                        context
-                            .tr(
-                              job.state == AttachmentJobState.failed
-                                  ? 'jobFailed'
-                                  : 'jobCopying',
-                            )
-                            .replaceAll('{name}', job.source.name),
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: c.text, fontSize: 14),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    if (job.state == AttachmentJobState.failed)
-                      AppButton(
-                        key: const Key('job-retry'),
-                        label: context.tr('retry'),
-                        onPressed: () => attachments.retry(job),
-                      ),
-                    AppButton(
-                      key: const Key('job-cancel'),
-                      label: context.tr('cancel'),
-                      onPressed: () => attachments.cancel(job),
-                    ),
-                  ],
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),

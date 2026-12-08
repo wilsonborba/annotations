@@ -83,6 +83,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   String? _reportsSourceAccountId;
   ExportHandler? _activeExport;
   int _openGeneration = 0;
+  final TextEditingController _titleController = TextEditingController();
+  final FocusNode _titleFocus = FocusNode();
   final ValueNotifier<int> _reportsOwnerScopeRevision = ValueNotifier(0);
   int _returnCheckSerial = 0;
   _PreparedQuizReturn? _pendingQuizReturn;
@@ -94,6 +96,27 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       16,
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
+  }
+
+  bool _ownerMatchesInstalled(
+    LocalNote? note,
+    InstalledAccount? installed,
+    NativeSession? session,
+  ) {
+    if (note == null ||
+        installed == null ||
+        !installed.signedIn ||
+        session == null) {
+      return false;
+    }
+    final ownerId = installed.localOwnerId;
+    if (ownerId == null ||
+        ownerId.isEmpty ||
+        installed.userId != ownerId ||
+        session.verifiedUserId != ownerId) {
+      return false;
+    }
+    return note.accountId == null || note.accountId == ownerId;
   }
 
   bool _reportsOwnerIsCurrent({
@@ -109,10 +132,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       identical(note, _note) &&
       identical(installed, _installed) &&
       identical(session, installed.activeSession) &&
-      installed.signedIn &&
-      note.accountId != null &&
-      note.accountId == installed.userId &&
-      session.verifiedUserId == note.accountId;
+      _ownerMatchesInstalled(note, installed, session);
 
   ({double width, double height, Offset? at}) _structuredCardFrame(
     PaperHandler handler, {
@@ -216,18 +236,13 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (note == null || installed == null || session == null) return;
 
     final generation = _openGeneration;
-    bool current() =>
-        mounted &&
-        generation == _openGeneration &&
-        identical(handler, _handler) &&
-        identical(note, _note) &&
-        identical(installed, _installed) &&
-        identical(session, installed.activeSession) &&
-        installed.signedIn &&
-        note.accountId != null &&
-        note.accountId == installed.userId &&
-        note.accountId == installed.localOwnerId &&
-        session.verifiedUserId == note.accountId;
+    bool current() => _reportsOwnerIsCurrent(
+      generation: generation,
+      handler: handler,
+      note: note,
+      installed: installed,
+      session: session,
+    );
 
     if (!current()) return;
     final service = TaskCardService(
@@ -540,6 +555,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     setState(() {
       _note = note;
       _handler = PaperHandler.open(note, NoteAutosave(workspace.store));
+      if (!_titleFocus.hasFocus) {
+        _titleController.text = note.title ?? '';
+      }
     });
   }
 
@@ -967,17 +985,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   }
 
   bool _hasTrustedOwnerSession() {
-    final note = _note;
     final installed = _installed;
-    final session = installed?.activeSession;
     return mounted &&
-        note?.accountId != null &&
-        installed != null &&
-        installed.signedIn &&
-        note!.accountId == installed.userId &&
-        note.accountId == installed.localOwnerId &&
-        session != null &&
-        session.verifiedUserId == note.accountId;
+        _ownerMatchesInstalled(_note, installed, installed?.activeSession);
   }
 
   Future<void> _openTranscriptionReview() async {
@@ -1109,13 +1119,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     InstalledAccount? installed,
   ) {
     final session = installed?.activeSession;
-    final accountId = note.accountId;
-    if (installed == null ||
-        accountId == null ||
-        accountId != installed.localOwnerId ||
-        session?.verifiedUserId != accountId) {
+    if (installed == null || !_ownerMatchesInstalled(note, installed, session)) {
       return null;
     }
+    final accountId = note.accountId ?? installed.localOwnerId!;
     if (_reportsSource == null ||
         !identical(_reportsSourceInstalled, installed) ||
         !identical(_reportsSourceSession, session) ||
@@ -1344,6 +1351,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     WidgetsBinding.instance.removeObserver(this);
     _reportsOwnerScopeRevision.dispose();
     _installed?.removeListener(_accountChanged);
+    _titleController.dispose();
+    _titleFocus.dispose();
     final handler = _handler;
     // Keep the last edit, then release the editor.
     handler?.autosave.flush().whenComplete(handler.autosave.dispose);
@@ -1400,7 +1409,57 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                         },
                       ),
                     ),
-                    if (!useWrappedActions) const Spacer(),
+                    if (_handler != null) ...[
+                      const SizedBox(width: 8),
+                      if (useWrappedActions)
+                        SizedBox(
+                          width: useCompactActions ? 132 : 200,
+                          child: TextField(
+                            key: const Key('editor-note-title'),
+                            controller: _titleController,
+                            focusNode: _titleFocus,
+                            textInputAction: TextInputAction.done,
+                            style: Theme.of(context).textTheme.titleSmall,
+                            decoration: InputDecoration(
+                              hintText: context.tr('noteTitle'),
+                              isDense: true,
+                              border: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 8,
+                              ),
+                            ),
+                            onChanged: (value) => _handler?.rename(value),
+                          ),
+                        )
+                      else
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 240),
+                              child: TextField(
+                                key: const Key('editor-note-title'),
+                                controller: _titleController,
+                                focusNode: _titleFocus,
+                                textInputAction: TextInputAction.done,
+                                style: Theme.of(context).textTheme.titleSmall,
+                                decoration: InputDecoration(
+                                  hintText: context.tr('noteTitle'),
+                                  isDense: true,
+                                  border: InputBorder.none,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 8,
+                                  ),
+                                ),
+                                onChanged: (value) => _handler?.rename(value),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ] else if (!useWrappedActions)
+                      const Spacer(),
                     if (workspace != null && note != null)
                       AppButton(
                         key: const Key('editor-project'),
@@ -1408,7 +1467,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                             workspace.catalog.projects[workspace.catalog
                                 .projectForNote(note.id)] ??
                             context.tr('setProject'),
-                        icon: AppIcons.fileText,
+                        icon: AppIcons.position,
                         iconOnly: useCompactActions,
                         onPressed: () => showNoteProjectDialog(
                           context,
@@ -1682,10 +1741,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                           ? null
                           : note.accountId,
                       reportsLanguage: scope.preferences.locale,
-                      onAddReport:
-                          reportsSource != null &&
-                              _installed?.signedIn == true &&
-                              note.accountId == _installed?.userId
+                      onAddReport: reportsSource != null && _hasTrustedOwnerSession()
                           ? _addReportsCard
                           : null,
                       onAddTaskCard: _hasTrustedOwnerSession()
