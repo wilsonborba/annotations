@@ -432,10 +432,7 @@ class AppDialog extends StatelessWidget {
     return AlertDialog(
       title: Text(title),
       content: ConstrainedBox(
-        constraints: BoxConstraints(
-          minWidth: narrow ? 0 : 320,
-          maxWidth: 480,
-        ),
+        constraints: BoxConstraints(minWidth: narrow ? 0 : 320, maxWidth: 480),
         child: content,
       ),
       actionsAlignment: MainAxisAlignment.end,
@@ -514,19 +511,27 @@ class AppToast extends StatelessWidget {
   }
 }
 
+/// The snack bar that carries an [AppToast]. The theme gives snack bars no
+/// background, so a message must always use this panel: a plain text snack
+/// bar is invisible.
+SnackBar appToastSnackBar(
+  String message, {
+  AppToastTone tone = AppToastTone.neutral,
+}) => SnackBar(
+  padding: EdgeInsets.zero,
+  content: Center(
+    child: AppToast(message: message, tone: tone),
+  ),
+);
+
 /// Shows an [AppToast] at the bottom of the window.
 void showAppToast(
   BuildContext context,
   String message, {
   AppToastTone tone = AppToastTone.neutral,
-}) => ScaffoldMessenger.of(context).showSnackBar(
-  SnackBar(
-    padding: EdgeInsets.zero,
-    content: Center(
-      child: AppToast(message: message, tone: tone),
-    ),
-  ),
-);
+}) => ScaffoldMessenger.of(
+  context,
+).showSnackBar(appToastSnackBar(message, tone: tone));
 
 /// The shared Asodya logo and the application title. A tap goes home.
 class AppBrand extends StatelessWidget {
