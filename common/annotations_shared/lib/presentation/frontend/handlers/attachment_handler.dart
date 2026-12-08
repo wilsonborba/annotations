@@ -302,7 +302,22 @@ class AttachmentHandler extends ChangeNotifier {
 
   /// Adds [item] at the first free grid place at or below [at]. False when
   /// no place is found in a long stretch of the page.
+  ///
+  /// The editor rules let a new object cover drawings and the wrapped part
+  /// of a task card (annotations#72), so the search first looks for a place
+  /// clear of them. When there is none, the first place that the rules
+  /// accept is used, as before.
   bool _placeNew(Map<String, Object?> item, Offset at) {
+    final obstacles = paper.placementObstacles();
+    if (obstacles.isNotEmpty) {
+      if (_placeAt(item, at, obstacles) case final bool placed) return placed;
+    }
+    return _placeAt(item, at, const []) ?? false;
+  }
+
+  /// [_placeNew] with [obstacles] kept one free cell away. Null when no
+  /// place is found; else whether the add was accepted.
+  bool? _placeAt(Map<String, Object?> item, Offset at, List<Rect> obstacles) {
     final width = item['width'] as num;
     final x = EditorGrid.floor(
       at.dx.clamp(0, math.max(0, paper.pageWidth - width)),
@@ -325,6 +340,15 @@ class AttachmentHandler extends ChangeNotifier {
         ),
         'height': (item['height'] as num) + 2 * gap,
       };
+      if (obstacles.isNotEmpty) {
+        final area = Rect.fromLTWH(
+          (room['x'] as num).toDouble(),
+          (room['y'] as num).toDouble(),
+          (room['width'] as num).toDouble(),
+          (room['height'] as num).toDouble(),
+        );
+        if (obstacles.any((o) => overlapsCells(area, o))) continue;
+      }
       final probe = paper.session.rules.check(document, {
         'op': 'add',
         'item': room,
@@ -358,7 +382,7 @@ class AttachmentHandler extends ChangeNotifier {
         return false;
       }
     }
-    return false;
+    return null;
   }
 
   /// Puts [item] where [id] is, with its place and size (B9.4); with
