@@ -118,6 +118,10 @@ class CardLayout {
         final picture = kind == 'link_card' || pictureId == null
             ? null
             : files?.image(pictureId);
+        final pictureLoading =
+            kind != 'link_card' &&
+            pictureId != null &&
+            (files?.isLoading(pictureId) ?? false);
         final hasPicture = kind != 'link_card' && pictureId != null;
         final level = !hasPicture
             ? 0
@@ -171,7 +175,7 @@ class CardLayout {
               pictureSize.width,
               pictureSize.height,
             );
-            _picture(canvas, pr, picture, c);
+            _picture(canvas, pr, picture, c, loading: pictureLoading);
             if (level == 2) {
               x += pictureSize.width + _pad;
             } else {
@@ -278,9 +282,11 @@ class CardLayout {
           label.dispose();
         }, lines);
       case 'image':
-        final image = files?.image(item['file_id'] as String? ?? '');
+        final imageId = item['file_id'] as String? ?? '';
+        final image = files?.image(imageId);
+        final loading = files?.isLoading(imageId) ?? false;
         return CardLayout._(kind, width, null, (canvas, r) {
-          _picture(canvas, r, image, c);
+          _picture(canvas, r, image, c, loading: loading);
         }, lines);
       default:
         return CardLayout._(kind, width, null, box, lines);
@@ -350,16 +356,45 @@ void _icon(Canvas canvas, AppIconData icon, Rect r, Color color) {
 
 /// A picture in [r], keeping its shape (contained, centered); a quiet box
 /// with a picture mark until it is read.
-void _picture(Canvas canvas, Rect r, ui.Image? image, AppColors c) {
+void _picture(
+  Canvas canvas,
+  Rect r,
+  ui.Image? image,
+  AppColors c, {
+  bool loading = false,
+}) {
   final rr = RRect.fromRectAndRadius(r, const Radius.circular(6));
   canvas.drawRRect(rr, Paint()..color = c.subtle);
   if (image == null) {
-    _icon(
-      canvas,
-      AppIcons.image,
-      _centered(r, math.min(24, r.shortestSide * 0.6)),
-      c.iconSecondary,
-    );
+    final iconSide = math.min(24.0, r.shortestSide * 0.6);
+    final iconBox = loading && r.height >= 48
+        ? Rect.fromLTWH(
+            r.center.dx - iconSide / 2,
+            r.center.dy - iconSide / 2 - 8,
+            iconSide,
+            iconSide,
+          )
+        : _centered(r, iconSide);
+    _icon(canvas, AppIcons.image, iconBox, c.iconSecondary);
+    if (loading && r.width >= 36 && r.height >= 36) {
+      final barWidth = math.min(64.0, math.max(24.0, r.width * 0.45));
+      const barHeight = 4.0;
+      final barLeft = r.center.dx - barWidth / 2;
+      final barTop = iconBox.bottom + 8;
+      if (barTop + barHeight <= r.bottom - 4) {
+        final track = RRect.fromRectAndRadius(
+          Rect.fromLTWH(barLeft, barTop, barWidth, barHeight),
+          const Radius.circular(2),
+        );
+        final fill = RRect.fromRectAndRadius(
+          Rect.fromLTWH(barLeft, barTop, barWidth * 0.55, barHeight),
+          const Radius.circular(2),
+        );
+        canvas
+          ..drawRRect(track, Paint()..color = c.border)
+          ..drawRRect(fill, Paint()..color = c.accent);
+      }
+    }
     return;
   }
   final src = Rect.fromLTWH(

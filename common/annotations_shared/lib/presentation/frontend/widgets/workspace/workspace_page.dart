@@ -5,8 +5,10 @@ import '../../../../core/features.dart';
 import '../../../../core/tracking_manifest.dart';
 
 import '../../../../dal/remote/api_adapter.dart';
+import '../../../../dal/remote/app_release_api_adapter.dart';
 import '../../../../domain/models/local_note.dart';
 import '../../../../domain/services/installed_account.dart';
+import '../../../../domain/services/linux_app_updater.dart';
 import '../../../../domain/services/local_workspace.dart';
 import '../../../../domain/services/note_sync_service.dart';
 import '../../components/controls.dart';
@@ -30,6 +32,10 @@ class WorkspacePage extends StatefulWidget {
 
 class _WorkspacePageState extends State<WorkspacePage> {
   WorkspaceHandler? _handler;
+  late final LinuxAppUpdater _updater = LinuxAppUpdater();
+  LinuxUpdateStatus? _updateStatus;
+  bool _checkingUpdate = false;
+  bool _updatingApp = false;
 
   @override
   void didChangeDependencies() {
@@ -56,6 +62,55 @@ class _WorkspacePageState extends State<WorkspacePage> {
               ));
     installed?.addListener(_accountChanged);
     _handler?.load();
+    if (_updater.supported && _updateStatus == null && !_checkingUpdate) {
+      _checkAppUpdate(silent: true);
+    }
+  }
+
+  Future<void> _checkAppUpdate({bool silent = false}) async {
+    if (_checkingUpdate || _updatingApp || !mounted) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      final api = AppReleaseApiAdapter(AppScope.of(context).service.api);
+      final status = await _updater.checkForUpdate(api: api);
+      if (!mounted) return;
+      setState(() => _updateStatus = status);
+      if (!silent) {
+        if (status.updateAvailable && status.release != null) {
+          await _runAppUpdate(status);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                context
+                    .tr('upToDate')
+                    .replaceAll('{version}', status.currentVersion),
+              ),
+            ),
+          );
+        }
+      }
+    } catch (_) {
+      if (mounted && !silent) _say('updateFailed');
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
+  Future<void> _runAppUpdate(LinuxUpdateStatus status) async {
+    final release = status.release;
+    if (release == null || _updatingApp || !mounted) return;
+    setState(() => _updatingApp = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.tr('updatingApp'))),
+    );
+    try {
+      await _updater.installAndRestart(release);
+    } catch (_) {
+      if (mounted) _say('updateFailed');
+    } finally {
+      if (mounted) setState(() => _updatingApp = false);
+    }
   }
 
   InstalledAccount? _installed;
@@ -145,6 +200,31 @@ class _WorkspacePageState extends State<WorkspacePage> {
                         icon: AppIcons.peopleGroup,
                         onPressed: () => context.go('/v1/instant'),
                       ),
+                    if (_updater.supported)
+                      _updateStatus?.updateAvailable == true
+                          ? AppButton.primary(
+                              key: const Key('workspace-update-app'),
+                              label: context
+                                  .tr('updateApp')
+                                  .replaceAll(
+                                    '{version}',
+                                    _updateStatus?.release?.version ?? '',
+                                  ),
+                              icon: AppIcons.download,
+                              onPressed: (_checkingUpdate || _updatingApp)
+                                  ? null
+                                  : () => _runAppUpdate(_updateStatus!),
+                            )
+                          : AppButton(
+                              key: const Key('workspace-update-app'),
+                              label: _updatingApp
+                                  ? context.tr('updatingApp')
+                                  : context.tr('checkUpdates'),
+                              icon: AppIcons.download,
+                              onPressed: (_checkingUpdate || _updatingApp)
+                                  ? null
+                                  : () => _checkAppUpdate(silent: false),
+                            ),
                   ],
                 ),
                 const SizedBox(height: 24),
@@ -372,7 +452,7 @@ class _NoteRow extends StatelessWidget {
                 AppMenuEntry(
                   key: Key('project-${note.id}'),
                   label: context.tr('setProject'),
-                  icon: AppIcons.fileText,
+                  icon: AppIcons.position,
                   onSelected: () => _project(context),
                 ),
                 AppMenuEntry(

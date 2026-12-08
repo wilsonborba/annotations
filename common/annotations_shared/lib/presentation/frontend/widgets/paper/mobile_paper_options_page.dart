@@ -252,23 +252,41 @@ class MobilePaperOptionsPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
               ],
-              if (!typedOnly &&
-                  selection != null &&
-                  selection!.selection.isNotEmpty) ...[
+              if (!typedOnly && selection != null) ...[
                 _SectionCard(
                   title: context.tr('selectTool'),
                   child: Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      ...selectionActions(context, selection!),
-                      if (attachments != null &&
-                          selection!.sizeTarget != null &&
-                          attachments!.cardKind(selection!.sizeTarget!) != null)
-                        CardMenu(
-                          attachments: attachments!,
-                          id: selection!.sizeTarget!,
+                      if (selection!.selection.isNotEmpty) ...[
+                        ...selectionActions(context, selection!),
+                        if (attachments != null &&
+                            selection!.sizeTarget != null &&
+                            attachments!.cardKind(selection!.sizeTarget!) !=
+                                null)
+                          CardMenu(
+                            attachments: attachments!,
+                            id: selection!.sizeTarget!,
+                          ),
+                      ] else ...[
+                        AppButton(
+                          key: const Key('mobile-opt-paste'),
+                          label: context.tr('selectionPaste'),
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            selection!.paste();
+                          },
                         ),
+                        AppButton(
+                          key: const Key('mobile-opt-select-all'),
+                          label: context.tr('selectionSelectAll'),
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            selection!.selectAll();
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -297,15 +315,20 @@ class MobilePaperOptionsPage extends StatelessWidget {
                         onPressed: () async {
                           final url = await askLink(context);
                           if (url != null) {
-                            await files.addLink(url);
-                            if (context.mounted) Navigator.of(context).pop();
+                            final added = await files.addLink(url);
+                            if (!context.mounted) return;
+                            if (added) {
+                              Navigator.of(context).pop();
+                            } else {
+                              showAppToast(context, context.tr('spaceLimit'));
+                            }
                           }
                         },
                       ),
                       if (onAddReport != null)
                         AppButton(
                           label: context.tr('reportsAdd'),
-                          icon: AppIcons.fileText,
+                          icon: AppIcons.paper,
                           onPressed: () {
                             Navigator.of(context).pop();
                             onAddReport!();
@@ -314,7 +337,7 @@ class MobilePaperOptionsPage extends StatelessWidget {
                       if (onAddTaskCard != null)
                         AppButton(
                           label: context.tr('taskAddToNote'),
-                          icon: AppIcons.fileText,
+                          icon: AppIcons.checkmarkCircle,
                           onPressed: () {
                             Navigator.of(context).pop();
                             onAddTaskCard!();
@@ -323,7 +346,7 @@ class MobilePaperOptionsPage extends StatelessWidget {
                       if (onCreateReport != null)
                         AppButton(
                           label: context.tr('reportsCreateFromTable'),
-                          icon: AppIcons.fileText,
+                          icon: AppIcons.path,
                           onPressed: () {
                             Navigator.of(context).pop();
                             onCreateReport!();

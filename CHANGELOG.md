@@ -1,3 +1,17 @@
+## [2.2.3] - 2026-12-08
+
+### 🐛 Bug Fixes
+
+- *(landing)* Remove direct GitHub APK fallback on error so downloads always use Asodya API release metadata and stream endpoints with visible release version
+- *(paper)* Repaint image and preview cards automatically on decode via `filesVersion`, draw visual loading bars on pending image cards and copy jobs, reveal newly placed cards in the viewport, and normalize bare domain links with inline validation
+- *(editor)* Add inline note title editing (`editor-note-title`), deduplicate the Project vs Quiz toolbar icons, allow Reports/Task cards/Charts on signed-in local unassigned notes, keep `AddMenu` accessible in Draw mode, and open selected link cards on click
+- *(stylus)* Track forwarded pointer IDs per pointer in `SelectionHandler` and recover orphaned stylus pointers in `DrawHandler` so Linux pen input does not lock after palm/pointer transitions
+- *(mobile)* Add touch long-press empty-canvas menu (`Paste` and `Select all`) plus Google Docs style font size decrease/increase buttons (`-`/`+`) in `TextTools`
+
+### 🚀 Features
+
+- *(linux)* Add in-app Linux update check and SHA-256 verified self-updater button in the Workspace bar
+
 ## [2.2.2] - 2026-12-08
 
 ### 🐛 Bug Fixes
