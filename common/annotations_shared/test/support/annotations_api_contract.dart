@@ -132,7 +132,6 @@ class AnnotationsApiContract {
         'schema_version',
         'document',
         'transcription_run_id',
-        'source_revision_id',
       }, '');
       if (unknown != null) return unknown;
       final rep = b['representation'];
@@ -150,14 +149,14 @@ class AnnotationsApiContract {
           'A required field is missing: document',
         );
       }
-      if (b['source_revision_id'] != null &&
+      if (b['transcription_run_id'] != null &&
           (rep != 'typed' ||
-              b['source_revision_id'] is! String ||
-              (b['source_revision_id'] as String).isEmpty)) {
+              b['transcription_run_id'] is! String ||
+              (b['transcription_run_id'] as String).isEmpty)) {
         return _err(
           422,
-          'invalid_source_revision',
-          'A source revision id is valid only for a Typed representation.',
+          'source_on_original',
+          'Only a typed revision has a transcription source',
         );
       }
       return null;

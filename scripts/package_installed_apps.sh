@@ -82,6 +82,8 @@ case "$platform" in
     [[ -d "$bundle/data/flutter_assets" ]] || fail "release bundle is missing Flutter assets"
     [[ -f "$bundle/data/native/annotations.png" ]] || fail "release bundle is missing the Linux app icon"
     [[ -f "$bundle/data/native/annotations.desktop.in" ]] || fail "release bundle is missing the Linux desktop entry template"
+    [[ -f "$bundle/lib/libhandwriting_ocr.so" ]] || fail "release bundle is missing libhandwriting_ocr.so"
+    [[ -f "$bundle/lib/libonnxruntime.so" ]] || fail "release bundle is missing libonnxruntime.so"
     if find -P "$bundle" ! -type f ! -type d -print -quit | grep -q .; then
       fail "Linux bundle contains a link or special file"
     fi

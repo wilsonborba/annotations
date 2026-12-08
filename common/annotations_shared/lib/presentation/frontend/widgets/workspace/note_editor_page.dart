@@ -971,12 +971,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (!mounted ||
         note == null ||
         installed == null ||
-        !installed.signedIn ||
-        note.accountId == null ||
-        note.accountId != installed.userId ||
-        note.accountId != installed.localOwnerId ||
-        session == null ||
-        session.verifiedUserId != note.accountId) {
+        !_ownerMatchesInstalled(note, installed, session)) {
       return null;
     }
     return QuizCardService(
@@ -1018,10 +1013,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         identical(installed, _installed) &&
         identical(session, installed.activeSession) &&
         identical(workspace, AppScope.of(context).workspace) &&
-        installed.signedIn &&
-        session.verifiedUserId == noteBefore.accountId &&
-        noteBefore.accountId == installed.userId &&
-        noteBefore.accountId == installed.localOwnerId;
+        _ownerMatchesInstalled(noteBefore, installed, session);
 
     if (!isCurrent()) return;
     if (handler.autosave.state.value == SaveState.failed) {
@@ -1029,7 +1021,12 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     } else {
       await handler.autosave.flush();
     }
-    if (!isCurrent() || handler.autosave.state.value != SaveState.saved) return;
+    if (!isCurrent() || handler.autosave.state.value != SaveState.saved) {
+      if (mounted && handler.autosave.state.value == SaveState.failed) {
+        showAppToast(context, context.tr('saveFailed'));
+      }
+      return;
+    }
     final currentNote = await workspace.loadNoteForAccount(
       noteBefore.id,
       installed.localOwnerId,
@@ -1037,7 +1034,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (!mounted ||
         !isCurrent() ||
         currentNote == null ||
-        currentNote.accountId != noteBefore.accountId) {
+        !_ownerMatchesInstalled(currentNote, installed, session)) {
       return;
     }
     await Navigator.of(context).push<bool>(
@@ -1046,7 +1043,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           note: currentNote,
           access: access,
           store: workspace.store,
-          ownerAccountId: noteBefore.accountId!,
+          ownerAccountId: currentNote.accountId ?? installed.localOwnerId!,
           initialSelectedItemIds: handler.selection.value.ids,
           isOwnerScopeCurrent: isCurrent,
         ),
@@ -1081,10 +1078,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         identical(installed, _installed) &&
         identical(session, installed.activeSession) &&
         identical(workspace, AppScope.of(context).workspace) &&
-        installed.signedIn &&
-        session.verifiedUserId == note.accountId &&
-        note.accountId == installed.userId &&
-        note.accountId == installed.localOwnerId;
+        _ownerMatchesInstalled(note, installed, session);
 
     if (!isCurrent()) return;
     await Navigator.of(context).push<void>(
@@ -1153,12 +1147,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (!mounted ||
         note == null ||
         installed == null ||
-        !installed.signedIn ||
-        note.accountId == null ||
-        note.accountId != installed.userId ||
-        note.accountId != installed.localOwnerId ||
-        session == null ||
-        session.verifiedUserId != note.accountId) {
+        !_ownerMatchesInstalled(note, installed, session)) {
       return null;
     }
     final service = TaskCardService(
@@ -1585,8 +1574,11 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                             );
                             final taskCards =
                                 installed != null &&
-                                    installed.signedIn &&
-                                    note.accountId == installed.userId
+                                    _ownerMatchesInstalled(
+                                      note,
+                                      installed,
+                                      exportSession,
+                                    )
                                 ? TaskCardService(
                                     ApiAdapter(
                                       client: SessionClient(
@@ -1598,12 +1590,11 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                 : null;
                             final quizCards =
                                 installed != null &&
-                                    installed.signedIn &&
-                                    note.accountId != null &&
-                                    note.accountId == installed.localOwnerId &&
-                                    installed.activeSession?.verifiedUserId ==
-                                        note.accountId &&
-                                    note.accountId == installed.userId
+                                    _ownerMatchesInstalled(
+                                      note,
+                                      installed,
+                                      exportSession,
+                                    )
                                 ? QuizCardService(
                                     ApiAdapter(
                                       client: SessionClient(
@@ -1619,15 +1610,15 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                 identical(_installed, installed) &&
                                 _note?.id == note.id &&
                                 installed != null &&
-                                installed.signedIn &&
-                                note.accountId != null &&
-                                note.accountId == installed.userId &&
-                                note.accountId == installed.localOwnerId &&
                                 identical(
                                   installed.activeSession,
                                   exportSession,
                                 ) &&
-                                exportSession?.verifiedUserId == note.accountId;
+                                _ownerMatchesInstalled(
+                                  _note,
+                                  installed,
+                                  exportSession,
+                                );
                             final language = scope.preferences.locale;
                             final export = ExportHandler(
                               note: note,
@@ -1637,13 +1628,11 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                   ? null
                                   : (item) async {
                                       if (installed == null ||
-                                          note.accountId == null ||
-                                          note.accountId !=
-                                              installed.localOwnerId ||
-                                          installed
-                                                  .activeSession
-                                                  ?.verifiedUserId !=
-                                              note.accountId) {
+                                          !_ownerMatchesInstalled(
+                                            note,
+                                            installed,
+                                            exportSession,
+                                          )) {
                                         return const ReportsEmbedData(
                                           state:
                                               ReportsEmbedState.signInRequired,
@@ -1652,7 +1641,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                       }
                                       return reportsSource.loadDocument(
                                         item,
-                                        trustedAccountId: installed.userId,
+                                        trustedAccountId:
+                                            note.accountId ??
+                                            installed.localOwnerId,
                                         language: language,
                                       );
                                     },
@@ -1739,7 +1730,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                       reportsSource: reportsSource,
                       trustedReportsAccountId: reportsSource == null
                           ? null
-                          : note.accountId,
+                          : (note.accountId ?? _installed?.localOwnerId),
                       reportsLanguage: scope.preferences.locale,
                       onAddReport: reportsSource != null && _hasTrustedOwnerSession()
                           ? _addReportsCard
