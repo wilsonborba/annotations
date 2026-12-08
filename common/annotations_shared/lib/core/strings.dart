@@ -152,9 +152,9 @@ const strings = <String, List<String>>{
   'quizTitle': ['Study title', 'Título do estudo', 'ชื่อการศึกษา'],
   // Local handwriting transcription review (held behind its release switch).
   'transcriptionTitle': [
-    'Review handwriting',
-    'Revisar escrita à mão',
-    'ตรวจทานลายมือ',
+    'Convert handwriting',
+    'Converter escrita à mão',
+    'แปลงลายมือ',
   ],
   'transcriptionConvert': [
     'Convert handwriting',
@@ -382,6 +382,167 @@ const strings = <String, List<String>>{
     'ยอมรับเป็นโน้ตแบบพิมพ์',
   ],
   'transcriptionCancel': ['Cancel', 'Cancelar', 'ยกเลิก'],
+  // The conversion steps (annotations#73, Hippo D5).
+  'transcriptionStepSelect': ['Select', 'Selecionar', 'เลือก'],
+  'transcriptionStepCheck': ['Check', 'Conferir', 'ตรวจสอบ'],
+  'transcriptionStepConvert': ['Convert', 'Converter', 'แปลง'],
+  'transcriptionStepReview': ['Review', 'Revisar', 'ตรวจทาน'],
+  'transcriptionStepOf': [
+    'Step {n} of {total}: {name}',
+    'Etapa {n} de {total}: {name}',
+    'ขั้นตอนที่ {n} จาก {total}: {name}',
+  ],
+  'transcriptionSelectHint': [
+    'Tap the handwriting that you want to convert. Only the selected parts are converted.',
+    'Toque na escrita à mão que deseja converter. Somente as partes selecionadas são convertidas.',
+    'แตะลายมือที่ต้องการแปลง ระบบจะแปลงเฉพาะส่วนที่เลือก',
+  ],
+  'transcriptionSelectAll': ['Select all', 'Selecionar tudo', 'เลือกทั้งหมด'],
+  'transcriptionSelectNone': [
+    'Clear selection',
+    'Limpar seleção',
+    'ล้างการเลือก',
+  ],
+  'transcriptionSelectedCount': [
+    '{n} of {total} parts selected',
+    '{n} de {total} partes selecionadas',
+    'เลือกแล้ว {n} จาก {total} ส่วน',
+  ],
+  'transcriptionPart': [
+    'Handwriting part {n}',
+    'Parte escrita à mão {n}',
+    'ลายมือส่วนที่ {n}',
+  ],
+  'transcriptionPartSelected': ['selected', 'selecionada', 'เลือกแล้ว'],
+  'transcriptionPartPartly': [
+    'partly selected',
+    'parcialmente selecionada',
+    'เลือกบางส่วน',
+  ],
+  'transcriptionPartNotSelected': [
+    'not selected',
+    'não selecionada',
+    'ยังไม่ได้เลือก',
+  ],
+  'transcriptionNoHandwriting': [
+    'This note has no handwriting to convert.',
+    'Esta anotação não tem escrita à mão para converter.',
+    'บันทึกนี้ไม่มีลายมือให้แปลง',
+  ],
+  'transcriptionContinue': ['Continue', 'Continuar', 'ดำเนินการต่อ'],
+  'transcriptionBack': ['Back', 'Voltar', 'ย้อนกลับ'],
+  'transcriptionCheckTitle': [
+    'Check your selection',
+    'Confira a seleção',
+    'ตรวจสอบสิ่งที่เลือก',
+  ],
+  'transcriptionCheckHint': [
+    '{n} of {total} handwriting parts will be converted. Your note does not change until you accept the result.',
+    '{n} de {total} partes escritas à mão serão convertidas. A anotação só muda quando você aceitar o resultado.',
+    'จะแปลงลายมือ {n} จาก {total} ส่วน บันทึกจะไม่เปลี่ยนจนกว่าคุณจะยอมรับผลลัพธ์',
+  ],
+  'transcriptionModelsLoading': [
+    'Loading the handwriting model…',
+    'Carregando o modelo de escrita à mão…',
+    'กำลังโหลดโมเดลลายมือ…',
+  ],
+  'transcriptionModelVersion': [
+    'Model {version}',
+    'Modelo {version}',
+    'โมเดล {version}',
+  ],
+  'transcriptionStart': ['Convert', 'Converter', 'แปลง'],
+  'transcriptionProgressTitle': [
+    'Converting handwriting',
+    'Convertendo a escrita à mão',
+    'กำลังแปลงลายมือ',
+  ],
+  'transcriptionProgressHint': [
+    'Keep this page open. Your note does not change.',
+    'Mantenha esta página aberta. A anotação não muda.',
+    'เปิดหน้านี้ไว้ บันทึกของคุณจะไม่เปลี่ยน',
+  ],
+  'transcriptionStageModel': ['Get the model', 'Obter o modelo', 'รับโมเดล'],
+  'transcriptionStagePrepare': [
+    'Prepare the handwriting',
+    'Preparar a escrita à mão',
+    'เตรียมลายมือ',
+  ],
+  'transcriptionStageRecognize': [
+    'Recognize the text',
+    'Reconhecer o texto',
+    'รู้จำข้อความ',
+  ],
+  'transcriptionStageDone': ['done', 'concluído', 'เสร็จแล้ว'],
+  'transcriptionStageActive': ['in progress', 'em andamento', 'กำลังทำ'],
+  'transcriptionStageWaiting': ['waiting', 'aguardando', 'รอ'],
+  'transcriptionFailedTitle': [
+    'The conversion stopped',
+    'A conversão parou',
+    'การแปลงหยุดลง',
+  ],
+  'transcriptionErrorOffline': [
+    'There is no connection to the server. Check the internet connection and try again.',
+    'Não há conexão com o servidor. Verifique a conexão com a internet e tente novamente.',
+    'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง',
+  ],
+  'transcriptionErrorSignIn': [
+    'Sign in again to convert handwriting.',
+    'Entre novamente para converter a escrita à mão.',
+    'เข้าสู่ระบบอีกครั้งเพื่อแปลงลายมือ',
+  ],
+  'transcriptionErrorNoModel': [
+    'No handwriting model is available for this device and language.',
+    'Nenhum modelo de escrita à mão está disponível para este dispositivo e idioma.',
+    'ไม่มีโมเดลลายมือสำหรับอุปกรณ์และภาษานี้',
+  ],
+  'transcriptionErrorDownload': [
+    'The model download did not finish correctly. Try again.',
+    'O download do modelo não terminou corretamente. Tente novamente.',
+    'ดาวน์โหลดโมเดลไม่สมบูรณ์ ลองอีกครั้ง',
+  ],
+  'transcriptionErrorRuntime': [
+    'The handwriting engine could not run on this device.',
+    'O mecanismo de escrita à mão não pôde ser executado neste dispositivo.',
+    'เครื่องมือแปลงลายมือทำงานบนอุปกรณ์นี้ไม่ได้',
+  ],
+  'transcriptionErrorServer': [
+    'The server could not finish the conversion. Try again later.',
+    'O servidor não concluiu a conversão. Tente novamente mais tarde.',
+    'เซิร์ฟเวอร์แปลงไม่สำเร็จ ลองอีกครั้งภายหลัง',
+  ],
+  'transcriptionNoteUnchanged': [
+    'Your note is unchanged.',
+    'A anotação não foi alterada.',
+    'บันทึกของคุณไม่เปลี่ยนแปลง',
+  ],
+  'transcriptionResultWaiting': [
+    'A recognized result is waiting to be sent. Try again when you are online.',
+    'Um resultado reconhecido aguarda envio. Tente novamente quando estiver on-line.',
+    'มีผลลัพธ์ที่รู้จำแล้วรอส่งอยู่ ลองอีกครั้งเมื่อออนไลน์',
+  ],
+  'transcriptionRetry': ['Try again', 'Tentar novamente', 'ลองอีกครั้ง'],
+  'transcriptionBackToSelection': [
+    'Back to selection',
+    'Voltar à seleção',
+    'กลับไปที่การเลือก',
+  ],
+  'transcriptionPassage': ['Passage {n}', 'Trecho {n}', 'ข้อความส่วนที่ {n}'],
+  'transcriptionFromParts': [
+    'From part {parts}',
+    'Da parte {parts}',
+    'จากส่วนที่ {parts}',
+  ],
+  'transcriptionShowSource': [
+    'Show on the page',
+    'Mostrar na página',
+    'แสดงบนหน้า',
+  ],
+  'transcriptionAcceptEachFirst': [
+    'Accept the text of each passage or keep its handwriting first.',
+    'Primeiro aceite o texto de cada trecho ou mantenha a escrita à mão.',
+    'ยอมรับข้อความของแต่ละส่วน หรือเก็บลายมือไว้ก่อน',
+  ],
   'quizOriginal': [
     'Original note text only',
     'Somente texto da anotação original',

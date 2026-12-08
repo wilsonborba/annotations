@@ -2,24 +2,31 @@ import 'dart:typed_data';
 
 import '../../dal/remote/api_adapter.dart';
 import '../models/local_note.dart';
+import 'editor_files.dart';
 import 'local_note_store.dart';
 
 /// The store of a public reader: reading never saves (annotations#40), so
 /// every write fails loudly instead of keeping anything. With [media], the
 /// files of the published note come from the public media route
-/// (annotations#71); without it the reader has no files.
+/// (annotations#71). With [local], they come from this device's store, for a
+/// read-only view of an own note (annotations#73). Without both the reader
+/// has no files.
 final class ReadOnlyNoteStore implements LocalNoteStore {
-  const ReadOnlyNoteStore({this.media});
+  const ReadOnlyNoteStore({this.media, this.local});
 
   final PublishedNoteMedia? media;
 
-  @override
-  Future<LocalAttachment?> attachment(String id) async =>
-      (await media?.file(id))?.info;
+  /// Only its two read methods are used.
+  final EditorFiles? local;
 
   @override
-  Future<Uint8List?> readAttachment(String id) async =>
-      (await media?.file(id))?.bytes;
+  Future<LocalAttachment?> attachment(String id) async =>
+      local != null ? local!.attachment(id) : (await media?.file(id))?.info;
+
+  @override
+  Future<Uint8List?> readAttachment(String id) async => local != null
+      ? local!.readAttachment(id)
+      : (await media?.file(id))?.bytes;
 
   @override
   dynamic noSuchMethod(Invocation invocation) =>
