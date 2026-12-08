@@ -209,8 +209,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       };
       if (!attachments.addStructuredCard(item, at: frame.at)) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.tr('reportsSearchError'))),
+          showAppToast(
+            context,
+            context.tr('reportsSearchError'),
+            tone: AppToastTone.danger,
           );
         }
         return;
@@ -218,8 +220,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       await handler.autosave.flush();
     } on Object {
       if (mounted && current()) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('reportsSearchError'))),
+        showAppToast(
+          context,
+          context.tr('reportsSearchError'),
+          tone: AppToastTone.danger,
         );
       }
     }
@@ -290,16 +294,20 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       };
       if (!attachments.addStructuredCard(item, at: frame.at)) {
         if (mounted && current()) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.tr('taskUnavailable'))),
+          showAppToast(
+            context,
+            context.tr('taskUnavailable'),
+            tone: AppToastTone.warning,
           );
         }
       }
     } on Object {
       if (mounted && current()) {
-        ScaffoldMessenger.of(
+        showAppToast(
           context,
-        ).showSnackBar(SnackBar(content: Text(context.tr('taskUnavailable'))));
+          context.tr('taskUnavailable'),
+          tone: AppToastTone.warning,
+        );
       }
     }
   }
@@ -320,8 +328,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         session == null ||
         serverNoteId == null) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('reportsCreateRequiresSavedNote'))),
+        showAppToast(
+          context,
+          context.tr('reportsCreateRequiresSavedNote'),
+          tone: AppToastTone.warning,
         );
       }
       return;
@@ -398,8 +408,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       await handler.autosave.flush();
     } on Object {
       if (mounted && current()) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('reportsCreateFailed'))),
+        showAppToast(
+          context,
+          context.tr('reportsCreateFailed'),
+          tone: AppToastTone.danger,
         );
       }
     }
@@ -1113,7 +1125,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     InstalledAccount? installed,
   ) {
     final session = installed?.activeSession;
-    if (installed == null || !_ownerMatchesInstalled(note, installed, session)) {
+    if (installed == null ||
+        !_ownerMatchesInstalled(note, installed, session)) {
       return null;
     }
     final accountId = note.accountId ?? installed.localOwnerId!;
@@ -1325,10 +1338,11 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         .whenComplete(title.dispose);
   }
 
+  /// Quiz preparation messages: they explain why nothing opened.
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(appToastSnackBar(message, tone: AppToastTone.warning));
   }
 
   @override
@@ -1456,7 +1470,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                             workspace.catalog.projects[workspace.catalog
                                 .projectForNote(note.id)] ??
                             context.tr('setProject'),
-                        icon: AppIcons.position,
+                        // Not the Layout icon: that one is the toolbar
+                        // position and page options control (annotations#70).
+                        icon: AppIcons.project,
                         iconOnly: useCompactActions,
                         onPressed: () => showNoteProjectDialog(
                           context,
@@ -1476,7 +1492,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                         useCompactActions
                             ? AppIconButton(
                                 key: const Key('editor-prepare-quiz'),
-                                icon: AppIcons.fileText,
+                                icon: AppIcons.education,
                                 label: _note?.preparedStudyId == null
                                     ? context.tr('prepareQuiz')
                                     : context.tr('continueQuiz'),
@@ -1732,7 +1748,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                           ? null
                           : (note.accountId ?? _installed?.localOwnerId),
                       reportsLanguage: scope.preferences.locale,
-                      onAddReport: reportsSource != null && _hasTrustedOwnerSession()
+                      onAddReport:
+                          reportsSource != null && _hasTrustedOwnerSession()
                           ? _addReportsCard
                           : null,
                       onAddTaskCard: _hasTrustedOwnerSession()
