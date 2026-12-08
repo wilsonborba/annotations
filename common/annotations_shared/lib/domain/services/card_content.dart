@@ -193,3 +193,14 @@ String? webLink(String text) {
   }
   return t;
 }
+
+/// Normalizes typed or pasted link input (adding `https://` when omitted),
+/// returning `null` if the result is still not a safe HTTP(S) web link.
+String? normalizeWebLinkInput(String text) {
+  final t = text.trim();
+  if (t.isEmpty || t.contains(RegExp(r'\s'))) return null;
+  final direct = webLink(t);
+  if (direct != null) return direct;
+  if (t.contains('://') || t.contains(':')) return null;
+  return webLink('https://$t');
+}

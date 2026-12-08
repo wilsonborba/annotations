@@ -708,6 +708,30 @@ class PaperHandler extends ChangeNotifier {
     return true;
   }
 
+  /// Scrolls the viewport smoothly so [rect] (in page units) is visible.
+  /// Respects view lock (`_locked`).
+  void revealRect(Rect rect) {
+    final v = view.value;
+    if (v == null || _locked) return;
+    final visible = v.visiblePage;
+    const margin = 24.0;
+    var dx = 0.0;
+    var dy = 0.0;
+    if (rect.left - margin < visible.left) {
+      dx = rect.left - margin - visible.left;
+    } else if (rect.right + margin > visible.right) {
+      dx = rect.right + margin - visible.right;
+    }
+    if (rect.top - margin < visible.top) {
+      dy = rect.top - margin - visible.top;
+    } else if (rect.bottom + margin > visible.bottom) {
+      dy = rect.bottom + margin - visible.bottom;
+    }
+    if (dx == 0 && dy == 0) return;
+    final next = _clamped(v.scroll + Offset(dx, dy), v.zoom, v.size);
+    if (next != v) view.value = next;
+  }
+
   PaperView _clamped(Offset scroll, double zoom, Size size) {
     final d = settings.deskMargin;
     final left = (d + _insets.left) / zoom, right = (d + _insets.right) / zoom;

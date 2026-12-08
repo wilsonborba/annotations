@@ -126,16 +126,28 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
 
   /// The small menu near the selection shows for touch.
   bool get menuShown =>
-      selection.isNotEmpty &&
       paper.pointer.value == PointerDeviceKind.touch &&
       !_dragging &&
-      paper.editingText == null;
+      paper.editingText == null &&
+      (selection.isNotEmpty || _emptyMenuPage != null);
+
+  Offset? _emptyMenuPage;
+
+  /// Where a touch long-press opened an empty-canvas context menu, in page units.
+  Offset? get emptyMenuPage => _emptyMenuPage;
+
+  /// Dismisses the empty-canvas touch context menu if open.
+  void dismissEmptyMenu() {
+    if (_emptyMenuPage == null) return;
+    _emptyMenuPage = null;
+    notifyListeners();
+  }
 
   // Pointer state of the current press.
   int? _pointer;
   PointerDeviceKind _kind = PointerDeviceKind.mouse;
   _Press? _press;
-  bool _forwarded = false;
+  final _forwardedPointers = <int>{};
   Offset _downScreen = Offset.zero;
   Offset _downPage = Offset.zero;
   String? _hit;
@@ -217,6 +229,7 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
 
   @override
   void pointerDown(PointerDownEvent e) {
+    _emptyMenuPage = null;
     final page = _toPage(e.localPosition);
     if (page != null) _lastPage = page;
     final mouseButton =
@@ -268,7 +281,7 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
   }
 
   void _forward(PointerDownEvent e) {
-    _forwarded = true;
+    _forwardedPointers.add(e.pointer);
     next.pointerDown(e);
   }
 
@@ -287,6 +300,8 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
         // The hold took the block out of the selection: no move follows.
         _press = null;
       }
+    } else {
+      _emptyMenuPage = _downPage;
     }
     HapticFeedback.selectionClick();
     notifyListeners();
@@ -295,7 +310,7 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
   @override
   void pointerMove(PointerMoveEvent e) {
     if (e.pointer != _pointer) {
-      if (_forwarded) next.pointerMove(e);
+      if (_forwardedPointers.contains(e.pointer)) next.pointerMove(e);
       return;
     }
     final page = _toPage(e.localPosition);
@@ -304,6 +319,7 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
     if (!_dragging) {
       final slop = _kind == PointerDeviceKind.touch ? kTouchSlop : 4.0;
       if ((e.localPosition - _downScreen).distance < slop) return;
+      _emptyMenuPage = null;
       _hold?.cancel();
       _hold = null;
       // An unheld finger pans the page.
@@ -529,8 +545,7 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
   @override
   void pointerUp(PointerUpEvent e) {
     if (e.pointer != _pointer) {
-      if (_forwarded) next.pointerUp(e);
-      _forwarded = false;
+      if (_forwardedPointers.remove(e.pointer)) next.pointerUp(e);
       return;
     }
     if (_dragging) {
@@ -545,8 +560,7 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
   @override
   void pointerCancel(PointerCancelEvent e) {
     if (e.pointer != _pointer) {
-      if (_forwarded) next.pointerCancel(e);
-      _forwarded = false;
+      if (_forwardedPointers.remove(e.pointer)) next.pointerCancel(e);
       return;
     }
     proposal.value = null;
@@ -665,6 +679,13 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
     }
     if (hit != null && !_opensText(hit)) {
       text.end();
+      if (attachments != null &&
+          selection.ids.length == 1 &&
+          selection.contains(hit) &&
+          attachments!.isLink(hit)) {
+        unawaited(attachments!.open(hit));
+        return;
+      }
       paper.select(paper.selector.select(_document, hit));
       return;
     }
@@ -743,10 +764,12 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
 
   void clear() {
     _touchSelecting = false;
+    _emptyMenuPage = null;
     paper.select(ObjectSelection.empty);
   }
 
   void selectAll() {
+    _emptyMenuPage = null;
     text.end();
     paper.select(paper.selector.all(_document, tool: _tool));
   }
@@ -868,6 +891,7 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
 
   @override
   void dispose() {
+    _emptyMenuPage = null;
     _hold?.cancel();
     _flash?.cancel();
     paper.selection.removeListener(notifyListeners);
