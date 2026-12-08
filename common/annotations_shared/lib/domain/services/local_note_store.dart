@@ -139,6 +139,28 @@ abstract interface class AtomicTypedNoteStore {
 
 /// Optional metadata-only capability for stores that persist source-link
 /// delivery separately from paper content and autosave revision numbers.
+/// Optional store capability (annotations#71): the server file that holds a
+/// managed attachment for one account. An explicit sync uploads each local
+/// file once and sends its server id; the local document keeps the local id.
+/// The store keeps only the ids, never file content.
+abstract interface class ServerFileStore {
+  Future<String?> serverFileFor(
+    String attachmentId, {
+    required String accountId,
+  });
+
+  Future<String?> attachmentForServerFile(
+    String serverFileId, {
+    required String accountId,
+  });
+
+  Future<void> rememberServerFile(
+    String attachmentId, {
+    required String accountId,
+    required String serverFileId,
+  });
+}
+
 abstract interface class StudySourceMetadataStore {
   Future<void> setStudySourceRelationAttached(String id, bool attached);
 }
