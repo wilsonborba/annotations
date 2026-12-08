@@ -461,7 +461,9 @@ final class ReportsEmbedSource {
         (snapshotId is! String || snapshotId.trim().isEmpty)) {
       return _state(ReportsEmbedState.unavailable, reference);
     }
-    if (trustedAccountId == null || trustedAccountId.trim().isEmpty) {
+    final hasTrustedAccount =
+        trustedAccountId != null && trustedAccountId.trim().isNotEmpty;
+    if (!hasTrustedAccount && mode != 'live') {
       return _state(ReportsEmbedState.signInRequired, reference);
     }
 
@@ -472,22 +474,41 @@ final class ReportsEmbedSource {
       language,
     );
     try {
-      final session = await _viewerSession(expectedAccountId: trustedAccountId);
+      if (!hasTrustedAccount) {
+        return await _loadPublicShowcase(reference, language: language);
+      }
+      final session = await _viewerSessionOrNull(
+        expectedAccountId: trustedAccountId,
+      );
+      if (session == null) {
+        await clearRestrictedCache();
+        return _state(ReportsEmbedState.signInRequired, reference);
+      }
       final live = mode == 'live'
           ? await _liveData(session, reference, language)
           : null;
-      final raw = live?.payload ??
+      var raw =
+          live?.payload ??
           await api.snapshotContent(session, reference, snapshotId as String);
-      if (mode == 'snapshot' &&
-          (raw['id'] != snapshotId ||
-              raw['project'] != reference.project ||
-              raw['report'] != reference.report ||
-              raw['dataset_id'] != reference.dataset)) {
-        throw const ReportsChangingDatasetException();
+      if (mode == 'snapshot') {
+        if (raw['id'] != snapshotId ||
+            raw['project'] != reference.project ||
+            raw['report'] != reference.report ||
+            raw['dataset_id'] != reference.dataset) {
+          throw const ReportsChangingDatasetException();
+        }
+        raw = await _attachSnapshotVisualTemplate(
+          raw,
+          reference: reference,
+          language: language,
+        );
       }
       await _assertSameViewer(session);
       final cachedAt = DateTime.now().toUtc();
-      if (live?.cacheable ?? true) {
+      final shouldCache = mode == 'snapshot'
+          ? raw['resolved_visual_template'] != null || raw['visual'] == null
+          : (live?.cacheable ?? true);
+      if (shouldCache) {
         try {
           await cache.write(session.userId, logicalKey, {
             'cached_at': cachedAt.toIso8601String(),
@@ -563,6 +584,156 @@ final class ReportsEmbedSource {
     } catch (_) {
       return _state(ReportsEmbedState.unavailable, reference);
     }
+  }
+
+  Future<ReportsViewerSession?> _viewerSessionOrNull({
+    String? expectedAccountId,
+  }) async {
+    try {
+      return await _viewerSession(expectedAccountId: expectedAccountId);
+    } on ReportsSessionException {
+      return null;
+    } on ApiError catch (error) {
+      if (error.status == 401) return null;
+      rethrow;
+    }
+  }
+
+  Future<ReportsEmbedData> _loadPublicShowcase(
+    ReportsCardReference reference, {
+    required String language,
+  }) async {
+    final payload = await _publicShowcasePayload(
+      reference,
+      language: language,
+    );
+    return _toEmbedData(
+      reference,
+      'live',
+      payload,
+      ReportsEmbedState.readable,
+      language: language,
+    );
+  }
+
+  Future<Map<String, dynamic>> _publicShowcasePayload(
+    ReportsCardReference reference, {
+    required String language,
+  }) async {
+    final showcaseJson = await api.showcaseViewJson(
+      reference,
+      language: language,
+    );
+    if (showcaseJson['project'] != reference.project ||
+        showcaseJson['report'] != reference.report ||
+        showcaseJson['can_view'] != true) {
+      throw const ReportsAccessException();
+    }
+    final cardJson = await api.showcaseCardJson(
+      reference,
+      language: language,
+      offset: 0,
+      limit: 5000,
+    );
+    final page = DatasetPage.fromJson(cardJson);
+    if (!page.descriptor.canView) throw const ReportsAccessException();
+    if (page.descriptor.datasetId != reference.dataset) {
+      throw const ReportsChangingDatasetException();
+    }
+    final cards = showcaseJson['cards'];
+    final descriptors = [
+      if (cards is List)
+        for (final entry in cards)
+          if (entry is Map)
+            if (entry['descriptor'] is Map)
+              Map<String, dynamic>.from(entry['descriptor'] as Map)
+            else
+              {
+                'dataset_id': entry['dataset_id'],
+                'title': entry['title'],
+                'data_tier': entry['data_tier'],
+                'visibility': entry['visibility'],
+                'can_view': entry['can_view'] == true,
+                'fields': const [],
+                'filters': const [],
+              },
+    ];
+    final reportViewPayload = <String, dynamic>{
+      'project': showcaseJson['project'],
+      'report': showcaseJson['report'],
+      'title': showcaseJson['title'],
+      'description': showcaseJson['description'],
+      'datasets': descriptors,
+    };
+    if (page.visual == null) {
+      return {
+        'report_view': reportViewPayload,
+        'dataset_page': cardJson,
+      };
+    }
+    final template = await _publishedTemplateForPage(
+      page,
+      project: reference.project,
+      language: language,
+    );
+    if (template == null) {
+      return {
+        'report_view': reportViewPayload,
+        'dataset_page': cardJson,
+      };
+    }
+    final binding = page.visual!;
+    return {
+      'report_view': reportViewPayload,
+      'dataset_page': cardJson,
+      'resolved_visual_template': {
+        'project': reference.project,
+        'language': language,
+        'template_id': binding.template,
+        'version': binding.version,
+        'definition': template.toJson(),
+      },
+    };
+  }
+
+  Future<Map<String, dynamic>> _attachSnapshotVisualTemplate(
+    Map<String, dynamic> raw, {
+    required ReportsCardReference reference,
+    required String language,
+  }) async {
+    final rawDescriptor = raw['descriptor'];
+    final rawVisual = raw['visual'];
+    if (rawDescriptor is! Map || rawVisual == null) {
+      return raw;
+    }
+    final descriptorJson = Map<String, dynamic>.from(rawDescriptor);
+    final rawRows = raw['rows'] as List? ?? const [];
+    final parsed = DatasetPage.fromJson({
+      ...descriptorJson,
+      if (!descriptorJson.containsKey('visual')) 'visual': rawVisual,
+      'rows': rawRows,
+      'offset': 0,
+      'limit': rawRows.length,
+      'total_rows': _integer(raw['total_rows']),
+    });
+    final binding = parsed.visual;
+    if (binding == null) return raw;
+    final template = await _publishedTemplateForPage(
+      parsed,
+      project: reference.project,
+      language: language,
+    );
+    if (template == null) return raw;
+    return {
+      ...raw,
+      'resolved_visual_template': {
+        'project': reference.project,
+        'language': language,
+        'template_id': binding.template,
+        'version': binding.version,
+        'definition': template.toJson(),
+      },
+    };
   }
 
   Future<_ReportsLiveData> _liveData(
@@ -888,13 +1059,21 @@ final class ReportsEmbedSource {
         return _state(ReportsEmbedState.unavailable, reference);
       }
       final descriptorJson = Map<String, dynamic>.from(rawDescriptor);
-      final page = DatasetPage.fromJson({
+      final parsedPage = DatasetPage.fromJson({
         ...descriptorJson,
+        if (raw['visual'] != null && !descriptorJson.containsKey('visual'))
+          'visual': raw['visual'],
         'rows': rawRows,
         'offset': 0,
         'limit': rawRows.length,
         'total_rows': _integer(raw['total_rows']),
       });
+      final page = _pageWithCachedTemplate(
+        parsedPage,
+        raw['resolved_visual_template'],
+        reference: reference,
+        language: language,
+      );
       if (page.descriptor.datasetId != reference.dataset ||
           !page.descriptor.canView) {
         return _state(ReportsEmbedState.unavailable, reference);
@@ -902,6 +1081,7 @@ final class ReportsEmbedSource {
       final capturedAt = DateTime.tryParse(
         '${raw['captured_at'] ?? ''}',
       )?.toUtc();
+      final openUrl = _string(raw['open_in_reports_url']);
       return ReportsEmbedData(
         state: state,
         reference: reference,
@@ -909,7 +1089,7 @@ final class ReportsEmbedSource {
         page: page,
         capturedAt: capturedAt,
         cachedAt: cachedAt,
-        openInReportsUrl: _string(raw['open_in_reports_url']),
+        openInReportsUrl: openUrl.isEmpty ? reference.sourceUrl : openUrl,
         complete: rawRows.length >= _integer(raw['total_rows']),
       );
     }
