@@ -723,9 +723,17 @@ class InstallBlock extends StatelessWidget {
     };
     final browser = platform == InstallPlatform.browser;
     final linux = platform == InstallPlatform.linux;
+    final android =
+        platform == InstallPlatform.androidPhones ||
+        platform == InstallPlatform.tablets;
+    final fallbackDownloadUrl =
+        android && !released && releaseCheck == AppReleaseStatus.error
+        ? Uri.parse(LandingSettings.androidFallbackDownloadUrl)
+        : null;
     final command = browser
         ? LandingSettings.siteAddress
-        : info?.installCommand;
+        : (info?.installCommand ??
+              (linux ? LandingSettings.linuxInstallCommand : null));
     final Widget action;
     if (browser && detailed) {
       action = AppButton.primary(
@@ -743,7 +751,7 @@ class InstallBlock extends StatelessWidget {
       action = AppButton(
         key: Key('install-${platform.name}-action'),
         label: context.tr('copyCommand'),
-        onPressed: released && command != null
+        onPressed: command != null
             ? () => _copyValue(
                 context,
                 text: command,
@@ -753,13 +761,14 @@ class InstallBlock extends StatelessWidget {
             : null,
       );
     } else {
+      final downloadTarget = released
+          ? (info!.downloadUrl ?? Uri.parse(LandingSettings.releasesPage))
+          : fallbackDownloadUrl;
       action = AppButton(
         key: Key('install-${platform.name}-action'),
         label: context.tr('actionDownload'),
-        onPressed: released
-            ? () => launchUrl(
-                info!.downloadUrl ?? Uri.parse(LandingSettings.releasesPage),
-              )
+        onPressed: downloadTarget != null
+            ? () => launchUrl(downloadTarget)
             : null,
       );
     }
