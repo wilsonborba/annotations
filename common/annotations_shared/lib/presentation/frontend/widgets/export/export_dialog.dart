@@ -345,7 +345,7 @@ class _ExportDialogState extends State<ExportDialog> {
                                     if (!saved || !context.mounted) return;
                                     Navigator.pop(context);
                                     messenger.showSnackBar(
-                                      SnackBar(content: Text(done)),
+                                      appToastSnackBar(done),
                                     );
                                   }
                                 : null,
