@@ -1,3 +1,11 @@
+## [2.2.7] - 2026-12-08
+
+### 🐛 Bug Fixes
+
+- *(ui)* Place a new task card, picture, file or link next to the handwriting at its start place instead of on top of it, and keep it clear of the wrapped part of other task cards
+- *(ui)* Make a task card fill its frame, so the move outline and the overlap rules match the visible card
+- *(ui)* Reject a drag or an arrow-key move that would put a wrapped task card over another object
+
 ## [2.2.6] - 2026-12-08
 
 ### 🐛 Bug Fixes
