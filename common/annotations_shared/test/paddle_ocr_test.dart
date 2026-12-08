@@ -590,11 +590,15 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
 
-      await tester.tap(find.byKey(const Key('transcription-load-models')));
+      // Select, then check: the model list loads by itself.
+      await tester.tap(find.byKey(const Key('transcription-select-all')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('transcription-continue')));
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(find.byKey(const Key('transcription-model')), findsOneWidget);
+      expect(find.text('Model 1.0.0'), findsOneWidget);
 
       await tester.ensureVisible(find.byKey(const Key('transcription-convert')));
       await tester.tap(find.byKey(const Key('transcription-convert')));
