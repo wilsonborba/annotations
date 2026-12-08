@@ -484,6 +484,29 @@ final class TranscriptionWorkflowService {
     );
   }
 
+  /// Ends an unfinished saved run so the owner can choose again and start
+  /// over (annotations#73). It refuses when a passage was recognized or a
+  /// recognized local result still waits to be sent: completed work is reused,
+  /// never dropped (Hippo D5). The server run is cancelled when it can be; a
+  /// run that already ended needs no cancel.
+  Future<bool> discardUnfinished({required String noteId}) async {
+    final session = await _requireSession();
+    final draft = drafts.reopenDraft(noteId, accountId: session.accountId);
+    if (draft == null || draft.passages.isNotEmpty) return false;
+    final runId = draft.runId;
+    if (runId != null) {
+      if (await runs.hasPendingResult(session.accountId, runId)) return false;
+      try {
+        await runs.cancel(runId);
+      } on Object {
+        // Cancel is best effort: the run is registered to this owner only and
+        // its result, if one ever comes, is never applied without a draft.
+      }
+    }
+    session.requireCurrent();
+    return drafts.discardUnfinished(noteId, accountId: session.accountId);
+  }
+
   /// Retries saved events for the currently verified owner. The underlying
   /// queue retains the exact event id and body until the server acknowledges.
   Future<int> retryPendingFeedback() async {

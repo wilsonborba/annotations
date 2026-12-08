@@ -24,6 +24,7 @@ import 'package:annotations_shared/domain/services/transcription_workflow_servic
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
 import 'package:annotations_shared/presentation/frontend/components/controls.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/workspace/handwriting_page_view.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/transcription_review_page.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/note_editor_page.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
@@ -54,7 +55,8 @@ void main() {
           'width': 1000,
           'background': {'kind': 'blank'},
         },
-        'items': [handwriting(1), handwriting(2)],
+        // Far apart: two separate handwriting parts.
+        'items': [handwriting(1), handwriting(10)],
       }, schema: DocumentSchema(DocumentFamily.original.schemaName, 1));
       final originalBytes = original.toJson().toString();
       final note = LocalNote(
@@ -105,19 +107,28 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       final sourceOne = find.byKey(const Key('transcription-source-s1'));
-      final sourceTwo = find.byKey(const Key('transcription-source-s2'));
+      final sourceTwo = find.byKey(const Key('transcription-source-s10'));
+      HandwritingPartState state(Finder mark) =>
+          tester.widget<HandwritingPartMark>(mark).state;
       expect(sourceOne, findsOneWidget);
       expect(sourceTwo, findsOneWidget);
       expect(
         find.byKey(const Key('transcription-selection-invalid')),
         findsOneWidget,
       );
-      expect((tester.widget(sourceOne) as CheckboxListTile).value, isFalse);
-      expect((tester.widget(sourceTwo) as CheckboxListTile).value, isFalse);
+      expect(state(sourceOne), HandwritingPartState.none);
+      expect(state(sourceTwo), HandwritingPartState.none);
+      expect(
+        tester
+            .widget<AppButton>(find.byKey(const Key('transcription-continue')))
+            .onPressed,
+        isNull,
+      );
       await tester.tap(sourceOne);
       await tester.pump();
-      expect((tester.widget(sourceOne) as CheckboxListTile).value, isTrue);
-      expect((tester.widget(sourceTwo) as CheckboxListTile).value, isFalse);
+      expect(state(sourceOne), HandwritingPartState.all);
+      expect(state(sourceTwo), HandwritingPartState.none);
+      expect(find.text('1 of 2 parts selected'), findsOneWidget);
       expect(
         find.byKey(const Key('transcription-selection-invalid')),
         findsNothing,
