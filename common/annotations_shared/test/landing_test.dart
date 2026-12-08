@@ -860,7 +860,7 @@ void main() {
           tester
               .widget<AppButton>(find.byKey(Key('install-$p-action')))
               .onPressed,
-          isNull,
+          p == 'linux' ? isNotNull : isNull,
         );
       }
       for (final p in ['mac', 'tablets', 'iphone']) {
@@ -1004,7 +1004,7 @@ void main() {
       },
     );
 
-    testWidgets('release lookup shows loading and service failure separately', (
+    testWidgets('release lookup falls back on service failure', (
       tester,
     ) async {
       stillMotion(tester);
@@ -1026,6 +1026,15 @@ void main() {
         tester
             .widget<AppButton>(find.byKey(const Key('install-linux-action')))
             .onPressed,
+        isNotNull,
+      );
+      expect(find.text(LandingSettings.linuxInstallCommand), findsOneWidget);
+      expect(
+        tester
+            .widget<AppButton>(
+              find.byKey(const Key('install-androidPhones-action')),
+            )
+            .onPressed,
         isNull,
       );
 
@@ -1045,7 +1054,21 @@ void main() {
         tester
             .widget<AppButton>(find.byKey(const Key('install-linux-action')))
             .onPressed,
-        isNull,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<AppButton>(
+              find.byKey(const Key('install-androidPhones-action')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<AppButton>(find.byKey(const Key('install-tablets-action')))
+            .onPressed,
+        isNotNull,
       );
     });
 
