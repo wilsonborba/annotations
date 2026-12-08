@@ -100,18 +100,94 @@ class _TextToolsState extends State<TextTools> {
                   direction: widget.axis,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    AppMenuButton(
-                      key: const Key('text-tool-size'),
-                      icon: AppIcons.textSize,
-                      label: context.tr('textSize'),
-                      entries: [
-                        for (final s in settings.textSizes)
-                          AppMenuEntry(
-                            key: Key('text-size-$s'),
-                            label: '$s',
-                            checked: s == size,
-                            onSelected: () => onSize(s),
+                    Flex(
+                      direction: widget.axis,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Tooltip(
+                          message: context.tr('textSizeDecrease'),
+                          excludeFromSemantics: true,
+                          child: Semantics(
+                            label: context.tr('textSizeDecrease'),
+                            button: true,
+                            child: SizedBox(
+                              width: 28,
+                              height: 32,
+                              child: InkWell(
+                                key: const Key('text-size-decrease'),
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: size > 8
+                                    ? () => widget.onSize(
+                                        (size.round() - 1).clamp(8, 96),
+                                      )
+                                    : null,
+                                child: Center(
+                                  child: Text(
+                                    '−',
+                                    style: TextStyle(
+                                      color: size > 8
+                                          ? c.text
+                                          : c.textSecondary.withValues(
+                                              alpha: 0.4,
+                                            ),
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
+                        ),
+                        AppMenuButton(
+                          key: const Key('text-tool-size'),
+                          icon: AppIcons.textSize,
+                          label: '${context.tr('textSize')}: ${size.round()}',
+                          entries: [
+                            for (final s in settings.textSizes)
+                              AppMenuEntry(
+                                key: Key('text-size-$s'),
+                                label: '$s',
+                                checked: s == size,
+                                onSelected: () => onSize(s),
+                              ),
+                          ],
+                        ),
+                        Tooltip(
+                          message: context.tr('textSizeIncrease'),
+                          excludeFromSemantics: true,
+                          child: Semantics(
+                            label: context.tr('textSizeIncrease'),
+                            button: true,
+                            child: SizedBox(
+                              width: 28,
+                              height: 32,
+                              child: InkWell(
+                                key: const Key('text-size-increase'),
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: size < 96
+                                    ? () => widget.onSize(
+                                        (size.round() + 1).clamp(8, 96),
+                                      )
+                                    : null,
+                                child: Center(
+                                  child: Text(
+                                    '+',
+                                    style: TextStyle(
+                                      color: size < 96
+                                          ? c.text
+                                          : c.textSecondary.withValues(
+                                              alpha: 0.4,
+                                            ),
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                     toggle('bold', AppIcons.bold),

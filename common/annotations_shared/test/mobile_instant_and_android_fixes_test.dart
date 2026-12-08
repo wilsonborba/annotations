@@ -2,8 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:annotations_shared/core/paper_settings.dart';
 import 'package:annotations_shared/core/platform_profile.dart';
 import 'package:annotations_shared/dal/remote/reports_api_adapter.dart';
+import 'package:annotations_shared/domain/services/linux_app_updater.dart';
+import 'package:annotations_shared/presentation/frontend/handlers/draw_handler.dart';
+import 'package:annotations_shared/presentation/frontend/handlers/selection_handler.dart';
+import 'package:annotations_shared/presentation/frontend/handlers/text_handler.dart';
 import 'package:annotations_shared/domain/models/local_note.dart';
 import 'package:annotations_shared/domain/models/note_document.dart';
 import 'package:annotations_shared/domain/services/annotations_service.dart';
@@ -12,6 +17,7 @@ import 'package:annotations_shared/domain/services/local_note_store.dart';
 import 'package:annotations_shared/domain/services/local_workspace.dart';
 import 'package:annotations_shared/domain/services/note_autosave.dart';
 import 'package:annotations_shared/domain/services/note_sync_service.dart';
+import 'package:annotations_shared/domain/services/object_selection.dart';
 import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/domain/services/reports_embed_source.dart';
 import 'package:annotations_shared/domain/services/task_card_service.dart';
@@ -19,8 +25,14 @@ import 'package:annotations_shared/presentation/frontend/components/reports_sear
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/components/task_card_picker.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
+import 'package:annotations_shared/domain/services/card_content.dart'
+    show normalizeWebLinkInput, webLink;
+import 'package:annotations_shared/presentation/frontend/components/text_tools.dart';
+import 'package:annotations_shared/presentation/frontend/handlers/attachment_cache.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/attachment_handler.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/paper/attachment_layer.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_layers.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/instant/instant_page.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/typed/note_screen.dart';
@@ -424,6 +436,369 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'normalizeWebLinkInput, invalid link validation, and revealRect scrolling work',
+    (tester) async {
+      expect(webLink('example.org'), isNull);
+      expect(
+        normalizeWebLinkInput('example.org/notes'),
+        'https://example.org/notes',
+      );
+      expect(normalizeWebLinkInput('ftp://example.org'), isNull);
+      expect(normalizeWebLinkInput('not a url'), isNull);
+
+      final preferences = Preferences();
+      addTearDown(preferences.dispose);
+      String? dialogResult;
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(),
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () async {
+                  dialogResult = await askLink(context);
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('link-field')), 'not a link');
+      await tester.tap(find.byKey(const Key('link-save')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('link-dialog')), findsOneWidget);
+      expect(
+        find.text('Enter a valid web address (e.g. https://example.com).'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(find.byKey(const Key('link-field')), 'asodya.com');
+      await tester.tap(find.byKey(const Key('link-save')));
+      await tester.pumpAndSettle();
+      expect(dialogResult, 'https://asodya.com');
+      expect(find.byKey(const Key('link-dialog')), findsNothing);
+
+      final files = _BytesOnlyFiles();
+      final paper = PaperHandler(
+        noteId: 'reveal-link',
+        document: NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': [
+            {
+              'id': 'fill-1',
+              'kind': 'link_card',
+              'x': 24,
+              'y': 24,
+              'width': 320,
+              'height': 760,
+              'url': 'https://example.org/1',
+            },
+          ],
+        }, schema: DocumentSchema('note-original', 1)),
+        autosave: _MemorySave(files),
+      );
+      addTearDown(paper.dispose);
+      paper.layoutView(const Size(390, 200));
+      final attachments = AttachmentHandler(paper: paper);
+      addTearDown(attachments.dispose);
+      expect(await attachments.addLink('example.org/two'), isTrue);
+      expect(paper.view.value!.scroll.dy, greaterThan(0));
+    },
+  );
+
+  testWidgets(
+    'AttachmentCache increments filesVersion and ContentLayerPainter repaints on decode',
+    (tester) async {
+      final files = _DelayedImageFiles();
+      final cache = AttachmentCache(files);
+      addTearDown(cache.dispose);
+      final doc = NoteDocument.fromJson({
+        'page': {
+          'width': 1000,
+          'background': {'kind': 'blank'},
+        },
+        'items': <Object>[],
+      }, schema: DocumentSchema('note-original', 1));
+      final view = const PaperView(zoom: 1, scroll: Offset.zero, size: Size(400, 400));
+      final contentCache = ContentCache(
+        textStyle: const TextStyle(),
+        files: cache,
+      );
+      addTearDown(contentCache.dispose);
+
+      expect(cache.image('img-1'), isNull);
+      expect(cache.isLoading('img-1'), isTrue);
+      final vLoading = cache.version;
+
+      final painterBefore = ContentLayerPainter(
+        view: view,
+        cache: contentCache,
+        document: doc,
+        filesVersion: vLoading,
+      );
+
+      final pngBytes = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      );
+      await tester.runAsync(() async {
+        files.completeRead(Uint8List.fromList(pngBytes));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+
+      expect(cache.isLoading('img-1'), isFalse);
+      expect(cache.image('img-1'), isNotNull);
+      expect(cache.version, greaterThan(vLoading));
+      final painterAfter = ContentLayerPainter(
+        view: view,
+        cache: contentCache,
+        document: doc,
+        filesVersion: cache.version,
+      );
+      expect(painterAfter.shouldRepaint(painterBefore), isTrue);
+    },
+  );
+
+  testWidgets(
+    'TextTools exposes Google Docs style decrease and increase buttons and touch long-press shows Paste/Select All',
+    (tester) async {
+      final sizes = <num>[];
+      final preferences = Preferences();
+      addTearDown(preferences.dispose);
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(),
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: Scaffold(
+              body: TextTools(
+                format: const <String, Object?>{'size': 16},
+                baseSize: 16,
+                settings: const PaperSettings(),
+                onToggle: (_) {},
+                onSize: sizes.add,
+                onColor: (_) {},
+                axis: Axis.horizontal,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('text-size-decrease')));
+      await tester.tap(find.byKey(const Key('text-size-increase')));
+      expect(sizes, [15, 17]);
+
+      final paper = PaperHandler(
+        noteId: 'touch-empty-menu',
+        document: NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': <Object>[],
+        }, schema: DocumentSchema('note-original', 1)),
+        autosave: _MemorySave(_BytesOnlyFiles()),
+      );
+      addTearDown(paper.dispose);
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(),
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: Scaffold(
+              body: PaperScreen(
+                handler: paper,
+                allowHandwriting: false,
+                compactMobileOptions: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final box = tester.renderObject<RenderBox>(find.byType(PaperScreen));
+      final center = box.localToGlobal(box.size.center(Offset.zero));
+      final touch = await tester.startGesture(
+        center,
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump(const Duration(milliseconds: 550));
+      await touch.up();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('selection-paste')), findsOneWidget);
+      expect(find.byKey(const Key('selection-select-all')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('mobile-options-screen')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mobile-opt-paste')), findsOneWidget);
+      expect(find.byKey(const Key('mobile-opt-select-all')), findsOneWidget);
+    },
+  );
+
+  test('DrawHandler recovers stylus after missed release and SelectionHandler keeps per-pointer forwarding', () {
+    expect(compareReleaseVersions('2.2.3', '2.2.2'), greaterThan(0));
+    expect(compareReleaseVersions('2.2.2+8', '2.2.2'), 0);
+
+    final paper = PaperHandler(
+      noteId: 'stylus-recovery',
+      document: NoteDocument.fromJson({
+        'page': {
+          'width': 1000,
+          'background': {'kind': 'blank'},
+        },
+        'items': <Object>[],
+      }, schema: DocumentSchema('note-original', 1)),
+      autosave: _MemorySave(_BytesOnlyFiles()),
+    );
+    paper.layoutView(const Size(800, 600));
+    final prefs = Preferences();
+    final draw = DrawHandler(paper: paper, preferences: prefs);
+    draw.setMode(SelectionTool.draw);
+    final sel = SelectionHandler(
+      paper: paper,
+      text: TextHandler(paper: paper, preferences: prefs),
+      draw: draw,
+      next: draw,
+    );
+    addTearDown(() {
+      sel.dispose();
+      draw.dispose();
+      prefs.dispose();
+      paper.dispose();
+    });
+
+    // Stylus stroke 1 starts, unrelated palm touch lifts during stroke, then stylus finishes cleanly.
+    sel.pointerDown(
+      const PointerDownEvent(
+        pointer: 10,
+        kind: PointerDeviceKind.stylus,
+        position: Offset(40, 40),
+      ),
+    );
+    expect(draw.isDrawing, isTrue);
+    sel.pointerMove(
+      const PointerMoveEvent(
+        pointer: 10,
+        kind: PointerDeviceKind.stylus,
+        position: Offset(80, 60),
+      ),
+    );
+    sel.pointerUp(
+      const PointerUpEvent(
+        pointer: 99,
+        kind: PointerDeviceKind.touch,
+        position: Offset(200, 200),
+      ),
+    );
+    sel.pointerMove(
+      const PointerMoveEvent(
+        pointer: 10,
+        kind: PointerDeviceKind.stylus,
+        position: Offset(120, 80),
+      ),
+    );
+    sel.pointerUp(
+      const PointerUpEvent(
+        pointer: 10,
+        kind: PointerDeviceKind.stylus,
+        position: Offset(120, 80),
+      ),
+    );
+    expect(draw.isDrawing, isFalse);
+    expect(paper.document.toJson()['items'], hasLength(1));
+
+    // Stylus stroke 2 starts WITHOUT a pointerUp from an orphaned pointer (e.g. X11 proximity loss),
+    // and stroke 3 recovers automatically instead of staying permanently dead.
+    draw.pointerDown(
+      const PointerDownEvent(
+        pointer: 11,
+        kind: PointerDeviceKind.stylus,
+        position: Offset(160, 160),
+      ),
+    );
+    draw.pointerMove(
+      const PointerMoveEvent(
+        pointer: 11,
+        kind: PointerDeviceKind.stylus,
+        position: Offset(200, 180),
+      ),
+    );
+    expect(draw.isDrawing, isTrue);
+
+    draw.pointerDown(
+      const PointerDownEvent(
+        pointer: 12,
+        kind: PointerDeviceKind.stylus,
+        position: Offset(240, 200),
+      ),
+    );
+    draw.pointerMove(
+      const PointerMoveEvent(
+        pointer: 12,
+        kind: PointerDeviceKind.stylus,
+        position: Offset(280, 220),
+      ),
+    );
+    draw.pointerUp(
+      const PointerUpEvent(
+        pointer: 12,
+        kind: PointerDeviceKind.stylus,
+        position: Offset(280, 220),
+      ),
+    );
+    expect(draw.isDrawing, isFalse);
+    expect(paper.document.toJson()['items'], hasLength(3));
+  });
+}
+
+final class _DelayedImageFiles implements EditorFiles {
+  final _completer = Completer<Uint8List?>();
+
+  void completeRead(Uint8List? bytes) {
+    if (!_completer.isCompleted) _completer.complete(bytes);
+  }
+
+  @override
+  Future<LocalAttachment?> attachment(String id) async => LocalAttachment(
+    id: id,
+    name: 'photo.png',
+    type: 'image/png',
+    size: 68,
+    path: '',
+  );
+
+  @override
+  Future<Uint8List?> readAttachment(String id) => _completer.future;
+
+  @override
+  Future<void> discardAttachment(String id) async {}
+
+  @override
+  Future<LocalAttachment> importBytes(
+    Uint8List bytes, {
+    required String name,
+    required String type,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<LocalAttachment> importFile(
+    String sourcePath, {
+    required String type,
+  }) => throw UnimplementedError();
 }
 
 final class _BytesOnlyFiles implements EditorFiles {
