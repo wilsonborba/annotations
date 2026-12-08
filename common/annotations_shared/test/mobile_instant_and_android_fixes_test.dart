@@ -843,6 +843,17 @@ void main() {
       expect(find.byKey(const Key('mobile-options-page')), findsOneWidget);
       expect(find.text('Toolbar and page options'), findsOneWidget);
       expect(find.byKey(const Key('new-project-name')), findsNothing);
+      // Undo and Redo are not under an "Add" heading.
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('mobile-opt-undo')),
+          matching: find.byWidgetPredicate(
+            (widget) => widget.runtimeType.toString() == '_SectionCard',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Edit'), findsOneWidget);
     });
 
     testWidgets('a quiz that cannot start says why on a visible panel', (
