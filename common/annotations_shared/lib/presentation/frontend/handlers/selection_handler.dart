@@ -164,6 +164,10 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
   ResizeAnchor _anchor = ResizeAnchor.topLeft;
   EditDecision? _last;
   Offset _moved = Offset.zero;
+
+  /// Whether the drag puts a wrapped task card over another object
+  /// (annotations#72): a rejection that the stored frames do not show.
+  bool _coversTaskCard = false;
   final List<Offset> _lasso = [];
   Timer? _flash;
 
@@ -371,9 +375,11 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
         _last = _rules.move(_document, _ids, d.dx, d.dy);
         final (qx, qy) = _rules.moveDelta(_document, _ids, d.dx, d.dy);
         final shift = Offset(qx.toDouble(), qy.toDouble());
+        _coversTaskCard =
+            _last!.accepted && paper.moveCoversWrappedTaskCard(_ids, qx, qy);
         proposal.value = SelectionProposal([
           for (final f in _frames) f.shift(shift),
-        ], valid: _last!.accepted);
+        ], valid: _last!.accepted && !_coversTaskCard);
       case _Press.handle:
         _resizeTo(page);
       case _Press.empty:
@@ -577,6 +583,7 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
     _ids = const [];
     _frames = const [];
     _last = null;
+    _coversTaskCard = false;
     band.value = null;
     if (!keepProposal) proposal.value = null;
     paper.holding = false;
@@ -588,7 +595,7 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
       case _Press.unit:
         final d = _moved;
         final ids = _ids;
-        if (_last?.accepted ?? false) {
+        if ((_last?.accepted ?? false) && !_coversTaskCard) {
           proposal.value = null;
           paper.apply(
             HistoryCommand(CommandKind.move),
@@ -862,6 +869,10 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
         : paper.settings.nudgeCells;
     final step = (cells * EditorGrid.cell).toDouble();
     final ids = selection.ids.toList();
+    if (paper.moveCoversWrappedTaskCard(ids, x * step, y * step)) {
+      _rejected(null);
+      return;
+    }
     final d = paper.apply(
       HistoryCommand(CommandKind.move),
       (rules, document) => rules.move(document, ids, x * step, y * step),
