@@ -1,3 +1,12 @@
+## [2.2.4] - 2026-12-08
+
+### 🐛 Bug Fixes
+
+- *(transcription)* Allow opening transcription and content jobs on unsynced signed-in notes (`note.accountId == null`), surface autosave failures cleanly, and send `transcription_run_id` when syncing transcribed Typed notes
+- *(linux)* Bundle resolved `libonnxruntime.so` with Linux desktop bundles so local handwriting OCR runs without external libraries
+- *(reports)* Pass installed owner identity for unsynced notes, fall back to guest showcase for public report embeds, filter unreadable datasets from search picker, and hydrate snapshot `visualTemplate` bindings
+- *(tasks)* Support loading and exporting task and quiz cards on signed-in unsynced local notes
+
 ## [2.2.3] - 2026-12-08
 
 ### 🐛 Bug Fixes
