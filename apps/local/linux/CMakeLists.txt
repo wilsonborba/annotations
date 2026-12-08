@@ -150,6 +150,23 @@ install(FILES "${KRILLA_SO_PATH}" "${OCR_SO_PATH}"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
+find_file(ONNXRUNTIME_LIB_PATH
+  NAMES libonnxruntime.so
+  PATHS
+    "/usr/lib/x86_64-linux-gnu"
+    "/usr/lib/aarch64-linux-gnu"
+    "/usr/local/lib"
+    "/usr/lib"
+  NO_DEFAULT_PATH
+)
+if(ONNXRUNTIME_LIB_PATH)
+  get_filename_component(ONNXRUNTIME_REAL_PATH "${ONNXRUNTIME_LIB_PATH}" REALPATH)
+  install(FILES "${ONNXRUNTIME_REAL_PATH}"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+    RENAME "libonnxruntime.so"
+    COMPONENT Runtime)
+endif()
+
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"
