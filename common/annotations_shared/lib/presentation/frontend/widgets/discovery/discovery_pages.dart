@@ -624,7 +624,17 @@ class _ReaderPageState extends State<ReaderPage> {
           readablePublicDocument(doc),
           schema: schema,
         ),
-        autosave: NoteAutosave(const ReadOnlyNoteStore()),
+        autosave: NoteAutosave(
+          ReadOnlyNoteStore(
+            media: PublishedNoteMedia(
+              AppScope.of(context).service.api,
+              noteId: note.noteId,
+              view: note.activeView == NoteViewMode.typed
+                  ? 'typed'
+                  : 'original',
+            ),
+          ),
+        ),
       );
     }
     return note;

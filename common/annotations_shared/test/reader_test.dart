@@ -113,6 +113,9 @@ class FakeApi {
   bool authorLookupFails = false;
   List<String> views = const ['original', 'typed'];
 
+  /// annotations#71: the Original also holds a published image.
+  bool withImage = false;
+
   http.Response json(Object body, [int status = 200]) =>
       http.Response(jsonEncode(body), status);
 
@@ -158,7 +161,23 @@ class FakeApi {
               {
                 'representation': 'original',
                 'schema_version': 1,
-                'document': original,
+                'document': withImage
+                    ? {
+                        ...original,
+                        'items': [
+                          ...original['items'] as List,
+                          {
+                            'id': 'i1',
+                            'kind': 'image',
+                            'x': 500,
+                            'y': 60,
+                            'width': 40,
+                            'height': 40,
+                            'file_id': 'img1',
+                          },
+                        ],
+                      }
+                    : original,
               },
             if (view != 'original' && views.contains('typed'))
               {
@@ -168,6 +187,19 @@ class FakeApi {
               },
           ],
         });
+      }
+      if (p.length == 2 && p[0] == 'media') {
+        if (p[1] != 'img1' || q['note_id'] != 'n1') {
+          return json({'error': 'not_found'}, 404);
+        }
+        return http.Response.bytes(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQ'
+            'DwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          ),
+          200,
+          headers: {'content-type': 'image/png'},
+        );
       }
       if (p.length == 2 && p[0] == 'authors') {
         if (p[1] == 'missing' || authorLookupFails) {
@@ -652,6 +684,35 @@ void main() {
         find.byKey(const Key('reader-original')),
         matchesGoldenFile('goldens/reader_original.png'),
       );
+    });
+
+    testWidgets('Original shows published images from the media route', (
+      tester,
+    ) async {
+      // annotations#71: the reader reads published files from
+      // GET /media/{file_id}?note_id=&view=, not from a device store.
+      final api = FakeApi()
+        ..views = ['original']
+        ..withImage = true;
+      await open(tester, api, '/v1/notes/n1');
+      final handler = tester
+          .widget<NoteReader>(find.byKey(const Key('reader-original')))
+          .handler;
+      await tester.runAsync(() async {
+        for (var i = 0; i < 40 && handler.files.image('img1') == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+      });
+      await tester.pump();
+      final media = api.requests.where((u) => u.path == '/media/img1');
+      expect(media, hasLength(1));
+      expect(media.single.queryParameters, {
+        'note_id': 'n1',
+        'view': 'original',
+      });
+      expect(handler.files.image('img1'), isNotNull);
+      expect(handler.files.info('img1')?.type, 'image/png');
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets(
