@@ -40,6 +40,7 @@ class AppReleaseApiAdapter {
         endpoint: '/downloads/linux-x64',
         downloadPath: '/downloads/linux-x64/tar.gz',
         extension: '.tar.gz',
+        installCommand: LandingSettings.linuxInstallCommand,
       ),
     ]);
     return AppReleaseCatalog({
@@ -52,6 +53,7 @@ class AppReleaseApiAdapter {
     required String endpoint,
     required String downloadPath,
     required String extension,
+    String? installCommand,
   }) async {
     try {
       final metadata = await api.request(endpoint);
@@ -96,6 +98,7 @@ class AppReleaseApiAdapter {
         release: PlatformRelease(
           version: version,
           checksum: sha256,
+          installCommand: installCommand,
           filename: filename,
           sizeBytes: sizeBytes,
           downloadUrl: uri,

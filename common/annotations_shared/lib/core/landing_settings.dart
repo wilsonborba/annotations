@@ -90,6 +90,10 @@ abstract final class LandingSettings {
   static const releasesPage =
       'https://github.com/wilsonborba/annotations/releases';
 
+  /// Copyable terminal installer command for Linux (mirrors Cortex landing).
+  static const linuxInstallCommand =
+      'curl -fsSL https://annotations.asodya.com/install.sh | bash';
+
   /// The public source: the copy command of the Download page.
   static const cloneCommand =
       'git clone https://github.com/wilsonborba/annotations.git';

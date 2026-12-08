@@ -916,8 +916,18 @@ void main() {
     });
 
     testWidgets(
-      'public Android and Linux metadata enable their artifact links',
+      'public Android and Linux metadata enable Android link and Linux install command',
       (tester) async {
+        final copied = <String>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied.add((call.arguments as Map)['text'] as String);
+            }
+            return null;
+          },
+        );
         final requests = <String>[];
         final service = fixtureService(
           releaseHandler: (request) async {
@@ -972,10 +982,15 @@ void main() {
               .onPressed,
           isNotNull,
         );
-        expect(
-          find.text('Version 2.4.0 · annotations-linux-x64.tar.gz'),
-          findsOneWidget,
+        expect(find.text('Version 2.4.0'), findsOneWidget);
+        expect(find.textContaining('annotations-linux-x64.tar.gz'), findsNothing);
+        expect(find.text(LandingSettings.linuxInstallCommand), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const Key('install-linux-action')),
         );
+        await tester.tap(find.byKey(const Key('install-linux-action')));
+        await tester.pumpAndSettle();
+        expect(copied, [LandingSettings.linuxInstallCommand]);
         expect(
           tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
           'The macOS app build is deferred for this release.',

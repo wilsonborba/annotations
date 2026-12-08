@@ -66,6 +66,7 @@ void main() {
         'https://api.example/apps/annotations/v1/downloads/android/apk',
       );
       expect(android.release?.filename, 'annotations-2.4.0.apk');
+      expect(android.release?.installCommand, isNull);
       expect(android.release?.sizeBytes, 4096);
       expect(android.release?.checksum, 'a' * 64);
       expect(
@@ -73,6 +74,7 @@ void main() {
         isFalse,
       );
       expect(linux.status, AppReleaseStatus.available);
+      expect(linux.release?.installCommand, LandingSettings.linuxInstallCommand);
       expect(
         linux.release?.downloadUrl?.path,
         '/apps/annotations/v1/downloads/linux-x64/tar.gz',
