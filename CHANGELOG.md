@@ -1,3 +1,9 @@
+## [2.2.1] - 2026-12-08
+
+### 🐛 Bug Fixes
+
+- *(landing)* Replace the Linux archive download button and filename on Landing and Download pages with the copyable `curl -fsSL https://annotations.asodya.com/install.sh | bash` command and `Copy command` action
+
 ## [2.2.0] - 2026-12-07
 
 ### 🚀 Features
