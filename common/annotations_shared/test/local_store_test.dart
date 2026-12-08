@@ -463,12 +463,19 @@ void main() {
   test('schema steps run once and a newer store is not opened', () async {
     await store.close();
     final db = sqlite3.open('${root.path}/notes.sqlite3');
-    // Version 7 stores the public Typed study source reference introduced by
-    // Notes61; keep this explicit so adding a migration updates this contract.
-    expect(db.userVersion, 7);
+    // Version 8 keeps the server file of each uploaded attachment
+    // (annotations#71); keep this explicit so adding a migration updates this
+    // contract.
+    expect(db.userVersion, 8);
     expect(
       db.select('PRAGMA table_info(notes)').map((row) => row['name']),
       contains('study_source'),
+    );
+    expect(
+      db
+          .select('PRAGMA table_info(attachment_server_files)')
+          .map((row) => row['name']),
+      containsAll(['attachment_id', 'account_id', 'server_file_id']),
     );
     expect(db.select('PRAGMA journal_mode').first.values.first, 'wal');
     db.userVersion = 99;
@@ -478,7 +485,7 @@ void main() {
       storeError('newer_store'),
     );
     final again = sqlite3.open('${root.path}/notes.sqlite3')
-      ..userVersion = 7
+      ..userVersion = 8
       ..close();
     expect(again, isNotNull);
     store = await SqliteNoteStore.open(root.path);

@@ -458,6 +458,37 @@ const strings = <String, List<String>>{
   'delete': ['Delete', 'Apagar', 'ลบ'],
   'stateWorking': ['Working...', 'Em andamento...', 'กำลังทำงาน...'],
   'stateFailed': ['Failed', 'Falhou', 'ไม่สำเร็จ'],
+  'statePublished': ['Published', 'Publicada', 'เผยแพร่แล้ว'],
+  'cloudOffline': [
+    'No connection to the server. Check the internet and try again.',
+    'Sem conexão com o servidor. Verifique a internet e tente novamente.',
+    'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองอีกครั้ง',
+  ],
+  'cloudSignInAgain': [
+    'Your session ended. Sign in again, then try again.',
+    'Sua sessão terminou. Entre novamente e tente de novo.',
+    'เซสชันสิ้นสุดแล้ว ลงชื่อเข้าใช้อีกครั้งแล้วลองใหม่',
+  ],
+  'cloudTooLarge': [
+    'A file in this note is too large to sync.',
+    'Um arquivo desta nota é grande demais para sincronizar.',
+    'ไฟล์ในโน้ตนี้ใหญ่เกินกว่าจะซิงก์ได้',
+  ],
+  'cloudUnavailable': [
+    'The server is not available now. Try again later.',
+    'O servidor não está disponível agora. Tente mais tarde.',
+    'เซิร์ฟเวอร์ไม่พร้อมใช้งานในขณะนี้ ลองอีกครั้งภายหลัง',
+  ],
+  'cloudRefused': [
+    'The server did not accept this action',
+    'O servidor não aceitou esta ação',
+    'เซิร์ฟเวอร์ไม่ยอมรับการดำเนินการนี้',
+  ],
+  'cloudFailed': [
+    'The action did not finish. Try again.',
+    'A ação não terminou. Tente novamente.',
+    'การดำเนินการไม่สำเร็จ ลองอีกครั้ง',
+  ],
   'installedSignInText': [
     'Sign in to sync and publish your notes. The login opens in your browser.',
     'Entre para sincronizar e publicar suas anotações. O login abre no navegador.',

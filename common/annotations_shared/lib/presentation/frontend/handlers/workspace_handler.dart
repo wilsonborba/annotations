@@ -33,6 +33,9 @@ class WorkspaceHandler extends ChangeNotifier {
   /// Publication revisions of the notes published here, by note id.
   final published = <String, int>{};
 
+  /// Receives why a cloud action failed, so the page can say it.
+  void Function(({String key, String? detail}) failure)? onFailure;
+
   bool get canSync =>
       account?.signedIn == true && sync != null && account!.userId.isNotEmpty;
   final Future<String?> Function(String name) _saveLocation;
@@ -166,8 +169,9 @@ class WorkspaceHandler extends ChangeNotifier {
     notifyListeners();
     try {
       await action();
-    } catch (_) {
+    } catch (error) {
       failed[id] = () => _cloud(id, action);
+      onFailure?.call(describeCloudFailure(error));
     } finally {
       busy.remove(id);
       await load();
