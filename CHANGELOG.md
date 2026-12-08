@@ -1,3 +1,12 @@
+## [2.2.6] - 2026-12-08
+
+### 🐛 Bug Fixes
+
+- *(sync)* Upload the images and files of a note before its first sync and send their server ids, so sync and publish no longer fail with 422 on Linux and Android; each file uploads once per account and a lost server file uploads again
+- *(sync)* Map server files back to local files in a conflict copy and download the files this device does not hold
+- *(workspace)* Show Published next to the sync state, give Unpublish an icon, and say why a sync or publish failed
+- *(reader)* Show the images of a published note from the public media route instead of a grey placeholder
+
 ## [2.2.5] - 2026-12-08
 
 ### 🐛 Bug Fixes
