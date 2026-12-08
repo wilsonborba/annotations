@@ -651,7 +651,7 @@ class NoteSyncService {
         'representation': 'typed',
         'schema_version': typed.schema.version,
         'document': typed.document.toJson(),
-        'source_revision_id': source.serverOriginalRevisionId,
+        'transcription_run_id': runId,
       },
       compress: true,
     );

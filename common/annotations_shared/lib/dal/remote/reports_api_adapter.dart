@@ -183,6 +183,31 @@ final class ReportsApiAdapter {
     headers: session.headers,
   );
 
+  /// Public guest showcase view of a report. Gated cards are returned as
+  /// skeletons (`can_view == false`).
+  Future<Map<String, dynamic>> showcaseViewJson(
+    ReportsCardReference reference, {
+    String language = 'en',
+  }) => api.request(
+    reference.showcaseViewPath,
+    query: {'lang': language},
+  );
+
+  /// Public guest showcase rows of one card (`401` if gated, `404` if hidden).
+  Future<Map<String, dynamic>> showcaseCardJson(
+    ReportsCardReference reference, {
+    String language = 'en',
+    int offset = 0,
+    int limit = 5000,
+  }) => api.request(
+    reference.showcaseCardPath,
+    query: {
+      'lang': language,
+      'offset': '$offset',
+      'limit': '${limit.clamp(1, 5000)}',
+    },
+  );
+
   Future<Map<String, dynamic>> viewerEmbed(
     ReportsViewerSession session,
     ReportsCardReference reference, {

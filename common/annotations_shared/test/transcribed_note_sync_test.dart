@@ -101,7 +101,7 @@ void main() {
       'representation': 'typed',
       'schema_version': 1,
       'document': typed.document.toJson(),
-      'source_revision_id': 'orig-rev-1',
+      'transcription_run_id': 'run-1',
     });
     expect(
       requests.any((request) => request.path.endsWith('/publication')),
