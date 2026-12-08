@@ -63,7 +63,7 @@ class MobilePaperOptionsPage extends StatelessWidget {
     return Scaffold(
       key: const Key('mobile-options-page'),
       appBar: AppBar(
-        title: Text(context.tr('roomOptions')),
+        title: Text(context.tr('toolbarAndPageOptions')),
         leading: IconButton(
           key: const Key('mobile-options-close'),
           tooltip: context.tr('close'),
@@ -93,9 +93,8 @@ class MobilePaperOptionsPage extends StatelessWidget {
               ],
               if (!typedOnly && (allowHandwriting || paper.hasHistory)) ...[
                 _SectionCard(
-                  title: context.tr(
-                    allowHandwriting ? 'editMode' : 'addMenu',
-                  ),
+                  // Without handwriting this card holds only Undo and Redo.
+                  title: context.tr(allowHandwriting ? 'editMode' : 'edit'),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -427,10 +426,7 @@ class MobilePaperOptionsPage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              Text(
-                '',
-                style: TextStyle(color: c.textSecondary, fontSize: 1),
-              ),
+              Text('', style: TextStyle(color: c.textSecondary, fontSize: 1)),
             ],
           ),
         ),
