@@ -29,19 +29,28 @@ Future<TranscriptionReviewAccess?> openDeviceTranscriptionAccess({
     store: DirectoryModelArtifactStore(Directory('${baseDir.path}/models')),
     sessionProvider: sessionProvider,
   );
+  final pendingResults = FilePendingTranscriptionResults(
+    File('${baseDir.path}/pending_results.json'),
+  );
+  final pendingFeedback = FilePendingTranscriptionFeedbackStore(
+    File('${baseDir.path}/pending_feedback.json'),
+  );
   final runs = TranscriptionRunService(
     api: transcriptionApi,
-    pendingResults: FilePendingTranscriptionResults(
-      File('${baseDir.path}/pending_results.json'),
-    ),
-    pendingFeedback: FilePendingTranscriptionFeedbackStore(
-      File('${baseDir.path}/pending_feedback.json'),
-    ),
+    pendingResults: pendingResults,
+    pendingFeedback: pendingFeedback,
     sessionProvider: sessionProvider,
   );
   final drafts = TranscriptionDraftService(
     persistenceFile: File('${baseDir.path}/drafts.json'),
   );
+  // Work saved by earlier builds is bound to the integer gateway id; the
+  // account check moves it to the user UUID.
+  installed.ownerRebinds.addAll([
+    pendingResults.rebindAccount,
+    pendingFeedback.rebindAccount,
+    drafts.rebindAccount,
+  ]);
   final workflow = TranscriptionWorkflowService(
     downloads: downloads,
     runs: runs,

@@ -37,7 +37,9 @@ class WorkspaceHandler extends ChangeNotifier {
   void Function(({String key, String? detail}) failure)? onFailure;
 
   bool get canSync =>
-      account?.signedIn == true && sync != null && account!.userId.isNotEmpty;
+      account?.signedIn == true &&
+      sync != null &&
+      account!.userUuidId.isNotEmpty;
   final Future<String?> Function(String name) _saveLocation;
   final Future<String?> Function() _openBackup;
 
@@ -181,7 +183,7 @@ class WorkspaceHandler extends ChangeNotifier {
   /// Sends the note to the private cloud (explicit, never automatic).
   Future<void> syncNote(LocalNote note) => _cloud(note.id, () {
     _requireLiveAccount();
-    return sync!.syncNote(note, accountId: account!.userId);
+    return sync!.syncNote(note, accountId: account!.userUuidId);
   });
 
   /// Restricted embeds that need the warning before publication.
@@ -195,11 +197,11 @@ class WorkspaceHandler extends ChangeNotifier {
     _requireLiveAccount();
     final publication = await sync!.publicationState(
       note,
-      accountId: account!.userId,
+      accountId: account!.userUuidId,
     );
     final result = await sync!.publishNote(
       note,
-      accountId: account!.userId,
+      accountId: account!.userUuidId,
       representation: representation,
       publicationRevision: publication?.revision ?? 0,
       allowRestrictedEmbeds: allowRestricted,
@@ -214,14 +216,14 @@ class WorkspaceHandler extends ChangeNotifier {
     _requireLiveAccount();
     final publication = await sync!.publicationState(
       note,
-      accountId: account!.userId,
+      accountId: account!.userUuidId,
     );
     if (publication?.published != true) {
       throw StateError('Note is not published');
     }
     await sync!.unpublishNote(
       note.id,
-      accountId: account!.userId,
+      accountId: account!.userUuidId,
       publicationRevision: publication!.revision,
     );
     published.remove(note.id);
@@ -230,7 +232,7 @@ class WorkspaceHandler extends ChangeNotifier {
   /// Deletes the cloud copy; the device copy stays, unbound (D1.4).
   Future<void> deleteEverywhere(LocalNote note) => _cloud(note.id, () {
     _requireLiveAccount();
-    return sync!.deleteCloudNote(note.id, accountId: account!.userId);
+    return sync!.deleteCloudNote(note.id, accountId: account!.userUuidId);
   });
 
   /// Puts the note in a project; [newName] creates the project first.

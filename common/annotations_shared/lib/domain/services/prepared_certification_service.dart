@@ -310,7 +310,7 @@ final class PreparedCertificationService {
     required String studyId,
   }) =>
       ownerId.trim().isNotEmpty &&
-      session.verifiedUserId == ownerId &&
+      session.verifiedUserUuidId == ownerId &&
       note.accountId == ownerId &&
       serverNoteId.trim().isNotEmpty &&
       note.serverNoteId == serverNoteId &&

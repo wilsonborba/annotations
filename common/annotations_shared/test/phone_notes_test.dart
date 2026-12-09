@@ -238,7 +238,7 @@ void main() {
       api: ReportsApiAdapter(
         client: MockClient((request) async {
           if (request.url.path.endsWith('/me')) {
-            return http.Response(jsonEncode({'user_id': 'owner-1'}), 200);
+            return http.Response(jsonEncode({'user_uuid_id': 'owner-1'}), 200);
           }
           if (request.url.path.contains('/reports/monthly')) {
             reportViewRequests++;
@@ -328,7 +328,7 @@ void main() {
       api: ReportsApiAdapter(
         client: MockClient((request) async {
           if (request.url.path.endsWith('/me')) {
-            return http.Response(jsonEncode({'user_id': 'owner-1'}), 200);
+            return http.Response(jsonEncode({'user_uuid_id': 'owner-1'}), 200);
           }
           if (request.url.path.contains('/reports/monthly')) {
             reportViewRequests++;
@@ -546,7 +546,7 @@ void main() {
         client: MockClient((request) async {
           paths.add(request.url.path);
           if (request.url.path.endsWith('/me')) {
-            return http.Response(jsonEncode({'user_id': 'owner-1'}), 200);
+            return http.Response(jsonEncode({'user_uuid_id': 'owner-1'}), 200);
           }
           if (request.url.path.endsWith('/reports/old-report')) {
             if (!oldRequestStarted.isCompleted) oldRequestStarted.complete();
