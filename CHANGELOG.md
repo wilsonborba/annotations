@@ -1,3 +1,11 @@
+## [2.2.17] - 2026-12-10
+
+### 🐛 Bug Fixes
+
+- *(android)* **Open** on a file, PDF or picture card opens the file in an app of the device. Android opens it in its default app, or shows **Open with** with **Just once** and **Always**. Before, Open did nothing on Android, because the app sent a file link that Android refuses (#89)
+- *(android)* When no app on the device opens the file, the app shows "No app on this device opens this card." (#89)
+- *(reader)* In the read-only reader, a tap on a picture opens it, like a tap on a file card (#89)
+
 ## [2.2.16] - 2026-12-09
 
 ### 🐛 Bug Fixes
