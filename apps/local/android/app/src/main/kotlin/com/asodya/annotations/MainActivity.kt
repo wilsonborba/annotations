@@ -1,14 +1,18 @@
 package com.asodya.annotations
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
@@ -20,6 +24,7 @@ import javax.crypto.spec.GCMParameterSpec
 class MainActivity : FlutterActivity() {
   private val channelName = "com.asodya.annotations/secure_storage"
   private val exportChannelName = "com.asodya.annotations/export"
+  private val openFileChannelName = "com.asodya.annotations/open_file"
   private val exportRequestCode = 0xA412
   @Volatile private var pendingExport: PendingExport? = null
   private val keyAlias = "com.asodya.annotations.session_key"
@@ -45,6 +50,13 @@ class MainActivity : FlutterActivity() {
           "saveExport" -> beginExport(call, result)
           "commitExport" -> commitExport(call, result)
           "cancelExport" -> cancelExport(call, result)
+          else -> result.notImplemented()
+        }
+      }
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, openFileChannelName)
+      .setMethodCallHandler { call, result ->
+        when (call.method) {
+          "openFile" -> openFile(call, result)
           else -> result.notImplemented()
         }
       }
@@ -115,6 +127,46 @@ class MainActivity : FlutterActivity() {
           result.error("KEYSTORE_ERROR", e.message, null)
         }
       }
+  }
+
+  /**
+   * Opens the shared copy of a stored file with Android's standard open
+   * request (annotations#89). Android offers the apps that open the file
+   * type, or opens the app that the user chose to use always. False when no
+   * app opens it.
+   */
+  private fun openFile(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
+    val path = call.argument<String>("path")
+    if (path.isNullOrBlank()) {
+      result.error("INVALID_ARGS", "Missing file path", null)
+      return
+    }
+    val shared = File(cacheDir, "open_files").canonicalFile
+    val file = File(path).canonicalFile
+    if (file.parentFile != shared || !file.isFile) {
+      result.error("INVALID_PATH", "Only the shared copy opens", null)
+      return
+    }
+    val given = call.argument<String>("mime_type")?.trim()?.lowercase()
+    val type = given?.takeIf { it.contains('/') && it != "application/octet-stream" }
+      ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
+      ?: "*/*"
+    val uri = try {
+      FileProvider.getUriForFile(this, "$packageName.open_files", file)
+    } catch (e: IllegalArgumentException) {
+      result.error("INVALID_PATH", e.message, null)
+      return
+    }
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+      setDataAndType(uri, type)
+      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    try {
+      startActivity(intent)
+      result.success(true)
+    } catch (_: ActivityNotFoundException) {
+      result.success(false)
+    }
   }
 
   private fun beginExport(call: io.flutter.plugin.common.MethodCall, result: MethodChannel.Result) {
