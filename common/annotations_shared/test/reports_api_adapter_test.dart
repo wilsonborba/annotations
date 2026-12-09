@@ -24,7 +24,7 @@ void main() {
             expect(request.method, 'GET');
             return http.Response(
               jsonEncode({
-                'user_id': 'trusted-user',
+                'user_uuid_id': 'trusted-user',
                 'role': 'viewer',
                 'is_super_admin': false,
                 'admin_projects': [],
@@ -76,7 +76,7 @@ void main() {
 
         final session = await api.viewerSession();
 
-        expect(session.userId, 'trusted-user');
+        expect(session.userUuidId, 'trusted-user');
         final result = await api.searchReports(
           session,
           project: 'public',
@@ -115,7 +115,10 @@ void main() {
         final client = MockClient((request) async {
           requests.add(request);
           if (request.url.path == '/apps/reports/v1/me') {
-            return http.Response(jsonEncode({'user_id': 'trusted-user'}), 200);
+            return http.Response(
+              jsonEncode({'user_uuid_id': 'trusted-user'}),
+              200,
+            );
           }
           expect(
             request.url.path,
@@ -205,7 +208,10 @@ void main() {
         var posted = false;
         final client = MockClient((request) async {
           if (request.url.path == '/apps/reports/v1/me') {
-            return http.Response(jsonEncode({'user_id': 'trusted-user'}), 200);
+            return http.Response(
+              jsonEncode({'user_uuid_id': 'trusted-user'}),
+              200,
+            );
           }
           expect(request.method, 'POST');
           expect(
@@ -381,7 +387,7 @@ void main() {
         client: MockClient((request) async {
           paths.add(request.url.path);
           if (request.url.path.endsWith('/me')) {
-            return http.Response(jsonEncode({'user_id': 'reader'}), 200);
+            return http.Response(jsonEncode({'user_uuid_id': 'reader'}), 200);
           }
           if (request.url.path.endsWith('/reports/sales')) {
             return http.Response(
@@ -480,7 +486,7 @@ void main() {
               throw http.ClientException('offline', request.url);
             }
             if (request.url.path.endsWith('/me')) {
-              return http.Response(jsonEncode({'user_id': 'reader'}), 200);
+              return http.Response(jsonEncode({'user_uuid_id': 'reader'}), 200);
             }
             if (request.url.path.endsWith('/reports/sales')) {
               return http.Response(
@@ -683,7 +689,10 @@ void main() {
           api: ReportsApiAdapter(
             client: MockClient((request) async {
               if (request.url.path.endsWith('/me')) {
-                return http.Response(jsonEncode({'user_id': 'reader'}), 200);
+                return http.Response(
+                  jsonEncode({'user_uuid_id': 'reader'}),
+                  200,
+                );
               }
               if (request.url.path.endsWith('/reports/sales')) {
                 return http.Response(
@@ -752,7 +761,7 @@ void main() {
           client: MockClient((request) async {
             paths.add(request.url.path);
             if (request.url.path.endsWith('/me')) {
-              return http.Response(jsonEncode({'user_id': 'reader'}), 200);
+              return http.Response(jsonEncode({'user_uuid_id': 'reader'}), 200);
             }
             expect(
               request.url.path,
@@ -827,7 +836,7 @@ void main() {
           client: MockClient((request) async {
             paths.add(request.url.path);
             if (request.url.path.endsWith('/me')) {
-              return http.Response(jsonEncode({'user_id': 'reader'}), 200);
+              return http.Response(jsonEncode({'user_uuid_id': 'reader'}), 200);
             }
             return http.Response(
               jsonEncode({
@@ -879,7 +888,7 @@ void main() {
         client: MockClient((request) async {
           paths.add(request.url.path);
           if (request.url.path.endsWith('/me')) {
-            return http.Response(jsonEncode({'user_id': 'reader'}), 200);
+            return http.Response(jsonEncode({'user_uuid_id': 'reader'}), 200);
           }
           expect(request.method, 'POST');
           expect(request.url.path, '/apps/reports/v1/me/projects/public/items');
@@ -942,7 +951,10 @@ void main() {
           api: ReportsApiAdapter(
             client: MockClient((request) async {
               if (request.url.path.endsWith('/me')) {
-                return http.Response(jsonEncode({'user_id': 'reader'}), 200);
+                return http.Response(
+                  jsonEncode({'user_uuid_id': 'reader'}),
+                  200,
+                );
               }
               return http.Response(
                 jsonEncode({
@@ -988,7 +1000,7 @@ void main() {
         final api = ReportsApiAdapter(
           client: MockClient((request) async {
             if (request.url.path.endsWith('/me')) {
-              return http.Response(jsonEncode({'user_id': 'reader'}), 200);
+              return http.Response(jsonEncode({'user_uuid_id': 'reader'}), 200);
             }
             if (offline) return http.Response('{"error":"offline"}', 503);
             if (request.url.path.endsWith('/reports/sales')) {
@@ -1081,7 +1093,10 @@ void main() {
           api: ReportsApiAdapter(
             client: MockClient((request) async {
               if (request.url.path.endsWith('/me')) {
-                return http.Response(jsonEncode({'user_id': 'reader-a'}), 200);
+                return http.Response(
+                  jsonEncode({'user_uuid_id': 'reader-a'}),
+                  200,
+                );
               }
               if (request.url.path.endsWith('/reports/sales')) {
                 return http.Response(
@@ -1159,7 +1174,9 @@ void main() {
             if (request.url.path.endsWith('/me')) {
               meCalls++;
               return http.Response(
-                jsonEncode({'user_id': meCalls == 1 ? 'reader-a' : 'reader-b'}),
+                jsonEncode({
+                  'user_uuid_id': meCalls == 1 ? 'reader-a' : 'reader-b',
+                }),
                 200,
               );
             }
@@ -1386,7 +1403,10 @@ void main() {
           api: ReportsApiAdapter(
             client: MockClient((request) async {
               if (request.url.path == '/apps/reports/v1/me') {
-                return http.Response(jsonEncode({'user_id': 'reader-1'}), 200);
+                return http.Response(
+                  jsonEncode({'user_uuid_id': 'reader-1'}),
+                  200,
+                );
               }
               if (request.url.path ==
                   '/apps/reports/v1/projects/public/reports/sales/cards/monthly/snapshots/snap-v/content') {

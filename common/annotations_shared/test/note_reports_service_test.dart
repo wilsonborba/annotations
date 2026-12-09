@@ -70,7 +70,7 @@ void main() {
         session: const NativeSession(
           sessionId: 'session',
           csrfToken: 'csrf',
-          verifiedUserId: 'owner-1',
+          verifiedUserUuidId: 'owner-1',
         ),
       );
 
@@ -125,7 +125,7 @@ void main() {
         session: const NativeSession(
           sessionId: 'session',
           csrfToken: 'csrf',
-          verifiedUserId: 'owner-1',
+          verifiedUserUuidId: 'owner-1',
         ),
       );
       await expectLater(

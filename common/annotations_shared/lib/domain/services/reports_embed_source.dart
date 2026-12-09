@@ -510,7 +510,7 @@ final class ReportsEmbedSource {
           : (live?.cacheable ?? true);
       if (shouldCache) {
         try {
-          await cache.write(session.userId, logicalKey, {
+          await cache.write(session.userUuidId, logicalKey, {
             'cached_at': cachedAt.toIso8601String(),
             'mode': mode,
             'snapshot_id': mode == 'snapshot' ? snapshotId : null,
@@ -534,9 +534,9 @@ final class ReportsEmbedSource {
         return _state(ReportsEmbedState.signInRequired, reference);
       }
       if (error.status == 403 || error.status == 404) {
-        final userId = _activeUserId;
-        if (userId != null) {
-          await cache.remove(userId, logicalKey);
+        final userUuidId = _activeUserId;
+        if (userUuidId != null) {
+          await cache.remove(userUuidId, logicalKey);
         }
         return _state(
           error.status == 403
@@ -562,15 +562,15 @@ final class ReportsEmbedSource {
       await clearRestrictedCache();
       return _state(ReportsEmbedState.signInRequired, reference);
     } on ReportsAccessException {
-      final userId = _activeUserId;
-      if (userId != null) {
-        await cache.remove(userId, logicalKey);
+      final userUuidId = _activeUserId;
+      if (userUuidId != null) {
+        await cache.remove(userUuidId, logicalKey);
       }
       return _state(ReportsEmbedState.restricted, reference);
     } on ReportsChangingDatasetException {
-      final userId = _activeUserId;
-      if (userId != null) {
-        await cache.remove(userId, logicalKey);
+      final userUuidId = _activeUserId;
+      if (userUuidId != null) {
+        await cache.remove(userUuidId, logicalKey);
       }
       return _state(ReportsEmbedState.unavailable, reference);
     } on http.ClientException {
@@ -871,10 +871,12 @@ final class ReportsEmbedSource {
       return _state(ReportsEmbedState.unavailable, reference);
     }
     if (!signedIn) return _state(ReportsEmbedState.unavailable, reference);
-    final userId = trustedAccountId;
+    final userUuidId = trustedAccountId;
     Map<String, dynamic>? entry;
     try {
-      entry = userId == null ? null : await cache.read(userId, logicalKey);
+      entry = userUuidId == null
+          ? null
+          : await cache.read(userUuidId, logicalKey);
     } catch (_) {
       return _state(ReportsEmbedState.unavailable, reference);
     }
@@ -896,21 +898,21 @@ final class ReportsEmbedSource {
     String? expectedAccountId,
   }) async {
     final session = await api.viewerSession();
-    if (expectedAccountId != null && session.userId != expectedAccountId) {
+    if (expectedAccountId != null && session.userUuidId != expectedAccountId) {
       await clearRestrictedCache();
       throw const ReportsSessionChangedException();
     }
-    if (_activeUserId != null && _activeUserId != session.userId) {
+    if (_activeUserId != null && _activeUserId != session.userUuidId) {
       await cache.clear();
     }
-    _activeUserId = session.userId;
-    await _bindAccount(session.userId);
+    _activeUserId = session.userUuidId;
+    await _bindAccount(session.userUuidId);
     return session;
   }
 
   Future<void> _assertSameViewer(ReportsViewerSession session) async {
     final current = await api.viewerSession();
-    if (current.userId != session.userId) {
+    if (current.userUuidId != session.userUuidId) {
       await clearRestrictedCache();
       throw const ReportsSessionChangedException();
     }

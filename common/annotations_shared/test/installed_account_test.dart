@@ -39,7 +39,7 @@ const gateway = 'https://gateway.test';
 class FakeGateway {
   bool browserDone = false, alive = false;
   bool offline = false;
-  String userId = 'user-1';
+  String userUuidId = 'user-1';
   final calls = <String>[];
   final opened = <Uri>[];
   final storage = InMemorySecureSessionStorage();
@@ -66,7 +66,11 @@ class FakeGateway {
         final ok = alive && (r.headers['cookie'] ?? '').contains('sid=sid-1');
         return ok
             ? json({
-                'data': {'id': userId, 'email': 'ana@example.com'},
+                'data': {
+                  'id': 42,
+                  'uuid_id': userUuidId,
+                  'email': 'ana@example.com',
+                },
               })
             : json({'detail': 'Missing Authentications Parameters...'}, 403);
       case ('POST', '/user/sync/v1/log-out'):
@@ -107,7 +111,7 @@ class DelayedVerifiedStorage implements SecureSessionStorage {
 
   @override
   Future<void> writeSession(NativeSession value) async {
-    if (value.sessionId == 'sid-a' && value.verifiedUserId != null) {
+    if (value.sessionId == 'sid-a' && value.verifiedUserUuidId != null) {
       enteredVerifiedWrite.complete();
       await releaseVerifiedWrite.future;
     }
@@ -325,6 +329,63 @@ void main() {
   );
 
   test(
+    'the account is the x-uuid and the integer id only names data to move',
+    () async {
+      const uuid = '3f0d6a52-1c2b-4c8e-9b8a-6f1e2d3c4b5a';
+      final storage = InMemorySecureSessionStorage();
+      await storage.writeSession(
+        const NativeSession(
+          sessionId: 'sid',
+          csrfToken: 'csrf',
+          verifiedUserUuidId: '42',
+        ),
+      );
+      Map<String, Object?> info = {
+        'id': 42,
+        'uuid_id': uuid,
+        'email': 'ana@example.com',
+      };
+      final client = MockClient((request) async {
+        expect(request.url.path, '/user/info/v1/');
+        return http.Response(jsonEncode({'data': info}), 200);
+      });
+      final account = InstalledAccount(
+        auth: NativeAuthService(
+          client: client,
+          storage: storage,
+          gatewayBaseUrl: gateway,
+        ),
+        client: client,
+        platform: 'linux',
+        open: (_) async {},
+        aes: aesCbcEncrypt,
+        appContextKey: key,
+      );
+      final moves = <String>[];
+      account.ownerRebinds
+        ..add((from, to) async => moves.add('$from->$to'))
+        // A failed move must not block signing in; the next check retries.
+        ..add((from, to) async => throw StateError('disk full'))
+        ..add((from, to) async => moves.add('again $from->$to'));
+
+      await account.check();
+
+      expect(account.status, AccountStatus.signedIn);
+      expect(account.userUuidId, uuid);
+      expect(account.localOwnerId, uuid);
+      expect((await storage.readSession())?.verifiedUserUuidId, uuid);
+      expect(moves, ['42->$uuid', 'again 42->$uuid']);
+
+      // A reply without `uuid_id` never makes the integer the account.
+      info = {'id': 42, 'email': 'ana@example.com'};
+      await account.check();
+      expect(account.status, AccountStatus.signedOut);
+      expect(account.localOwnerId, isNull);
+      expect(moves, hasLength(2));
+    },
+  );
+
+  test(
     'a stale unavailable read cannot override a newer verified session',
     () async {
       final storage = UnavailableReadStorage(delayFirstRead: true);
@@ -333,7 +394,7 @@ void main() {
         requests++;
         expect(request.headers['cookie'], 'sid=sid-current; csrf=csrf-current');
         return http.Response(
-          '{"data":{"id":"owner-current","email":"current@test"}}',
+          '{"data":{"uuid_id":"owner-current","email":"current@test"}}',
           200,
         );
       });
@@ -366,9 +427,12 @@ void main() {
 
       expect(account.status, AccountStatus.signedIn);
       expect(account.localOwnerId, 'owner-current');
-      expect(account.userId, 'owner-current');
+      expect(account.userUuidId, 'owner-current');
       expect((await storage.readSession())?.sessionId, 'sid-current');
-      expect((await storage.readSession())?.verifiedUserId, 'owner-current');
+      expect(
+        (await storage.readSession())?.verifiedUserUuidId,
+        'owner-current',
+      );
       expect(requests, 1);
       expect(storage.deleteCount, 0);
     },
@@ -462,17 +526,17 @@ void main() {
       final checkB = account.check();
       await Future<void>.delayed(Duration.zero);
       responseB.complete(
-        http.Response('{"data":{"id":"owner-b","email":"b@test"}}', 200),
+        http.Response('{"data":{"uuid_id":"owner-b","email":"b@test"}}', 200),
       );
       await checkB;
       responseA.complete(
-        http.Response('{"data":{"id":"owner-a","email":"a@test"}}', 200),
+        http.Response('{"data":{"uuid_id":"owner-a","email":"a@test"}}', 200),
       );
       await checkA;
       expect(account.localOwnerId, 'owner-b');
-      expect(account.userId, 'owner-b');
+      expect(account.userUuidId, 'owner-b');
       expect((await storage.readSession())?.sessionId, 'sid-b');
-      expect((await storage.readSession())?.verifiedUserId, 'owner-b');
+      expect((await storage.readSession())?.verifiedUserUuidId, 'owner-b');
     },
   );
 
@@ -516,7 +580,7 @@ void main() {
       final checkB = account.check();
       await Future<void>.delayed(Duration.zero);
       responseB.complete(
-        http.Response('{"data":{"id":"owner-b","email":"b@test"}}', 200),
+        http.Response('{"data":{"uuid_id":"owner-b","email":"b@test"}}', 200),
       );
       await checkB;
       responseA.complete(http.Response('unauthorized', 401));
@@ -565,7 +629,7 @@ void main() {
       final checkA = account.check();
       await Future<void>.delayed(Duration.zero);
       responseA.complete(
-        http.Response('{"data":{"id":"owner-a","email":"a@test"}}', 200),
+        http.Response('{"data":{"uuid_id":"owner-a","email":"a@test"}}', 200),
       );
       await storage.enteredVerifiedWrite.future;
 
@@ -577,12 +641,12 @@ void main() {
       await replace;
       await Future<void>.delayed(Duration.zero);
       responseB.complete(
-        http.Response('{"data":{"id":"owner-b","email":"b@test"}}', 200),
+        http.Response('{"data":{"uuid_id":"owner-b","email":"b@test"}}', 200),
       );
       await Future.wait([checkA, checkB]);
       expect(account.localOwnerId, 'owner-b');
       expect(storage.session?.sessionId, 'sid-b');
-      expect(storage.session?.verifiedUserId, 'owner-b');
+      expect(storage.session?.verifiedUserUuidId, 'owner-b');
     },
   );
 
@@ -708,7 +772,7 @@ void main() {
       const NativeSession(
         sessionId: 'old',
         csrfToken: 'old',
-        verifiedUserId: 'stale-owner',
+        verifiedUserUuidId: 'stale-owner',
       ),
     );
     await openApp(tester, g);

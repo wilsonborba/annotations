@@ -33,7 +33,7 @@ static void secure_storage_method_call_cb(FlMethodChannel* channel,
     } else {
       FlValue* sid_val = fl_value_lookup_string(args, "session_id");
       FlValue* csrf_val = fl_value_lookup_string(args, "csrf_token");
-      FlValue* owner_val = fl_value_lookup_string(args, "verified_user_id");
+      FlValue* owner_val = fl_value_lookup_string(args, "verified_user_uuid_id");
       if (sid_val == nullptr || csrf_val == nullptr ||
           fl_value_get_type(sid_val) != FL_VALUE_TYPE_STRING ||
           fl_value_get_type(csrf_val) != FL_VALUE_TYPE_STRING) {
@@ -87,7 +87,7 @@ static void secure_storage_method_call_cb(FlMethodChannel* channel,
               map, "csrf_token", fl_value_new_string(raw.substr(sep + 1, second_sep - sep - 1).c_str()));
           if (second_sep + 1 < raw.size()) {
             fl_value_set_string_take(
-                map, "verified_user_id", fl_value_new_string(raw.substr(second_sep + 1).c_str()));
+                map, "verified_user_uuid_id", fl_value_new_string(raw.substr(second_sep + 1).c_str()));
           }
         } else {
           fl_value_set_string_take(
