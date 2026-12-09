@@ -14,7 +14,7 @@ import 'local_note_store.dart';
 final class ReadOnlyNoteStore implements LocalNoteStore {
   const ReadOnlyNoteStore({this.media, this.local});
 
-  final PublishedNoteMedia? media;
+  final NoteMedia? media;
 
   /// Only its two read methods are used.
   final EditorFiles? local;
@@ -33,10 +33,16 @@ final class ReadOnlyNoteStore implements LocalNoteStore {
       throw UnsupportedError('The public reader does not save notes.');
 }
 
+/// The files of a note that a reader shows: each file once, or null when the
+/// API does not serve it.
+abstract interface class NoteMedia {
+  Future<({LocalAttachment info, Uint8List bytes})?> file(String id);
+}
+
 /// The files of one published note, from
 /// `GET /media/{file_id}?note_id=&view=` (Hippo H4). The API serves only the
 /// files that the published representation references, to anyone.
-final class PublishedNoteMedia {
+final class PublishedNoteMedia implements NoteMedia {
   PublishedNoteMedia(this.api, {required this.noteId, required this.view});
 
   final ApiAdapter api;
@@ -48,6 +54,7 @@ final class PublishedNoteMedia {
   final _files = <String, Future<({LocalAttachment info, Uint8List bytes})?>>{};
 
   /// The file [id] of the note, or null when the API does not serve it.
+  @override
   Future<({LocalAttachment info, Uint8List bytes})?> file(String id) =>
       _files[id] ??= _fetch(id);
 
