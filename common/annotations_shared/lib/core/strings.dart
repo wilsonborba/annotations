@@ -893,6 +893,8 @@ const strings = <String, List<String>>{
   ],
   'reportsOpen': ['Open in Reports', 'Abrir no Reports', 'เปิดใน Reports'],
   'reportsRetry': ['Retry', 'Tentar novamente', 'ลองอีกครั้ง'],
+  'reportsRefresh': ['Refresh', 'Atualizar', 'รีเฟรช'],
+  'reportsUpdated': ['Updated {time}', 'Atualizado {time}', 'อัปเดต {time}'],
   'reportsSignIn': ['Sign in', 'Entrar', 'เข้าสู่ระบบ'],
   'reportsSearchTitle': [
     'Add a Reports chart',
