@@ -161,6 +161,14 @@ abstract interface class ServerFileStore {
   });
 }
 
+/// Optional store capability: moves the local data bound to an earlier
+/// account id to the user UUID. Earlier builds bound notes to the integer
+/// gateway `id`; the account is now the `x-uuid` (`user_uuid_id`). Running it
+/// again moves nothing.
+abstract interface class AccountRebindStore {
+  Future<void> rebindAccount(String from, String to);
+}
+
 abstract interface class StudySourceMetadataStore {
   Future<void> setStudySourceRelationAttached(String id, bool attached);
 }

@@ -60,7 +60,7 @@ final class ReportsApiAdapter {
       await headersProvider(mutation: true),
     );
     final caller = await api.request('/me', headers: headers);
-    if (caller['user_id'] != session.userId) {
+    if (caller['user_uuid_id'] != session.userUuidId) {
       throw const ReportsSessionChangedException();
     }
     if (idempotencyKey != null && idempotencyKey.trim().isNotEmpty) {
@@ -78,11 +78,11 @@ final class ReportsApiAdapter {
   Future<ReportsViewerSession> viewerSession() async {
     final headers = await headersProvider(mutation: false);
     final result = await api.request('/me', headers: headers);
-    final userId = result['user_id'];
-    if (userId is! String || userId.trim().isEmpty) {
+    final userUuidId = result['user_uuid_id'];
+    if (userUuidId is! String || userUuidId.trim().isEmpty) {
       throw const ReportsSessionException();
     }
-    return ReportsViewerSession._(userId: userId, headers: headers);
+    return ReportsViewerSession._(userUuidId: userUuidId, headers: headers);
   }
 
   Future<Map<String, dynamic>> searchReports(
@@ -311,10 +311,13 @@ final class ReportsApiAdapter {
 }
 
 final class ReportsViewerSession {
-  const ReportsViewerSession._({required this.userId, required this.headers});
+  const ReportsViewerSession._({
+    required this.userUuidId,
+    required this.headers,
+  });
 
   /// Trusted identity returned by Reports GET /me, used only for cache scoping.
-  final String userId;
+  final String userUuidId;
   final Map<String, String> headers;
 }
 

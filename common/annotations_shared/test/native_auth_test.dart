@@ -218,8 +218,8 @@ void main() {
                 store.clear();
                 store['session_id'] = '${args['session_id']}';
                 store['csrf_token'] = '${args['csrf_token']}';
-                if (args['verified_user_id'] != null) {
-                  store['verified_user_id'] = args['verified_user_id'];
+                if (args['verified_user_uuid_id'] != null) {
+                  store['verified_user_uuid_id'] = args['verified_user_uuid_id'];
                 }
                 return null;
               case 'read':
@@ -239,15 +239,15 @@ void main() {
         const NativeSession(
           sessionId: 'sid_os',
           csrfToken: 'csrf_os',
-          verifiedUserId: 'owner_os',
+          verifiedUserUuidId: 'owner_os',
         ),
       );
       final read = await storage.readSession();
       expect(read?.sessionId, 'sid_os');
       expect(read?.csrfToken, 'csrf_os');
-      expect(read?.verifiedUserId, 'owner_os');
-      store.remove('verified_user_id');
-      expect((await storage.readSession())?.verifiedUserId, isNull);
+      expect(read?.verifiedUserUuidId, 'owner_os');
+      store.remove('verified_user_uuid_id');
+      expect((await storage.readSession())?.verifiedUserUuidId, isNull);
       await storage.deleteSession();
       expect(await storage.readSession(), isNull);
     },
