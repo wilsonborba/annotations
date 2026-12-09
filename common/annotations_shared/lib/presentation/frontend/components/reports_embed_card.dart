@@ -175,6 +175,10 @@ class ReportsEmbedCard extends StatelessWidget {
       ReportsEmbedState.offline => context.tr('reportsOfflineUnavailable'),
       ReportsEmbedState.readable || null => context.tr('reportsLoading'),
     };
+    // Sign-in and permission states also open the report in the browser.
+    final gated =
+        state == ReportsEmbedState.signInRequired ||
+        state == ReportsEmbedState.restricted;
     final action = state == ReportsEmbedState.signInRequired
         ? onSignIn
         : (state == ReportsEmbedState.restricted ? null : onRetry);
@@ -201,23 +205,35 @@ class ReportsEmbedCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 12),
             ),
-            if (action != null)
-              TextButton.icon(
-                key: const Key('reports-retry'),
-                onPressed: action,
-                icon: Icon(
-                  state == ReportsEmbedState.signInRequired
-                      ? Icons.login
-                      : Icons.refresh,
-                  size: 15,
-                ),
-                label: Text(
-                  state == ReportsEmbedState.signInRequired
-                      ? context.tr('reportsSignIn')
-                      : context.tr('reportsRetry'),
-                  maxLines: 1,
-                ),
-              ),
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                if (action != null)
+                  TextButton.icon(
+                    key: const Key('reports-retry'),
+                    onPressed: action,
+                    icon: Icon(
+                      state == ReportsEmbedState.signInRequired
+                          ? Icons.login
+                          : Icons.refresh,
+                      size: 15,
+                    ),
+                    label: Text(
+                      state == ReportsEmbedState.signInRequired
+                          ? context.tr('reportsSignIn')
+                          : context.tr('reportsRetry'),
+                      maxLines: 1,
+                    ),
+                  ),
+                if (gated && onOpen != null)
+                  TextButton.icon(
+                    key: const Key('reports-open-from-status'),
+                    onPressed: onOpen,
+                    icon: const Icon(Icons.open_in_new, size: 15),
+                    label: Text(context.tr('reportsOpen'), maxLines: 1),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
