@@ -165,6 +165,12 @@ abstract interface class ServerFileStore {
 /// account id to the user UUID. Earlier builds bound notes to the integer
 /// gateway `id`; the account is now the `x-uuid` (`user_uuid_id`). Running it
 /// again moves nothing.
+/// The cloud notes that were removed from this device, per account. A cloud
+/// pull does not bring them back (#85).
+abstract interface class RemovedCloudNoteStore {
+  Future<Set<String>> removedCloudNotes(String accountId);
+}
+
 abstract interface class AccountRebindStore {
   Future<void> rebindAccount(String from, String to);
 }
