@@ -40,15 +40,22 @@ class InstalledAccount extends ChangeNotifier {
   AccountStatus _status = AccountStatus.checking;
   AccountStatus get status => _status;
   bool get signedIn => _status == AccountStatus.signedIn;
-  String _email = '', _userId = '';
+  String _email = '', _userUuidId = '';
   String get email => _email;
 
-  /// The account id the notes are bound to (gateway user id).
-  String get userId => _userId;
+  /// The account the notes are bound to: the user UUID that the gateway
+  /// sends to every app as `x-uuid` (`uuid_id` in the user info).
+  String get userUuidId => _userUuidId;
+
+  /// Moves local data bound to an earlier account id to the user UUID.
+  /// Earlier builds bound notes to the integer gateway `id`. Each
+  /// callback must be safe to run again: a check calls every callback while
+  /// the user info gives both ids.
+  final List<Future<void> Function(String from, String to)> ownerRebinds = [];
 
   /// Verified owner for local reads/edits when the gateway is offline. This
   /// never makes the account signed in or authorizes cloud operations.
-  String? get localOwnerId => _session?.verifiedUserId;
+  String? get localOwnerId => _session?.verifiedUserUuidId;
   NativeSession? get activeSession => _session;
   bool hasSession(NativeSession session) => _sameSession(_session, session);
 
@@ -110,11 +117,12 @@ class InstalledAccount extends ChangeNotifier {
       if (res.statusCode == 200) {
         final data = (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['data'];
         _email = data is Map ? '${data['email'] ?? ''}' : '';
-        final userId = data is Map
-            ? '${data['id'] ?? data['user_id'] ?? ''}'.trim()
-            : '';
-        if (userId.isEmpty || userId.contains('\n') || userId.contains('\r')) {
-          final unverified = session.withVerifiedUserId(null);
+        final userUuidId = data is Map ? '${data['uuid_id'] ?? ''}'.trim() : '';
+        final legacyId = data is Map ? '${data['id'] ?? ''}'.trim() : '';
+        if (userUuidId.isEmpty ||
+            userUuidId.contains('\n') ||
+            userUuidId.contains('\r')) {
+          final unverified = session.withVerifiedUserUuidId(null);
           final saved = await auth.writeVerifiedSessionIfCurrent(
             expected: session,
             revision: revision,
@@ -124,7 +132,18 @@ class InstalledAccount extends ChangeNotifier {
           _session = unverified;
           return _set(AccountStatus.signedOut);
         }
-        final verified = session.withVerifiedUserId(userId);
+        if (legacyId.isNotEmpty && legacyId != userUuidId) {
+          for (final rebind in ownerRebinds) {
+            try {
+              await rebind(legacyId, userUuidId);
+            } catch (_) {
+              // The data stays bound to the earlier id; the next check
+              // tries again. Signing in must not fail because of it.
+            }
+          }
+          if (!_isCurrent(generation, session, revision)) return;
+        }
+        final verified = session.withVerifiedUserUuidId(userUuidId);
         final saved = await auth.writeVerifiedSessionIfCurrent(
           expected: session,
           revision: revision,
@@ -132,7 +151,7 @@ class InstalledAccount extends ChangeNotifier {
         );
         if (!_isCurrent(generation, session, revision) || !saved) return;
         _session = verified;
-        _userId = userId;
+        _userUuidId = userUuidId;
         return _set(AccountStatus.signedIn);
       }
       if (res.statusCode == 401 || res.statusCode == 403) {
@@ -164,7 +183,7 @@ class InstalledAccount extends ChangeNotifier {
   }
 
   void _set(AccountStatus status) {
-    if (status != AccountStatus.signedIn) _email = _userId = '';
+    if (status != AccountStatus.signedIn) _email = _userUuidId = '';
     _status = status;
     notifyListeners();
   }
@@ -223,7 +242,7 @@ class InstalledAccount extends ChangeNotifier {
         // account's local scope before checking the replacement session.
         ++_operationGeneration;
         _session = result.session;
-        _userId = _email = '';
+        _userUuidId = _email = '';
         _set(AccountStatus.signedOut);
         await check();
       }
@@ -295,8 +314,8 @@ class SessionClient extends http.BaseClient {
     if (_isPinned &&
         (_pinnedSession == null ||
             !account.hasSession(_pinnedSession) ||
-            account.activeSession?.verifiedUserId !=
-                _pinnedSession.verifiedUserId)) {
+            account.activeSession?.verifiedUserUuidId !=
+                _pinnedSession.verifiedUserUuidId)) {
       throw const SessionChangedException();
     }
     request.headers.addAll(session?.authHeaders(isMutation: write) ?? const {});
@@ -324,7 +343,7 @@ final class SessionRequestSnapshot {
   bool get isCurrent =>
       session != null &&
       account.hasSession(session!) &&
-      account.activeSession?.verifiedUserId == session!.verifiedUserId;
+      account.activeSession?.verifiedUserUuidId == session!.verifiedUserUuidId;
 }
 
 class SessionChangedException implements Exception {

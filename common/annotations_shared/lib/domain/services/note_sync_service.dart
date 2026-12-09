@@ -450,7 +450,7 @@ class NoteSyncService {
         : null;
     if (sessionSnapshot != null &&
         (!sessionSnapshot.isCurrent ||
-            sessionSnapshot.session?.verifiedUserId != accountId)) {
+            sessionSnapshot.session?.verifiedUserUuidId != accountId)) {
       throw AccountOwnershipException(
         'The installed account changed before the note upload started.',
       );
