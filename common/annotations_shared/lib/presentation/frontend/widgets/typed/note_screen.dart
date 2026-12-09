@@ -22,6 +22,7 @@ import '../../../../domain/services/quiz_card_service.dart';
 import '../../../../domain/services/task_card_service.dart';
 import '../../../../domain/services/note_views.dart';
 import '../../../../dal/local/quill_text_engine.dart';
+import '../../components/task_dialog.dart';
 import '../../components/card_layout.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
@@ -50,6 +51,9 @@ class NoteScreen extends StatelessWidget {
   final bool publicProjection;
   final Future<QuizSummary?> Function(String quizId)? loadQuizCard;
   final Future<TaskSummary?> Function(String taskId)? loadTaskCard;
+
+  /// Saves the changes of a task from its card dialog; null reads only.
+  final UpdateOwnerTask? updateTaskCard;
   final ReportsEmbedSource? reportsSource;
   final String? trustedReportsAccountId;
   final String reportsLanguage;
@@ -80,6 +84,7 @@ class NoteScreen extends StatelessWidget {
     this.publicProjection = false,
     this.loadQuizCard,
     this.loadTaskCard,
+    this.updateTaskCard,
     this.reportsSource,
     this.trustedReportsAccountId,
     this.reportsLanguage = 'en',
@@ -104,6 +109,7 @@ class NoteScreen extends StatelessWidget {
         onCreateReport: onCreateReport,
         loadQuizCard: loadQuizCard,
         loadTaskCard: loadTaskCard,
+        updateTaskCard: updateTaskCard,
       ),
       NoteView.typed => TypedNoteEditor(paper: handler),
       NoteView.readOnly => NoteReader(
@@ -113,6 +119,7 @@ class NoteScreen extends StatelessWidget {
         trustedReportsAccountId: trustedReportsAccountId,
         reportsLanguage: reportsLanguage,
         loadTaskCard: loadTaskCard,
+        updateTaskCard: updateTaskCard,
         loadQuizCard: loadQuizCard,
       ),
     };
@@ -141,6 +148,9 @@ class NoteReader extends StatefulWidget {
   final String? trustedReportsAccountId;
   final String reportsLanguage;
   final Future<TaskSummary?> Function(String taskId)? loadTaskCard;
+
+  /// Saves the changes of a task from its card dialog; null reads only.
+  final UpdateOwnerTask? updateTaskCard;
   final Future<QuizSummary?> Function(String quizId)? loadQuizCard;
   const NoteReader({
     super.key,
@@ -150,6 +160,7 @@ class NoteReader extends StatefulWidget {
     this.trustedReportsAccountId,
     this.reportsLanguage = 'en',
     this.loadTaskCard,
+    this.updateTaskCard,
     this.loadQuizCard,
   });
 
@@ -210,6 +221,7 @@ class _NoteReaderState extends State<NoteReader> {
         trustedReportsAccountId: widget.trustedReportsAccountId,
         reportsLanguage: widget.reportsLanguage,
         loadTaskCard: widget.loadTaskCard,
+        updateTaskCard: widget.updateTaskCard,
         loadQuizCard: widget.loadQuizCard,
         onOpenQuiz: _openQuiz,
       );
@@ -242,6 +254,7 @@ class _NoteReaderState extends State<NoteReader> {
                     trustedAccountId: widget.trustedReportsAccountId,
                     language: widget.reportsLanguage,
                     loadTask: widget.loadTaskCard,
+                    updateTask: widget.updateTaskCard,
                     loadQuiz: widget.loadQuizCard,
                   ),
           ),
@@ -672,6 +685,9 @@ class TypedNoteReader extends StatelessWidget {
   final String? trustedReportsAccountId;
   final String reportsLanguage;
   final Future<TaskSummary?> Function(String taskId)? loadTaskCard;
+
+  /// Saves the changes of a task from its card dialog; null reads only.
+  final UpdateOwnerTask? updateTaskCard;
   final Future<QuizSummary?> Function(String quizId)? loadQuizCard;
   final ValueChanged<String>? onOpenQuiz;
   const TypedNoteReader({
@@ -686,6 +702,7 @@ class TypedNoteReader extends StatelessWidget {
     this.trustedReportsAccountId,
     this.reportsLanguage = 'en',
     this.loadTaskCard,
+    this.updateTaskCard,
     this.loadQuizCard,
     this.onOpenQuiz,
   });
@@ -847,6 +864,7 @@ class TypedNoteReader extends StatelessWidget {
                   key: ValueKey('typed-task-${j['id']}'),
                   item: j,
                   load: loadTaskCard,
+                  update: updateTaskCard,
                 ),
               );
             } else if (j['kind'] == 'reports_embed') {
@@ -938,10 +956,16 @@ class _BlockPicture extends StatelessWidget {
 }
 
 class _TypedTaskCard extends StatefulWidget {
-  const _TypedTaskCard({super.key, required this.item, required this.load});
+  const _TypedTaskCard({
+    super.key,
+    required this.item,
+    required this.load,
+    this.update,
+  });
 
   final Map<String, Object?> item;
   final Future<TaskSummary?> Function(String taskId)? load;
+  final UpdateOwnerTask? update;
 
   @override
   State<_TypedTaskCard> createState() => _TypedTaskCardState();
@@ -1016,6 +1040,19 @@ class _TypedTaskCardState extends State<_TypedTaskCard> {
     super.dispose();
   }
 
+  Future<void> _open() async {
+    final task = _task;
+    if (task == null) return;
+    final saved = await showTaskDialog(
+      context,
+      task: task,
+      update: widget.update,
+    );
+    if (saved != null && mounted && saved.taskId == _taskId) {
+      setState(() => _task = saved);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
@@ -1024,6 +1061,7 @@ class _TypedTaskCardState extends State<_TypedTaskCard> {
       loading: _loading,
       unavailable: _failed,
       onRetry: _failed ? _load : null,
+      onOpen: _task == null ? null : _open,
     ),
   );
 }

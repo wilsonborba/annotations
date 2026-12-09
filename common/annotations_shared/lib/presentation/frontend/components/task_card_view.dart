@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/services/task_card_service.dart';
+import 'paper_control.dart';
 import 'scope.dart';
 
 /// Shows authorized live or saved task details without copying them into the note.
-/// Text wraps at the card width, so a narrow card grows downward.
+/// Text wraps at the card width, so a narrow card grows downward. The status
+/// is a label; [onOpen] adds the Open button (annotations#88). A press on a
+/// button never selects or moves the card on the page.
 class TaskCardView extends StatelessWidget {
   const TaskCardView({
     super.key,
@@ -13,6 +16,7 @@ class TaskCardView extends StatelessWidget {
     this.restricted = false,
     this.unavailable = false,
     this.onRetry,
+    this.onOpen,
   });
 
   final TaskSummary? task;
@@ -20,6 +24,7 @@ class TaskCardView extends StatelessWidget {
   final bool restricted;
   final bool unavailable;
   final VoidCallback? onRetry;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -86,14 +91,40 @@ class TaskCardView extends StatelessWidget {
           ),
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Chip(
-              visualDensity: VisualDensity.compact,
-              label: Text(
-                context.tr(task.completed ? 'taskCompleted' : 'taskOpen'),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              // A status, not a button: no border, no surface.
+              Row(
+                key: const Key('task-card-status'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    task.completed
+                        ? Icons.check_circle_outline
+                        : Icons.radio_button_unchecked,
+                    size: 16,
+                    color: task.completed ? colors.primary : colors.outline,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    context.tr(task.completed ? 'taskCompleted' : 'taskOpen'),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
               ),
-            ),
+              if (onOpen != null)
+                PaperControl(
+                  child: OutlinedButton.icon(
+                    key: const Key('task-card-open'),
+                    onPressed: onOpen,
+                    icon: const Icon(Icons.open_in_full, size: 16),
+                    label: Text(context.tr('cardOpen')),
+                  ),
+                ),
+            ],
           ),
         ),
       ],
@@ -123,10 +154,12 @@ class TaskCardView extends StatelessWidget {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         if (onRetry != null && !restricted)
-          TextButton(
-            key: const Key('task-retry'),
-            onPressed: onRetry,
-            child: Text(context.tr('taskRetry')),
+          PaperControl(
+            child: TextButton(
+              key: const Key('task-retry'),
+              onPressed: onRetry,
+              child: Text(context.tr('taskRetry')),
+            ),
           ),
       ],
     ),

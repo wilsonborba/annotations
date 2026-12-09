@@ -609,9 +609,19 @@ class AttachmentHandler extends ChangeNotifier {
     }
   }
 
+  /// The link and title of the link card [id], or null for another card.
+  ({String url, String? title})? linkOf(String id) {
+    final it = _json(id);
+    if (!isLink(id) || it?['url'] is! String) return null;
+    final title = it!['title'];
+    return (url: it['url'] as String, title: title is String ? title : null);
+  }
+
   /// Gives the link card [id] the link [text]. A taller card that would
   /// overlap a block is rejected (type C). False when nothing changed.
-  Future<bool> editLink(String id, String text) async {
+  /// With [title] the card shows that title (empty: none) instead of the
+  /// title of the page (annotations#88).
+  Future<bool> editLink(String id, String text, {String? title}) async {
     if (!paper.editingEnabled) return false;
     final old = _json(id);
     final url = normalizeWebLinkInput(text);
@@ -623,6 +633,13 @@ class AttachmentHandler extends ChangeNotifier {
       'y': old['y'],
       'width': old['width'],
     };
+    if (title != null) {
+      if (title.trim().isEmpty) {
+        next.remove('title');
+      } else {
+        next['title'] = title.trim();
+      }
+    }
     next['height'] = _measure(next);
     return _replace(id, next, keepSize: false);
   }

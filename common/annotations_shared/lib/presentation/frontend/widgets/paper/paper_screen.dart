@@ -3,6 +3,7 @@ import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 
 import '../../../../core/platform_profile.dart';
 import '../../../../domain/services/object_selection.dart' show SelectionTool;
+import '../../components/task_dialog.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/paper_controls.dart';
@@ -100,6 +101,9 @@ class PaperScreen extends StatefulWidget {
 
   /// Loads one account-authorized task by its saved reference.
   final Future<TaskSummary?> Function(String taskId)? loadTaskCard;
+
+  /// Saves the changes of a task from its card dialog; null reads only.
+  final UpdateOwnerTask? updateTaskCard;
   final Future<QuizSummary?> Function(String quizId)? loadQuizCard;
 
   /// Replaces the save state in the status panel: an Instant room shows its
@@ -143,6 +147,7 @@ class PaperScreen extends StatefulWidget {
     this.onAddTaskCard,
     this.onCreateReport,
     this.loadTaskCard,
+    this.updateTaskCard,
     this.loadQuizCard,
     this.status,
     this.typedOnly = false,
@@ -657,6 +662,7 @@ class _PaperScreenState extends State<PaperScreen> {
                 publicProjection: widget.publicProjection,
                 language: widget.reportsLanguage,
                 loadTask: widget.loadTaskCard,
+                updateTask: widget.updateTaskCard,
                 loadQuiz: widget.loadQuizCard,
                 onTaskCardMeasurementChanged:
                     widget.handler.reportTaskCardMeasurement,
