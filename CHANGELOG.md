@@ -1,3 +1,9 @@
+## [2.2.10] - 2026-12-09
+
+### 🐛 Bug Fixes
+
+- *(account)* Send the application as `app_id` in the web session exchange and the installed-app handoff exchange, the gateway field name (gateway v1.5.1) (#75)
+
 ## [2.2.9] - 2026-12-09
 
 ### 🐛 Bug Fixes
