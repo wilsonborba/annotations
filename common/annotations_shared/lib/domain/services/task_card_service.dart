@@ -302,6 +302,16 @@ class TaskCardService {
     }
   }
 
+  /// Changes the task [taskId] (`title`, `description`, `due_date`,
+  /// `status`) and returns it as the API saved it (annotations#88: the
+  /// task dialog of a card). Throws when the change is not saved.
+  Future<TaskSummary> updateTask(
+    String taskId,
+    Map<String, Object?> patch,
+  ) async => TaskSummary.fromJson(
+    await api.request('/me/tasks/$taskId', method: 'PATCH', body: patch),
+  );
+
   /// Separate confirmed deletion of the task itself.
   Future<void> deleteTask(String taskId) async {
     await api.request('/me/tasks/$taskId', method: 'DELETE');

@@ -501,7 +501,9 @@ void main() {
     expect(find.text(task.title), findsOneWidget);
     expect(find.text(task.description!), findsOneWidget);
     expect(find.textContaining('2026-11-30'), findsOneWidget);
-    expect(find.text('Open'), findsOneWidget);
+    // The status is a label, not a button that reads "Open" (annotations#88).
+    expect(find.text('To do'), findsOneWidget);
+    expect(find.text('Open'), findsNothing);
     await tester.binding.setSurfaceSize(null);
   });
 

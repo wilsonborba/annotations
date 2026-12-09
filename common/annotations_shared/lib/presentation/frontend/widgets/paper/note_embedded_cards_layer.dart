@@ -10,6 +10,7 @@ import '../../../../core/landing_settings.dart';
 import '../../components/reports_embed_card.dart';
 import '../../components/quiz_card_view.dart';
 import '../../components/task_card_view.dart';
+import '../../components/task_dialog.dart';
 import '../../handlers/paper_handler.dart';
 
 /// Live projections for Reports and task references in a paper note.
@@ -24,6 +25,7 @@ class NoteEmbeddedCardsLayer extends StatefulWidget {
     this.publicProjection = false,
     this.language = 'en',
     this.loadTask,
+    this.updateTask,
     this.loadQuiz,
     this.quizOnly = false,
     this.onSignIn,
@@ -37,6 +39,9 @@ class NoteEmbeddedCardsLayer extends StatefulWidget {
   final bool publicProjection;
   final String language;
   final Future<TaskSummary?> Function(String taskId)? loadTask;
+
+  /// Saves the changes of a task from its card dialog; null reads only.
+  final UpdateOwnerTask? updateTask;
   final Future<QuizSummary?> Function(String quizId)? loadQuiz;
   final bool quizOnly;
   final VoidCallback? onSignIn;
@@ -211,6 +216,21 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
     }
   }
 
+  /// Opens the task of the card [id]; a saved change shows at once.
+  Future<void> _openTask(String id) async {
+    final task = _tasks[id];
+    if (task == null) return;
+    final seq = _generation;
+    final saved = await showTaskDialog(
+      context,
+      task: task,
+      update: widget.updateTask,
+    );
+    if (saved != null && mounted && seq == _generation) {
+      setState(() => _tasks[id] = saved);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = _items;
@@ -270,6 +290,9 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
                             !widget.publicProjection &&
                             !_loading.contains(item['id']) &&
                             _tasks[item['id']] == null,
+                        onOpen: _tasks[item['id']] == null
+                            ? null
+                            : () => _openTask(item['id'] as String),
                         onRetry:
                             widget.publicProjection || widget.loadTask == null
                             ? null
