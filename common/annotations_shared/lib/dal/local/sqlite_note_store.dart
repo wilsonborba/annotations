@@ -134,7 +134,8 @@ final class SqliteNoteStore
         DeletableLocalNoteStore,
         AtomicTypedNoteStore,
         StudySourceMetadataStore,
-        ServerFileStore {
+        ServerFileStore,
+        AccountRebindStore {
   SqliteNoteStore._(this._db, this._files);
 
   final Database _db;
@@ -324,6 +325,27 @@ final class SqliteNoteStore
       'DO UPDATE SET server_file_id = excluded.server_file_id',
       [attachmentId, accountId, serverFileId],
     );
+  }
+
+  @override
+  Future<void> rebindAccount(String from, String to) async {
+    if (from.isEmpty || to.isEmpty || from == to) return;
+    _transaction(_db, () {
+      _db.execute('UPDATE notes SET account_id = ? WHERE account_id = ?', [
+        to,
+        from,
+      ]);
+      // A server file that is already known for [to] stays; the copy of
+      // [from] is then removed with the rows that were not moved.
+      _db.execute(
+        'UPDATE OR IGNORE attachment_server_files SET account_id = ? '
+        'WHERE account_id = ?',
+        [to, from],
+      );
+      _db.execute('DELETE FROM attachment_server_files WHERE account_id = ?', [
+        from,
+      ]);
+    });
   }
 
   @override
