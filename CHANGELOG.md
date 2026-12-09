@@ -1,3 +1,9 @@
+## [2.2.11] - 2026-12-09
+
+### 🚀 Features
+
+- *(reports)* A Reports card that needs sign-in or permission shows **Open in Reports**, which opens the report's canonical address in the browser. Public projections show no link (#76)
+
 ## [2.2.10] - 2026-12-09
 
 ### 🐛 Bug Fixes
