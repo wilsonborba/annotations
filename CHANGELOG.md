@@ -1,3 +1,9 @@
+## [2.2.12] - 2026-12-09
+
+### 🐛 Bug Fixes
+
+- *(phone)* An inserted Reports card is tall enough for its chart. The height comes from the verified 240 px embed chart plus the card text at the page's fit-width zoom, on the 8-unit grid and not below 544 units (#77)
+
 ## [2.2.11] - 2026-12-09
 
 ### 🚀 Features
