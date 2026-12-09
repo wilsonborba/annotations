@@ -18,6 +18,7 @@ import '../../../../domain/models/reports_embed_data.dart';
 import '../../../../domain/services/certifications_browser_handoff.dart';
 import '../../../../domain/services/installed_account.dart';
 import '../../../../domain/services/local_note_store.dart';
+import '../../../../domain/services/local_workspace.dart';
 import '../../../../domain/services/note_autosave.dart';
 import '../../../../domain/services/note_history.dart'
     show CommandKind, HistoryCommand;
@@ -106,6 +107,9 @@ class NoteEditorPage extends StatefulWidget {
 class _NoteEditorPageState extends State<NoteEditorPage>
     with WidgetsBindingObserver {
   PaperHandler? _handler;
+
+  /// The workspace that holds this note open, released on dispose.
+  LocalWorkspace? _heldIn;
   LocalNote? _note;
   bool _missing = false;
   bool _preparingQuiz = false;
@@ -597,6 +601,12 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final scope = AppScope.of(context);
     final workspace = scope.workspace;
     final accountId = scope.installed?.localOwnerId;
+    // Held before the load, so a cloud pull cannot replace the note under
+    // this editor (#85).
+    if (_heldIn == null && workspace != null) {
+      workspace.hold(widget.noteId);
+      _heldIn = workspace;
+    }
     final note = await workspace?.loadNoteForAccount(widget.noteId, accountId);
     if (!mounted || generation != _openGeneration) return;
     if (workspace == null || note == null) {
@@ -1396,8 +1406,17 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     _titleController.dispose();
     _titleFocus.dispose();
     final handler = _handler;
-    // Keep the last edit, then release the editor.
-    handler?.autosave.flush().whenComplete(handler.autosave.dispose);
+    final heldIn = _heldIn;
+    _heldIn = null;
+    // Keep the last edit, then release the editor and the note.
+    if (handler == null) {
+      heldIn?.release(widget.noteId);
+    } else {
+      handler.autosave.flush().whenComplete(() {
+        handler.autosave.dispose();
+        heldIn?.release(widget.noteId);
+      });
+    }
     handler?.dispose();
     super.dispose();
   }

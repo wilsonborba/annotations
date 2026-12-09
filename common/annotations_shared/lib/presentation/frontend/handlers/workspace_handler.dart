@@ -78,19 +78,21 @@ class WorkspaceHandler extends ChangeNotifier {
     published.clear();
     notifyListeners();
     try {
-      final accountNotes = await workspace.notes(accountId: accountId);
-      if (generation != _loadGeneration) return;
-      _accountNotes = accountNotes;
-      notes = [
-        for (final note in accountNotes)
-          if ((projectId == null ||
-                  workspace.catalog.projectForNote(note.id) == projectId) &&
-              (tag == null ||
-                  workspace.catalog.tagsForNote(note.id).contains(tag)))
-            note,
-      ];
-      error = null;
-      notifyListeners();
+      if (!await _list(generation, accountId)) return;
+      // Notes synced on another device of this account come down after the
+      // local list shows; offline, the local list stays (#85).
+      if (canSync && accountId != null) {
+        try {
+          final pulled = await sync!.pullAccountNotes(
+            account!.userUuidId,
+            isOpen: workspace.isOpen,
+          );
+          if (generation != _loadGeneration) return;
+          if (pulled > 0 && !await _list(generation, accountId)) return;
+        } catch (_) {
+          // The next load tries again; an explicit sync reports failures.
+        }
+      }
       if (account?.signedIn == true && accountId != null && sync != null) {
         for (final note in notes!) {
           if (generation != _loadGeneration) return;
@@ -114,6 +116,24 @@ class WorkspaceHandler extends ChangeNotifier {
       if (generation == _loadGeneration) error = e;
     }
     if (generation == _loadGeneration) notifyListeners();
+  }
+
+  /// Shows the local notes of [accountId]; false when a newer load started.
+  Future<bool> _list(int generation, String? accountId) async {
+    final accountNotes = await workspace.notes(accountId: accountId);
+    if (generation != _loadGeneration) return false;
+    _accountNotes = accountNotes;
+    notes = [
+      for (final note in accountNotes)
+        if ((projectId == null ||
+                workspace.catalog.projectForNote(note.id) == projectId) &&
+            (tag == null ||
+                workspace.catalog.tagsForNote(note.id).contains(tag)))
+          note,
+    ];
+    error = null;
+    notifyListeners();
+    return true;
   }
 
   void filter({String? project, String? tag}) {
