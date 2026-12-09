@@ -360,6 +360,21 @@ const annotationElements = <String, TrailElement>{
     label: 'Account notes sign in',
     path: 'account > notes > sign_in',
   ),
+  'account.notes.open': TrailElement(
+    id: 'account.notes.open',
+    label: 'Account notes open',
+    path: 'account > notes > open',
+  ),
+  'account.note.view': TrailElement(
+    id: 'account.note.view',
+    label: 'Account note view',
+    path: 'account > note > view',
+  ),
+  'account.note.back': TrailElement(
+    id: 'account.note.back',
+    label: 'Account note back',
+    path: 'account > note > back',
+  ),
   'intro.skip': TrailElement(
     id: 'intro.skip',
     label: 'Intro skip',

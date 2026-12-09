@@ -15,6 +15,35 @@ abstract interface class ReportsPrivateCache {
   Future<void> clear();
 }
 
+/// Keeps nothing: the browser reader of an own note (annotations#86) shows
+/// private Reports data only while the page is open, so a shared browser
+/// keeps no copy after the tab closes or the session ends.
+final class NoReportsPrivateCache implements ReportsPrivateCache {
+  const NoReportsPrivateCache();
+
+  @override
+  Future<Map<String, dynamic>?> read(
+    String accountId,
+    String logicalKey,
+  ) async => null;
+
+  @override
+  Future<Map<String, dynamic>?> readActive(String logicalKey) async => null;
+
+  @override
+  Future<void> write(
+    String accountId,
+    String logicalKey,
+    Map<String, dynamic> value,
+  ) async {}
+
+  @override
+  Future<void> remove(String accountId, String logicalKey) async {}
+
+  @override
+  Future<void> clear() async {}
+}
+
 /// Account-scoped cache for viewer-authorized Reports pages and snapshots.
 /// Clearing this store never removes note files, drafts, or other preferences.
 final class PreferencesReportsPrivateCache implements ReportsPrivateCache {
