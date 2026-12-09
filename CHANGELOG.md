@@ -1,3 +1,14 @@
+## [2.2.16] - 2026-12-09
+
+### 🐛 Bug Fixes
+
+- *(cards)* **Open** on a task card opens the task in a dialog with its title, status, due date and description. With the owner's session, **Edit task** changes the title, description, due date and status, and **Mark as completed** or **Mark as to do** changes the status. The card shows the saved task at once. Without the owner's session, the dialog only shows the task. Before, the button was a status chip, and a press on it selected the card (#88)
+- *(cards)* The status of a task card is a label (**To do** or **Completed**), not a button (#88)
+- *(cards)* A press on a button of an embedded card (task, quiz or Reports) goes only to that button. Before, the page also took the press, so the card became selected or moved (#88)
+- *(links)* A tap on a link card selects it and does not open the link. **Open** and **Edit link** show next to the selected card for a mouse or a pen, and in the touch menu for touch. Before, a second tap on a selected link opened the link (#88)
+- *(links)* **Edit link** shows the current link and title. A changed title stays, and an empty title removes it. A new link with an unchanged title takes the title of its page (#88)
+- *(editor)* The touch menu and the card buttons show centered on the selection, not centered on the page (#88)
+
 ## [2.2.15] - 2026-12-09
 
 ### 🚀 Features
