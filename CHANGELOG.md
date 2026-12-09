@@ -1,3 +1,11 @@
+## [2.2.9] - 2026-12-09
+
+### 🐛 Bug Fixes
+
+- *(account)* Bind the account to the user UUID that the gateway sends as `x-uuid`, not to the integer gateway id. Reports cards no longer show "Sign in" to a signed-in user (#74)
+- *(account)* Move notes, server file links, transcription drafts and queued transcription work that earlier builds bound to the integer id to the user UUID on the next online check (#74)
+- *(reports)* Read `user_uuid_id` from Reports `GET /me` (Reports v3.3.0) (#74)
+
 ## [2.2.8] - 2026-12-08
 
 ### 🐛 Bug Fixes
