@@ -52,6 +52,11 @@ final class _PaperRoomEditor implements RoomEditor {
   }
 }
 
+/// A room code that breaks the server rule (annotations#84).
+class InvalidRoomCode {
+  const InvalidRoomCode();
+}
+
 class InstantRoomHandler extends ChangeNotifier {
   InstantRoomHandler(
     this.api,
@@ -105,23 +110,31 @@ class InstantRoomHandler extends ChangeNotifier {
   };
 
   /// Reads the room; a free code creates it (`PUT`), and a code taken in
-  /// the meantime is read again. A gone room shows as expired.
-  Future<void> open() async {
+  /// the meantime is read again. A gone room shows as expired; [replace]
+  /// then opens a new room under the same code, so the code never loops
+  /// back to the expired notice (annotations#84). A code that breaks the
+  /// server rule is refused before any request.
+  Future<void> open({bool replace = false}) async {
+    _stop();
     opening = true;
     error = null;
     _emit();
+    if (!InstantRoomService.isValidCode(code)) {
+      error = const InvalidRoomCode();
+      opening = false;
+      _emit();
+      return;
+    }
     final service = InstantRoomService(api);
     try {
       try {
         await service.joinRoom(code);
+        if (replace && service.state == InstantSharingState.expired) {
+          await _create(service);
+        }
       } on ApiError catch (e) {
         if (e.status != 404) rethrow;
-        try {
-          await service.createRoom(code: code, document: _empty);
-        } on ApiError catch (taken) {
-          if (taken.status != 409) rethrow;
-          await service.joinRoom(code);
-        }
+        await _create(service);
       }
     } on Object catch (e) {
       if (service.state != InstantSharingState.expired) {
@@ -136,6 +149,31 @@ class InstantRoomHandler extends ChangeNotifier {
     if (service.state != InstantSharingState.expired) _start(service);
     opening = false;
     _emit();
+  }
+
+  Future<void> _create(InstantRoomService service) async {
+    try {
+      await service.createRoom(code: code, document: _empty);
+    } on ApiError catch (taken) {
+      // Another person opened the code first: join that room.
+      if (taken.status != 409) rethrow;
+      await service.joinRoom(code);
+    }
+  }
+
+  /// Drops the previous room before the next one opens. An expired share
+  /// has no pending change left, so nothing reaches the new room.
+  void _stop() {
+    _tick?.cancel();
+    _tick = null;
+    final share = this.share;
+    share?.sharing.removeListener(_emit);
+    share?.conflicts.removeListener(_emit);
+    share?.dispose();
+    paper?.dispose();
+    room = null;
+    this.share = null;
+    paper = null;
   }
 
   void _start(InstantRoomService service) {

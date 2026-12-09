@@ -155,7 +155,7 @@ class InstantRoomService {
   }
 
   Future<void> joinRoom(String codeOrLink) async {
-    final code = _extractCode(codeOrLink);
+    final code = codeOf(codeOrLink);
     state = InstantSharingState.connecting;
     try {
       final resp = await api.request('/instant/$code', method: 'GET');
@@ -171,14 +171,19 @@ class InstantRoomService {
     }
   }
 
-  static String _extractCode(String codeOrLink) {
+  /// The room code in a typed code or a pasted room link.
+  static String codeOf(String codeOrLink) {
     final trimmed = codeOrLink.trim();
     final uri = Uri.tryParse(trimmed);
-    if (uri != null && uri.pathSegments.isNotEmpty) {
-      return uri.pathSegments.last;
-    }
+    final segments = uri?.pathSegments.where((s) => s.isNotEmpty);
+    if (segments != null && segments.isNotEmpty) return segments.last;
     return trimmed;
   }
+
+  /// The server rule for a room code: 1 to 100 of A to Z, a to z, 0 to 9,
+  /// hyphen or underscore. Other codes are refused before any request.
+  static bool isValidCode(String code) =>
+      RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(code);
 
   void _applyRoomState(Map<String, dynamic> resp) {
     roomCode = '${resp['code'] ?? roomCode ?? ''}';
