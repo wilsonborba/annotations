@@ -1401,6 +1401,11 @@ const strings = <String, List<String>>{
   'cardFileMenu': ['File actions', 'Ações do arquivo', 'การทำงานกับไฟล์'],
   'cardLinkMenu': ['Link actions', 'Ações do link', 'การทำงานกับลิงก์'],
   'cardOpen': ['Open', 'Abrir', 'เปิด'],
+  'cardOpenFailed': [
+    'No app on this device opens this card.',
+    'Nenhum app deste dispositivo abre este cartão.',
+    'ไม่มีแอปในอุปกรณ์นี้ที่เปิดการ์ดนี้ได้',
+  ],
   'cardSaveCopy': ['Save a copy', 'Salvar uma cópia', 'บันทึกสำเนา'],
   'cardReplace': ['Replace', 'Substituir', 'แทนที่'],
   'cardRemove': ['Remove', 'Remover', 'นำออก'],
