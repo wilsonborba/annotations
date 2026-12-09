@@ -1,7 +1,7 @@
 name: annotations_local
 description: Annotations installed application for Android, iOS, Linux and macOS.
 publish_to: none
-version: 2.2.18+24
+version: 2.2.19+25
 environment:
   sdk: ^3.11.1
 resolution: workspace
@@ -10,6 +10,14 @@ dependencies:
   flutter:
     sdk: flutter
 dev_dependencies:
+  flutter_driver:
+    sdk: flutter
   flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  http: ^1.6.0
+  integration_test:
+    sdk: flutter
+  shared_preferences: ^2.5.6
 flutter:
   uses-material-design: true
