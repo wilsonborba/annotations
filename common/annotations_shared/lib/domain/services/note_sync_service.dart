@@ -149,6 +149,176 @@ class NoteSyncService {
     ];
   }
 
+  Future<int>? _pulling;
+
+  /// Brings the account's cloud notes to this device (annotations#85). A
+  /// cloud note that this device does not hold is saved here, bound to the
+  /// account and with its files. A held note that is unchanged here takes
+  /// a newer cloud version. A note changed here keeps its change: the next
+  /// explicit sync settles it. Private notes come down like all others,
+  /// because the list holds only the notes of this account. Only the main
+  /// representation comes down; a Typed copy needs the transcription data
+  /// of the device that made it. Returns the number of notes added or
+  /// updated. A pull that runs already is shared. [isOpen] names the notes
+  /// open in an editor; a pull never replaces them.
+  Future<int> pullAccountNotes(
+    String accountId, {
+    bool Function(String id)? isOpen,
+  }) {
+    final running = _pulling;
+    if (running != null) return running;
+    final pull = _pull(
+      accountId,
+      isOpen ?? (_) => false,
+    ).whenComplete(() => _pulling = null);
+    return _pulling = pull;
+  }
+
+  Future<int> _pull(String accountId, bool Function(String id) isOpen) async {
+    final held = <String, LocalNote>{};
+    final ids = <String>{};
+    for (final note in await store.notes()) {
+      ids.add(note.id);
+      final serverId = note.serverNoteId;
+      if (serverId != null &&
+          note.accountId == accountId &&
+          note.transcriptionSourceNoteId == null) {
+        held[serverId] = note;
+      }
+    }
+    var changed = 0;
+    String? cursor;
+    do {
+      final page = await api.request('/me/notes', query: {'cursor': ?cursor});
+      for (final raw in (page['items'] as List?) ?? const []) {
+        if (raw is! Map) continue;
+        final item = Map<String, dynamic>.from(raw);
+        final serverId = '${item['note_id'] ?? ''}';
+        if (serverId.isEmpty) continue;
+        final local = held[serverId];
+        if (local == null) {
+          final clientId = '${item['client_note_id'] ?? ''}';
+          // A note with this id is here already (made on this device, or an
+          // earlier pull that stopped): an explicit sync recovers it.
+          if (clientId.isEmpty || ids.contains(clientId)) continue;
+          await _pullNew(serverId, clientId, accountId);
+          ids.add(clientId);
+          changed++;
+        } else if (local.syncState == LocalSyncState.synced &&
+            await _pullUpdate(local, item, accountId, isOpen)) {
+          changed++;
+        }
+      }
+      final next = page['next_cursor'];
+      cursor = next is String && next.isNotEmpty ? next : null;
+    } while (cursor != null);
+    return changed;
+  }
+
+  Future<Map<String, dynamic>> _serverNote(String serverId) =>
+      api.request('/me/notes/${Uri.encodeComponent(serverId)}');
+
+  Future<void> _pullNew(
+    String serverId,
+    String clientId,
+    String accountId,
+  ) async {
+    final detail = await _serverNote(serverId);
+    final main = detail['main_representation'] == 'typed'
+        ? DocumentFamily.typed
+        : DocumentFamily.original;
+    final (schema, fileDoc) = _extractServerConflictDocument(
+      detail,
+      DocumentSchema(main.schemaName, 1),
+    );
+    final document = await _withLocalFiles(fileDoc, accountId: accountId);
+    await store.save(
+      LocalNoteDraft(
+        id: clientId,
+        schema: schema,
+        document: document,
+        title: detail['title'] as String?,
+        accountId: accountId,
+      ),
+    );
+    await _markPulled(clientId, detail, accountId, serverId);
+  }
+
+  /// True when the cloud copy of [local] changed and this device took it.
+  Future<bool> _pullUpdate(
+    LocalNote local,
+    Map<String, dynamic> item,
+    String accountId,
+    bool Function(String id) isOpen,
+  ) async {
+    final serverId = local.serverNoteId!;
+    final (original, typed) = _parseRevisions(item);
+    final current = local.schema.family == DocumentFamily.typed
+        ? (typed, local.serverTypedRevisionId)
+        : (original, local.serverOriginalRevisionId);
+    final revision = (item['revision'] as num?)?.toInt();
+    if (isOpen(local.id)) return false;
+    if (current.$1 == null || current.$1 == current.$2) {
+      // The document is the same; only keep the If-Match of the next sync.
+      if (revision != null && revision != local.serverRevision) {
+        await store.setSync(
+          local.id,
+          state: LocalSyncState.synced,
+          accountId: accountId,
+          serverNoteId: serverId,
+          serverRevision: revision,
+          serverOriginalRevisionId: local.serverOriginalRevisionId,
+          serverTypedRevisionId: local.serverTypedRevisionId,
+        );
+      }
+      return false;
+    }
+    final detail = await _serverNote(serverId);
+    final (schema, fileDoc) = _extractServerConflictDocument(
+      detail,
+      local.schema,
+    );
+    final document = await _withLocalFiles(fileDoc, accountId: accountId);
+    // The note may have changed here while the cloud copy came down.
+    final now = await store.load(local.id);
+    if (now == null ||
+        now.syncState != LocalSyncState.synced ||
+        now.revision != local.revision ||
+        isOpen(local.id)) {
+      return false;
+    }
+    await store.save(
+      LocalNoteDraft(
+        id: local.id,
+        schema: schema,
+        document: document,
+        title: (detail['title'] as String?) ?? local.title,
+        accountId: accountId,
+        studySource: local.studySource,
+      ),
+    );
+    await _markPulled(local.id, detail, accountId, serverId);
+    return true;
+  }
+
+  Future<void> _markPulled(
+    String id,
+    Map<String, dynamic> detail,
+    String accountId,
+    String serverId,
+  ) async {
+    final (original, typed) = _parseRevisions(detail);
+    await store.setSync(
+      id,
+      state: LocalSyncState.synced,
+      accountId: accountId,
+      serverNoteId: serverId,
+      serverRevision: (detail['revision'] as num?)?.toInt(),
+      serverOriginalRevisionId: original,
+      serverTypedRevisionId: typed,
+    );
+  }
+
   void _requireOwner(LocalNote note, String accountId) {
     if (note.accountId != null && note.accountId != accountId) {
       throw AccountOwnershipException(

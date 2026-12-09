@@ -39,6 +39,25 @@ class LocalWorkspace {
 
   static final _original = DocumentSchema('note-original', 1);
 
+  final _open = <String, int>{};
+
+  /// Marks the note [id] as open in an editor. A cloud pull never replaces
+  /// an open note: the editor would save its older copy over it (#85).
+  void hold(String id) => _open[id] = (_open[id] ?? 0) + 1;
+
+  /// Ends one [hold] of the note [id].
+  void release(String id) {
+    final count = (_open[id] ?? 0) - 1;
+    if (count > 0) {
+      _open[id] = count;
+    } else {
+      _open.remove(id);
+    }
+  }
+
+  /// True while an editor holds the note [id].
+  bool isOpen(String id) => _open.containsKey(id);
+
   /// Phones create paper notes without handwriting so files, reports and
   /// tasks are available alongside typed text blocks.
   bool get typedOnly => false;
