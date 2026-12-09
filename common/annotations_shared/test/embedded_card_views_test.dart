@@ -237,6 +237,52 @@ void main() {
   );
 
   testWidgets(
+    'sign-in and restricted Reports states open the report in the browser',
+    (tester) async {
+      for (final state in [
+        ReportsEmbedState.signInRequired,
+        ReportsEmbedState.restricted,
+      ]) {
+        var opened = 0;
+        await tester.pumpWidget(
+          _host(
+            ReportsEmbedCard(
+              data: ReportsEmbedData(state: state, reference: null),
+              loading: false,
+              snapshot: false,
+              onSignIn: () {},
+              onOpen: () => opened++,
+            ),
+          ),
+        );
+        await tester.tap(find.byKey(const Key('reports-open-from-status')));
+        expect(opened, 1, reason: '$state');
+      }
+      // Other states, and gated states without an address, show no link.
+      for (final (state, onOpen) in [
+        (ReportsEmbedState.unavailable, () {}),
+        (ReportsEmbedState.signInRequired, null),
+      ]) {
+        await tester.pumpWidget(
+          _host(
+            ReportsEmbedCard(
+              data: ReportsEmbedData(state: state, reference: null),
+              loading: false,
+              snapshot: false,
+              onOpen: onOpen,
+            ),
+          ),
+        );
+        expect(
+          find.byKey(const Key('reports-open-from-status')),
+          findsNothing,
+          reason: '$state',
+        );
+      }
+    },
+  );
+
+  testWidgets(
     'public paper embed layer does not fetch private reports, tasks, or quizzes',
     (tester) async {
       var reportRequests = 0;
