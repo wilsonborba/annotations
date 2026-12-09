@@ -1,3 +1,10 @@
+## [2.2.14] - 2026-12-09
+
+### 🐛 Bug Fixes
+
+- *(sync)* A note synced on one device comes to the other installed apps of the same account. When the signed-in note list opens, the app brings the account's cloud notes that this device does not hold, with their files, private notes included. An unchanged copy takes a newer cloud version; a copy changed on this device keeps its change until the next explicit sync. A note open in an editor is never replaced (#85)
+- *(sync)* A synced note removed from this device stays removed here; the cloud copy and the other devices do not change (#85)
+
 ## [2.2.13] - 2026-12-09
 
 ### 🐛 Bug Fixes
