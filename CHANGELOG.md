@@ -1,3 +1,10 @@
+## [2.2.13] - 2026-12-09
+
+### 🐛 Bug Fixes
+
+- *(instant)* **Open or create room** on the expired notice opens a new room under the same code. Before, it went back to the code page, and the same code showed the expired notice again (a loop). Needs annotations_api v2.3.1 (#84)
+- *(instant)* The code page refuses a code that the server would refuse and shows the rule: only A to Z, 0 to 9, hyphens or underscores. A pasted room link gives its code. Before, such codes showed "This content could not be loaded" (#84)
+
 ## [2.2.12] - 2026-12-09
 
 ### 🐛 Bug Fixes

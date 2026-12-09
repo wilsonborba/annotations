@@ -7,6 +7,7 @@ import '../../components/icons.dart';
 import '../../components/scope.dart';
 import '../../components/shell.dart';
 import '../../components/tokens.dart';
+import '../../../../domain/services/instant_room_service.dart';
 
 /// Opens or creates an Instant room by its code (annotations#44). The room
 /// itself, with the shared editor, is [InstantRoomPage] at
@@ -21,17 +22,26 @@ class InstantPage extends StatefulWidget {
 class _InstantPageState extends State<InstantPage> {
   final code = TextEditingController();
 
+  /// True after a submit with a code that breaks the server rule.
+  bool invalid = false;
+
   @override
   void dispose() {
     code.dispose();
     super.dispose();
   }
 
+  /// Takes a code or a pasted room link. A code that the server would
+  /// refuse shows the rule instead of a failed room (annotations#84).
   void openCode(String value) {
     trackSubmit(context, 'instant.room.open');
-    if (value.trim().isNotEmpty) {
-      context.go('/v1/instant/${Uri.encodeComponent(value.trim())}');
+    final room = InstantRoomService.codeOf(value);
+    if (room.isEmpty) return;
+    if (!InstantRoomService.isValidCode(room)) {
+      setState(() => invalid = true);
+      return;
     }
+    context.go('/v1/instant/${Uri.encodeComponent(room)}');
   }
 
   @override
@@ -64,7 +74,13 @@ class _InstantPageState extends State<InstantPage> {
           'instant.room.code',
           TextField(
             controller: code,
-            decoration: InputDecoration(labelText: context.tr('roomCode')),
+            decoration: InputDecoration(
+              labelText: context.tr('roomCode'),
+              errorText: invalid ? context.tr('roomCodeRule') : null,
+            ),
+            onChanged: (_) {
+              if (invalid) setState(() => invalid = false);
+            },
             onSubmitted: openCode,
           ),
           controller: code,
