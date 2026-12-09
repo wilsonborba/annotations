@@ -1,3 +1,13 @@
+## [2.2.15] - 2026-12-09
+
+### 🚀 Features
+
+- *(web)* A synced note opens and reads in the browser. A row of My notes opens a read-only reader of the note with its handwriting, drawings, typed text, images, tables, links, files, tasks, quizzes and Reports cards. A note with Original and Typed opens on its main view, with a switch. Reports data is kept only while the page is open (#86)
+
+### 🐛 Bug Fixes
+
+- *(web)* My notes shows every note of the account, not only the first page (#86)
+
 ## [2.2.14] - 2026-12-09
 
 ### 🐛 Bug Fixes
