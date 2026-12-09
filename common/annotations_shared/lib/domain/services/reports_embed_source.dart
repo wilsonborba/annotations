@@ -1183,7 +1183,14 @@ final class ReportsEmbedSource {
   ReportsEmbedData _state(
     ReportsEmbedState state,
     ReportsCardReference? reference,
-  ) => ReportsEmbedData(state: state, reference: reference);
+  ) => ReportsEmbedData(
+    state: state,
+    reference: reference,
+    // The card offers this canonical address when the report needs sign-in
+    // or another permission; the browser session then decides. Public
+    // projections pass no reference, so they get no address.
+    openInReportsUrl: reference?.sourceUrl,
+  );
 
   String _logicalCacheKey(
     ReportsCardReference reference,

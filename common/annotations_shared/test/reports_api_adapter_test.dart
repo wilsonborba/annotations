@@ -315,6 +315,8 @@ void main() {
         expect(requestCount, 0);
         expect(result.state, ReportsEmbedState.restricted);
         expect(result.page, isNull);
+        // A public projection never learns the address of a private report.
+        expect(result.openInReportsUrl, isNull);
         final projected = await source.loadDocument(const {
           'kind': 'reports_embed',
           'restricted': true,
@@ -1234,6 +1236,11 @@ void main() {
 
         expect(result.state, ReportsEmbedState.signInRequired);
         expect(result.page, isNull);
+        // The card can still open the report at its canonical address.
+        expect(
+          result.openInReportsUrl,
+          'https://reports.asodya.com/v1/menu/public/sales/monthly',
+        );
         expect(meCalls, 2);
         expect(
           preferences.getKeys().where(
