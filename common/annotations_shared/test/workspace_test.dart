@@ -187,6 +187,31 @@ void main() {
     expect(find.text(t('stateLocal')), findsOneWidget);
   });
 
+  testWidgets('an open editor holds its note against a cloud pull and '
+      'releases it when it closes (#85)', (tester) async {
+    final ws = workspace();
+    await openApp(tester, ws);
+    await tester.tap(find.byKey(const Key('workspace-new')));
+    await settle(tester);
+    final id = location(tester).substring('/v1/write/'.length);
+    expect(ws.isOpen(id), isTrue);
+    await tester.tap(find.byKey(const Key('editor-back')));
+    await settle(tester);
+    expect(ws.isOpen(id), isFalse);
+  });
+
+  test('holds of one note count; the last release frees it', () {
+    final ws = workspace();
+    ws.hold('n');
+    ws.hold('n');
+    ws.release('n');
+    expect(ws.isOpen('n'), isTrue);
+    ws.release('n');
+    expect(ws.isOpen('n'), isFalse);
+    ws.release('n');
+    expect(ws.isOpen('n'), isFalse);
+  });
+
   test('phones and full writers create paper notes', () async {
     for (final (profile, family) in [
       (PlatformProfile.phone, 'note-original'),
