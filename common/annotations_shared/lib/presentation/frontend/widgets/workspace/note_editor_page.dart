@@ -1221,6 +1221,26 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     return service.card(cardId)?.cached;
   }
 
+  /// Saves a task change from the dialog of its card (annotations#88),
+  /// only for the owner of the note in the live session.
+  Future<TaskSummary> _updateTaskCard(
+    String taskId,
+    Map<String, Object?> changes,
+  ) async {
+    final note = _note;
+    final installed = _installed;
+    final session = installed?.activeSession;
+    if (!mounted ||
+        note == null ||
+        installed == null ||
+        !_ownerMatchesInstalled(note, installed, session)) {
+      throw StateError('The task belongs to another session.');
+    }
+    return TaskCardService(
+      ApiAdapter(client: SessionClient(installed, installed.client)),
+    ).updateTask(taskId, changes);
+  }
+
   Future<List<_QuizSourceOption>> _quizSources(
     PreparedCertificationNoteSourceCatalog catalog,
     LocalNoteStore store,
@@ -1822,6 +1842,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                           : null,
                       loadTaskCard: _hasTrustedOwnerSession()
                           ? _loadTaskCard
+                          : null,
+                      updateTaskCard: _hasTrustedOwnerSession()
+                          ? _updateTaskCard
                           : null,
                     ),
             ),
