@@ -301,7 +301,7 @@ class AccountService extends ChangeNotifier {
           .post(
             Uri.parse('$gateway/apps/api/v1/exchange'),
             headers: const {'content-type': 'application/json'},
-            body: jsonEncode({tokenParam: token, 'app': appIdentifier}),
+            body: jsonEncode({tokenParam: token, 'app_id': appIdentifier}),
           )
           .timeout(const Duration(seconds: 20));
       if (generation == _sessionGeneration && res.statusCode == 200) {
