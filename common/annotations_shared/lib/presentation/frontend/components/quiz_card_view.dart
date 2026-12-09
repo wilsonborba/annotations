@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/services/quiz_card_service.dart';
+import 'paper_control.dart';
 import 'scope.dart';
 
 /// Owner-only projection of a saved quiz reference. Public notes use a locked
@@ -99,11 +100,13 @@ final class QuizCardView extends StatelessWidget {
             padding: const EdgeInsets.only(top: 8),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                key: const Key('quiz-card-open'),
-                onPressed: onOpen,
-                icon: const Icon(Icons.open_in_new, size: 18),
-                label: Text(context.tr('quizCardOpen')),
+              child: PaperControl(
+                child: OutlinedButton.icon(
+                  key: const Key('quiz-card-open'),
+                  onPressed: onOpen,
+                  icon: const Icon(Icons.open_in_new, size: 18),
+                  label: Text(context.tr('quizCardOpen')),
+                ),
               ),
             ),
           ),
@@ -130,10 +133,12 @@ final class QuizCardView extends StatelessWidget {
             style: Theme.of(context).textTheme.bodySmall,
           )
         else if (onRetry != null)
-          TextButton(
-            key: const Key('quiz-card-retry'),
-            onPressed: onRetry,
-            child: Text(context.tr('quizCardRetry')),
+          PaperControl(
+            child: TextButton(
+              key: const Key('quiz-card-retry'),
+              onPressed: onRetry,
+              child: Text(context.tr('quizCardRetry')),
+            ),
           ),
       ],
     ),
