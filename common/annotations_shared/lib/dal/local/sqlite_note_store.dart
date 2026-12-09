@@ -111,6 +111,15 @@ const _schemaSteps = [
   CREATE INDEX attachment_server_files_by_server
     ON attachment_server_files (account_id, server_file_id);
   ''',
+  // annotations#85: the cloud notes removed from this device, per account,
+  // so a cloud pull does not bring them back.
+  '''
+  CREATE TABLE removed_cloud_notes (
+    account_id TEXT NOT NULL,
+    server_note_id TEXT NOT NULL,
+    PRIMARY KEY (account_id, server_note_id)
+  ) STRICT;
+  ''',
 ];
 
 /// A stable 64-bit hash of an item body, to find changed items: FNV-1a and
@@ -135,7 +144,8 @@ final class SqliteNoteStore
         AtomicTypedNoteStore,
         StudySourceMetadataStore,
         ServerFileStore,
-        AccountRebindStore {
+        AccountRebindStore,
+        RemovedCloudNoteStore {
   SqliteNoteStore._(this._db, this._files);
 
   final Database _db;
@@ -821,11 +831,29 @@ final class SqliteNoteStore
   @override
   Future<void> deleteNote(String id) async {
     _transaction(_db, () {
+      // A synced note removed here stays removed here (#85). A Typed copy
+      // shares the cloud note of its Original, so it records nothing.
+      _db.execute(
+        'INSERT OR IGNORE INTO removed_cloud_notes (account_id, server_note_id) '
+        'SELECT account_id, server_note_id FROM notes WHERE id = ? '
+        'AND account_id IS NOT NULL AND server_note_id IS NOT NULL '
+        'AND transcription_source_note_id IS NULL',
+        [id],
+      );
       _db.execute('DELETE FROM note_items WHERE note_id = ?', [id]);
       _db.execute('DELETE FROM note_attachments WHERE note_id = ?', [id]);
       _db.execute('DELETE FROM notes WHERE id = ?', [id]);
     });
   }
+
+  @override
+  Future<Set<String>> removedCloudNotes(String accountId) async => {
+    for (final row in _db.select(
+      'SELECT server_note_id FROM removed_cloud_notes WHERE account_id = ?',
+      [accountId],
+    ))
+      row['server_note_id'] as String,
+  };
 
   @override
   Future<void> close() async => _db.close();
