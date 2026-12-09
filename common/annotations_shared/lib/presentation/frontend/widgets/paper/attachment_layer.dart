@@ -99,7 +99,7 @@ class CardMenu extends StatelessWidget {
       icon: link ? AppIcons.link : AppIcons.file,
       label: context.tr(link ? 'cardLinkMenu' : 'cardFileMenu'),
       entries: [
-        entry('open', () => attachments.open(id)),
+        entry('open', () => openCard(context, attachments, id)),
         if (link) ...[
           entry('copy-link', () => attachments.copyLink(id)),
           entry('edit-link', () => editLinkCard(context, attachments, id)),
@@ -127,7 +127,7 @@ List<Widget> cardActions(
     key: const Key('card-bar-open'),
     label: context.tr('cardOpen'),
     icon: AppIcons.openIn,
-    onPressed: () => attachments.open(id),
+    onPressed: () => openCard(context, attachments, id),
   ),
   if (attachments.isLink(id))
     AppButton(
@@ -137,6 +137,20 @@ List<Widget> cardActions(
       onPressed: () => editLinkCard(context, attachments, id),
     ),
 ];
+
+/// Opens the card [id] in a device app; a message when nothing opens it.
+Future<void> openCard(
+  BuildContext context,
+  AttachmentHandler attachments,
+  String id,
+) async {
+  if (await attachments.open(id) || !context.mounted) return;
+  showAppToast(
+    context,
+    context.tr('cardOpenFailed'),
+    tone: AppToastTone.warning,
+  );
+}
 
 /// The card buttons for a mouse or a pen, next to the selected card.
 class CardBar extends StatelessWidget {
