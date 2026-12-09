@@ -38,7 +38,7 @@ class FakeCloud {
   final serverTypedRevisionIds = <String, String>{};
   final publicationRevisions = <String, int>{};
   final published = <String>{};
-  String userId = 'user-1';
+  String userUuidId = 'user-1';
   bool gatewayOffline = false;
   int createResponsesToFail = 0;
 
@@ -59,7 +59,11 @@ class FakeCloud {
       if (gatewayOffline) throw const SocketException('offline');
       return session
           ? json({
-              'data': {'id': userId, 'email': 'ana@example.com'},
+              'data': {
+                'id': 42,
+                'uuid_id': userUuidId,
+                'email': 'ana@example.com',
+              },
             })
           : json({'detail': 'x'}, 403);
     }
@@ -385,14 +389,14 @@ void main() {
       });
       expect(rejectedBackup, isA<StateError>());
 
-      cloud.userId = 'user-2';
+      cloud.userUuidId = 'user-2';
       await tester.runAsync(cloud.account.check);
       await settle(tester);
       expect(find.text('Private A'), findsNothing);
       expect(find.text('Private B'), findsOneWidget);
       await tester.tap(find.text('Private B'));
       await settle(tester);
-      cloud.userId = 'user-1';
+      cloud.userUuidId = 'user-1';
       await tester.runAsync(cloud.account.check);
       await settle(tester);
       expect(find.byKey(const Key('editor-missing')), findsOneWidget);
@@ -429,7 +433,7 @@ void main() {
         const NativeSession(
           sessionId: 'sid-1',
           csrfToken: 'csrf-1',
-          verifiedUserId: 'user-1',
+          verifiedUserUuidId: 'user-1',
         ),
       );
       await tester.runAsync(() async {

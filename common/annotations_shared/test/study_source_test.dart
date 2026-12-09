@@ -160,7 +160,7 @@ void main() {
           final user = cookie.contains('sid-a') ? 'owner-a' : 'owner-b';
           return http.Response(
             jsonEncode({
-              'data': {'id': user, 'email': '$user@test'},
+              'data': {'uuid_id': user, 'email': '$user@test'},
             }),
             200,
           );
@@ -217,7 +217,7 @@ void main() {
       );
 
       await expectLater(sync, throwsA(isA<ApiError>()));
-      expect(account.userId, 'owner-b');
+      expect(account.userUuidId, 'owner-b');
       expect(postCount, 1, reason: 'fallback must not use replacement B');
       expect(firstBody?['client_note_id'], id);
       expect(firstBody?['study_source_note_id'], source.noteId);

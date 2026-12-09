@@ -25,20 +25,20 @@ final class NativeSession {
 
   /// Last gateway-verified owner id, stored only alongside this exact secure
   /// session for local ownership scoping while offline.
-  final String? verifiedUserId;
+  final String? verifiedUserUuidId;
 
   const NativeSession({
     required this.sessionId,
     required this.csrfToken,
     this.locationMessage,
-    this.verifiedUserId,
+    this.verifiedUserUuidId,
   });
 
-  NativeSession withVerifiedUserId(String? userId) => NativeSession(
+  NativeSession withVerifiedUserUuidId(String? userUuidId) => NativeSession(
     sessionId: sessionId,
     csrfToken: csrfToken,
     locationMessage: locationMessage,
-    verifiedUserId: userId,
+    verifiedUserUuidId: userUuidId,
   );
 
   Map<String, String> authHeaders({bool isMutation = false}) => {
@@ -66,8 +66,8 @@ final class OsSecureSessionStorage implements SecureSessionStorage {
       await _channel.invokeMethod('write', {
         'session_id': session.sessionId,
         'csrf_token': session.csrfToken,
-        if (session.verifiedUserId != null)
-          'verified_user_id': session.verifiedUserId,
+        if (session.verifiedUserUuidId != null)
+          'verified_user_uuid_id': session.verifiedUserUuidId,
       });
     } on MissingPluginException {
       throw const SecureStorageUnavailableException();
@@ -89,9 +89,9 @@ final class OsSecureSessionStorage implements SecureSessionStorage {
       return NativeSession(
         sessionId: sid,
         csrfToken: csrf,
-        verifiedUserId:
-            (raw['verified_user_id'] as String?)?.trim().isNotEmpty == true
-            ? (raw['verified_user_id'] as String).trim()
+        verifiedUserUuidId:
+            (raw['verified_user_uuid_id'] as String?)?.trim().isNotEmpty == true
+            ? (raw['verified_user_uuid_id'] as String).trim()
             : null,
       );
     } on MissingPluginException {

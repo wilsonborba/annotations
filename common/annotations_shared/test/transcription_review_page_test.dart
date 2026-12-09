@@ -515,7 +515,7 @@ void main() {
       const NativeSession(
         sessionId: 'session-a',
         csrfToken: 'csrf-a',
-        verifiedUserId: 'owner-a',
+        verifiedUserUuidId: 'owner-a',
       ),
       client,
     );
@@ -753,8 +753,8 @@ final class _TestInstalledAccount extends InstalledAccount {
   bool get signedIn => true;
 
   @override
-  String get userId => _session.verifiedUserId!;
+  String get userUuidId => _session.verifiedUserUuidId!;
 
   @override
-  String? get localOwnerId => _session.verifiedUserId;
+  String? get localOwnerId => _session.verifiedUserUuidId;
 }
