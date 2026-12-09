@@ -1,3 +1,15 @@
+## [2.2.18] - 2026-12-10
+
+### 🐛 Bug Fixes
+
+- *(cards)* An edit of other content of a note does not load the live data again. Typing, drawing, and moving or resizing a card keep the data of the Reports, task and quiz cards. Before, each edit loaded every live card of the note again (on Android, typing three words sent nine task requests) (#90)
+- *(cards)* A card loads again when it is new, when its own content changes (for example another task or dataset), or when the Reports connection, account or language changes (#90)
+- *(cards)* The live cards load again about every 15 minutes. They keep their data on the page while they load. A snapshot keeps its captured data. A failed refresh keeps the quiz on its card (#90)
+
+### 🚀 Features
+
+- *(reports)* A live Reports card shows **Refresh** and the time of its last update ("Updated 10:42") in its header (#90)
+
 ## [2.2.17] - 2026-12-10
 
 ### 🐛 Bug Fixes
