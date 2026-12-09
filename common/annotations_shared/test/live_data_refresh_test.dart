@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:reports_view/reports_view.dart' show ChartFrame;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'attachment_fixtures.dart';
@@ -318,6 +319,35 @@ void main() {
     await _settle(tester);
     expect(live.reports, 2);
     expect(header, findsOneWidget);
+  });
+
+  testWidgets('an edit or a scroll keeps the built chart; new data '
+      'builds it again (annotations#79)', (tester) async {
+    final live = await _open(tester, items: [_report]);
+    final chart = find.byType(ChartFrame);
+    final built = tester.widget(chart);
+    live.edit({
+      'op': 'add',
+      'item': {
+        'id': 'text-1',
+        'kind': 'text',
+        'x': 600,
+        'y': 40,
+        'width': 200,
+        'height': 40,
+        'spans': [
+          {'text': 'Light'},
+        ],
+      },
+    });
+    live.paper.scrollBy(const Offset(0, 40));
+    await _settle(tester);
+    expect(identical(tester.widget(chart), built), isTrue);
+
+    await tester.tap(find.byKey(const Key('reports-refresh')));
+    await _settle(tester);
+    expect(live.reports, 2);
+    expect(identical(tester.widget(chart), built), isFalse);
   });
 
   testWidgets('a failed quiz refresh keeps the quiz on the card', (
