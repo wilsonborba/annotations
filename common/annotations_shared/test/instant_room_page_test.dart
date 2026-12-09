@@ -8,6 +8,7 @@ import 'package:annotations_shared/dal/remote/api_adapter.dart';
 import 'package:annotations_shared/domain/services/annotations_service.dart';
 import 'package:annotations_shared/domain/models/note_document.dart';
 import 'package:annotations_shared/domain/services/instant_room_share.dart';
+import 'package:annotations_shared/domain/services/instant_room_service.dart';
 import 'package:annotations_shared/domain/services/note_autosave.dart';
 import 'package:annotations_shared/domain/services/paper_page.dart';
 import 'package:annotations_shared/domain/services/editor_rules.dart';
@@ -293,8 +294,149 @@ void main() {
     await closeRoom(tester);
   });
 
+  testWidgets('an expired code shows the notice once; Open or create room '
+      'opens a new room under the code (annotations#84)', (tester) async {
+    final server = FakeRoomServer(code: 'test')..expired = true;
+    await openRoom(tester, server);
+    expect(find.byKey(const Key('room-expired')), findsOneWidget);
+    expect(server.calls, ['GET /instant/test']);
+    await tester.tap(find.byKey(const Key('room-reopen')));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(server.calls, [
+      'GET /instant/test',
+      'GET /instant/test',
+      'PUT /instant/test',
+    ]);
+    expect(find.byKey(const Key('room-expired')), findsNothing);
+    expect(find.byKey(const Key('room-state-shared')), findsOneWidget);
+    expect(find.byKey(const Key('paper-status')), findsOneWidget);
+    await closeRoom(tester);
+  });
+
+  testWidgets('a room that expires while open is replaced by a new, empty '
+      'room under the same code', (tester) async {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final server = FakeRoomServer(code: 'test_123', expiresAt: now + 2);
+    server.items['old'] = {
+      'id': 'old',
+      'kind': 'shape',
+      'shape': 'rectangle',
+      'color': '#DC2626FF',
+      'line_width': 2,
+      'opacity': 1,
+      'x': 100,
+      'y': 100,
+      'width': 200,
+      'height': 80,
+    };
+    server.itemRevisions['old'] = 1;
+    await openRoom(tester, server);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(find.byKey(const Key('room-expired')), findsOneWidget);
+    server.expired = true;
+    await tester.tap(find.byKey(const Key('room-reopen')));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const Key('room-expired')), findsNothing);
+    final screen = tester.widget<PaperScreen>(find.byType(PaperScreen));
+    final paper = screen.handler;
+    expect((paper.document.toJson()['items'] as List), isEmpty);
+    // Typing goes to the new room, not to the paper of the expired one.
+    expect(screen.text?.paper, same(paper));
+    expect(
+      server.calls.where((c) => c == 'PUT /instant/test_123'),
+      hasLength(1),
+    );
+    // The new room has its own lifetime, so it does not expire again.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(find.byKey(const Key('room-expired')), findsNothing);
+    expect(find.byKey(const Key('room-state-shared')), findsOneWidget);
+    await closeRoom(tester);
+  });
+
+  testWidgets('a room link with a code the server refuses shows the rule '
+      'and sends no request', (tester) async {
+    final server = FakeRoomServer(code: 'a.b');
+    await openRoom(tester, server);
+    expect(find.byKey(const Key('room-code-rule')), findsOneWidget);
+    expect(
+      find.text('Use only A to Z, 0 to 9, hyphens or underscores.'),
+      findsOneWidget,
+    );
+    expect(server.calls, isEmpty);
+    await closeRoom(tester);
+  });
+
+  testWidgets('the room page refuses a code the server would refuse and '
+      'takes a pasted room link', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1920, 1080);
+    addTearDown(tester.view.reset);
+    final server = FakeRoomServer(code: 'river-lab', exists: false);
+    await tester.pumpWidget(
+      AnnotationsApp(
+        trackingEnabled: false,
+        service: serviceFor(server),
+        initialLocation: '/v1/instant',
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    final field = find.byType(TextField).first;
+    await tester.enterText(field, 'my room');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(
+      find.text('Use only A to Z, 0 to 9, hyphens or underscores.'),
+      findsOneWidget,
+    );
+    expect(server.calls, isEmpty);
+    await tester.enterText(
+      field,
+      'https://annotations.asodya.com/v1/instant/river-lab',
+    );
+    await tester.pump();
+    expect(
+      find.text('Use only A to Z, 0 to 9, hyphens or underscores.'),
+      findsNothing,
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(server.calls.take(2), [
+      'GET /instant/river-lab',
+      'PUT /instant/river-lab',
+    ]);
+    expect(find.byKey(const Key('room-state-shared')), findsOneWidget);
+    await closeRoom(tester);
+  });
+
+  test('the room code rule matches the server and links give their code', () {
+    expect(InstantRoomService.isValidCode('test_123'), isTrue);
+    expect(InstantRoomService.isValidCode('River-Lab'), isTrue);
+    expect(InstantRoomService.isValidCode('a' * 100), isTrue);
+    for (final bad in ['', 'my room', 'reunião', 'a.b', 'a/b', 'a' * 101]) {
+      expect(InstantRoomService.isValidCode(bad), isFalse, reason: bad);
+    }
+    expect(InstantRoomService.codeOf(' test '), 'test');
+    expect(
+      InstantRoomService.codeOf(
+        'https://annotations.asodya.com/v1/instant/test/',
+      ),
+      'test',
+    );
+  });
+
   testWidgets('a phone-sized browser gets compact mobile bar and full-screen '
-      'options while keeping drawing and attachments available', (tester) async {
+      'options while keeping drawing and attachments available', (
+    tester,
+  ) async {
     final server = FakeRoomServer();
     server.items['ink'] = {
       'id': 'ink',
