@@ -16,8 +16,7 @@ Future<void> main() async {
   final installed = openInstalledAccount(features.profile);
   // Notes saved by earlier builds are bound to the integer gateway id; the
   // account check moves them to the user UUID (`x-uuid`).
-  final store = workspace.store;
-  if (store is AccountRebindStore) {
+  if (workspace.store case final AccountRebindStore store) {
     installed.ownerRebinds.add(store.rebindAccount);
   }
   final service = AnnotationsService();
