@@ -1,3 +1,13 @@
+## [2.2.19] - 2026-12-10
+
+### 🐛 Bug Fixes
+
+- *(performance)* A Reports chart is drawn again only when its data changes. Before, each edit, scroll and zoom drew every chart of the note again from all its rows. With a large chart on the page, typing and scrolling now stay smooth: on Linux, typing went from 20 of 56 slow frames to none, and scrolling from 30 of 69 to none (#79)
+
+### 🧪 Testing
+
+- *(performance)* An editor benchmark for the installed app (`apps/local/integration_test/editor_perf_test.dart`, run with `flutter drive --profile`). It measures the frames when a note with live cards opens, when the user types, adds a large chart, and types and scrolls with it (#79)
+
 ## [2.2.18] - 2026-12-10
 
 ### 🐛 Bug Fixes
