@@ -189,7 +189,9 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
         ShellRoute(
           builder: (_, state, child) => PageShell(
             location: state.uri.path,
-            internal: state.fullPath == AccountService.myNotesPath,
+            internal:
+                state.fullPath == AccountService.myNotesPath ||
+                state.fullPath == '${AccountService.myNotesPath}/:id',
             child: child,
           ),
           routes: [
@@ -265,6 +267,15 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
             GoRoute(
               path: AccountService.myNotesPath,
               builder: (_, _) => const ShellPage(child: MyNotesPage()),
+            ),
+            GoRoute(
+              path: '${AccountService.myNotesPath}/:id',
+              builder: (_, state) => ShellPage(
+                child: MyNotePage(
+                  key: ValueKey(state.pathParameters['id']),
+                  noteId: state.pathParameters['id']!,
+                ),
+              ),
             ),
             if (widget.workspace == null)
               GoRoute(
