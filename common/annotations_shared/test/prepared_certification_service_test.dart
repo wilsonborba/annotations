@@ -239,7 +239,7 @@ void main() {
       final session = NativeSession(
         sessionId: 'sid-test',
         csrfToken: 'csrf-test',
-        verifiedUserId: 'owner-1',
+        verifiedUserUuidId: 'owner-1',
       );
       final service = PreparedCertificationService(
         api: ApiAdapter(
@@ -339,7 +339,7 @@ void main() {
           session: const NativeSession(
             sessionId: 'sid-test',
             csrfToken: 'csrf-test',
-            verifiedUserId: 'owner-1',
+            verifiedUserUuidId: 'owner-1',
           ),
         );
 
@@ -369,7 +369,7 @@ void main() {
       session: const NativeSession(
         sessionId: 'sid-test',
         csrfToken: 'csrf-test',
-        verifiedUserId: 'owner-1',
+        verifiedUserUuidId: 'owner-1',
       ),
     );
 
@@ -402,7 +402,7 @@ void main() {
         session: const NativeSession(
           sessionId: 'sid-test',
           csrfToken: 'csrf-test',
-          verifiedUserId: 'owner-1',
+          verifiedUserUuidId: 'owner-1',
         ),
       );
 
@@ -479,7 +479,7 @@ void main() {
       session: const NativeSession(
         sessionId: 'sid-test',
         csrfToken: 'csrf-test',
-        verifiedUserId: 'owner-1',
+        verifiedUserUuidId: 'owner-1',
       ),
     );
 
@@ -515,7 +515,7 @@ void main() {
         session: const NativeSession(
           sessionId: 'sid-test',
           csrfToken: 'csrf-test',
-          verifiedUserId: 'owner-1',
+          verifiedUserUuidId: 'owner-1',
         ),
       );
 

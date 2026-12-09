@@ -112,8 +112,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final ownerId = installed.localOwnerId;
     if (ownerId == null ||
         ownerId.isEmpty ||
-        installed.userId != ownerId ||
-        session.verifiedUserId != ownerId) {
+        installed.userUuidId != ownerId ||
+        session.verifiedUserUuidId != ownerId) {
       return false;
     }
     return note.accountId == null || note.accountId == ownerId;
@@ -608,8 +608,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         installed == null ||
         session == null ||
         !installed.signedIn ||
-        session.verifiedUserId == null ||
-        note.accountId != session.verifiedUserId ||
+        session.verifiedUserUuidId == null ||
+        note.accountId != session.verifiedUserUuidId ||
         note.serverNoteId == null ||
         note.serverRevision == null ||
         note.syncState != LocalSyncState.synced) {
@@ -621,7 +621,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (!isCurrent()) return;
     if (latest == null ||
         latest.syncState != LocalSyncState.synced ||
-        latest.accountId != session.verifiedUserId ||
+        latest.accountId != session.verifiedUserUuidId ||
         latest.serverNoteId == null ||
         latest.serverRevision == null) {
       _showMessage(requiresSyncMessage);
@@ -641,7 +641,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           (error.status == 401 || error.status == 403 || error.status == 404)) {
         await workspace.store.clearPreparedStudyReference(
           latest.id,
-          accountId: session.verifiedUserId!,
+          accountId: session.verifiedUserUuidId!,
           serverNoteId: latest.serverNoteId!,
           studyId: staleStudyId,
         );
@@ -682,7 +682,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         if (error.status == 401 || error.status == 403 || error.status == 404) {
           await workspace.store.clearPreparedStudyReference(
             latest.id,
-            accountId: session.verifiedUserId!,
+            accountId: session.verifiedUserUuidId!,
             serverNoteId: latest.serverNoteId!,
             studyId: studyId,
           );
@@ -717,7 +717,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       if (!isCurrent()) return;
       if (current == null ||
           current.syncState != LocalSyncState.synced ||
-          current.accountId != session.verifiedUserId ||
+          current.accountId != session.verifiedUserUuidId ||
           current.serverRevision != latest.serverRevision ||
           current.serverNoteId != latest.serverNoteId) {
         _showMessage(requiresSyncMessage);
@@ -756,7 +756,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       if (!isCurrent()) return;
       await workspace.store.savePreparedStudyReference(
         current.id,
-        accountId: session.verifiedUserId!,
+        accountId: session.verifiedUserUuidId!,
         serverNoteId: current.serverNoteId!,
         serverRevision: catalog.revision,
         studyId: study.id,
@@ -802,7 +802,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         active != null &&
         active.sessionId == session.sessionId &&
         active.csrfToken == session.csrfToken &&
-        active.verifiedUserId == session.verifiedUserId;
+        active.verifiedUserUuidId == session.verifiedUserUuidId;
   }
 
   Future<void> _continueInBrowser(
@@ -837,7 +837,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           installed: installed,
           session: session,
           noteId: note.id,
-          ownerId: session.verifiedUserId!,
+          ownerId: session.verifiedUserUuidId!,
           serverNoteId: note.serverNoteId!,
           serverRevision: note.serverRevision!,
           localRevision: note.revision,
@@ -874,7 +874,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         active != null &&
         active.sessionId == pending.session.sessionId &&
         active.csrfToken == pending.session.csrfToken &&
-        active.verifiedUserId == pending.ownerId &&
+        active.verifiedUserUuidId == pending.ownerId &&
         widget.noteId == pending.noteId &&
         _note?.id == pending.noteId &&
         _handler != null;
@@ -1143,7 +1143,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         ),
         hasStoredViewerSession: () async {
           final stored = await installed.auth.storage.readSession();
-          return stored?.verifiedUserId == accountId;
+          return stored?.verifiedUserUuidId == accountId;
         },
       );
       _reportsSourceInstalled = installed;

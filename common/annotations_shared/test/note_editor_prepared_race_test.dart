@@ -62,10 +62,10 @@ class SwitchableInstalledAccount extends InstalledAccount {
   bool get signedIn => _session != null;
 
   @override
-  String? get localOwnerId => _session?.verifiedUserId;
+  String? get localOwnerId => _session?.verifiedUserUuidId;
 
   @override
-  String get userId => _session?.verifiedUserId ?? '';
+  String get userUuidId => _session?.verifiedUserUuidId ?? '';
 
   void switchTo(NativeSession? session) {
     _session = session;
@@ -436,7 +436,7 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
     const NativeSession(
       sessionId: 'session-a',
       csrfToken: 'csrf-a',
-      verifiedUserId: 'account-a',
+      verifiedUserUuidId: 'account-a',
     ),
     accountClient,
   );
@@ -898,7 +898,7 @@ void main() {
           const NativeSession(
             sessionId: 'session-a',
             csrfToken: 'csrf-a',
-            verifiedUserId: 'account-a',
+            verifiedUserUuidId: 'account-a',
           ),
         ),
       );
@@ -920,7 +920,7 @@ void main() {
           const NativeSession(
             sessionId: 'session-b',
             csrfToken: 'csrf-b',
-            verifiedUserId: 'account-b',
+            verifiedUserUuidId: 'account-b',
           ),
         );
         await tester.runAsync(() => Future<void>.delayed(Duration.zero));
@@ -960,7 +960,7 @@ void main() {
       const sessionA = NativeSession(
         sessionId: 'session-a',
         csrfToken: 'csrf-a',
-        verifiedUserId: 'account-a',
+        verifiedUserUuidId: 'account-a',
       );
       await tester.runAsync(() => fixture.account.auth.writeSession(sessionA));
 
@@ -980,7 +980,7 @@ void main() {
           const NativeSession(
             sessionId: 'session-b',
             csrfToken: 'csrf-b',
-            verifiedUserId: 'account-b',
+            verifiedUserUuidId: 'account-b',
           ),
         );
         await tester.runAsync(() => Future<void>.delayed(Duration.zero));
@@ -1124,7 +1124,7 @@ void main() {
         const NativeSession(
           sessionId: 'session-b',
           csrfToken: 'csrf-b',
-          verifiedUserId: 'account-b',
+          verifiedUserUuidId: 'account-b',
         ),
       );
       await pumpEditorFrames(tester);
@@ -1278,7 +1278,7 @@ void main() {
         const NativeSession(
           sessionId: 'session-a',
           csrfToken: 'csrf-a',
-          verifiedUserId: 'account-a',
+          verifiedUserUuidId: 'account-a',
         ),
         accountClient,
       );
@@ -1356,11 +1356,11 @@ void main() {
         const NativeSession(
           sessionId: 'session-b',
           csrfToken: 'csrf-b',
-          verifiedUserId: 'account-b',
+          verifiedUserUuidId: 'account-b',
         ),
       );
 
-      expect(account.activeSession?.verifiedUserId, 'account-b');
+      expect(account.activeSession?.verifiedUserUuidId, 'account-b');
       releaseCatalog.complete(
         http.Response(
           jsonEncode({
@@ -1395,7 +1395,7 @@ void main() {
 
       expect(find.byKey(const Key('quiz-source-note_original')), findsNothing);
       expect(apiCalls, ['GET /apps/annotations/v1/me/notes/server-note-a']);
-      expect(account.activeSession?.verifiedUserId, 'account-b');
+      expect(account.activeSession?.verifiedUserUuidId, 'account-b');
     },
   );
 
@@ -1470,7 +1470,7 @@ void main() {
         const NativeSession(
           sessionId: 'session-a',
           csrfToken: 'csrf-a',
-          verifiedUserId: 'account-a',
+          verifiedUserUuidId: 'account-a',
         ),
         accountClient,
       );
@@ -1559,7 +1559,7 @@ void main() {
             const NativeSession(
               sessionId: 'session-b',
               csrfToken: 'csrf-b',
-              verifiedUserId: 'account-b',
+              verifiedUserUuidId: 'account-b',
             ),
           );
           return _StubHttpResponse(
@@ -1625,7 +1625,7 @@ void main() {
               '${overrides.clientCreations}; gateway URLs: '
               '${overrides.requestedUrls}',
         );
-        expect(account.activeSession?.verifiedUserId, 'account-b');
+        expect(account.activeSession?.verifiedUserUuidId, 'account-b');
         expect(launchMethods, isEmpty);
         expect(apiCalls, [
           'GET /apps/annotations/v1/me/notes/server-note-a',
