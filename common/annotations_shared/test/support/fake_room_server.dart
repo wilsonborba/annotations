@@ -19,7 +19,7 @@ final class FakeRoomServer {
           expiresAt ?? DateTime.now().millisecondsSinceEpoch ~/ 1000 + 900;
 
   final String code;
-  final int expiresAt;
+  int expiresAt;
 
   /// False until a `PUT /instant/{code}` creates the room.
   bool exists;
@@ -85,8 +85,21 @@ final class FakeRoomServer {
     calls.add('${req.method} $path');
     if (offline) throw http.ClientException('offline');
     if (!path.startsWith('/instant/$code')) return _err(404, 'not_found');
-    if (expired) return _err(410, 'room_expired');
     final rest = path.substring('/instant/$code'.length);
+    if (expired) {
+      // Only a new room can take an expired code; the old content is gone
+      // (annotations#84).
+      if (rest.isNotEmpty || req.method != 'PUT') {
+        return _err(410, 'room_expired');
+      }
+      expired = false;
+      exists = false;
+      items.clear();
+      itemRevisions.clear();
+      fileMeta.clear();
+      fileBytes.clear();
+      expiresAt = DateTime.now().millisecondsSinceEpoch ~/ 1000 + 900;
+    }
     if (rest == '/files' && req.method == 'POST') {
       await beforeFileReservation?.call();
       final b = Map<String, Object?>.from(jsonDecode(req.body) as Map);
