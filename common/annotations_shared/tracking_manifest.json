@@ -557,6 +557,27 @@
       "source": "lib/presentation/frontend/widgets/account/my_notes_page.dart"
     },
     {
+      "id": "account.notes.open",
+      "label": "Account notes open",
+      "path": "account > notes > open",
+      "description": "Open a note of My notes in the browser reader.",
+      "source": "lib/presentation/frontend/widgets/account/my_notes_page.dart"
+    },
+    {
+      "id": "account.note.view",
+      "label": "Account note view",
+      "path": "account > note > view",
+      "description": "Switch the browser reader of an own note between Original and Typed.",
+      "source": "lib/presentation/frontend/widgets/account/my_notes_page.dart"
+    },
+    {
+      "id": "account.note.back",
+      "label": "Account note back",
+      "path": "account > note > back",
+      "description": "Back to My notes from a note that is not in the account.",
+      "source": "lib/presentation/frontend/widgets/account/my_notes_page.dart"
+    },
+    {
       "id": "intro.skip",
       "label": "Intro skip",
       "path": "intro > skip",
