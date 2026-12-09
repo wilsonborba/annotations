@@ -16,6 +16,8 @@ class ReportsEmbedCard extends StatelessWidget {
     this.onRetry,
     this.onSignIn,
     this.onOpen,
+    this.onRefresh,
+    this.updatedAt,
   });
 
   final ReportsEmbedData? data;
@@ -24,6 +26,12 @@ class ReportsEmbedCard extends StatelessWidget {
   final VoidCallback? onRetry;
   final VoidCallback? onSignIn;
   final VoidCallback? onOpen;
+
+  /// Loads the live data again now; null hides the button.
+  final VoidCallback? onRefresh;
+
+  /// When the card last got its live data (annotations#90).
+  final DateTime? updatedAt;
 
   static const _palette = ReportPalette(
     canvas: Color(0xFFFFFFFF),
@@ -92,6 +100,9 @@ class ReportsEmbedCard extends StatelessWidget {
         ? context.tr('reportsCaptured', {'date': _date(d!.capturedAt!)})
         : null;
     final offline = d?.state == ReportsEmbedState.offline;
+    final updated = !snapshot && !offline && readable && updatedAt != null
+        ? context.tr('reportsUpdated', {'time': _time(updatedAt!)})
+        : null;
     return Container(
       constraints: const BoxConstraints(minHeight: 34),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -103,6 +114,7 @@ class ReportsEmbedCard extends StatelessWidget {
               [
                 if (readable) label else _stateTitle(context, d),
                 if (readable && stamp != null) stamp,
+                ?updated,
                 if (offline) context.tr('reportsOffline'),
               ].join(' · '),
               maxLines: 1,
@@ -121,6 +133,21 @@ class ReportsEmbedCard extends StatelessWidget {
                 style: Theme.of(
                   context,
                 ).textTheme.labelSmall?.copyWith(color: _palette.textMuted),
+              ),
+            ),
+          if (readable && !snapshot && onRefresh != null)
+            PaperControl(
+              child: IconButton(
+                key: const Key('reports-refresh'),
+                tooltip: context.tr('reportsRefresh'),
+                visualDensity: VisualDensity.compact,
+                onPressed: loading ? null : onRefresh,
+                icon: loading
+                    ? const SizedBox.square(
+                        dimension: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh, size: 16),
               ),
             ),
           if (readable && onOpen != null)
@@ -250,4 +277,17 @@ class ReportsEmbedCard extends StatelessWidget {
   String _stateTitle(BuildContext context, ReportsEmbedData? d) => 'Reports';
 
   String _date(DateTime at) => at.toLocal().toIso8601String().split('T').first;
+
+  /// The time of [at]; with its date when it is not today.
+  String _time(DateTime at) {
+    final local = at.toLocal();
+    final now = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final time = '${two(local.hour)}:${two(local.minute)}';
+    final today =
+        local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day;
+    return today ? time : '${_date(local)} $time';
+  }
 }
