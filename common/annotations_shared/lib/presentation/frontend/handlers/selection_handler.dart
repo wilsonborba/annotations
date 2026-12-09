@@ -124,6 +124,22 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
   /// blocks until a tap on empty paper.
   bool _touchSelecting = false;
 
+  /// The one selected card with actions on the page (a link, file or
+  /// picture), or null: its Open and Edit buttons show next to it
+  /// (annotations#88).
+  String? get cardTarget {
+    final id = sizeTarget;
+    return id != null && attachments?.cardKind(id) != null ? id : null;
+  }
+
+  /// The card buttons next to the selected card for a mouse or a pen; touch
+  /// shows them in its menu.
+  bool get cardBarShown =>
+      !menuShown &&
+      !_dragging &&
+      paper.editingText == null &&
+      cardTarget != null;
+
   /// The small menu near the selection shows for touch.
   bool get menuShown =>
       paper.pointer.value == PointerDeviceKind.touch &&
@@ -686,13 +702,8 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
     }
     if (hit != null && !_opensText(hit)) {
       text.end();
-      if (attachments != null &&
-          selection.ids.length == 1 &&
-          selection.contains(hit) &&
-          attachments!.isLink(hit)) {
-        unawaited(attachments!.open(hit));
-        return;
-      }
+      // A tap selects; it never opens a link or a file. The Open button
+      // next to the selected card opens it (annotations#88).
       paper.select(paper.selector.select(_document, hit));
       return;
     }
