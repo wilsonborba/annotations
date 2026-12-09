@@ -40,6 +40,16 @@ class FakeGateway {
 
   /// Forces the status of `/me/notes`, such as 404 like today's gateway.
   int? notesStatus;
+
+  /// annotations#86: the notes as `GET /me/notes/{id}` answers them, the
+  /// account files, and the list page size (null: one page).
+  Map<String, Map<String, Object?>> details = {};
+  Map<String, ({String name, String type, List<int> bytes})> files = {};
+  int? pageSize;
+
+  /// Forces the status of `GET /me/notes/{id}`.
+  int? detailStatus;
+  String uuid = 'user-ana';
   final cookies = <String, String>{};
   final calls = <String>[];
   final opened = <Uri>[];
@@ -62,6 +72,7 @@ class FakeGateway {
             ? json({
                 'data': {
                   'email': email,
+                  'uuid_id': uuid,
                   'first_name': email.startsWith('bea') ? 'Bea' : 'Ana',
                   'last_name': 'Lima',
                 },
@@ -87,9 +98,13 @@ class FakeGateway {
         if (notesStatus != null) return json({'detail': 'x'}, notesStatus!);
         // The gateway session route: no session, 401 (api_for_apps e3bc705).
         if (!alive) return json({'detail': 'Authentication required'}, 401);
+        final start = int.parse(r.url.queryParameters['cursor'] ?? '0');
+        final end = pageSize == null
+            ? notes.length
+            : (start + pageSize!).clamp(0, notes.length);
         final response = json({
-          'items': notes,
-          'next_cursor': null,
+          'items': notes.sublist(start, end),
+          'next_cursor': end < notes.length ? '$end' : null,
           'sync_cursor': '1',
         });
         final heldResponse = holdNextNotesResponse;
@@ -100,6 +115,34 @@ class FakeGateway {
                 calls.add('NOTES_RESPONSE_RELEASED');
                 return result;
               });
+    }
+    final p = r.url.pathSegments;
+    if (r.method == 'GET' &&
+        p.length >= 6 &&
+        p.take(4).join('/') == 'apps/annotations/v1/me') {
+      if (!alive) return json({'detail': 'Authentication required'}, 401);
+      if (p.length == 6 && p[4] == 'notes') {
+        if (detailStatus != null) return json({'detail': 'x'}, detailStatus!);
+        final detail = details[p[5]];
+        return detail == null
+            ? json({'error': 'not_found'}, 404)
+            : json(detail);
+      }
+      final file = p[4] == 'files' ? files[p[5]] : null;
+      if (file == null) return json({'error': 'not_found'}, 404);
+      if (p.length == 7 && p[6] == 'content') {
+        return http.Response.bytes(
+          file.bytes,
+          200,
+          headers: {'content-type': file.type},
+        );
+      }
+      return json({
+        'file_id': p[5],
+        'filename': file.name,
+        'content_type': file.type,
+        'size': file.bytes.length,
+      });
     }
     return json({'detail': 'Not Found'}, 404);
   }
