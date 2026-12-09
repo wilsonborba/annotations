@@ -158,7 +158,8 @@ class NoteSyncService {
   /// explicit sync settles it. Private notes come down like all others,
   /// because the list holds only the notes of this account. Only the main
   /// representation comes down; a Typed copy needs the transcription data
-  /// of the device that made it. Returns the number of notes added or
+  /// of the device that made it. A note removed from this device stays
+  /// removed here. Returns the number of notes added or
   /// updated. A pull that runs already is shared. [isOpen] names the notes
   /// open in an editor; a pull never replaces them.
   Future<int> pullAccountNotes(
@@ -175,6 +176,9 @@ class NoteSyncService {
   }
 
   Future<int> _pull(String accountId, bool Function(String id) isOpen) async {
+    final removed = store is RemovedCloudNoteStore
+        ? await (store as RemovedCloudNoteStore).removedCloudNotes(accountId)
+        : const <String>{};
     final held = <String, LocalNote>{};
     final ids = <String>{};
     for (final note in await store.notes()) {
@@ -197,6 +201,8 @@ class NoteSyncService {
         if (serverId.isEmpty) continue;
         final local = held[serverId];
         if (local == null) {
+          // Removed from this device: it stays removed here.
+          if (removed.contains(serverId)) continue;
           final clientId = '${item['client_note_id'] ?? ''}';
           // A note with this id is here already (made on this device, or an
           // earlier pull that stopped): an explicit sync recovers it.
