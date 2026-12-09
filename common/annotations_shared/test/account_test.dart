@@ -70,7 +70,7 @@ class FakeGateway {
       case ('POST', '/apps/api/v1/exchange'):
         final body = jsonDecode(r.body) as Map;
         if (body['auth_exchange_token'] != 'good' ||
-            body['app'] != 'annotations') {
+            body['app_id'] != 'annotations') {
           return json({'message': 'Invalid exchange token'}, 400);
         }
         await holdNextExchange?.future;

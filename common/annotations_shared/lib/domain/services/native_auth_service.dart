@@ -340,7 +340,7 @@ class NativeAuthService {
       Uri.parse('$gatewayBaseUrl/apps/api/v1/exchange'),
       headers: {'content-type': 'application/json'},
       body: jsonEncode({
-        'app': 'annotations',
+        'app_id': 'annotations',
         'handoff_id': handoff.handoffId,
         'secret': handoff.secretBase64Url,
       }),
