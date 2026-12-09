@@ -16,7 +16,9 @@ usage() {
   cat <<'EOF'
 Package an already-built, release-signed Android APK.
 
-Build the release APK first with `flutter build apk --release --no-pub`.
+Build the release APK first with `flutter build apk --release` in apps/local.
+Do not add --no-pub: then Flutter keeps the plugin list of the last pub get,
+which has the test-only plugins (integration_test), and the build fails.
 The release signing settings must be provided through the ANNOTATIONS_RELEASE_*
 environment variables. This script verifies the APK signature and writes a
 SHA256SUMS file alongside the package.
