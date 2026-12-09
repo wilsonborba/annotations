@@ -389,6 +389,44 @@ void main() {
     expect(_text((await android.load(made.id))!), 'Closed at start');
   });
 
+  test('a note removed from this device stays removed after a pull', () async {
+    final cloud = _Cloud();
+    final made = await syncedOnLinux(cloud, 'Removed on phone');
+    final phone = device(android, cloud);
+    await phone.pullAccountNotes(_account);
+    await android.deleteNote(made.id);
+    expect(await phone.pullAccountNotes(_account), 0);
+    expect(await android.load(made.id), isNull);
+    expect(await android.removedCloudNotes(_account), {made.serverNoteId});
+    expect(await android.removedCloudNotes('other'), isEmpty);
+  });
+
+  test('removing an unsynced note or a Typed copy records nothing', () async {
+    await android.save(
+      LocalNoteDraft(id: 'local_only', schema: _schema, document: _paper('x')),
+    );
+    await android.deleteNote('local_only');
+    await android.save(
+      LocalNoteDraft(
+        id: 'typed_copy',
+        schema: DocumentSchema(DocumentFamily.typed.schemaName, 1),
+        document: NoteDocument.fromJson({
+          'blocks': <Object>[],
+        }, schema: DocumentSchema(DocumentFamily.typed.schemaName, 1)),
+        transcriptionSourceNoteId: 'the_original',
+      ),
+    );
+    await android.setSync(
+      'typed_copy',
+      state: LocalSyncState.synced,
+      accountId: _account,
+      serverNoteId: 'srv_shared',
+      serverRevision: 1,
+    );
+    await android.deleteNote('typed_copy');
+    expect(await android.removedCloudNotes(_account), isEmpty);
+  });
+
   test('two pulls at the same time share one run', () async {
     final cloud = _Cloud();
     await syncedOnLinux(cloud, 'Once');
