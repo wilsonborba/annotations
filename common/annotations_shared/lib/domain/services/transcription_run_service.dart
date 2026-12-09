@@ -175,6 +175,30 @@ final class FilePendingTranscriptionResults
       );
     await _write(all);
   });
+
+  /// Moves the queued results of [from] to [to] (earlier builds used the
+  /// integer gateway id as the account). An event that [to] already has
+  /// stays as it is.
+  Future<void> rebindAccount(String from, String to) => _serial(() async {
+    if (from.isEmpty || to.isEmpty || from == to) return;
+    final all = await _read();
+    var moved = false;
+    for (var i = 0; i < all.length; i++) {
+      final item = all[i];
+      if (item.accountId != from ||
+          all.any((o) => o.accountId == to && o.eventId == item.eventId)) {
+        continue;
+      }
+      all[i] = PendingTranscriptionResult(
+        accountId: to,
+        runId: item.runId,
+        eventId: item.eventId,
+        body: item.body,
+      );
+      moved = true;
+    }
+    if (moved) await _write(all);
+  });
 }
 
 final class MemoryPendingTranscriptionResults
@@ -288,6 +312,35 @@ final class FilePendingTranscriptionFeedbackStore
           );
         await _write(all);
       });
+
+  /// Moves the queued feedback of [from] to [to] (earlier builds used the
+  /// integer gateway id as the account). An event that [to] already has
+  /// stays as it is.
+  Future<void> rebindAccount(String from, String to) => _serial(() async {
+    if (from.isEmpty || to.isEmpty || from == to) return;
+    final all = await _read();
+    var moved = false;
+    for (var i = 0; i < all.length; i++) {
+      final item = all[i];
+      if (item.accountId != from ||
+          all.any(
+            (o) =>
+                o.accountId == to &&
+                o.runId == item.runId &&
+                o.eventId == item.eventId,
+          )) {
+        continue;
+      }
+      all[i] = PendingTranscriptionFeedback(
+        accountId: to,
+        runId: item.runId,
+        eventId: item.eventId,
+        body: item.body,
+      );
+      moved = true;
+    }
+    if (moved) await _write(all);
+  });
 }
 
 final class MemoryPendingTranscriptionFeedbackStore

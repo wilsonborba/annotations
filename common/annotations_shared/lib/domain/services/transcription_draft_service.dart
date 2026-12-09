@@ -315,6 +315,24 @@ class TranscriptionDraftService {
   String _draftKey(String noteId, String? accountId) =>
       accountId == null ? noteId : '$accountId::$noteId';
 
+  /// Moves the drafts of [from] to [to] (earlier builds used the integer
+  /// gateway id as the account). When [to] already has a draft for the
+  /// same note, both stay as they are.
+  Future<void> rebindAccount(String from, String to) async {
+    if (from.isEmpty || to.isEmpty || from == to) return;
+    final prefix = '$from::';
+    var moved = false;
+    for (final key in _savedDrafts.keys.toList()) {
+      if (!key.startsWith(prefix)) continue;
+      final target = _draftKey(key.substring(prefix.length), to);
+      if (_savedDrafts.containsKey(target)) continue;
+      final draft = _savedDrafts.remove(key)!;
+      _savedDrafts[target] = draft.copyWith(accountId: to);
+      moved = true;
+    }
+    if (moved) _saveToDisk();
+  }
+
   /// Orders items top to bottom, then left before right. Decorative marks stay
   /// in Original and are excluded from Typed order. Groups stay as one item.
   static List<Map<String, dynamic>> orderForTyped(

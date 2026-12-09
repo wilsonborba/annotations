@@ -24,12 +24,12 @@ final class TranscriptionSession {
 
   /// Use only after InstalledAccount has completed its live gateway check.
   static TranscriptionSession? fromInstalledAccount(InstalledAccount account) {
-    final userId = account.userId;
+    final userUuidId = account.userUuidId;
     final native = account.activeSession;
     if (!account.signedIn ||
-        userId.trim().isEmpty ||
+        userUuidId.trim().isEmpty ||
         native == null ||
-        native.verifiedUserId != userId) {
+        native.verifiedUserUuidId != userUuidId) {
       return null;
     }
     final sessionId = native.sessionId;
@@ -37,14 +37,14 @@ final class TranscriptionSession {
     bool current() {
       final active = account.activeSession;
       return account.signedIn &&
-          account.userId == userId &&
-          active?.verifiedUserId == userId &&
+          account.userUuidId == userUuidId &&
+          active?.verifiedUserUuidId == userUuidId &&
           active?.sessionId == sessionId &&
           active?.csrfToken == csrfToken;
     }
 
     return TranscriptionSession(
-      accountId: userId,
+      accountId: userUuidId,
       readHeaders: Map.unmodifiable(native.authHeaders()),
       mutationHeaders: Map.unmodifiable(native.authHeaders(isMutation: true)),
       isCurrent: current,

@@ -273,7 +273,7 @@ void main() {
       session: const NativeSession(
         sessionId: 'session',
         csrfToken: 'csrf',
-        verifiedUserId: 'owner-1',
+        verifiedUserUuidId: 'owner-1',
       ),
     );
     Future<ReportsEmbedReference?>? result;
@@ -646,7 +646,7 @@ void main() {
       session: const NativeSession(
         sessionId: 'session',
         csrfToken: 'csrf',
-        verifiedUserId: 'owner-1',
+        verifiedUserUuidId: 'owner-1',
       ),
     );
     final preferences = Preferences()..locale = 'en';

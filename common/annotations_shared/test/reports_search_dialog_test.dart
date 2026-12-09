@@ -31,7 +31,7 @@ void main() {
         client: MockClient((request) async {
           requests.add(request);
           if (request.url.path.endsWith('/me')) {
-            return http.Response(jsonEncode({'user_id': 'viewer-1'}), 200);
+            return http.Response(jsonEncode({'user_uuid_id': 'viewer-1'}), 200);
           }
           if (request.url.path.endsWith('/catalog')) {
             return http.Response(
@@ -114,7 +114,7 @@ void main() {
       client: MockClient((request) async {
         requests.add(request);
         if (request.url.path.endsWith('/me')) {
-          return http.Response(jsonEncode({'user_id': 'viewer-1'}), 200);
+          return http.Response(jsonEncode({'user_uuid_id': 'viewer-1'}), 200);
         }
         if (request.url.path.endsWith('/projects/work/reports')) {
           expect(request.method, 'GET');
@@ -258,7 +258,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final client = MockClient((request) async {
       if (request.url.path.endsWith('/me')) {
-        return http.Response(jsonEncode({'user_id': 'viewer-1'}), 200);
+        return http.Response(jsonEncode({'user_uuid_id': 'viewer-1'}), 200);
       }
       if (request.url.path.endsWith('/projects/work/reports')) {
         return http.Response(
@@ -394,7 +394,7 @@ void main() {
       api: ReportsApiAdapter(
         client: MockClient((request) async {
           if (request.url.path.endsWith('/me')) {
-            return http.Response(jsonEncode({'user_id': 'owner-a'}), 200);
+            return http.Response(jsonEncode({'user_uuid_id': 'owner-a'}), 200);
           }
           if (request.url.path.endsWith('/projects/work/reports')) {
             return http.Response(
