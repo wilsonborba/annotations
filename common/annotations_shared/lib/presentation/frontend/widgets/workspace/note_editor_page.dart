@@ -46,6 +46,39 @@ import 'transcription_review_page.dart';
 import 'workspace_page.dart' show showNoteProjectDialog;
 
 /// `/v1/write/<id>`: one local note in the editor of this platform.
+/// The page height of a Reports card inserted on a phone.
+///
+/// The card text keeps its screen size at every zoom, so a frame in page
+/// units alone leaves no room for the chart when the phone shows the page at
+/// its fit-width zoom. The frame therefore comes from screen pixels at that
+/// zoom: the 240 px chart that ReportsView verifies for embeds, plus the card
+/// header, title, description and footer (about 216 px at text scale 1). It
+/// is never lower than the earlier 544 units and stays on the 8-unit grid.
+@visibleForTesting
+double phoneReportCardHeight({
+  required double? viewWidth,
+  required double pageWidth,
+  double textScale = 1,
+}) {
+  const fallback = 544.0;
+  const chartPixels = 240.0;
+  const framePixels = 216.0;
+  if (viewWidth == null ||
+      !viewWidth.isFinite ||
+      viewWidth <= 0 ||
+      !pageWidth.isFinite ||
+      pageWidth <= 0) {
+    return fallback;
+  }
+  final fitZoom = viewWidth / pageWidth;
+  final scale = textScale.isFinite && textScale > 0 ? textScale : 1.0;
+  final units = (chartPixels + framePixels * scale) / fitZoom;
+  return math.max(
+    fallback,
+    (units / EditorGrid.cell).ceil() * EditorGrid.cell.toDouble(),
+  );
+}
+
 class NoteEditorPage extends StatefulWidget {
   const NoteEditorPage({
     super.key,
@@ -141,7 +174,13 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final profile = mounted ? AppScope.of(context).workspace?.profile : null;
     if (profile == PlatformProfile.phone) {
       final width = math.min(880.0, math.max(1.0, handler.pageWidth - 48));
-      final height = isReport ? 544.0 : 288.0;
+      final height = isReport
+          ? phoneReportCardHeight(
+              viewWidth: handler.view.value?.size.width,
+              pageWidth: handler.pageWidth,
+              textScale: MediaQuery.textScalerOf(context).scale(1),
+            )
+          : 288.0;
       final top = (handler.view.value?.visiblePage.top ?? 0) + 24;
       final x = math.max(0.0, (handler.pageWidth - width) / 2);
       return (width: width, height: height, at: Offset(x, top));
