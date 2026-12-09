@@ -1166,6 +1166,11 @@ const strings = <String, List<String>>{
     'Abrir ou criar sala',
     'เปิดหรือสร้างห้อง',
   ],
+  'roomCodeRule': [
+    'Use only A to Z, 0 to 9, hyphens or underscores.',
+    'Use apenas A a Z, 0 a 9, hífens ou sublinhados.',
+    'ใช้ได้เฉพาะ A ถึง Z, 0 ถึง 9, ขีดกลาง หรือขีดล่าง',
+  ],
   'roomNote': [
     'Anyone with this room link can view and edit. Use a code that others cannot easily guess for personal transfers.',
     'Quem tem o link pode ver e editar. Para transferências pessoais, use um código difícil de adivinhar.',
