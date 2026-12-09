@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -47,11 +50,16 @@ class NoteEmbeddedCardsLayer extends StatefulWidget {
   final VoidCallback? onSignIn;
   final TaskCardMeasurementChanged? onTaskCardMeasurementChanged;
 
+  /// How often the live cards load again by themselves (annotations#90).
+  static const refreshEvery = Duration(minutes: 15);
+
   @override
   State<NoteEmbeddedCardsLayer> createState() => _NoteEmbeddedCardsLayerState();
 }
 
 class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
+  static const _liveKinds = {'reports_embed', 'task_card', 'quiz_card'};
+
   final _reports = <String, ReportsEmbedData>{};
   final _tasks = <String, TaskSummary>{};
   final _quizzes = <String, QuizSummary>{};
@@ -59,41 +67,51 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
   final _loading = <String>{};
   final _taskCardReporterKeys =
       <String, GlobalKey<_TaskCardSizeReporterState>>{};
-  int _generation = 0;
+
+  /// The source of the data of each card (see [_sourceOf]).
+  final _sources = <String, String>{};
+
+  /// The current request of each card. A later request or a reset makes
+  /// the answer of an earlier one void.
+  final _requests = <String, Object>{};
+
+  /// When each Reports card last got its live data.
+  final _updatedAt = <String, DateTime>{};
+  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
-    _loadAll();
+    _sync();
+    _refreshTimer = Timer.periodic(
+      NoteEmbeddedCardsLayer.refreshEvery,
+      (_) => _refreshAll(),
+    );
   }
 
   @override
   void didUpdateWidget(NoteEmbeddedCardsLayer old) {
     super.didUpdateWidget(old);
-    if (!identical(old.document, widget.document) ||
-        old.reportsSource != widget.reportsSource ||
+    if (old.reportsSource != widget.reportsSource ||
         old.trustedAccountId != widget.trustedAccountId ||
         old.publicProjection != widget.publicProjection ||
         old.language != widget.language ||
         old.loadTask != widget.loadTask ||
         old.loadQuiz != widget.loadQuiz ||
         old.quizOnly != widget.quizOnly) {
-      for (final key in _taskCardReporterKeys.values) {
-        key.currentState?.unregister();
-      }
-      _taskCardReporterKeys.clear();
-      _reports.clear();
-      _tasks.clear();
-      _quizzes.clear();
-      _quizFailures.clear();
-      _loading.clear();
-      _loadAll();
+      _reset();
+      _sync();
+    } else if (!identical(old.document, widget.document)) {
+      // Each edit makes a new document. Only a card with a new source
+      // loads again; text, drawings and moves keep the data (annotations#90).
+      _sync();
     }
   }
 
   @override
   void dispose() {
-    _generation++;
+    _refreshTimer?.cancel();
+    _requests.clear();
     for (final key in _taskCardReporterKeys.values) {
       key.currentState?.unregister();
     }
@@ -114,37 +132,118 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
             .toList(growable: false)
       : const [];
 
-  void _loadAll() {
-    final seq = ++_generation;
+  /// What a card loads from: the card without its place and size.
+  static String _sourceOf(Map<String, dynamic> item) => jsonEncode({
+    for (final entry in item.entries)
+      if (!const {'x', 'y', 'width', 'height'}.contains(entry.key))
+        entry.key: entry.value,
+  });
+
+  void _reset() {
+    for (final key in _taskCardReporterKeys.values) {
+      key.currentState?.unregister();
+    }
+    _taskCardReporterKeys.clear();
+    _reports.clear();
+    _tasks.clear();
+    _quizzes.clear();
+    _quizFailures.clear();
+    _loading.clear();
+    _sources.clear();
+    _requests.clear();
+    _updatedAt.clear();
+  }
+
+  /// Loads the new cards and the cards with a new source, and forgets the
+  /// removed cards. The other cards keep their data.
+  void _sync() {
+    final ids = <String>{};
     for (final item in _items) {
       final id = item['id'];
-      if (id is! String || id.isEmpty) continue;
-      if (item['kind'] == 'reports_embed') {
-        _loadReport(item, id, seq);
-      } else if (item['kind'] == 'task_card') {
-        _loadTask(item, id, seq);
-      } else if (item['kind'] == 'quiz_card') {
-        _loadQuiz(item, id, seq);
+      if (id is! String || id.isEmpty || !_liveKinds.contains(item['kind'])) {
+        continue;
       }
+      ids.add(id);
+      final source = _sourceOf(item);
+      if (_sources[id] == source) continue;
+      _forget(id);
+      _sources[id] = source;
+      _load(item, id);
+    }
+    for (final id in _sources.keys.toList()) {
+      if (ids.contains(id)) continue;
+      _forget(id);
+      _sources.remove(id);
+      _taskCardReporterKeys.remove(id);
     }
   }
 
-  Future<void> _loadQuiz(Map<String, dynamic> item, String id, int seq) async {
+  void _forget(String id) {
+    _reports.remove(id);
+    _tasks.remove(id);
+    _quizzes.remove(id);
+    _quizFailures.remove(id);
+    _loading.remove(id);
+    _requests.remove(id);
+    _updatedAt.remove(id);
+  }
+
+  void _load(Map<String, dynamic> item, String id) {
+    switch (item['kind']) {
+      case 'reports_embed':
+        _loadReport(item, id);
+      case 'task_card':
+        _loadTask(item, id);
+      case 'quiz_card':
+        _loadQuiz(item, id);
+    }
+  }
+
+  /// The automatic refresh: the live cards load again and keep their data
+  /// on the page while they load. A snapshot keeps its captured data.
+  void _refreshAll() {
+    if (!mounted || widget.publicProjection) return;
+    for (final item in _items) {
+      final id = item['id'];
+      if (id is! String || !_sources.containsKey(id)) continue;
+      if (_loading.contains(id) || item['mode'] == 'snapshot') continue;
+      _load(item, id);
+    }
+  }
+
+  /// Starts a request for the card [id] and returns its ticket.
+  Object _start(String id) {
+    final ticket = _requests[id] = Object();
+    setState(() => _loading.add(id));
+    return ticket;
+  }
+
+  bool _current(String id, Object ticket) =>
+      mounted && identical(_requests[id], ticket);
+
+  void _finish(String id, Object ticket) {
+    if (_current(id, ticket)) setState(() => _loading.remove(id));
+  }
+
+  Future<void> _loadQuiz(Map<String, dynamic> item, String id) async {
     if (widget.publicProjection) return;
     final quizId = item['quiz_id'];
     final load = widget.loadQuiz;
     if (quizId is! String || quizId.trim().isEmpty || load == null) {
-      if (mounted && seq == _generation) {
-        setState(() => _quizFailures.add(id));
-      }
+      if (mounted) setState(() => _quizFailures.add(id));
       return;
     }
-    setState(() => _loading.add(id));
+    final ticket = _start(id);
+    // A failed refresh keeps the quiz that the card shows.
+    void failed() {
+      if (_quizzes[id] == null) setState(() => _quizFailures.add(id));
+    }
+
     try {
       final result = await load(quizId);
-      if (!mounted || seq != _generation) return;
+      if (!_current(id, ticket)) return;
       if (result == null || result.quizId != quizId) {
-        setState(() => _quizFailures.add(id));
+        failed();
       } else {
         setState(() {
           _quizzes[id] = result;
@@ -152,31 +251,26 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
         });
       }
     } on Object {
-      if (!mounted || seq != _generation) return;
-      setState(() => _quizFailures.add(id));
+      if (_current(id, ticket)) failed();
     } finally {
-      if (mounted && seq == _generation) setState(() => _loading.remove(id));
+      _finish(id, ticket);
     }
   }
 
-  Future<void> _loadReport(
-    Map<String, dynamic> item,
-    String id,
-    int seq,
-  ) async {
+  Future<void> _loadReport(Map<String, dynamic> item, String id) async {
     final source = widget.reportsSource;
     if (source == null) {
       final state = widget.publicProjection
           ? ReportsEmbedState.restricted
           : ReportsEmbedState.signInRequired;
-      if (mounted && seq == _generation) {
+      if (mounted) {
         setState(
           () => _reports[id] = ReportsEmbedData(state: state, reference: null),
         );
       }
       return;
     }
-    setState(() => _loading.add(id));
+    final ticket = _start(id);
     try {
       final result = await source.loadDocument(
         item,
@@ -184,10 +278,15 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
         language: widget.language,
         publicProjection: widget.publicProjection,
       );
-      if (!mounted || seq != _generation) return;
-      setState(() => _reports[id] = result);
+      if (!_current(id, ticket)) return;
+      setState(() {
+        _reports[id] = result;
+        if (result.state == ReportsEmbedState.readable) {
+          _updatedAt[id] = DateTime.now();
+        }
+      });
     } on Object {
-      if (!mounted || seq != _generation) return;
+      if (!_current(id, ticket)) return;
       setState(
         () => _reports[id] = ReportsEmbedData(
           state: ReportsEmbedState.unavailable,
@@ -195,24 +294,24 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
         ),
       );
     } finally {
-      if (mounted && seq == _generation) setState(() => _loading.remove(id));
+      _finish(id, ticket);
     }
   }
 
-  Future<void> _loadTask(Map<String, dynamic> item, String id, int seq) async {
+  Future<void> _loadTask(Map<String, dynamic> item, String id) async {
     if (widget.publicProjection) return;
     final taskId = item['task_id'];
     final load = widget.loadTask;
     if (taskId is! String || taskId.isEmpty || load == null) return;
-    setState(() => _loading.add(id));
+    final ticket = _start(id);
     try {
       final result = await load(taskId);
-      if (!mounted || seq != _generation) return;
+      if (!_current(id, ticket)) return;
       if (result != null) setState(() => _tasks[id] = result);
     } on Object {
       // A failed refresh leaves any already permitted saved details visible.
     } finally {
-      if (mounted && seq == _generation) setState(() => _loading.remove(id));
+      _finish(id, ticket);
     }
   }
 
@@ -220,14 +319,19 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
   Future<void> _openTask(String id) async {
     final task = _tasks[id];
     if (task == null) return;
-    final seq = _generation;
+    final source = _sources[id];
     final saved = await showTaskDialog(
       context,
       task: task,
       update: widget.updateTask,
     );
-    if (saved != null && mounted && seq == _generation) {
-      setState(() => _tasks[id] = saved);
+    if (saved != null && mounted && _sources[id] == source) {
+      setState(() {
+        // A refresh that started before the save has older data.
+        _requests.remove(id);
+        _loading.remove(id);
+        _tasks[id] = saved;
+      });
     }
   }
 
@@ -249,11 +353,11 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
                     snapshot: item['mode'] == 'snapshot',
                     onRetry: widget.publicProjection
                         ? null
-                        : () => _loadReport(
-                            item,
-                            item['id'] as String,
-                            _generation,
-                          ),
+                        : () => _loadReport(item, item['id'] as String),
+                    onRefresh: widget.publicProjection
+                        ? null
+                        : () => _loadReport(item, item['id'] as String),
+                    updatedAt: _updatedAt[item['id']],
                     onSignIn: widget.onSignIn,
                     onOpen: _openReports(_reports[item['id']]),
                   ),
@@ -296,11 +400,7 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
                         onRetry:
                             widget.publicProjection || widget.loadTask == null
                             ? null
-                            : () => _loadTask(
-                                item,
-                                item['id'] as String,
-                                _generation,
-                              ),
+                            : () => _loadTask(item, item['id'] as String),
                       ),
                     ),
                   ),
@@ -321,11 +421,7 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
                             _quizzes[item['id']] == null),
                     onRetry: widget.publicProjection || widget.loadQuiz == null
                         ? null
-                        : () => _loadQuiz(
-                            item,
-                            item['id'] as String,
-                            _generation,
-                          ),
+                        : () => _loadQuiz(item, item['id'] as String),
                     onOpen:
                         item['quiz_id'] is String &&
                             (item['quiz_id'] as String).trim().isNotEmpty
