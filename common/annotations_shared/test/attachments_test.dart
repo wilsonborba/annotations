@@ -14,6 +14,7 @@ import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.
 import 'package:annotations_shared/presentation/frontend/handlers/pdf_page_renderer.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:file_selector/file_selector.dart' show XFile;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -325,7 +326,13 @@ void main() {
       await files.replace(id);
       await settle(tester);
       expect(item(paper, id)!['file_id'], after['file_id']);
-      await files.open(id);
+      // The desktop opener; Android has its own (native_open_test.dart).
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      try {
+        await files.open(id);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
       expect(launched.single.scheme, 'file');
       expect(await tester.runAsync(() => files.saveCopy(id)), isTrue);
       expect(File('${dir.path}/saved-second.pdf').existsSync(), isTrue);

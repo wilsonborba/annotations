@@ -26,6 +26,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/note_limits.dart';
+import '../../../dal/local/native_open.dart';
 import '../../../domain/models/local_note.dart';
 import '../../../domain/models/note_document.dart';
 import '../../../domain/services/card_content.dart';
@@ -77,6 +78,7 @@ class AttachmentHandler extends ChangeNotifier {
     this.pickFiles,
     this.saveLocation,
     this.launch,
+    this.openFile,
   }) : newId = newId ?? _randomId;
 
   final PaperHandler paper;
@@ -91,6 +93,10 @@ class AttachmentHandler extends ChangeNotifier {
 
   /// Opens a link or a file with the system; the default is url_launcher.
   final Future<bool> Function(Uri uri)? launch;
+
+  /// Opens a stored file in a device app. The default is Android's standard
+  /// open request on Android (annotations#89), and [launch] elsewhere.
+  final Future<bool> Function(LocalAttachment file)? openFile;
 
   final jobs = ValueNotifier<List<AttachmentJob>>(const []);
 
@@ -548,6 +554,9 @@ class AttachmentHandler extends ChangeNotifier {
     if (file.path.isEmpty) {
       return kIsWeb ? saveCopy(id) : false;
     }
+    if (openFile case final opener?) return opener(file);
+    // Android does not open a file:// link in another app.
+    if (NativeOpen.supported) return NativeOpen().open(file);
     return _launch(Uri.file(file.path));
   }
 
