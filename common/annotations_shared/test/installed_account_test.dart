@@ -48,6 +48,10 @@ class FakeGateway {
     calls.add('${r.method} ${r.url.path}');
     switch ((r.method, r.url.path)) {
       case ('POST', '/apps/api/v1/exchange'):
+        // The gateway reads the application as `app_id`.
+        if ((jsonDecode(r.body) as Map)['app_id'] != 'annotations') {
+          return json({'message': 'Unsupported initiating application'}, 400);
+        }
         if (!browserDone) {
           return json({
             'data': {'code': 'HANDOFF_NOT_FINISHED'},
