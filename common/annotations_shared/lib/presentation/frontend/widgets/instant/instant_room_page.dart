@@ -66,6 +66,15 @@ class _InstantRoomPageState extends State<InstantRoomPage> {
     }
   }
 
+  /// Opens a new room under this code after the expiry. The text flow
+  /// belongs to the old paper, so it goes with it.
+  void _replace() {
+    handler?.text = null;
+    _text?.dispose();
+    _text = null;
+    handler?.open(replace: true);
+  }
+
   @override
   void dispose() {
     handler?.text = null;
@@ -84,7 +93,8 @@ class _InstantRoomPageState extends State<InstantRoomPage> {
     if (h.opening) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (h.expired) return const RoomExpiredView();
+    if (h.expired) return RoomExpiredView(onOpen: _replace);
+    if (h.error is InvalidRoomCode) return const RoomCodeRuleView();
     final paper = h.paper;
     if (paper == null) {
       return LoadError(
@@ -376,10 +386,7 @@ class RoomConflicts extends StatelessWidget {
 /// The expired room (C1.7): the S02 picture and "This room has expired".
 /// The content is gone from the editor; nothing extends or saves the room.
 class _MobileRoomOptionsCard extends StatelessWidget {
-  const _MobileRoomOptionsCard({
-    required this.code,
-    required this.handler,
-  });
+  const _MobileRoomOptionsCard({required this.code, required this.handler});
 
   final String code;
   final InstantRoomHandler handler;
@@ -441,7 +448,9 @@ class _MobileRoomOptionsCard extends StatelessWidget {
 }
 
 class RoomExpiredView extends StatelessWidget {
-  const RoomExpiredView({super.key});
+  /// Opens a new room under the same code (annotations#84).
+  final VoidCallback onOpen;
+  const RoomExpiredView({super.key, required this.onOpen});
 
   @override
   Widget build(BuildContext context) => Center(
@@ -461,9 +470,39 @@ class RoomExpiredView extends StatelessWidget {
           track(
             'instant.room.reopen',
             AppButton(
+              key: const Key('room-reopen'),
               label: context.tr('openRoom'),
-              onPressed: () => context.go('/v1/instant'),
+              onPressed: onOpen,
             ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// A room link whose code breaks the server rule: the rule, and the way
+/// back to the room page (annotations#84).
+class RoomCodeRuleView extends StatelessWidget {
+  const RoomCodeRuleView({super.key});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            context.tr('roomCodeRule'),
+            key: const Key('room-code-rule'),
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 18),
+          AppButton(
+            label: context.tr('openRoom'),
+            onPressed: () => context.go('/v1/instant'),
           ),
         ],
       ),
