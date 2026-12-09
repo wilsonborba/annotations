@@ -81,13 +81,17 @@ class AccountService extends ChangeNotifier {
 
   AccountStatus _status = AccountStatus.checking;
   AccountStatus get status => _status;
-  String _email = '', _name = '';
+  String _email = '', _name = '', _userUuidId = '';
 
   /// The signed-in email, empty when signed out.
   String get email => _email;
 
   /// The signed-in name, empty when unknown.
   String get name => _name;
+
+  /// The account id of the live session (`uuid_id` of the user record), the
+  /// owner of every `/me` note; empty while signed out.
+  String get userUuidId => _userUuidId;
   bool get signedIn => _status == AccountStatus.signedIn;
 
   Future<void>? _checking;
@@ -173,6 +177,7 @@ class AccountService extends ChangeNotifier {
           final first = '${data['first_name'] ?? ''}'.trim();
           final last = '${data['last_name'] ?? ''}'.trim();
           _email = '${data['email']}';
+          _userUuidId = '${data['uuid_id'] ?? ''}';
           _name = [first, last].where((s) => s.isNotEmpty).join(' ');
           _sessionCsrf = csrf;
           _set(AccountStatus.signedIn);
@@ -218,7 +223,7 @@ class AccountService extends ChangeNotifier {
   }
 
   void _set(AccountStatus status) {
-    if (status != AccountStatus.signedIn) _email = _name = '';
+    if (status != AccountStatus.signedIn) _email = _name = _userUuidId = '';
     _status = status;
     notifyListeners();
   }
