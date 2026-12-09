@@ -1061,7 +1061,25 @@ const strings = <String, List<String>>{
     'ไม่มีงานให้เพิ่มในบันทึกนี้',
   ],
   'taskCompleted': ['Completed', 'Concluída', 'เสร็จแล้ว'],
-  'taskOpen': ['Open', 'Aberta', 'ยังไม่เสร็จ'],
+  // A status, not an action: "Open" read as a button (annotations#88).
+  'taskOpen': ['To do', 'A fazer', 'ยังไม่เสร็จ'],
+  'taskEdit': ['Edit task', 'Editar tarefa', 'แก้ไขงาน'],
+  'taskMarkDone': [
+    'Mark as completed',
+    'Marcar como concluída',
+    'ทำเครื่องหมายว่าเสร็จแล้ว',
+  ],
+  'taskMarkToDo': [
+    'Mark as to do',
+    'Marcar como a fazer',
+    'ทำเครื่องหมายว่ายังไม่เสร็จ',
+  ],
+  'taskSaveFailed': [
+    'The task was not saved. Try again.',
+    'A tarefa não foi salva. Tente novamente.',
+    'ยังไม่ได้บันทึกงาน ลองอีกครั้ง',
+  ],
+  'taskNoDescription': ['No description.', 'Sem descrição.', 'ไม่มีคำอธิบาย'],
   'taskRestricted': [
     'Task is restricted.',
     'A tarefa tem acesso restrito.',
@@ -1388,6 +1406,7 @@ const strings = <String, List<String>>{
   'cardRemove': ['Remove', 'Remover', 'นำออก'],
   'cardCopyLink': ['Copy link', 'Copiar link', 'คัดลอกลิงก์'],
   'cardEditLink': ['Edit link', 'Editar link', 'แก้ไขลิงก์'],
+  'linkTitle': ['Title (optional)', 'Título (opcional)', 'ชื่อ (ไม่บังคับ)'],
   'removeCardTitle': [
     'Remove this card?',
     'Remover este cartão?',

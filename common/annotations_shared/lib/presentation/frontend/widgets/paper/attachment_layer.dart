@@ -9,6 +9,7 @@ import '../../../../domain/services/card_content.dart'
     show normalizeWebLinkInput;
 import '../../components/controls.dart';
 import '../../components/icons.dart';
+import '../../components/paper_control.dart';
 import '../../components/scope.dart';
 import '../../components/theme.dart';
 import '../../components/tokens.dart';
@@ -101,10 +102,7 @@ class CardMenu extends StatelessWidget {
         entry('open', () => attachments.open(id)),
         if (link) ...[
           entry('copy-link', () => attachments.copyLink(id)),
-          entry('edit-link', () async {
-            final url = await askLink(context, edit: true);
-            if (url != null) await attachments.editLink(id, url);
-          }),
+          entry('edit-link', () => editLinkCard(context, attachments, id)),
         ] else ...[
           entry('save-copy', () => attachments.saveCopy(id)),
           entry('replace', () => attachments.replace(id)),
@@ -115,6 +113,78 @@ class CardMenu extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The buttons next to the one selected card [id] (annotations#88): Open,
+/// and Edit link for a link. A tap on the card only selects it; these
+/// buttons open and edit it.
+List<Widget> cardActions(
+  BuildContext context,
+  AttachmentHandler attachments,
+  String id,
+) => [
+  AppButton(
+    key: const Key('card-bar-open'),
+    label: context.tr('cardOpen'),
+    icon: AppIcons.openIn,
+    onPressed: () => attachments.open(id),
+  ),
+  if (attachments.isLink(id))
+    AppButton(
+      key: const Key('card-bar-edit-link'),
+      label: context.tr('cardEditLink'),
+      icon: AppIcons.edit,
+      onPressed: () => editLinkCard(context, attachments, id),
+    ),
+];
+
+/// The card buttons for a mouse or a pen, next to the selected card.
+class CardBar extends StatelessWidget {
+  final AttachmentHandler attachments;
+  final String id;
+  const CardBar({super.key, required this.attachments, required this.id});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return PaperControl(
+      child: Container(
+        key: const Key('card-bar'),
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(appPanelRadius),
+          border: Border.all(color: c.border),
+        ),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: cardActions(context, attachments, id),
+        ),
+      ),
+    );
+  }
+}
+
+/// Edit link: the dialog shows the link and its title as they are now.
+Future<void> editLinkCard(
+  BuildContext context,
+  AttachmentHandler attachments,
+  String id,
+) async {
+  final now = attachments.linkOf(id);
+  final edited = await showAppDialog<({String url, String title})>(
+    context,
+    (context) => _LinkDialog(edit: true, url: now?.url, title: now?.title),
+  );
+  if (edited == null) return;
+  // A new link with the old title untouched takes the title of its page.
+  final keepPageTitle =
+      edited.url != now?.url && edited.title == (now?.title ?? '');
+  await attachments.editLink(
+    id,
+    edited.url,
+    title: keepPageTitle ? null : edited.title,
+  );
 }
 
 /// Asks before a card leaves the note (B9.5).
@@ -141,24 +211,33 @@ Future<bool> confirmRemove(BuildContext context) async =>
     false;
 
 /// Asks for a web link; null when the user cancels.
-Future<String?> askLink(BuildContext context, {bool edit = false}) =>
-    showAppDialog<String>(context, (context) => _LinkDialog(edit: edit));
+Future<String?> askLink(BuildContext context) async =>
+    (await showAppDialog<({String url, String title})>(
+      context,
+      (context) => const _LinkDialog(edit: false),
+    ))?.url;
 
+/// Add link asks for the link. Edit link also shows the title, and both
+/// fields start with the card's values.
 class _LinkDialog extends StatefulWidget {
   final bool edit;
-  const _LinkDialog({required this.edit});
+  final String? url;
+  final String? title;
+  const _LinkDialog({required this.edit, this.url, this.title});
 
   @override
   State<_LinkDialog> createState() => _LinkDialogState();
 }
 
 class _LinkDialogState extends State<_LinkDialog> {
-  final _value = TextEditingController();
+  late final _value = TextEditingController(text: widget.url ?? '');
+  late final _title = TextEditingController(text: widget.title ?? '');
   String? _error;
 
   @override
   void dispose() {
     _value.dispose();
+    _title.dispose();
     super.dispose();
   }
 
@@ -168,26 +247,41 @@ class _LinkDialogState extends State<_LinkDialog> {
       setState(() => _error = context.tr('linkInvalid'));
       return;
     }
-    Navigator.pop(context, normalized);
+    Navigator.pop(context, (url: normalized, title: _title.text.trim()));
   }
 
   @override
   Widget build(BuildContext context) => AppDialog(
     key: const Key('link-dialog'),
     title: context.tr(widget.edit ? 'cardEditLink' : 'addLink'),
-    content: TextField(
-      key: const Key('link-field'),
-      controller: _value,
-      autofocus: true,
-      keyboardType: TextInputType.url,
-      onChanged: (_) {
-        if (_error != null) setState(() => _error = null);
-      },
-      decoration: InputDecoration(
-        hintText: context.tr('linkHint'),
-        errorText: _error,
-      ),
-      onSubmitted: (_) => _save(),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          key: const Key('link-field'),
+          controller: _value,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          onChanged: (_) {
+            if (_error != null) setState(() => _error = null);
+          },
+          decoration: InputDecoration(
+            hintText: context.tr('linkHint'),
+            errorText: _error,
+          ),
+          onSubmitted: (_) => _save(),
+        ),
+        if (widget.edit) ...[
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('link-title-field'),
+            controller: _title,
+            decoration: InputDecoration(labelText: context.tr('linkTitle')),
+            onSubmitted: (_) => _save(),
+          ),
+        ],
+      ],
     ),
     actions: [
       AppButton(
