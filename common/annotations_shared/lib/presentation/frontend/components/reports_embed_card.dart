@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:reports_view/reports_view.dart';
 
 import '../../../domain/models/reports_embed_data.dart';
+import 'paper_control.dart';
 import 'scope.dart';
 
 /// Displays an authorized Reports page in the bounds of a note card.
@@ -123,12 +124,14 @@ class ReportsEmbedCard extends StatelessWidget {
               ),
             ),
           if (readable && onOpen != null)
-            IconButton(
-              key: const Key('reports-open-in-reports'),
-              tooltip: context.tr('reportsOpen'),
-              visualDensity: VisualDensity.compact,
-              onPressed: onOpen,
-              icon: const Icon(Icons.open_in_new, size: 16),
+            PaperControl(
+              child: IconButton(
+                key: const Key('reports-open-in-reports'),
+                tooltip: context.tr('reportsOpen'),
+                visualDensity: VisualDensity.compact,
+                onPressed: onOpen,
+                icon: const Icon(Icons.open_in_new, size: 16),
+              ),
             ),
         ],
       ),
@@ -209,28 +212,32 @@ class ReportsEmbedCard extends StatelessWidget {
               alignment: WrapAlignment.center,
               children: [
                 if (action != null)
-                  TextButton.icon(
-                    key: const Key('reports-retry'),
-                    onPressed: action,
-                    icon: Icon(
-                      state == ReportsEmbedState.signInRequired
-                          ? Icons.login
-                          : Icons.refresh,
-                      size: 15,
-                    ),
-                    label: Text(
-                      state == ReportsEmbedState.signInRequired
-                          ? context.tr('reportsSignIn')
-                          : context.tr('reportsRetry'),
-                      maxLines: 1,
+                  PaperControl(
+                    child: TextButton.icon(
+                      key: const Key('reports-retry'),
+                      onPressed: action,
+                      icon: Icon(
+                        state == ReportsEmbedState.signInRequired
+                            ? Icons.login
+                            : Icons.refresh,
+                        size: 15,
+                      ),
+                      label: Text(
+                        state == ReportsEmbedState.signInRequired
+                            ? context.tr('reportsSignIn')
+                            : context.tr('reportsRetry'),
+                        maxLines: 1,
+                      ),
                     ),
                   ),
                 if (gated && onOpen != null)
-                  TextButton.icon(
-                    key: const Key('reports-open-from-status'),
-                    onPressed: onOpen,
-                    icon: const Icon(Icons.open_in_new, size: 15),
-                    label: Text(context.tr('reportsOpen'), maxLines: 1),
+                  PaperControl(
+                    child: TextButton.icon(
+                      key: const Key('reports-open-from-status'),
+                      onPressed: onOpen,
+                      icon: const Icon(Icons.open_in_new, size: 15),
+                      label: Text(context.tr('reportsOpen'), maxLines: 1),
+                    ),
                   ),
               ],
             ),

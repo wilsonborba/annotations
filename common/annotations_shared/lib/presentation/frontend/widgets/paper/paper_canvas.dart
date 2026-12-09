@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../domain/services/object_selection.dart';
+import '../../components/paper_control.dart';
 import '../../components/paper_guides.dart';
 import '../../components/tokens.dart';
 import '../../handlers/draw_handler.dart';
@@ -228,13 +229,28 @@ class _PaperCanvasState extends State<PaperCanvas>
             onHover: (e) => handler.hoverAt(e.localPosition, e.kind),
             onExit: (_) => handler.endHover(),
             child: Listener(
+              // A press on a control on the page, such as the Open button
+              // of a card, never reaches the page input (annotations#88).
               onPointerDown: (e) {
+                if (PaperControl.claimed(e.pointer)) return;
                 handler.pointerDown(e.kind);
                 widget.input?.pointerDown(e);
               },
-              onPointerMove: widget.input?.pointerMove,
-              onPointerUp: widget.input?.pointerUp,
-              onPointerCancel: widget.input?.pointerCancel,
+              onPointerMove: (e) {
+                if (!PaperControl.claimed(e.pointer)) {
+                  widget.input?.pointerMove(e);
+                }
+              },
+              onPointerUp: (e) {
+                if (!PaperControl.claimed(e.pointer)) {
+                  widget.input?.pointerUp(e);
+                }
+              },
+              onPointerCancel: (e) {
+                if (!PaperControl.claimed(e.pointer)) {
+                  widget.input?.pointerCancel(e);
+                }
+              },
               onPointerSignal: _signal,
               child: RawGestureDetector(
                 gestures: {
