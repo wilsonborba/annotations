@@ -68,7 +68,9 @@ class ReportsEmbedCard extends StatelessWidget {
     final d = data;
     final readable = d?.canRender == true;
     final header = _header(context, d, readable);
-    final body = readable ? _chart(d!) : _status(context, d);
+    final body = readable
+        ? _ReportsChart(data: d!, build: () => _chart(d))
+        : _status(context, d);
     return Theme(
       data: reportTheme,
       child: Material(
@@ -290,4 +292,31 @@ class ReportsEmbedCard extends StatelessWidget {
         local.day == now.day;
     return today ? time : '${_date(local)} $time';
   }
+}
+
+/// The chart of a card, built once for its data. The page rebuilds its
+/// cards on each edit, scroll and zoom; a card with the same data keeps its
+/// chart, so a large dataset does not block each frame (annotations#79).
+/// Theme and language changes still reach the chart through its context.
+class _ReportsChart extends StatefulWidget {
+  const _ReportsChart({required this.data, required this.build});
+
+  final ReportsEmbedData data;
+  final Widget Function() build;
+
+  @override
+  State<_ReportsChart> createState() => _ReportsChartState();
+}
+
+class _ReportsChartState extends State<_ReportsChart> {
+  late Widget _chart = widget.build();
+
+  @override
+  void didUpdateWidget(_ReportsChart old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.data, widget.data)) _chart = widget.build();
+  }
+
+  @override
+  Widget build(BuildContext context) => _chart;
 }
