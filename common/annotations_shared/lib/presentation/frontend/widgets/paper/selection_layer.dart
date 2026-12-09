@@ -10,11 +10,13 @@ import 'package:flutter/widgets.dart';
 
 import '../../components/controls.dart';
 import '../../components/icons.dart';
+import '../../components/paper_control.dart';
 import '../../components/scope.dart';
 import '../../components/theme.dart';
 import '../../components/tokens.dart';
 import '../../handlers/paper_handler.dart';
 import '../../handlers/selection_handler.dart';
+import 'attachment_layer.dart';
 
 class SelectionLayer extends StatelessWidget {
   final SelectionHandler selection;
@@ -51,10 +53,35 @@ class SelectionLayer extends StatelessWidget {
             selection.paper.pointer,
             selection.paper,
           ]),
-          builder: (context, _) =>
-              selection.menuShown ? _menu(context) : const SizedBox.shrink(),
+          builder: (context, _) => selection.menuShown
+              ? _menu(context)
+              : selection.cardBarShown
+              ? _cardBar(context)
+              : const SizedBox.shrink(),
         ),
       ],
+    );
+  }
+
+  /// Open and Edit link next to the one selected card, for a mouse or a
+  /// pen (annotations#88).
+  Widget _cardBar(BuildContext context) {
+    final id = selection.cardTarget;
+    final files = selection.attachments;
+    final r = id == null ? null : selection.paper.layout?.rectOf(id);
+    if (id == null || files == null || r == null) {
+      return const SizedBox.shrink();
+    }
+    return _near(
+      view.rectToScreen(
+        Rect.fromLTRB(
+          r.left.toDouble(),
+          r.top.toDouble(),
+          r.right.toDouble(),
+          r.bottom.toDouble(),
+        ),
+      ),
+      CardBar(attachments: files, id: id),
     );
   }
 
@@ -80,24 +107,65 @@ class SelectionLayer extends StatelessWidget {
       bounds = Rect.fromCenter(center: pt, width: 1, height: 1);
     }
     if (bounds == null) return const SizedBox.shrink();
-    // Out of the room of a docked toolbar: above the selection when it
-    // fits there, else below it.
-    const height = 52.0, gap = 12.0;
-    final insets = selection.paper.toolbarInsets;
-    final minTop = insets.top + 8;
+    return _near(bounds, SelectionMenu(selection: selection));
+  }
+
+  /// [child] out of the room of a docked toolbar: above [bounds] when it
+  /// fits there, else below it.
+  Widget _near(Rect bounds, Widget child) => Positioned.fill(
+    child: CustomSingleChildLayout(
+      delegate: _NearSelection(
+        bounds: bounds,
+        insets: selection.paper.toolbarInsets,
+      ),
+      child: child,
+    ),
+  );
+}
+
+/// Centers a menu over the selection, above it when it fits there, else
+/// below it, and keeps it out of the room of a docked toolbar. Only the
+/// menu takes presses; the rest of the page stays the page.
+class _NearSelection extends SingleChildLayoutDelegate {
+  _NearSelection({required this.bounds, required this.insets});
+
+  final Rect bounds;
+  final EdgeInsets insets;
+
+  static const _gap = 12.0, _margin = 8.0;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints.loose(
+        Size(
+          math.max(0, constraints.maxWidth - insets.horizontal - 2 * _margin),
+          constraints.maxHeight,
+        ),
+      );
+
+  @override
+  Offset getPositionForChild(Size size, Size child) {
+    final minTop = insets.top + _margin;
     final maxTop = math.max(
       minTop,
-      view.size.height - insets.bottom - height - 8,
+      size.height - insets.bottom - child.height - _margin,
     );
-    final above = bounds.top - height - gap >= minTop;
-    final top = above ? bounds.top - height - gap : bounds.bottom + gap;
-    return Positioned(
-      left: insets.left,
-      right: insets.right,
-      top: top.clamp(minTop, maxTop),
-      child: Center(child: SelectionMenu(selection: selection)),
+    final above = bounds.top - child.height - _gap >= minTop;
+    final top = above ? bounds.top - child.height - _gap : bounds.bottom + _gap;
+    final minLeft = insets.left + _margin;
+    final maxLeft = math.max(
+      minLeft,
+      size.width - insets.right - child.width - _margin,
+    );
+    return Offset(
+      (bounds.center.dx - child.width / 2).clamp(minLeft, maxLeft),
+      top.clamp(minTop, maxTop),
     );
   }
+
+  @override
+  bool shouldRelayout(_NearSelection old) =>
+      old.bounds != bounds || old.insets != insets;
 }
 
 /// The object actions near the selection on touch (B2 G1).
@@ -108,17 +176,26 @@ class SelectionMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return Container(
-      key: const Key('selection-menu'),
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(appPanelRadius),
-        border: Border.all(color: c.border),
-      ),
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: selectionActions(context, selection),
+    final card = selection.cardTarget;
+    final files = selection.attachments;
+    // A press on the menu is not a press on the page (annotations#88).
+    return PaperControl(
+      child: Container(
+        key: const Key('selection-menu'),
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(appPanelRadius),
+          border: Border.all(color: c.border),
+        ),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (card != null && files != null)
+              ...cardActions(context, files, card),
+            ...selectionActions(context, selection),
+          ],
+        ),
       ),
     );
   }
@@ -147,48 +224,48 @@ List<Widget> selectionActions(
     ];
   }
   return [
-  AppIconButton(
-    key: const Key('selection-copy'),
-    icon: AppIcons.copy,
-    label: context.tr('selectionCopy'),
-    onPressed: selection.copy,
-  ),
-  AppIconButton(
-    key: const Key('selection-cut'),
-    icon: AppIcons.cut,
-    label: context.tr('selectionCut'),
-    onPressed: selection.cut,
-  ),
-  AppButton(
-    key: const Key('selection-paste'),
-    label: context.tr('selectionPaste'),
-    onPressed: selection.paste,
-  ),
-  AppIconButton(
-    key: const Key('selection-duplicate'),
-    icon: AppIcons.duplicate,
-    label: context.tr('selectionDuplicate'),
-    onPressed: selection.duplicate,
-  ),
-  if (selection.canGroup)
     AppIconButton(
-      key: const Key('selection-group'),
-      icon: AppIcons.group,
-      label: context.tr('selectionGroup'),
-      onPressed: selection.group,
+      key: const Key('selection-copy'),
+      icon: AppIcons.copy,
+      label: context.tr('selectionCopy'),
+      onPressed: selection.copy,
     ),
-  if (selection.canUngroup)
+    AppIconButton(
+      key: const Key('selection-cut'),
+      icon: AppIcons.cut,
+      label: context.tr('selectionCut'),
+      onPressed: selection.cut,
+    ),
     AppButton(
-      key: const Key('selection-ungroup'),
-      label: context.tr('selectionUngroup'),
-      onPressed: selection.ungroup,
+      key: const Key('selection-paste'),
+      label: context.tr('selectionPaste'),
+      onPressed: selection.paste,
     ),
-  AppIconButton(
-    key: const Key('selection-delete'),
-    icon: AppIcons.delete,
-    label: context.tr('selectionDelete'),
-    onPressed: selection.delete,
-  ),
+    AppIconButton(
+      key: const Key('selection-duplicate'),
+      icon: AppIcons.duplicate,
+      label: context.tr('selectionDuplicate'),
+      onPressed: selection.duplicate,
+    ),
+    if (selection.canGroup)
+      AppIconButton(
+        key: const Key('selection-group'),
+        icon: AppIcons.group,
+        label: context.tr('selectionGroup'),
+        onPressed: selection.group,
+      ),
+    if (selection.canUngroup)
+      AppButton(
+        key: const Key('selection-ungroup'),
+        label: context.tr('selectionUngroup'),
+        onPressed: selection.ungroup,
+      ),
+    AppIconButton(
+      key: const Key('selection-delete'),
+      icon: AppIcons.delete,
+      label: context.tr('selectionDelete'),
+      onPressed: selection.delete,
+    ),
   ];
 }
 
