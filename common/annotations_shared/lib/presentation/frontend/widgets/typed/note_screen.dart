@@ -39,6 +39,7 @@ import '../../handlers/attachment_cache.dart';
 import '../../handlers/attachment_handler.dart';
 import '../../handlers/paper_handler.dart';
 import '../../handlers/typed_note_handler.dart';
+import '../paper/attachment_layer.dart' show openCard;
 import '../paper/paper_canvas.dart';
 import '../paper/note_embedded_cards_layer.dart';
 import '../paper/paper_screen.dart';
@@ -184,7 +185,8 @@ class _NoteReaderState extends State<NoteReader> {
     if (view == null || d is! PaperDocument) return;
     final p = view.toPage(local);
     for (final it in d.itemsJson.reversed) {
-      if (!isCardKind(it['kind']) || it['kind'] == 'image') continue;
+      // Pictures open too: in the reader a tap is the open action (#89).
+      if (!isCardKind(it['kind'])) continue;
       final r = Rect.fromLTWH(
         (it['x'] as num).toDouble(),
         (it['y'] as num).toDouble(),
@@ -201,7 +203,7 @@ class _NoteReaderState extends State<NoteReader> {
           return;
         }
         if (it['restricted'] == true) return;
-        cards.open(it['id'] as String);
+        openCard(context, cards, it['id'] as String);
         return;
       }
     }

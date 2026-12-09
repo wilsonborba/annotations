@@ -77,6 +77,7 @@ class _Env {
   final updates = <Map<String, Object?>>[];
   TaskSummary task = _task;
   Object? failNext;
+  bool launches = true;
 }
 
 Future<_Env> _open(
@@ -94,39 +95,42 @@ Future<_Env> _open(
     preview: preview,
     launch: (uri) async {
       env.launched.add(uri);
-      return true;
+      return env.launches;
     },
   );
   addTearDown(env.files.dispose);
   await tester.pumpWidget(
     host(
-      PaperScreen(
-        handler: env.paper,
-        attachments: env.files,
-        loadTaskCard: (_) async => env.task,
-        updateTaskCard: !canUpdate
-            ? null
-            : (id, changes) async {
-                expect(id, 'task-1');
-                env.updates.add(changes);
-                final fail = env.failNext;
-                env.failNext = null;
-                if (fail != null) throw fail;
-                env.task = TaskSummary(
-                  taskId: id,
-                  title: (changes['title'] as String?) ?? env.task.title,
-                  description: changes.containsKey('description')
-                      ? changes['description'] as String?
-                      : env.task.description,
-                  dueDate: changes.containsKey('due_date')
-                      ? changes['due_date'] as String?
-                      : env.task.dueDate,
-                  completed: changes.containsKey('status')
-                      ? changes['status'] == 'completed'
-                      : env.task.completed,
-                );
-                return env.task;
-              },
+      // The app shows its messages in the page's Scaffold.
+      Scaffold(
+        body: PaperScreen(
+          handler: env.paper,
+          attachments: env.files,
+          loadTaskCard: (_) async => env.task,
+          updateTaskCard: !canUpdate
+              ? null
+              : (id, changes) async {
+                  expect(id, 'task-1');
+                  env.updates.add(changes);
+                  final fail = env.failNext;
+                  env.failNext = null;
+                  if (fail != null) throw fail;
+                  env.task = TaskSummary(
+                    taskId: id,
+                    title: (changes['title'] as String?) ?? env.task.title,
+                    description: changes.containsKey('description')
+                        ? changes['description'] as String?
+                        : env.task.description,
+                    dueDate: changes.containsKey('due_date')
+                        ? changes['due_date'] as String?
+                        : env.task.dueDate,
+                    completed: changes.containsKey('status')
+                        ? changes['status'] == 'completed'
+                        : env.task.completed,
+                  );
+                  return env.task;
+                },
+        ),
       ),
     ),
   );
@@ -335,6 +339,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(env.launched.map((u) => '$u'), ['https://bio.example.org/a']);
       expect(env.paper.selection.value.ids, ['l1']);
+    });
+
+    testWidgets('Open says so when no app on the device opens the card', (
+      tester,
+    ) async {
+      final env = await _open(tester, [_linkItem])
+        ..launches = false;
+      await click(tester, screen(env.paper, 600, 280));
+      await tester.pumpAndSettle();
+      await click(tester, _centerOf(tester, 'card-bar-open'));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(env.launched, hasLength(1));
+      expect(
+        find.text('No app on this device opens this card.'),
+        findsOneWidget,
+      );
+      await tester.pumpAndSettle(const Duration(seconds: 5));
     });
 
     testWidgets('a drag on the card moves it and hides the bar while it '
