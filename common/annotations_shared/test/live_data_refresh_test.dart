@@ -258,6 +258,68 @@ void main() {
     expect(box.size, const Size(480, 320));
   });
   testWidgets(
+    'repeated mobile pinches from report and task bodies navigate only the page',
+    (tester) async {
+      final live = await _open(tester, items: [_report, _task]);
+      await setWindow(tester, const Size(320, 720));
+      await tester.pump();
+      final before = jsonEncode(live.paper.document.toJson());
+      var pointer = 100;
+      for (final (card, y) in [
+        (find.byType(ReportsEmbedCard), 120.0),
+        (find.byKey(const Key('embedded-task-card-t1')), 40.0),
+      ]) {
+        for (final zoom in [.3, .5]) {
+          for (final outward in [true, false]) {
+            live.paper.view.value = PaperView(
+              zoom: zoom,
+              scroll: Offset(-12 / zoom, -200 / zoom),
+              size: live.paper.view.value!.size,
+            );
+            await tester.pump();
+            final box = tester.renderObject<RenderBox>(card);
+            final fromA = box.localToGlobal(Offset(outward ? 80 : 20, y));
+            final fromB = box.localToGlobal(Offset(outward ? 160 : 300, y));
+            final center = (fromA + fromB) / 2;
+            final toA = outward
+                ? fromA - const Offset(20, 0)
+                : center - const Offset(5, 0);
+            final toB = outward
+                ? fromB + const Offset(100, 0)
+                : center + const Offset(5, 0);
+            final a = await tester.createGesture(
+              pointer: pointer++,
+              kind: PointerDeviceKind.touch,
+            );
+            final b = await tester.createGesture(
+              pointer: pointer++,
+              kind: PointerDeviceKind.touch,
+            );
+            expect(live.paper.navigationBlocked, isFalse);
+            await a.down(fromA);
+            await b.down(fromB);
+            for (var step = 1; step <= 30; step++) {
+              await a.moveTo(Offset.lerp(fromA, toA, step / 30)!);
+              await b.moveTo(Offset.lerp(fromB, toB, step / 30)!);
+              await tester.pump(const Duration(milliseconds: 10));
+            }
+            await a.up();
+            await b.up();
+            await tester.pump();
+            expect(
+              live.paper.view.value!.zoom,
+              outward ? greaterThan(zoom * 1.2) : lessThan(zoom * .9),
+              reason:
+                  '$card zoom=$zoom outward=$outward from=$fromA/$fromB blocked=${live.paper.navigationBlocked}',
+            );
+            expect(live.paper.navigationBlocked, isFalse);
+            expect(jsonEncode(live.paper.document.toJson()), before);
+          }
+        }
+      }
+    },
+  );
+  testWidgets(
     'expanded report has accessible bounded manual content scale independent of canvas pinch',
     (tester) async {
       final live = await _open(tester, items: [_report]);
