@@ -24,7 +24,7 @@ sealed class DocumentItem extends DocumentValue {
   }) {
     final kind = o.string('kind');
     if (!typed) {
-      if (kind == 'table' && version == 2) return PaperTableItem._(o);
+      if (kind == 'table' && version >= 2) return PaperTableItem._(o);
       switch (kind) {
         case 'text':
           return TextItem._(o);

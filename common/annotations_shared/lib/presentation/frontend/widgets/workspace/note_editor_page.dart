@@ -496,13 +496,13 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final seen = <String>{};
     for (final item in document.itemsJson) {
       final kind = item['kind'];
-      if (kind == 'table' && document.schema.version == 2) {
-        final name = '${item['title'] ?? ''}'.trim();
-        tables.add(
-          ChartTableDraft.fromItem(
-            item,
-          ).editableSource(name.isEmpty ? tableLabel : name),
-        );
+      final standalone = ChartTableDraft.standaloneSource(
+        document,
+        item,
+        tableLabel,
+      );
+      if (standalone != null) {
+        tables.add(standalone);
         continue;
       }
       if (kind != 'csv_table' && kind != 'file_card') continue;
@@ -1855,12 +1855,18 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                                       );
                                                 },
                                           renderReportsChart:
-                                              (data, {required partial}) =>
-                                                  captureReportsPdfChart(
-                                                    context,
-                                                    data,
-                                                    language: language,
-                                                  ),
+                                              (
+                                                data, {
+                                                required partial,
+                                                required snapshot,
+                                                required size,
+                                              }) => captureReportsPdfChart(
+                                                context,
+                                                data,
+                                                size: size,
+                                                snapshot: snapshot,
+                                                language: language,
+                                              ),
                                           loadTaskSummary: taskCards == null
                                               ? null
                                               : (taskId) async {
