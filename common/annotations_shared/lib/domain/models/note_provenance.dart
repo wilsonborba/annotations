@@ -30,8 +30,9 @@ final class NoteActivity {
         at <= 0 ||
         at > 8640000000000000 ||
         platform is! String ||
-        platform.isEmpty)
+        platform.isEmpty) {
       return null;
+    }
     return NoteActivity(
       at: DateTime.fromMillisecondsSinceEpoch(at, isUtc: true),
       platform: platform,

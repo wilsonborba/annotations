@@ -8,6 +8,7 @@ import '../../../../dal/local/reports_private_cache.dart';
 import '../../../../dal/remote/api_adapter.dart';
 import '../../../../dal/remote/reports_api_adapter.dart';
 import '../../../../domain/models/note_document.dart';
+import '../../../../domain/models/note_provenance.dart';
 import '../../../../domain/services/account_service.dart';
 import '../../../../domain/services/my_notes_service.dart';
 import '../../../../domain/services/note_autosave.dart';
@@ -342,7 +343,6 @@ class _MyNotePageState extends State<MyNotePage>
       final paper = papers[view]!;
       final typed = view == 'typed';
       final text = Theme.of(context).textTheme;
-      final c = context.colors;
       final accountId = _account?.userUuidId ?? '';
       final height = MediaQuery.sizeOf(context).height * .8;
       final reader = NoteReader(
@@ -372,10 +372,7 @@ class _MyNotePageState extends State<MyNotePage>
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(
-                _day(note.summary.updatedAt),
-                style: text.bodySmall!.copyWith(color: c.textSecondary),
-              ),
+              _NoteHistory(note.summary),
               _StateChip(published: note.summary.published),
             ],
           ),
@@ -538,10 +535,7 @@ class _NoteRow extends StatelessWidget {
                       style: text.titleMedium,
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      _day(note.updatedAt),
-                      style: text.bodySmall!.copyWith(color: c.textSecondary),
-                    ),
+                    _NoteHistory(note),
                   ],
                 ),
               ),
@@ -551,6 +545,76 @@ class _NoteRow extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Read-only cloud history never claims that every device has finished syncing.
+class _NoteHistory extends StatelessWidget {
+  const _NoteHistory(this.note);
+  final MyNoteSummary note;
+
+  String _stamp(DateTime value) {
+    final local = value.toLocal();
+    return '${_day(local)} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+
+  String _activity(BuildContext context, NoteActivity? activity) {
+    final unknown = context.tr('noteHistoryUnavailable');
+    if (activity == null) return unknown;
+    final platform = switch (activity.platform) {
+      'linux' => 'Linux',
+      'android' => 'Android',
+      'macos' => 'macOS',
+      'windows' => 'Windows',
+      'ios' => 'iOS',
+      'web' => 'Web',
+      _ => activity.platform,
+    };
+    final actor = activity.actorName?.trim().isNotEmpty == true
+        ? activity.actorName!
+        : activity.actorId?.trim().isNotEmpty == true
+        ? activity.actorId!
+        : unknown;
+    return '${_stamp(activity.at)} · $platform · $actor';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(
+      context,
+    ).textTheme.bodySmall!.copyWith(color: context.colors.textSecondary);
+    final cloud = [
+      context.tr('noteHistoryCloud'),
+      if (note.revision != null)
+        context.tr('noteHistoryRevision', {'revision': '${note.revision}'}),
+    ].join(' · ');
+    return Tooltip(
+      message: context.tr('noteHistoryHelp'),
+      child: Column(
+        key: Key('note-history-${note.id}'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${context.tr('noteHistoryCreated')}: ${_activity(context, note.provenance?.origin)}',
+            style: style,
+          ),
+          Text(
+            '${context.tr('noteHistoryEdited')}: ${_activity(context, note.provenance?.lastContentEdit)}',
+            style: style,
+          ),
+          const SizedBox(height: 4),
+          Text(cloud, style: style.copyWith(fontWeight: FontWeight.w600)),
+          Text(
+            '${context.tr('noteHistoryReceived')}: ${note.createdAt == null ? context.tr('noteHistoryUnavailable') : _stamp(note.createdAt!)}',
+            style: style,
+          ),
+          Text(
+            '${context.tr('noteHistorySaved')}: ${note.updatedAt.millisecondsSinceEpoch <= 0 ? context.tr('noteHistoryUnavailable') : _stamp(note.updatedAt)}',
+            style: style,
+          ),
+        ],
       ),
     );
   }

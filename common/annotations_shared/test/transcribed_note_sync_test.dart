@@ -102,6 +102,12 @@ void main() {
       'schema_version': 1,
       'document': typed.document.toJson(),
       'transcription_run_id': 'run-1',
+      'provenance': {
+        'last_content_edit': {
+          'at_ms': typed.provenance!.lastContentEdit!.at.millisecondsSinceEpoch,
+          'platform': Platform.operatingSystem,
+        },
+      },
     });
     expect(
       requests.any((request) => request.path.endsWith('/publication')),

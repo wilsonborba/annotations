@@ -130,7 +130,10 @@ void main() {
       'Biology',
     );
     expect(find.text(t('notePrivate')), findsOneWidget);
-    expect(find.text('2026-11-18'), findsOneWidget);
+    expect(
+      find.textContaining('Last saved to cloud: 2026-11-18'),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('my-note-original')), findsOneWidget);
     expect(find.byKey(const Key('note-reader')), findsOneWidget);
     expect(find.byKey(const Key('my-note-switch')), findsNothing);
