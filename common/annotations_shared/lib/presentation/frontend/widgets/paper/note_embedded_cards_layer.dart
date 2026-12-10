@@ -11,6 +11,8 @@ import '../../../../domain/services/reports_embed_source.dart';
 import '../../../../domain/services/task_card_service.dart';
 import '../../../../core/landing_settings.dart';
 import '../../components/reports_embed_card.dart';
+import '../../components/page_card_transform.dart';
+import '../../components/report_magnifier_dialog.dart';
 import '../../components/quiz_card_view.dart';
 import '../../components/task_card_view.dart';
 import '../../components/task_dialog.dart';
@@ -347,19 +349,33 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
               if (item['kind'] == 'reports_embed')
                 Positioned.fromRect(
                   rect: widget.view.rectToScreen(rect),
-                  child: ReportsEmbedCard(
-                    data: _reports[item['id']],
-                    loading: _loading.contains(item['id']),
-                    snapshot: item['mode'] == 'snapshot',
-                    onRetry: widget.publicProjection
-                        ? null
-                        : () => _loadReport(item, item['id'] as String),
-                    onRefresh: widget.publicProjection
-                        ? null
-                        : () => _loadReport(item, item['id'] as String),
-                    updatedAt: _updatedAt[item['id']],
-                    onSignIn: widget.onSignIn,
-                    onOpen: _openReports(_reports[item['id']]),
+                  child: PageCardTransform(
+                    width: rect.width,
+                    height: rect.height,
+                    zoom: widget.view.zoom,
+                    child: ReportsEmbedCard(
+                      data: _reports[item['id']],
+                      loading: _loading.contains(item['id']),
+                      snapshot: item['mode'] == 'snapshot',
+                      onRetry: widget.publicProjection
+                          ? null
+                          : () => _loadReport(item, item['id'] as String),
+                      onRefresh: widget.publicProjection
+                          ? null
+                          : () => _loadReport(item, item['id'] as String),
+                      updatedAt: _updatedAt[item['id']],
+                      onSignIn: widget.onSignIn,
+                      onOpen: _openReports(_reports[item['id']]),
+                      onMagnify: _reports[item['id']]?.canRender == true
+                          ? () => showDialog<void>(
+                              context: context,
+                              builder: (_) => ReportMagnifierDialog(
+                                data: _reports[item['id']]!,
+                                snapshot: item['mode'] == 'snapshot',
+                              ),
+                            )
+                          : null,
+                    ),
                   ),
                 )
               else if (item['kind'] == 'task_card')
@@ -372,10 +388,11 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
                   // that the editor rules and a move outline use is the
                   // card that the user sees (annotations#72). The reporter
                   // stays inside: its dry height is the natural height.
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: rect.height * widget.view.zoom,
-                    ),
+                  child: PageCardTransform(
+                    width: rect.width,
+                    height: rect.height,
+                    zoom: widget.view.zoom,
+                    fixedHeight: false,
                     child: _TaskCardSizeReporter(
                       key: _taskCardReporterKeys.putIfAbsent(
                         item['id'] as String,
@@ -383,7 +400,6 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
                       ),
                       id: item['id'] as String,
                       width: rect.width,
-                      zoom: widget.view.zoom,
                       onMeasurementChanged: widget.onTaskCardMeasurementChanged,
                       child: TaskCardView(
                         key: Key('embedded-task-card-${item['id']}'),
@@ -471,14 +487,12 @@ class _TaskCardSizeReporter extends StatefulWidget {
     super.key,
     required this.id,
     required this.width,
-    required this.zoom,
     required this.onMeasurementChanged,
     required this.child,
   });
 
   final String id;
   final double width;
-  final double zoom;
   final TaskCardMeasurementChanged? onMeasurementChanged;
   final Widget child;
 
@@ -497,7 +511,6 @@ class _TaskCardSizeReporterState extends State<_TaskCardSizeReporter> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.id != widget.id ||
         oldWidget.width != widget.width ||
-        oldWidget.zoom != widget.zoom ||
         oldWidget.onMeasurementChanged != widget.onMeasurementChanged) {
       _unregister(oldWidget);
     }
@@ -518,15 +531,15 @@ class _TaskCardSizeReporterState extends State<_TaskCardSizeReporter> {
     _registered = false;
   }
 
-  double? _dryHeightAtScreenWidth(double screenWidth) {
-    if (!screenWidth.isFinite || screenWidth <= 0) return null;
+  double? _dryHeightAtPageWidth(double pageWidth) {
+    if (!pageWidth.isFinite || pageWidth <= 0) return null;
     final render = _key.currentContext?.findRenderObject();
     if (render is! RenderBox || !render.attached || !render.hasSize) {
       return null;
     }
     try {
       final size = render.getDryLayout(
-        BoxConstraints.tightFor(width: screenWidth),
+        BoxConstraints.tightFor(width: pageWidth),
       );
       return size.height.isFinite && size.height > 0 ? size.height : null;
     } on FlutterError {
@@ -545,19 +558,16 @@ class _TaskCardSizeReporterState extends State<_TaskCardSizeReporter> {
       final render = _key.currentContext?.findRenderObject();
       if (render is RenderBox && render.hasSize) {
         final height = render.size.height;
-        final screenZoom = widget.zoom;
-        final expectedWidth = widget.width * screenZoom;
+        final expectedWidth = widget.width;
         if (height.isFinite &&
             height > 0 &&
-            screenZoom.isFinite &&
-            screenZoom > 0 &&
             (render.size.width - expectedWidth).abs() <= 0.01) {
           widget.onMeasurementChanged?.call(
             widget.id,
             _owner,
             widget.width,
-            height / screenZoom,
-            _dryHeightAtScreenWidth,
+            height,
+            _dryHeightAtPageWidth,
           );
           _registered = true;
         } else {
