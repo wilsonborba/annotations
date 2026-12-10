@@ -1166,9 +1166,35 @@ const strings = <String, List<String>>{
     'ไม่สามารถแก้ไขโน้ตนี้ได้แล้ว',
   ],
   'tablePlacementRejected': [
-    'The table does not fit here. Move nearby blocks and retry; your draft is retained.',
+    'The expanded table would overlap another block. Keep editing, or place this table below existing content. Your draft is retained.',
     'A tabela não cabe aqui. Mova os blocos próximos e tente novamente; seu rascunho foi mantido.',
     'ตารางไม่พอดีกับพื้นที่นี้ ย้ายบล็อกใกล้เคียงแล้วลองอีกครั้ง ร่างของคุณยังอยู่',
+  ],
+  'tableInvalidNumber': [
+    'Cell {cell} needs a valid number for its selected type. Change the value or data type.',
+    'A célula {cell} precisa de um número válido. Altere o valor ou tipo de dado.',
+    'เซลล์ {cell} ต้องเป็นตัวเลขที่ถูกต้อง เปลี่ยนค่าหรือชนิดข้อมูล',
+  ],
+  'tableInvalidDate': [
+    'Cell {cell} needs a valid YYYY-MM-DD date. Change the value or data type.',
+    'A célula {cell} precisa de uma data AAAA-MM-DD válida. Altere o valor ou tipo.',
+    'เซลล์ {cell} ต้องเป็นวันที่ YYYY-MM-DD ที่ถูกต้อง เปลี่ยนค่าหรือชนิดข้อมูล',
+  ],
+  'tableInvalidHeaders': [
+    'Use a unique, nonempty name for every column.',
+    'Use um nome único e não vazio em cada coluna.',
+    'ใช้ชื่อที่ไม่ว่างและไม่ซ้ำกันสำหรับแต่ละคอลัมน์',
+  ],
+  'tableInvalidData': [
+    'Check column names and cell data types. Your draft is retained.',
+    'Confira os nomes das colunas e tipos das células. Seu rascunho foi mantido.',
+    'ตรวจสอบชื่อคอลัมน์และชนิดข้อมูล ร่างของคุณยังอยู่',
+  ],
+  'tableStructure': ['Rows and columns', 'Linhas e colunas', 'แถวและคอลัมน์'],
+  'tablePlaceAtEnd': [
+    'Place below existing content',
+    'Posicionar abaixo do conteúdo existente',
+    'วางใต้เนื้อหาที่มีอยู่',
   ],
   'tableInsert': ["Insert table", "Inserir tabela", "แทรกตาราง"],
   'tableEditor': ["Spreadsheet", "Planilha", "สเปรดชีต"],
