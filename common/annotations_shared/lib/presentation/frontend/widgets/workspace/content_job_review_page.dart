@@ -76,6 +76,13 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
   bool _busy = true;
   bool _ownerExpired = false;
   int _flowGeneration = 0;
+  ModalRoute<dynamic>? _ownedRoute;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _ownedRoute ??= ModalRoute.of(context);
+  }
 
   String _failureText(Object error, String fallback) =>
       error is ApiError ? error.message : fallback;
@@ -102,8 +109,12 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
       _ownerExpired = true;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && Navigator.of(context).canPop()) {
-        Navigator.of(context).maybePop();
+      final route = _ownedRoute;
+      if (mounted &&
+          route != null &&
+          route.isActive &&
+          Navigator.of(context).canPop()) {
+        route.navigator?.removeRoute(route);
       }
     });
   }
@@ -335,8 +346,9 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
             ? (nextState.ref?.status ?? _status)
             : context.tr('contentJobReviewResult');
       });
-    } on Object catch (error) {
+    } on Object catch (error, stack) {
       if (flow == _flowGeneration && mounted && widget.isOwnerScopeCurrent()) {
+        widget.service.reportProgressFailure(error, stack);
         setState(() {
           _busy = false;
           _error = _failureText(error, context.tr('contentJobResumeFailed'));
@@ -480,6 +492,7 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
     final ref = _state.ref;
     final resultHandled =
         ref?.status == 'result_inserted' || ref?.status == 'result_discarded';
+    final statusAlreadyInBody = ref != null && draft == null && !resultHandled;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -547,16 +560,24 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
                 ),
                 ..._fileSelectionControls(context),
               ] else if (ref != null && ref.jobId == null) ...[
-                Text(
-                  '${context.tr('contentJobStatus')}: ${_status ?? ref.status}',
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    '${context.tr('contentJobStatus')}: ${_status ?? ref.status}',
+                    key: const Key('content-job-progress'),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 ..._fileSelectionControls(context),
               ] else if (ref != null &&
                   ref.jobId != null &&
                   ContentJobService.isActiveStatus(ref.status)) ...[
-                Text(
-                  '${context.tr('contentJobStatus')}: ${_status ?? ref.status}',
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    '${context.tr('contentJobStatus')}: ${_status ?? ref.status}',
+                    key: const Key('content-job-progress'),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Wrap(
@@ -577,8 +598,12 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
                   ],
                 ),
               ] else if (ref != null) ...[
-                Text(
-                  '${context.tr('contentJobStatus')}: ${_status ?? ref.status}',
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    '${context.tr('contentJobStatus')}: ${_status ?? ref.status}',
+                    key: const Key('content-job-progress'),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 ..._fileSelectionControls(context),
@@ -599,7 +624,10 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
                   ),
                 ),
               ],
-              if (_status != null && (ref != null || _busy))
+              if (_status != null &&
+                  (ref != null || _busy) &&
+                  !statusAlreadyInBody &&
+                  (!resultHandled || _busy))
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Semantics(
