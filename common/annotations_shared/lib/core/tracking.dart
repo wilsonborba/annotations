@@ -1,4 +1,7 @@
 import 'dart:math';
+import 'package:screen_trail/dal/platform.dart' as trail_session;
+import '../domain/services/instant_visit_context.dart';
+import '../domain/services/instant_trail_transport.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../domain/services/native_auth_service.dart';
@@ -28,7 +31,7 @@ HttpTrailTransport createTrailTransport({
   http.Client? client,
 }) {
   final s = settings ?? Settings.current;
-  return HttpTrailTransport(
+  return InstantTrailTransport(
     eventsUri: s.telemetryEvents,
     errorsUri: s.telemetryErrors,
     includeCredentials: true,
@@ -44,7 +47,7 @@ ScreenTrail createTracker({
   Settings? settings,
   bool autoFlush = true,
   DateTime Function()? now,
-}) => ScreenTrail(
+}) => _InstantScreenTrail(
   appId: Settings.appId,
   buildVersion: (settings ?? Settings.current).buildLabel,
   screens: annotationScreens,
@@ -53,6 +56,37 @@ ScreenTrail createTracker({
   autoFlush: autoFlush,
   now: now,
 );
+
+/// Observes the existing SDK sequence; no additional view is recorded.
+class _InstantScreenTrail extends ScreenTrail {
+  _InstantScreenTrail({
+    required super.appId,
+    required super.buildVersion,
+    required super.screens,
+    super.transport,
+    super.recordTypedText,
+    super.autoFlush,
+    super.now,
+  });
+  @override
+  void view(String path) {
+    instantVisitContext.route(path);
+    final before = int.tryParse(
+      trail_session.readSession('tracking.$appId.seq') ?? '',
+    );
+    super.view(path);
+    final after = int.tryParse(
+      trail_session.readSession('tracking.$appId.seq') ?? '',
+    );
+    if (before != null && after != null && after == before + 1) {
+      instantVisitContext.view(
+        path,
+        trail_session.readSession('tracking.$appId.session'),
+        after - 1,
+      );
+    }
+  }
+}
 
 final _roomPath = RegExp(
   r'/instant/(?!:code\b)[^/\s?#"'
