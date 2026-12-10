@@ -52,14 +52,14 @@ Future<void> screenshot(WidgetTester tester, String name) async {
   if (output == null) return;
   await tester.runAsync(() async {
     await Directory(output).create(recursive: true);
-    // Xvfb has no window manager: focus may be PointerRoot after a menu.
-    // Capture its isolated framebuffer without ImageMagick's window picker.
+    // Capture the application's actual X window, not the root's stale GL pixels.
     final result = await Process.run('python3', [
       '-c',
-      'from PIL import ImageGrab; import os,sys; ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).crop((0,0,1200,900)).save(sys.argv[1])',
+      'import subprocess,sys,os; ids=subprocess.check_output(["xdotool","search","--onlyvisible","--pid",sys.argv[2]],timeout=3).decode().split(); assert ids; tmp=sys.argv[1]+".xwd"; subprocess.run(["xwd","-silent","-id",ids[0],"-out",tmp],check=True,timeout=5); subprocess.run(["convert",tmp,sys.argv[1]],check=True,timeout=5); os.unlink(tmp)',
       '$output/$name.png',
+      '$pid',
     ]);
-    expectSync(result.exitCode, 0);
+    expectSync(result.exitCode, 0, reason: '${result.stderr}');
   });
 }
 
