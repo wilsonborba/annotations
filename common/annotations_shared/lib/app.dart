@@ -168,8 +168,10 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
           ),
           GoRoute(
             path: '/v1/write/:id',
-            builder: (_, state) =>
-                NoteEditorPage(noteId: state.pathParameters['id']!),
+            builder: (_, state) => NoteEditorPage(
+              key: ValueKey(state.pathParameters['id']),
+              noteId: state.pathParameters['id']!,
+            ),
           ),
           GoRoute(
             path: '/v1/instant',
