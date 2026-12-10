@@ -566,16 +566,17 @@ final class SqliteNoteStore
           before == null || before['document'] != body || changedItems > 0;
       // Moving an older inline-items row into item storage is not an edit.
       if (before != null && items != null) {
+        final currentItems = items;
         final oldBody =
             jsonDecode(before['document'] as String) as Map<String, dynamic>;
         final inline = oldBody.remove('items');
         if (inline is List) {
           contentChanged =
               jsonEncode(oldBody) != body ||
-              inline.length != items.length ||
+              inline.length != currentItems.length ||
               List.generate(
-                items.length,
-                (i) => jsonEncode(inline[i]) != items[i].$2,
+                currentItems.length,
+                (i) => jsonEncode(inline[i]) != currentItems[i].$2,
               ).any((changed) => changed);
         }
       }
