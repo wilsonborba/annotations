@@ -9,6 +9,35 @@ import 'package:http/testing.dart';
 
 void main() {
   test(
+    'trusted destination response distinguishes regular user and administrator',
+    () async {
+      for (final admin in [false, true]) {
+        final service = NoteReportsService(
+          api: ApiAdapter(
+            base: 'https://api.test',
+            client: MockClient((request) async {
+              expect(request.url.path, '/me/reports/destination');
+              expect(request.headers['cookie'], 'sid=session; csrf=csrf');
+              return http.Response(
+                jsonEncode({
+                  'project': 'annotations',
+                  'name': 'Annotations',
+                  'can_choose_project': admin,
+                }),
+                200,
+              );
+            }),
+          ),
+          session: const NativeSession(sessionId: 'session', csrfToken: 'csrf'),
+        );
+        final destination = await service.destination();
+        expect(destination.project, 'annotations');
+        expect(destination.canChooseProject, admin);
+      }
+    },
+  );
+
+  test(
     'creates through the saved note receipt and parses its flat metadata',
     () async {
       final requests = <http.Request>[];
