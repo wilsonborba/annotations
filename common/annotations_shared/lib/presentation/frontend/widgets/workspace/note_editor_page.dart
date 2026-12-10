@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -113,6 +114,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   LocalWorkspace? _heldIn;
   LocalNote? _note;
   bool _missing = false;
+  bool _focusMode = false;
+  bool _pageLocked = false;
   bool _preparingQuiz = false;
   InstalledAccount? _installed;
   ReportsEmbedSource? _reportsSource;
@@ -1455,391 +1458,490 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final reportsSource = note == null
         ? null
         : _reportsSourceFor(note, _installed);
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final useCompactActions = constraints.maxWidth < 480;
-                  final useWrappedActions =
-                      constraints.maxWidth < 720 ||
-                      MediaQuery.textScalerOf(context).scale(14) > 14.5;
-                  final children = <Widget>[
-                    track(
-                      'workspace.note.back',
-                      AppButton.subtle(
-                        key: const Key('editor-back'),
-                        label: context.tr('workspaceTitle'),
-                        icon: AppIcons.chevronLeft,
-                        onPressed: () async {
-                          await _handler?.autosave.flush();
-                          if (context.mounted) context.go('/v1/write');
-                        },
-                      ),
-                    ),
-                    if (_handler != null) ...[
-                      const SizedBox(width: 8),
-                      if (useWrappedActions)
-                        SizedBox(
-                          width: useCompactActions ? 132 : 200,
-                          child: TextField(
-                            key: const Key('editor-note-title'),
-                            controller: _titleController,
-                            focusNode: _titleFocus,
-                            textInputAction: TextInputAction.done,
-                            style: Theme.of(context).textTheme.titleSmall,
-                            decoration: InputDecoration(
-                              hintText: context.tr('noteTitle'),
-                              isDense: true,
-                              border: InputBorder.none,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 8,
-                              ),
-                            ),
-                            onChanged: (value) => _handler?.rename(value),
-                          ),
-                        )
-                      else
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 240),
-                              child: TextField(
-                                key: const Key('editor-note-title'),
-                                controller: _titleController,
-                                focusNode: _titleFocus,
-                                textInputAction: TextInputAction.done,
-                                style: Theme.of(context).textTheme.titleSmall,
-                                decoration: InputDecoration(
-                                  hintText: context.tr('noteTitle'),
-                                  isDense: true,
-                                  border: InputBorder.none,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 8,
+    return PopScope(
+      canPop: !_pageLocked,
+      child: Focus(
+        onKeyEvent: (_, event) {
+          if (_pageLocked &&
+              event is KeyDownEvent &&
+              (event.logicalKey == LogicalKeyboardKey.escape ||
+                  event.logicalKey == LogicalKeyboardKey.goBack ||
+                  (HardwareKeyboard.instance.isAltPressed &&
+                      event.logicalKey == LogicalKeyboardKey.arrowLeft) ||
+                  (HardwareKeyboard.instance.isMetaPressed &&
+                      event.logicalKey == LogicalKeyboardKey.bracketLeft))) {
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: Scaffold(
+          body: SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!_focusMode)
+                  ExcludeFocus(
+                    excluding: _pageLocked,
+                    child: IgnorePointer(
+                      ignoring: _pageLocked,
+                      child: Opacity(
+                        opacity: _pageLocked ? 0.45 : 1,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final useCompactActions =
+                                  constraints.maxWidth < 480;
+                              final useWrappedActions =
+                                  constraints.maxWidth < 720 ||
+                                  MediaQuery.textScalerOf(context).scale(14) >
+                                      14.5;
+                              final children = <Widget>[
+                                track(
+                                  'workspace.note.back',
+                                  AppButton.subtle(
+                                    key: const Key('editor-back'),
+                                    label: context.tr('workspaceTitle'),
+                                    icon: AppIcons.chevronLeft,
+                                    onPressed: () async {
+                                      await _handler?.autosave.flush();
+                                      if (context.mounted) {
+                                        context.go('/v1/write');
+                                      }
+                                    },
                                   ),
                                 ),
-                                onChanged: (value) => _handler?.rename(value),
-                              ),
-                            ),
+                                if (_handler != null) ...[
+                                  const SizedBox(width: 8),
+                                  if (useWrappedActions)
+                                    SizedBox(
+                                      width: useCompactActions ? 132 : 200,
+                                      child: TextField(
+                                        key: const Key('editor-note-title'),
+                                        controller: _titleController,
+                                        focusNode: _titleFocus,
+                                        textInputAction: TextInputAction.done,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleSmall,
+                                        decoration: InputDecoration(
+                                          hintText: context.tr('noteTitle'),
+                                          isDense: true,
+                                          border: InputBorder.none,
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 8,
+                                              ),
+                                        ),
+                                        onChanged: (value) =>
+                                            _handler?.rename(value),
+                                      ),
+                                    )
+                                  else
+                                    Expanded(
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 240,
+                                          ),
+                                          child: TextField(
+                                            key: const Key('editor-note-title'),
+                                            controller: _titleController,
+                                            focusNode: _titleFocus,
+                                            textInputAction:
+                                                TextInputAction.done,
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.titleSmall,
+                                            decoration: InputDecoration(
+                                              hintText: context.tr('noteTitle'),
+                                              isDense: true,
+                                              border: InputBorder.none,
+                                              contentPadding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 8,
+                                                  ),
+                                            ),
+                                            onChanged: (value) =>
+                                                _handler?.rename(value),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ] else if (!useWrappedActions)
+                                  const Spacer(),
+                                if (workspace != null && note != null)
+                                  AppButton(
+                                    key: const Key('editor-project'),
+                                    label:
+                                        workspace.catalog.projects[workspace
+                                            .catalog
+                                            .projectForNote(note.id)] ??
+                                        context.tr('setProject'),
+                                    // Not the Layout icon: that one is the toolbar
+                                    // position and page options control (annotations#70).
+                                    icon: AppIcons.project,
+                                    iconOnly: useCompactActions,
+                                    onPressed: () => showNoteProjectDialog(
+                                      context,
+                                      workspace: workspace,
+                                      note: note,
+                                      onUpdated: () {
+                                        if (mounted) setState(() {});
+                                      },
+                                    ),
+                                  ),
+                                if (workspace != null &&
+                                    Features(
+                                      workspace.profile,
+                                    ).isAvailable(Feature.quizPreparation))
+                                  track(
+                                    'workspace.note.prepare_quiz',
+                                    useCompactActions
+                                        ? AppIconButton(
+                                            key: const Key(
+                                              'editor-prepare-quiz',
+                                            ),
+                                            icon: AppIcons.education,
+                                            label:
+                                                _note?.preparedStudyId == null
+                                                ? context.tr('prepareQuiz')
+                                                : context.tr('continueQuiz'),
+                                            onPressed: _preparingQuiz
+                                                ? null
+                                                : _prepareQuiz,
+                                          )
+                                        : AppButton.primary(
+                                            key: const Key(
+                                              'editor-prepare-quiz',
+                                            ),
+                                            label:
+                                                _note?.preparedStudyId == null
+                                                ? context.tr('prepareQuiz')
+                                                : context.tr('continueQuiz'),
+                                            onPressed: _preparingQuiz
+                                                ? null
+                                                : _prepareQuiz,
+                                          ),
+                                  ),
+                                if (transcriptionEntryVisible)
+                                  track(
+                                    'workspace.note.convert_handwriting',
+                                    AppButton(
+                                      key: const Key(
+                                        'editor-convert-handwriting',
+                                      ),
+                                      label: context.tr('transcriptionConvert'),
+                                      onPressed: _openTranscriptionReview,
+                                    ),
+                                  ),
+                                if (contentJobsVisible)
+                                  track(
+                                    'workspace.note.content_jobs',
+                                    AppButton(
+                                      key: const Key('editor-content-jobs'),
+                                      label: context.tr('contentJobTitle'),
+                                      onPressed: _openContentJobs,
+                                    ),
+                                  ),
+                                if (handler != null && workspace != null)
+                                  track(
+                                    'workspace.note.export',
+                                    AppButton(
+                                      key: const Key('editor-export'),
+                                      label: context.tr('exportPdf'),
+                                      icon: AppIcons.download,
+                                      iconOnly: useCompactActions,
+                                      onPressed: () async {
+                                        final exportGeneration =
+                                            _openGeneration;
+                                        final exportHandler = handler;
+                                        final exportNoteBeforeLoad = _note;
+                                        final exportNoteId = widget.noteId;
+                                        final exportWorkspace = workspace;
+                                        final exportScope = AppScope.of(
+                                          context,
+                                        );
+                                        final exportInstalled =
+                                            exportScope.installed;
+                                        final exportSession =
+                                            exportInstalled?.activeSession;
+                                        bool exportEntryIsCurrent() {
+                                          if (!mounted ||
+                                              !context.mounted ||
+                                              _openGeneration !=
+                                                  exportGeneration ||
+                                              !identical(
+                                                _handler,
+                                                exportHandler,
+                                              ) ||
+                                              _note?.id !=
+                                                  exportNoteBeforeLoad?.id ||
+                                              widget.noteId != exportNoteId ||
+                                              !identical(
+                                                _installed,
+                                                exportInstalled,
+                                              )) {
+                                            return false;
+                                          }
+                                          final currentScope = AppScope.of(
+                                            context,
+                                          );
+                                          return identical(
+                                                currentScope.workspace,
+                                                exportWorkspace,
+                                              ) &&
+                                              identical(
+                                                currentScope.installed,
+                                                exportInstalled,
+                                              ) &&
+                                              (exportInstalled == null ||
+                                                  identical(
+                                                    exportInstalled
+                                                        .activeSession,
+                                                    exportSession,
+                                                  ));
+                                        }
+
+                                        if (!exportEntryIsCurrent()) return;
+                                        await handler.autosave.flush();
+                                        if (!exportEntryIsCurrent()) return;
+                                        final note = await workspace.store.load(
+                                          exportNoteId,
+                                        );
+                                        if (!exportEntryIsCurrent()) return;
+                                        if (note == null ||
+                                            note.id != exportNoteId ||
+                                            note.accountId !=
+                                                exportNoteBeforeLoad
+                                                    ?.accountId) {
+                                          return;
+                                        }
+                                        if (!context.mounted) return;
+                                        final scope = AppScope.of(context);
+                                        final installed = exportInstalled;
+                                        final reportsSource = _reportsSourceFor(
+                                          note,
+                                          installed,
+                                        );
+                                        final taskCards =
+                                            installed != null &&
+                                                _ownerMatchesInstalled(
+                                                  note,
+                                                  installed,
+                                                  exportSession,
+                                                )
+                                            ? TaskCardService(
+                                                ApiAdapter(
+                                                  client: SessionClient(
+                                                    installed,
+                                                    installed.client,
+                                                  ),
+                                                ),
+                                              )
+                                            : null;
+                                        final quizCards =
+                                            installed != null &&
+                                                _ownerMatchesInstalled(
+                                                  note,
+                                                  installed,
+                                                  exportSession,
+                                                )
+                                            ? QuizCardService(
+                                                ApiAdapter(
+                                                  client: SessionClient(
+                                                    installed,
+                                                    installed.client,
+                                                  ),
+                                                ),
+                                              )
+                                            : null;
+                                        bool exportQuizScopeIsCurrent() =>
+                                            mounted &&
+                                            _openGeneration ==
+                                                exportGeneration &&
+                                            identical(_installed, installed) &&
+                                            _note?.id == note.id &&
+                                            installed != null &&
+                                            identical(
+                                              installed.activeSession,
+                                              exportSession,
+                                            ) &&
+                                            _ownerMatchesInstalled(
+                                              _note,
+                                              installed,
+                                              exportSession,
+                                            );
+                                        final language =
+                                            scope.preferences.locale;
+                                        final export = ExportHandler(
+                                          note: note,
+                                          store: workspace.store,
+                                          untitledTitle: context.tr(
+                                            'untitledNote',
+                                          ),
+                                          loadReportsEmbed:
+                                              reportsSource == null
+                                              ? null
+                                              : (item) async {
+                                                  if (installed == null ||
+                                                      !_ownerMatchesInstalled(
+                                                        note,
+                                                        installed,
+                                                        exportSession,
+                                                      )) {
+                                                    return const ReportsEmbedData(
+                                                      state: ReportsEmbedState
+                                                          .signInRequired,
+                                                      reference: null,
+                                                    );
+                                                  }
+                                                  return reportsSource
+                                                      .loadDocument(
+                                                        item,
+                                                        trustedAccountId:
+                                                            note.accountId ??
+                                                            installed
+                                                                .localOwnerId,
+                                                        language: language,
+                                                      );
+                                                },
+                                          renderReportsChart:
+                                              (data, {required partial}) =>
+                                                  captureReportsPdfChart(
+                                                    context,
+                                                    data,
+                                                    language: language,
+                                                  ),
+                                          loadTaskSummary: taskCards == null
+                                              ? null
+                                              : (taskId) async {
+                                                  final cardId =
+                                                      'pdf-export-$taskId';
+                                                  taskCards.attachCard(
+                                                    cardId,
+                                                    taskId,
+                                                    isInstant: false,
+                                                  );
+                                                  await taskCards.refreshTask(
+                                                    taskId,
+                                                  );
+                                                  return taskCards
+                                                      .card(cardId)
+                                                      ?.cached;
+                                                },
+                                          loadQuizSummary: quizCards == null
+                                              ? null
+                                              : (quizId) async {
+                                                  if (!exportQuizScopeIsCurrent()) {
+                                                    return null;
+                                                  }
+                                                  final summary =
+                                                      await quizCards
+                                                          .readOwnerSummary(
+                                                            quizId,
+                                                          );
+                                                  return exportQuizScopeIsCurrent()
+                                                      ? summary
+                                                      : null;
+                                                },
+                                        );
+                                        if (!exportEntryIsCurrent()) {
+                                          export.dispose();
+                                          return;
+                                        }
+                                        if (!context.mounted) {
+                                          export.dispose();
+                                          return;
+                                        }
+                                        _activeExport?.invalidate();
+                                        _activeExport = export;
+                                        try {
+                                          await showExportDialog(
+                                            context,
+                                            export,
+                                          );
+                                        } finally {
+                                          if (identical(
+                                            _activeExport,
+                                            export,
+                                          )) {
+                                            _activeExport = null;
+                                          }
+                                          export.dispose();
+                                        }
+                                      },
+                                    ),
+                                  ),
+                              ];
+                              if (useWrappedActions) {
+                                return Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: children,
+                                );
+                              }
+                              return Row(children: children);
+                            },
                           ),
                         ),
-                    ] else if (!useWrappedActions)
-                      const Spacer(),
-                    if (workspace != null && note != null)
-                      AppButton(
-                        key: const Key('editor-project'),
-                        label:
-                            workspace.catalog.projects[workspace.catalog
-                                .projectForNote(note.id)] ??
-                            context.tr('setProject'),
-                        // Not the Layout icon: that one is the toolbar
-                        // position and page options control (annotations#70).
-                        icon: AppIcons.project,
-                        iconOnly: useCompactActions,
-                        onPressed: () => showNoteProjectDialog(
-                          context,
-                          workspace: workspace,
-                          note: note,
-                          onUpdated: () {
-                            if (mounted) setState(() {});
-                          },
-                        ),
                       ),
-                    if (workspace != null &&
-                        Features(
-                          workspace.profile,
-                        ).isAvailable(Feature.quizPreparation))
-                      track(
-                        'workspace.note.prepare_quiz',
-                        useCompactActions
-                            ? AppIconButton(
-                                key: const Key('editor-prepare-quiz'),
-                                icon: AppIcons.education,
-                                label: _note?.preparedStudyId == null
-                                    ? context.tr('prepareQuiz')
-                                    : context.tr('continueQuiz'),
-                                onPressed: _preparingQuiz ? null : _prepareQuiz,
-                              )
-                            : AppButton.primary(
-                                key: const Key('editor-prepare-quiz'),
-                                label: _note?.preparedStudyId == null
-                                    ? context.tr('prepareQuiz')
-                                    : context.tr('continueQuiz'),
-                                onPressed: _preparingQuiz ? null : _prepareQuiz,
-                              ),
-                      ),
-                    if (transcriptionEntryVisible)
-                      track(
-                        'workspace.note.convert_handwriting',
-                        AppButton(
-                          key: const Key('editor-convert-handwriting'),
-                          label: context.tr('transcriptionConvert'),
-                          onPressed: _openTranscriptionReview,
-                        ),
-                      ),
-                    if (contentJobsVisible)
-                      track(
-                        'workspace.note.content_jobs',
-                        AppButton(
-                          key: const Key('editor-content-jobs'),
-                          label: context.tr('contentJobTitle'),
-                          onPressed: _openContentJobs,
-                        ),
-                      ),
-                    if (handler != null && workspace != null)
-                      track(
-                        'workspace.note.export',
-                        AppButton(
-                          key: const Key('editor-export'),
-                          label: context.tr('exportPdf'),
-                          icon: AppIcons.download,
-                          iconOnly: useCompactActions,
-                          onPressed: () async {
-                            final exportGeneration = _openGeneration;
-                            final exportHandler = handler;
-                            final exportNoteBeforeLoad = _note;
-                            final exportNoteId = widget.noteId;
-                            final exportWorkspace = workspace;
-                            final exportScope = AppScope.of(context);
-                            final exportInstalled = exportScope.installed;
-                            final exportSession =
-                                exportInstalled?.activeSession;
-                            bool exportEntryIsCurrent() {
-                              if (!mounted ||
-                                  !context.mounted ||
-                                  _openGeneration != exportGeneration ||
-                                  !identical(_handler, exportHandler) ||
-                                  _note?.id != exportNoteBeforeLoad?.id ||
-                                  widget.noteId != exportNoteId ||
-                                  !identical(_installed, exportInstalled)) {
-                                return false;
-                              }
-                              final currentScope = AppScope.of(context);
-                              return identical(
-                                    currentScope.workspace,
-                                    exportWorkspace,
-                                  ) &&
-                                  identical(
-                                    currentScope.installed,
-                                    exportInstalled,
-                                  ) &&
-                                  (exportInstalled == null ||
-                                      identical(
-                                        exportInstalled.activeSession,
-                                        exportSession,
-                                      ));
-                            }
-
-                            if (!exportEntryIsCurrent()) return;
-                            await handler.autosave.flush();
-                            if (!exportEntryIsCurrent()) return;
-                            final note = await workspace.store.load(
-                              exportNoteId,
-                            );
-                            if (!exportEntryIsCurrent()) return;
-                            if (note == null ||
-                                note.id != exportNoteId ||
-                                note.accountId !=
-                                    exportNoteBeforeLoad?.accountId) {
-                              return;
-                            }
-                            if (!context.mounted) return;
-                            final scope = AppScope.of(context);
-                            final installed = exportInstalled;
-                            final reportsSource = _reportsSourceFor(
-                              note,
-                              installed,
-                            );
-                            final taskCards =
-                                installed != null &&
-                                    _ownerMatchesInstalled(
-                                      note,
-                                      installed,
-                                      exportSession,
-                                    )
-                                ? TaskCardService(
-                                    ApiAdapter(
-                                      client: SessionClient(
-                                        installed,
-                                        installed.client,
-                                      ),
-                                    ),
-                                  )
-                                : null;
-                            final quizCards =
-                                installed != null &&
-                                    _ownerMatchesInstalled(
-                                      note,
-                                      installed,
-                                      exportSession,
-                                    )
-                                ? QuizCardService(
-                                    ApiAdapter(
-                                      client: SessionClient(
-                                        installed,
-                                        installed.client,
-                                      ),
-                                    ),
-                                  )
-                                : null;
-                            bool exportQuizScopeIsCurrent() =>
-                                mounted &&
-                                _openGeneration == exportGeneration &&
-                                identical(_installed, installed) &&
-                                _note?.id == note.id &&
-                                installed != null &&
-                                identical(
-                                  installed.activeSession,
-                                  exportSession,
-                                ) &&
-                                _ownerMatchesInstalled(
-                                  _note,
-                                  installed,
-                                  exportSession,
-                                );
-                            final language = scope.preferences.locale;
-                            final export = ExportHandler(
-                              note: note,
-                              store: workspace.store,
-                              untitledTitle: context.tr('untitledNote'),
-                              loadReportsEmbed: reportsSource == null
-                                  ? null
-                                  : (item) async {
-                                      if (installed == null ||
-                                          !_ownerMatchesInstalled(
-                                            note,
-                                            installed,
-                                            exportSession,
-                                          )) {
-                                        return const ReportsEmbedData(
-                                          state:
-                                              ReportsEmbedState.signInRequired,
-                                          reference: null,
-                                        );
-                                      }
-                                      return reportsSource.loadDocument(
-                                        item,
-                                        trustedAccountId:
-                                            note.accountId ??
-                                            installed.localOwnerId,
-                                        language: language,
-                                      );
-                                    },
-                              renderReportsChart: (data, {required partial}) =>
-                                  captureReportsPdfChart(
-                                    context,
-                                    data,
-                                    language: language,
-                                  ),
-                              loadTaskSummary: taskCards == null
-                                  ? null
-                                  : (taskId) async {
-                                      final cardId = 'pdf-export-$taskId';
-                                      taskCards.attachCard(
-                                        cardId,
-                                        taskId,
-                                        isInstant: false,
-                                      );
-                                      await taskCards.refreshTask(taskId);
-                                      return taskCards.card(cardId)?.cached;
-                                    },
-                              loadQuizSummary: quizCards == null
-                                  ? null
-                                  : (quizId) async {
-                                      if (!exportQuizScopeIsCurrent()) {
-                                        return null;
-                                      }
-                                      final summary = await quizCards
-                                          .readOwnerSummary(quizId);
-                                      return exportQuizScopeIsCurrent()
-                                          ? summary
-                                          : null;
-                                    },
-                            );
-                            if (!exportEntryIsCurrent()) {
-                              export.dispose();
-                              return;
-                            }
-                            if (!context.mounted) {
-                              export.dispose();
-                              return;
-                            }
-                            _activeExport?.invalidate();
-                            _activeExport = export;
-                            try {
-                              await showExportDialog(context, export);
-                            } finally {
-                              if (identical(_activeExport, export)) {
-                                _activeExport = null;
-                              }
-                              export.dispose();
-                            }
-                          },
-                        ),
-                      ),
-                  ];
-                  if (useWrappedActions) {
-                    return Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: children,
-                    );
-                  }
-                  return Row(children: children);
-                },
-              ),
-            ),
-            Expanded(
-              child: _missing
-                  ? Center(
-                      key: const Key('editor-missing'),
-                      child: Text(context.tr('notFound')),
-                    )
-                  : handler == null || workspace == null || note == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : NoteScreen(
-                      handler: handler,
-                      profile: workspace.profile,
-                      studySource: note.studySource,
-                      onOpenStudySource: note.studySource == null
-                          ? null
-                          : _openStudySource,
-                      reportsSource: reportsSource,
-                      trustedReportsAccountId: reportsSource == null
-                          ? null
-                          : (note.accountId ?? _installed?.localOwnerId),
-                      reportsLanguage: scope.preferences.locale,
-                      onAddReport:
-                          reportsSource != null && _hasTrustedOwnerSession()
-                          ? _addReportsCard
-                          : null,
-                      onAddTaskCard: _hasTrustedOwnerSession()
-                          ? _addTaskCard
-                          : null,
-                      onCreateReport:
-                          reportsSource != null && _hasTrustedOwnerSession()
-                          ? _createReportsChart
-                          : null,
-                      loadQuizCard: _hasTrustedOwnerSession()
-                          ? _loadQuizCard
-                          : null,
-                      loadTaskCard: _hasTrustedOwnerSession()
-                          ? _loadTaskCard
-                          : null,
-                      updateTaskCard: _hasTrustedOwnerSession()
-                          ? _updateTaskCard
-                          : null,
                     ),
+                  ),
+                Expanded(
+                  child: _missing
+                      ? Center(
+                          key: const Key('editor-missing'),
+                          child: Text(context.tr('notFound')),
+                        )
+                      : handler == null || workspace == null || note == null
+                      ? const Center(child: CircularProgressIndicator())
+                      : NoteScreen(
+                          handler: handler,
+                          onFocusChanged: (value) =>
+                              setState(() => _focusMode = value),
+                          onLockChanged: (value) =>
+                              setState(() => _pageLocked = value),
+                          focusMode: _focusMode,
+                          profile: workspace.profile,
+                          studySource: note.studySource,
+                          onOpenStudySource: note.studySource == null
+                              ? null
+                              : _openStudySource,
+                          reportsSource: reportsSource,
+                          trustedReportsAccountId: reportsSource == null
+                              ? null
+                              : (note.accountId ?? _installed?.localOwnerId),
+                          reportsLanguage: scope.preferences.locale,
+                          onAddReport:
+                              reportsSource != null && _hasTrustedOwnerSession()
+                              ? _addReportsCard
+                              : null,
+                          onAddTaskCard: _hasTrustedOwnerSession()
+                              ? _addTaskCard
+                              : null,
+                          onCreateReport:
+                              reportsSource != null && _hasTrustedOwnerSession()
+                              ? _createReportsChart
+                              : null,
+                          loadQuizCard: _hasTrustedOwnerSession()
+                              ? _loadQuizCard
+                              : null,
+                          loadTaskCard: _hasTrustedOwnerSession()
+                              ? _loadTaskCard
+                              : null,
+                          updateTaskCard: _hasTrustedOwnerSession()
+                              ? _updateTaskCard
+                              : null,
+                        ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

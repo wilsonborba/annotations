@@ -1460,6 +1460,21 @@ const strings = <String, List<String>>{
     '{n} passos para frente',
     'ไปข้างหน้าได้ {n} ขั้น',
   ],
+  'moveLockHint': [
+    'Drag to move while unlocked and outside Focus.',
+    'Arraste para mover quando estiver destravado e fora do Foco.',
+    'ลากเพื่อย้ายเมื่อไม่ได้ล็อกและอยู่นอกโหมดโฟกัส',
+  ],
+  'inputAndLockSettings': [
+    'Input and lock settings',
+    'Configurações de entrada e trava',
+    'การตั้งค่าอินพุตและการล็อก',
+  ],
+  'lockEditingControls': [
+    'Include toolbar and corner controls in the lock',
+    'Incluir barra e controles do canto na trava',
+    'รวมแถบเครื่องมือและตัวควบคุมมุมในการล็อก',
+  ],
   'lockView': ['Lock the view', 'Travar a visualização', 'ล็อกมุมมอง'],
   'unlockView': [
     'Unlock the view',
@@ -1681,6 +1696,31 @@ const strings = <String, List<String>>{
     'Annotations {version} is up to date.',
     'Annotations {version} está atualizado.',
     'Annotations {version} เป็นเวอร์ชันล่าสุดแล้ว',
+  ],
+  'updateDownloading': [
+    'Downloading update…',
+    'Baixando atualização…',
+    'กำลังดาวน์โหลดอัปเดต…',
+  ],
+  'updateVerifying': [
+    'Verifying download…',
+    'Verificando download…',
+    'กำลังตรวจสอบไฟล์…',
+  ],
+  'updateExtracting': [
+    'Preparing update…',
+    'Preparando atualização…',
+    'กำลังเตรียมอัปเดต…',
+  ],
+  'updateInstalling': [
+    'Installing update…',
+    'Instalando atualização…',
+    'กำลังติดตั้งอัปเดต…',
+  ],
+  'updateRestarting': [
+    'Restarting Annotations…',
+    'Reiniciando Annotations…',
+    'กำลังเริ่ม Annotations ใหม่…',
   ],
   'updatingApp': [
     'Updating Annotations…',
