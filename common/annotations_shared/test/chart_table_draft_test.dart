@@ -2,6 +2,18 @@ import 'package:annotations_shared/domain/services/chart_table_draft.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('number rejects a percent suffix while percentage converts it once', () {
+    final draft = ChartTableDraft();
+    draft.cells[0] = ['December', '25%'];
+    draft.types[1] = ChartColumnType.number;
+    expect(() => draft.toTable('Number'), throwsFormatException);
+    draft.types[1] = ChartColumnType.percentage;
+    expect(draft.toTable('Percentage').rows.first['Value'], .25);
+    draft.cells[0][1] = '25';
+    expect(draft.toTable('Percentage').rows.first['Value'], .25);
+    draft.types[1] = ChartColumnType.number;
+    expect(draft.toTable('Number').rows.first['Value'], 25);
+  });
   test('typed manual chart table preserves values and validates cells', () {
     final draft = ChartTableDraft();
     draft.headers[0] = 'Month';
