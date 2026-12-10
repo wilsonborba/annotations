@@ -75,6 +75,22 @@ const strings = <String, List<String>>{
   'visitorSort': ["Sort by entry", "Ordenar por entrada", "เรียงตามเวลาเข้า"],
   'visitorNewest': ["Newest first", "Mais recentes", "ใหม่ที่สุดก่อน"],
   'visitorOldest': ["Oldest first", "Mais antigos", "เก่าที่สุดก่อน"],
+  'reportsMagnify': ['Enlarge report', 'Ampliar relatório', 'ขยายรายงาน'],
+  'reportsContentSmaller': [
+    'Reduce report content',
+    'Reduzir conteúdo do relatório',
+    'ย่อเนื้อหารายงาน',
+  ],
+  'reportsContentLarger': [
+    'Enlarge report content',
+    'Ampliar conteúdo do relatório',
+    'ขยายเนื้อหารายงาน',
+  ],
+  'reportsContentReset': [
+    'Reset report content to 100%',
+    'Restaurar conteúdo para 100%',
+    'คืนขนาดเนื้อหารายงานเป็น 100%',
+  ],
   'visitorIncomplete': [
     'Some observations could not be linked. This history may be incomplete.',
     'Algumas observações não puderam ser vinculadas. Este histórico pode estar incompleto.',
