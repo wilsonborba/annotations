@@ -408,6 +408,7 @@ class PdfExportMapper {
   };
 
   static const _paperKinds = <String>{
+    'table',
     'text',
     'image',
     'group',
@@ -818,6 +819,8 @@ class PdfExportMapper {
     Map<String, Uint8List> pdfPreviews = const {},
     pw.Font? baseFont,
     pw.Font? boldFont,
+    pw.Font? italicFont,
+    pw.Font? boldItalicFont,
     pw.Font? thaiFont,
     Uint8List? regularFontBytes,
     Uint8List? boldFontBytes,
@@ -860,12 +863,20 @@ class PdfExportMapper {
         selectedTyped.blocks.any((block) => block is HandwritingBlock);
     final hasCsvOrPdfReferences = _hasReferenceKind(
       [selectedOriginal, selectedTyped],
-      const {'csv_table', 'pdf_preview'},
+      const {'csv_table', 'pdf_preview', 'table'},
     );
     final renderableAttachments = Map<String, Uint8List>.from(attachments)
       ..removeWhere((id, _) => invalidImageFileIds.contains(id));
     // Krilla's flow blocks have no raster-image or handwriting payload. Use
     // the existing image-capable PDF path when those items are present.
+    bool hasItalic(Object? value) {
+      if (value is Map) {
+        return value['italic'] == true || value.values.any(hasItalic);
+      }
+      if (value is List) return value.any(hasItalic);
+      return false;
+    }
+
     final useKrilla =
         krillaReady &&
         resolvedRegular != null &&
@@ -874,6 +885,8 @@ class PdfExportMapper {
         !_hasOversizedOriginalUnit(selectedOriginal, options, title) &&
         !hasCsvOrPdfReferences &&
         !hasTypedHandwriting &&
+        !hasItalic(selectedOriginal?.toJson()) &&
+        !hasItalic(selectedTyped?.toJson()) &&
         taskSummaries.isEmpty &&
         !_hasReferenceKind(
           [selectedOriginal, selectedTyped],
@@ -966,6 +979,8 @@ class PdfExportMapper {
               companions: companions,
               baseFont: baseFont,
               boldFont: boldFont,
+              italicFont: italicFont,
+              boldItalicFont: boldItalicFont,
               thaiFont: thaiFont,
             );
       pdfs.add(PdfNamedFile(filename: '$slug-original.pdf', bytes: bytes));
@@ -997,6 +1012,8 @@ class PdfExportMapper {
               pdfPreviews: pdfPreviews,
               baseFont: baseFont,
               boldFont: boldFont,
+              italicFont: italicFont,
+              boldItalicFont: boldItalicFont,
               thaiFont: thaiFont,
             );
       pdfs.add(PdfNamedFile(filename: '$slug-typed.pdf', bytes: bytes));
@@ -1617,6 +1634,8 @@ class PdfExportMapper {
   pw.ThemeData? _theme(
     pw.Font? baseFont,
     pw.Font? boldFont,
+    pw.Font? italicFont,
+    pw.Font? boldItalicFont,
     pw.Font? thaiFont,
   ) {
     if (baseFont == null && thaiFont == null) return null;
@@ -1624,6 +1643,9 @@ class PdfExportMapper {
     return pw.ThemeData.withFont(
       base: baseFont ?? thaiFont,
       bold: boldFont ?? baseFont ?? thaiFont,
+      italic: italicFont ?? baseFont ?? thaiFont,
+      boldItalic:
+          boldItalicFont ?? italicFont ?? boldFont ?? baseFont ?? thaiFont,
       fontFallback: fallbacks,
     );
   }
@@ -1642,11 +1664,13 @@ class PdfExportMapper {
     Map<String, Uint8List> pdfPreviews = const {},
     pw.Font? baseFont,
     pw.Font? boldFont,
+    pw.Font? italicFont,
+    pw.Font? boldItalicFont,
     pw.Font? thaiFont,
   }) async {
     final doc = pw.Document(
       title: title,
-      theme: _theme(baseFont, boldFont, thaiFont),
+      theme: _theme(baseFont, boldFont, italicFont, boldItalicFont, thaiFont),
     );
     final format = options.pageFormat;
     final printableW = format.width - marginPt * 2;
@@ -2269,10 +2293,14 @@ class PdfExportMapper {
       child: pw.Container(
         width: w,
         height: h,
-        padding: const pw.EdgeInsets.all(4),
-        decoration: pw.BoxDecoration(
-          border: pw.Border.all(color: PdfColors.grey300, width: 0.4),
-        ),
+        padding: kind == 'table'
+            ? pw.EdgeInsets.zero
+            : const pw.EdgeInsets.all(4),
+        decoration: kind == 'table'
+            ? null
+            : pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.grey300, width: 0.4),
+              ),
         child: _renderItemBody(
           item,
           kind: kind,
@@ -2337,6 +2365,53 @@ class PdfExportMapper {
     Map<String, List<List<String>>> csvTables = const {},
     Map<String, Uint8List> pdfPreviews = const {},
   }) {
+    if (kind == 'table') {
+      final columns = (item['columns'] as List? ?? const []).cast<Map>();
+      final rows = (item['rows'] as List? ?? const []).cast<Map>();
+      final header = item['header'] == true;
+      final rowHeight = height / (rows.length + (header ? 1 : 0));
+      final cellWidth = width / columns.length;
+      pw.Widget cell(List<dynamic> spans, {bool bold = false}) => pw.SizedBox(
+        width: cellWidth,
+        height: rowHeight,
+        child: pw.Padding(
+          padding: const pw.EdgeInsets.all(3),
+          child: pw.ClipRect(
+            child: _typedRichText(
+              spans,
+              fontSize: math.min(14, rowHeight * .45),
+              bold: bold,
+            ),
+          ),
+        ),
+      );
+      return pw.Table(
+        border: pw.TableBorder.all(color: PdfColors.grey500, width: .4),
+        columnWidths: {
+          for (var c = 0; c < columns.length; c++)
+            c: pw.FixedColumnWidth(cellWidth),
+        },
+        children: [
+          if (header)
+            pw.TableRow(
+              decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+              children: [
+                for (final column in columns)
+                  cell([
+                    {'text': '${column['name']}'},
+                  ], bold: true),
+              ],
+            ),
+          for (final row in rows)
+            pw.TableRow(
+              children: [
+                for (final value in (row['cells'] as List).cast<Map>())
+                  cell(value['spans'] as List),
+              ],
+            ),
+        ],
+      );
+    }
     if (kind == 'csv_table') {
       final rows = csvTables['${item['file_id'] ?? ''}'];
       if (rows == null) {
@@ -2656,11 +2731,13 @@ class PdfExportMapper {
     Map<String, Uint8List> pdfPreviews = const {},
     pw.Font? baseFont,
     pw.Font? boldFont,
+    pw.Font? italicFont,
+    pw.Font? boldItalicFont,
     pw.Font? thaiFont,
   }) async {
     final doc = pw.Document(
       title: title,
-      theme: _theme(baseFont, boldFont, thaiFont),
+      theme: _theme(baseFont, boldFont, italicFont, boldItalicFont, thaiFont),
     );
     final format = options.pageFormat;
     final printableW = format.width - typedLeftPt - typedRightPt;
