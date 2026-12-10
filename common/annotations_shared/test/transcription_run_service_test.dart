@@ -6,6 +6,8 @@ import 'package:annotations_shared/dal/remote/api_adapter.dart';
 import 'package:annotations_shared/dal/remote/transcription_api_adapter.dart';
 import 'package:annotations_shared/domain/models/transcription_session.dart';
 import 'package:annotations_shared/domain/services/transcription_run_service.dart';
+import 'package:annotations_shared/domain/models/note_document.dart';
+import 'package:annotations_shared/domain/services/editor_rules.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -301,6 +303,55 @@ void main() {
       expect(requestCount, 0);
       expect(store.values, isEmpty);
       client.close();
+    },
+  );
+
+  test(
+    'Original input versions stay distinct from the registered Typed result contract',
+    () async {
+      for (final inputVersion in [1, 2]) {
+        final input = <String, Object?>{
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': <Object?>[],
+        };
+        final client = MockClient((request) async {
+          final body = _requestBody(request);
+          if (request.url.path == '/me/transcriptions') {
+            expect((body['ink'] as Map)['schema_version'], inputVersion);
+            return http.Response(jsonEncode(_run('registered')), 201);
+          }
+          expect(request.url.path, '/me/transcriptions/run-1/result');
+          expect(body['schema_version'], 1);
+          final typed = NoteDocument.fromJson(
+            body['document'],
+            schema: DocumentSchema('note-typed', body['schema_version'] as int),
+          );
+          expect(const EditorRules().check(typed).accepted, isTrue);
+          expect(typed, isA<TypedDocument>());
+          return http.Response(jsonEncode(_run('completed')), 200);
+        });
+        final service = _service(
+          client: client,
+          store: MemoryPendingTranscriptionFeedbackStore(),
+          session: _session('owner-a'),
+          eventId: () => 'result-event-1',
+        );
+        await service.runLocal(
+          downloadId: 'download-1',
+          modelVersion: 'v1',
+          language: 'en',
+          sourceRevisionId: 'revision-1',
+          selectedInkDocument: input,
+          schemaVersion: inputVersion,
+          modelFile: File('fixture-model'),
+          runtime: _FixtureRuntime(input),
+          onStage: (_) {},
+        );
+        client.close();
+      }
     },
   );
 
