@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import '../../../../domain/models/note_document.dart';
+import '../../components/standalone_table_editor.dart';
 
 import '../../../../domain/models/toolbar_placement.dart';
 import '../../../../domain/services/draw_tools.dart';
@@ -386,6 +389,31 @@ class _PaperToolbarState extends State<PaperToolbar> {
             onCreateReport: widget.onCreateReport,
           ),
         );
+      }
+      if (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.linux &&
+          !drawMode) {
+        final ids = paper.selection.value.ids;
+        final document = paper.document;
+        final tables = document is PaperDocument
+            ? document.items.whereType<PaperTableItem>().where(
+                (item) => ids.length == 1 && ids.single == item.id,
+              )
+            : const <PaperTableItem>[];
+        if (tables.isNotEmpty) {
+          children.add(
+            IconButton(
+              key: const Key('edit-standalone-table'),
+              tooltip: context.tr('tableEditor'),
+              icon: const AppIcon(AppIcons.table),
+              onPressed: () => editStandaloneTable(
+                context,
+                paper,
+                item: tables.first.toJson(),
+              ),
+            ),
+          );
+        }
       }
       if (drawMode && points.active) {
         children.addAll([
