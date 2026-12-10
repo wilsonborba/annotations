@@ -245,7 +245,7 @@ void main() {
 
   test('newer schemas and unknown families stay entirely opaque', () {
     for (final schema in [
-      DocumentSchema('note-original', 3),
+      DocumentSchema('note-original', 4),
       DocumentSchema('note-typed', 8),
       DocumentSchema('instant-room', 2),
       DocumentSchema('future-family', 1),

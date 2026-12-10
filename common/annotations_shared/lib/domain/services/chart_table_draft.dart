@@ -1,10 +1,28 @@
 import 'reports_chart_data.dart';
+import '../models/note_document.dart';
 
 /// Editable chart-source data. It remains a draft until Reports validates and
 /// stores the chart through the existing owner-scoped creation endpoint.
 enum ChartColumnType { text, number, date, percentage }
 
 final class ChartTableDraft {
+  /// The same standalone source discovery used by the chart creation screen.
+  static ReportsChartSourceTable? standaloneSource(
+    NoteDocument document,
+    Map<String, Object?> item,
+    String fallbackName,
+  ) {
+    if (document is! OriginalDocument ||
+        document.schema.version < 2 ||
+        item['kind'] != 'table') {
+      return null;
+    }
+    final name = '${item['title'] ?? ''}'.trim();
+    return ChartTableDraft.fromItem(
+      item,
+    ).editableSource(name.isEmpty ? fallbackName : name);
+  }
+
   ChartTableDraft({ReportsChartSourceTable? source}) {
     sourceId =
         source?.selectionId ?? 'draft-${DateTime.now().microsecondsSinceEpoch}';
@@ -377,7 +395,9 @@ final class ChartTableDraft {
             case ChartColumnType.number:
             case ChartColumnType.percentage:
               final number = num.tryParse(
-                value.replaceFirst(RegExp(r'%$'), ''),
+                typeAt(r, c) == ChartColumnType.percentage
+                    ? value.replaceFirst(RegExp(r'%$'), '')
+                    : value,
               );
               if (number == null || !number.isFinite) {
                 throw FormatException(

@@ -35,3 +35,8 @@ Map<String, Object?> _columns(Map<String, Object?> encoded) {
     if (samples.tilt != null) 'tilt': samples.tilt,
   };
 }
+
+/// New metadata selects the opt-in immutable v2 contract; frozen legacy events
+/// keep v1 across durable queue reload and retry.
+int transcriptionFeedbackSchemaVersion(Map<String, Object?> event) =>
+    event.containsKey('recognition_language') ? 2 : 1;

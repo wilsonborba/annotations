@@ -300,7 +300,6 @@ class _ReportsDiscoveryPageState extends State<ReportsDiscoveryPage> {
         picked.end.toIso8601String().substring(0, 10),
       ),
     );
-    setState(() => _snapshot = true);
     await _loadPreview();
   }
 
@@ -335,6 +334,7 @@ class _ReportsDiscoveryPageState extends State<ReportsDiscoveryPage> {
               datasetId: reference.dataset,
               mode: 'live',
               source: 'link',
+              period: reference.period,
             );
       if (mounted && _accept(epoch)) Navigator.of(context).pop(result);
     } catch (_) {
@@ -772,7 +772,7 @@ class _ReportsDiscoveryPageState extends State<ReportsDiscoveryPage> {
               key: const Key('reports-discovery-live'),
               label: Text(context.tr('reportsLive')),
               selected: !_snapshot,
-              onSelected: _saving || _period != null
+              onSelected: _saving
                   ? null
                   : (_) => setState(() => _snapshot = false),
             ),
