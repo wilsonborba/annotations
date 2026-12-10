@@ -1190,6 +1190,7 @@ const strings = <String, List<String>>{
     'Confira os nomes das colunas e tipos das células. Seu rascunho foi mantido.',
     'ตรวจสอบชื่อคอลัมน์และชนิดข้อมูล ร่างของคุณยังอยู่',
   ],
+  'tableCellValue': ['Cell value', 'Valor da célula', 'ค่าเซลล์'],
   'tableStructure': ['Rows and columns', 'Linhas e colunas', 'แถวและคอลัมน์'],
   'tablePlaceAtEnd': [
     'Place below existing content',
