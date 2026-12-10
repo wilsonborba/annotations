@@ -640,15 +640,21 @@ class _ReportsDiscoveryPageState extends State<ReportsDiscoveryPage> {
           ? const Center(child: CircularProgressIndicator())
           : const SizedBox.shrink();
     }
-    final descriptor = _descriptor;
+    final descriptor = _preview?.descriptor ?? _descriptor;
     final dates =
         descriptor?.filters.where((filter) => filter.type == 'date').toList() ??
         const <FilterInfo>[];
     final meta = descriptor?.meta;
     final period = _period == null
         ? [
-            meta?.periodStart ?? view.period?.start ?? '',
-            meta?.periodEnd ?? view.period?.end ?? '',
+            meta?.periodStart ??
+                _preview?.reportView?.period?.start ??
+                view.period?.start ??
+                '',
+            meta?.periodEnd ??
+                _preview?.reportView?.period?.end ??
+                view.period?.end ??
+                '',
           ].where((s) => s.isNotEmpty).toSet().join(' – ')
         : '${_period!.from} – ${_period!.to}';
     return ListView(
