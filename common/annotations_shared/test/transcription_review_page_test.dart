@@ -518,6 +518,18 @@ void main() {
     final retry = find.byKey(const Key('transcription-retry-feedback'));
     final retryButton = tester.widget<AppButton>(retry);
     expect(retryButton.onPressed, isNotNull);
+    if (bridge != null) {
+      await tester.runAsync(() async {
+        try {
+          await workflow.retryPendingFeedback();
+        } catch (error, stack) {
+          debugPrint(
+            'Synthetic direct retry diagnostic: ${error.runtimeType}: $error\n$stack',
+          );
+          rethrow;
+        }
+      });
+    }
     await tester.runAsync(() async {
       retryButton.onPressed!.call();
       await Future<void>.delayed(const Duration(milliseconds: 50));
