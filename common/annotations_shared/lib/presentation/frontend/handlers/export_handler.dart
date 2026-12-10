@@ -322,6 +322,11 @@ class ExportHandler extends ChangeNotifier {
     item['dataset_id'] ?? '',
     item['mode'] ?? '',
     item['snapshot_id'] ?? '',
+    if (item.containsKey('period_field')) ...[
+      item['period_field'],
+      item['period_from'],
+      item['period_to'],
+    ],
   ]);
 
   static List<Map<String, dynamic>> _reportItems(

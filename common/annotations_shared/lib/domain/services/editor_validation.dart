@@ -69,7 +69,10 @@ _Ctx _checkDocument(DocumentSchema schema, Object? body, NoteLimits limits) {
   final family = schema.family;
   if (family == null ||
       !(schema.version == 1 ||
-          (family == DocumentFamily.original && schema.version == 2))) {
+          (family == DocumentFamily.original &&
+              schema.version >= 2 &&
+              schema.version <= 3) ||
+          (family == DocumentFamily.typed && schema.version == 2))) {
     _fail('unsupported_schema_version', '');
   }
   final bytes = _byteLength(body);
@@ -227,7 +230,7 @@ final class _Ctx {
     final kind = item.str('kind');
     if (!_originalKinds.contains(kind) &&
         !(family == DocumentFamily.original &&
-            version == 2 &&
+            version >= 2 &&
             kind == 'table')) {
       _fail('unknown_kind', item.at('kind'));
     }
@@ -354,7 +357,37 @@ final class _Ctx {
             _fail('out_of_range', item.at('captured_at'));
           }
         } else {
-          item.allow([...base, 'report_id', ...tupleKeys, 'mode', 'source']);
+          final supportsPeriod =
+              (family == DocumentFamily.original && version >= 3) ||
+              (family == DocumentFamily.typed && version >= 2);
+          item.allow([
+            ...base,
+            'report_id',
+            ...tupleKeys,
+            'mode',
+            'source',
+            if (supportsPeriod) ...['period_field', 'period_from', 'period_to'],
+          ]);
+          if ([
+            'period_field',
+            'period_from',
+            'period_to',
+          ].any((k) => item.opt(k) != null)) {
+            if (tupleFields != 3) _fail('missing_field', item.at('dataset_id'));
+            final field = item.str('period_field');
+            final from = item.str('period_from');
+            final to = item.str('period_to');
+            if (!RegExp(r'^[A-Za-z_][A-Za-z0-9_.-]{0,79}$').hasMatch(field)) {
+              _fail('invalid_reference', item.at('period_field'));
+            }
+            bool validDate(String value) =>
+                RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value) &&
+                DateTime.tryParse(value)?.toIso8601String().startsWith(value) ==
+                    true;
+            if (!validDate(from)) _fail('invalid_type', item.at('period_from'));
+            if (!validDate(to) || from.compareTo(to) > 0)
+              _fail('invalid_type', item.at('period_to'));
+          }
         }
       case 'task_card':
         item.allow([...base, 'task_id']);

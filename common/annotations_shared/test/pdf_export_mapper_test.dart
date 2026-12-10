@@ -316,6 +316,77 @@ void main() {
     },
   );
 
+  test('filtered live cards have distinct frozen export images', () async {
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==',
+    );
+    final doc = NoteDocument.fromJson({
+      'page': {
+        'width': 1000,
+        'background': {'kind': 'blank'},
+      },
+      'items': [
+        for (final month in ['01', '02'])
+          {
+            'id': 'chart_$month',
+            'kind': 'reports_embed',
+            'report_id': 'report',
+            'project_slug': 'project',
+            'report_slug': 'report',
+            'dataset_id': 'dataset',
+            'mode': 'live',
+            'source': 'link',
+            'period_field': 'day',
+            'period_from': '2026-$month-01',
+            'period_to': '2026-$month-02',
+            'x': 20,
+            'y': month == '01' ? 20 : 340,
+            'width': 500,
+            'height': 300,
+          },
+      ],
+    }, schema: DocumentSchema('note-original', 3));
+    final out = await PdfExportMapper().export(
+      title: 'Periods',
+      slug: 'periods',
+      original: doc,
+      options: const PdfExportOptions(
+        mode: PdfExportMode.original,
+        audience: PdfAudience.personal,
+        continueWithPlaceholders: true,
+      ),
+      reportImages: {
+        for (final month in ['01', '02'])
+          jsonEncode([
+            'report',
+            'project',
+            'report',
+            'dataset',
+            'live',
+            '',
+            'day',
+            '2026-$month-01',
+            '2026-$month-02',
+          ]): png,
+      },
+      baseFont: loadFont(
+        'lib/presentation/frontend/assets/fonts/UbuntuSans-Variable.ttf',
+      ),
+      thaiFont: loadFont(
+        'lib/presentation/frontend/assets/fonts/IBMPlexSansThai-Regular.ttf',
+      ),
+    );
+    expect(
+      out.preflight.issues.where((issue) => issue.kind == 'missing_chart'),
+      isEmpty,
+    );
+    expect(out.pdfs, hasLength(1));
+    expect(
+      latin1.decode(out.pdfs.single.bytes, allowInvalid: true),
+      contains('/Subtype/Image'),
+    );
+  });
+
   test(
     'preflight identifies failed Reports snapshots and unavailable fonts',
     () {
