@@ -856,7 +856,11 @@ const strings = <String, List<String>>{
   'reportsSample': ['Sample', 'Amostra', 'ตัวอย่าง'],
   'reportsReal': ['Real', 'Real', 'ข้อมูลจริง'],
   'reportsHybrid': ['Hybrid', 'Híbrido', 'ข้อมูลผสม'],
-  'reportsPreviewRows': ['{shown} of {total} rows', '{shown} de {total} linhas', '{shown} จาก {total} แถว'],
+  'reportsPreviewRows': [
+    '{shown} of {total} rows',
+    '{shown} de {total} linhas',
+    '{shown} จาก {total} แถว',
+  ],
   'reportsLive': ['Live', 'Ao vivo', 'สด'],
   'reportsSnapshot': ['Snapshot', 'Instantâneo', 'ภาพถ่ายข้อมูล'],
   'reportsCaptured': [
@@ -900,11 +904,70 @@ const strings = <String, List<String>>{
   'reportsRefresh': ['Refresh', 'Atualizar', 'รีเฟรช'],
   'reportsUpdated': ['Updated {time}', 'Atualizado {time}', 'อัปเดต {time}'],
   'reportsSignIn': ['Sign in', 'Entrar', 'เข้าสู่ระบบ'],
-  'reportsSearchTitle': [
-    'Add a Reports chart',
-    'Adicionar um gráfico do Reports',
-    'เพิ่มแผนภูมิ Reports',
+  'reportsSourceUnavailable': [
+    'Source unavailable',
+    'Fonte indisponível',
+    'ไม่มีข้อมูลแหล่งที่มา',
   ],
+  'reportsPeriodUnavailable': [
+    'Period unavailable',
+    'Período indisponível',
+    'ไม่มีข้อมูลช่วงเวลา',
+  ],
+  'reportsPeriodSnapshot': [
+    'The selected period is inserted as a snapshot. It keeps these values and does not refresh.',
+    'O período selecionado é inserido como snapshot. Ele mantém estes valores e não atualiza.',
+    'ช่วงเวลาที่เลือกจะแทรกเป็นสแนปช็อต โดยเก็บค่าเหล่านี้ไว้และไม่รีเฟรช',
+  ],
+  'reportsAddReport': ['Add report', 'Adicionar relatório', 'เพิ่มรายงาน'],
+  "reportsDiscoveryTitle": [
+    "Select a report",
+    "Selecionar relatório",
+    "เลือกรายงาน",
+  ],
+  "reportsBrowseAll": [
+    "Browse all reports",
+    "Explorar relatórios",
+    "เรียกดูรายงานทั้งหมด",
+  ],
+  "reportsProject": ["Project", "Projeto", "โครงการ"],
+  "reportsDataTier": ["Data", "Dados", "ข้อมูล"],
+  "reportsAllTiers": ["All data", "Todos os dados", "ข้อมูลทั้งหมด"],
+  "reportsChooseReport": [
+    "Select a report to see its sources and preview.",
+    "Selecione um relatório para ver suas fontes e prévia.",
+    "เลือกรายงานเพื่อดูแหล่งข้อมูลและตัวอย่าง",
+  ],
+  "reportsSourceSelection": ["Data source", "Fonte de dados", "แหล่งข้อมูล"],
+  "reportsPeriodSelection": [
+    "Reporting period",
+    "Período do relatório",
+    "ช่วงเวลาของรายงาน",
+  ],
+  "reportsChoosePeriod": [
+    "Select period",
+    "Selecionar período",
+    "เลือกช่วงเวลา",
+  ],
+  "reportsAllPeriods": [
+    "All available dates",
+    "Todas as datas disponíveis",
+    "วันที่ที่มีทั้งหมด",
+  ],
+  "reportsPeriodFixed": [
+    "This source does not offer a period filter.",
+    "Esta fonte não oferece filtro de período.",
+    "แหล่งข้อมูลนี้ไม่มีตัวกรองช่วงเวลา",
+  ],
+  "reportsPreview": ["Preview", "Prévia", "ตัวอย่าง"],
+  "reportsPreviousPage": ["Previous page", "Página anterior", "หน้าก่อนหน้า"],
+  "reportsNextPage": ["Next page", "Próxima página", "หน้าถัดไป"],
+  "reportsPageCount": [
+    "Page {page} of {pages}",
+    "Página {page} de {pages}",
+    "หน้า {page} จาก {pages}",
+  ],
+  'reportsSearchTitle': ['Add a report', 'Adicionar relatório', 'เพิ่มรายงาน'],
   'reportsSearchLabel': [
     'Search reports',
     'Pesquisar relatórios',
