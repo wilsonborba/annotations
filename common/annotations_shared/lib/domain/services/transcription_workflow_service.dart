@@ -614,7 +614,7 @@ final class TranscriptionWorkflowService {
       'segment_id': passage.partId,
       'source_item_ids': sourceIds,
       'strokes': strokes,
-      'suggestion': passage.text,
+      'suggestion': passage.modelPrediction ?? '',
       'correction': correction,
       'stage': stage,
       'language': draft.language!,
