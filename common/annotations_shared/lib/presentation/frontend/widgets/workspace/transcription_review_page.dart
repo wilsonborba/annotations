@@ -1249,6 +1249,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
         draft.passages.isNotEmpty &&
         draft.passages.every((p) => p.feedbackAccepted);
     final list = ListView(
+      key: const Key('transcription-review-passages'),
       padding: const EdgeInsets.all(16),
       children: [
         if (_sourceChanged || draft.needsReview)
@@ -1429,6 +1430,27 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
               )
             else ...[
               const SizedBox(height: 8),
+              Text(
+                context.tr('transcriptionPrediction'),
+                style: TextStyle(color: c.textSecondary),
+              ),
+              const SizedBox(height: 4),
+              SelectableText(
+                passage.modelPrediction ??
+                    context.tr('transcriptionPredictionUnavailable'),
+                key: Key('transcription-prediction-${passage.partId}'),
+              ),
+              if (draft.language != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    context.tr('transcriptionRecognitionLanguage', {
+                      'language': draft.language!,
+                    }),
+                    style: TextStyle(color: c.textSecondary),
+                  ),
+                ),
+              const SizedBox(height: 12),
               TextField(
                 key: Key('transcription-text-${passage.partId}'),
                 controller: controller,
@@ -1437,7 +1459,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
                 maxLines: 5,
                 onTap: show,
                 decoration: InputDecoration(
-                  labelText: context.tr('transcriptionResult'),
+                  labelText: context.tr('transcriptionCorrectedText'),
                 ),
               ),
               const SizedBox(height: 8),

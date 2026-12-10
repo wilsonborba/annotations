@@ -277,6 +277,7 @@ void main() {
       final acceptWasSent = Completer<void>();
       final receivedAcceptedId = Completer<String>();
       var feedbackCalls = 0;
+      final predictions = <Object?>[];
       final client = MockClient((request) async {
         if (request.url.path != '/me/transcriptions/run-1/feedback') {
           return http.Response('unexpected route', 404);
@@ -285,6 +286,7 @@ void main() {
         final events = body['events'] as List;
         final event = Map<String, dynamic>.from(events.single as Map);
         feedbackCalls++;
+        predictions.add(event['suggestion']);
         if (event['stage'] == 'accepted') {
           acceptWasSent.complete();
           receivedAcceptedId.complete(event['event_id'] as String);
@@ -377,7 +379,144 @@ void main() {
       expect(afterOldAck.passages.single.feedbackAccepted, isFalse);
       expect(afterOldAck.pendingFeedbackEvents, isEmpty);
       expect(feedbackCalls, 3);
+      expect(predictions, everyElement('model suggestion'));
       client.close();
+    },
+  );
+  test(
+    'two corrections survive restart with original prediction in the durable feedback queue',
+    () async {
+      final stroke = handwriting(1);
+      final id = '${stroke['id']}';
+      var online = false;
+      final received = <Map<String, dynamic>>[];
+      final client = MockClient((request) async {
+        if (!online) return http.Response('{}', 503);
+        final payload = jsonDecode(request.body) as Map<String, dynamic>;
+        final event = Map<String, dynamic>.from(
+          (payload['events'] as List).single as Map,
+        );
+        received.add(event);
+        return http.Response(
+          jsonEncode({
+            'run_id': 'run-1',
+            'events': [
+              {'event_id': event['event_id']},
+            ],
+          }),
+          200,
+        );
+      });
+      var workflow = _workflow(
+        client: client,
+        directory: directory,
+        sessionProvider: () async => _session(),
+      );
+      workflow.drafts.saveDraft(
+        noteId: 'twice',
+        accountId: 'owner-a',
+        runId: 'run-1',
+        downloadId: 'download-1',
+        modelVersion: 'v1',
+        platform: 'linux',
+        language: 'en',
+        schemaVersion: 1,
+        sourceRevision: 1,
+        sourceHash: 'a' * 64,
+        selectedSourceItemIds: [id],
+        selectedInkDocument: {
+          'items': [stroke],
+        },
+        passages: [
+          TranscriptionPassage(
+            partId: id,
+            sourceItemIds: [id],
+            sourceHash: 'ink',
+            x: 1,
+            y: 1,
+            kind: TranscriptionPassageKind.text,
+            text: 'helo',
+          ),
+        ],
+      );
+      await expectLater(
+        workflow.correctPassage(
+          noteId: 'twice',
+          partId: id,
+          correctedText: 'hello',
+        ),
+        throwsA(anything),
+      );
+      workflow = _workflow(
+        client: client,
+        directory: directory,
+        sessionProvider: () async => _session(),
+      );
+      await expectLater(
+        workflow.correctPassage(
+          noteId: 'twice',
+          partId: id,
+          correctedText: 'hello world',
+        ),
+        throwsA(anything),
+      );
+      final restored = workflow.drafts.reopenDraft(
+        'twice',
+        accountId: 'owner-a',
+      )!;
+      expect(restored.passages.single.modelPrediction, 'helo');
+      expect(restored.passages.single.text, 'hello world');
+      expect(restored.pendingFeedbackEvents, hasLength(2));
+      expect(
+        restored.pendingFeedbackEvents.map((event) => event['suggestion']),
+        everyElement('helo'),
+      );
+      online = true;
+      await workflow.retryPendingFeedback();
+      await workflow.acceptCorrection(noteId: 'twice', partId: id);
+      expect(received, isNotEmpty);
+      expect(
+        received.map((event) => event['suggestion']),
+        everyElement('helo'),
+      );
+      final accepted = received
+          .where((event) => event['stage'] == 'accepted')
+          .single;
+      expect(accepted['correction'], 'hello world');
+      expect(accepted['source_item_ids'], [id]);
+      expect(accepted['strokes'], isNotEmpty);
+      expect(
+        workflow.drafts
+            .reopenDraft('twice', accountId: 'owner-a')!
+            .passages
+            .single
+            .feedbackAccepted,
+        isTrue,
+      );
+      client.close();
+    },
+  );
+
+  test(
+    'a legacy corrected draft does not mislabel a human edit as a model prediction',
+    () {
+      final old = TranscriptionPassage.fromJson({
+        'part_id': 'part',
+        'kind': 'text',
+        'text': 'human correction',
+        'user_corrected': true,
+      });
+      expect(old.modelPrediction, isNull);
+      expect(
+        old.copyWith(text: 'second human correction').modelPrediction,
+        isNull,
+      );
+      final prior = TranscriptionPassage.fromJson({
+        'part_id': 'part',
+        'kind': 'text',
+        'text': 'raw prediction',
+      });
+      expect(prior.modelPrediction, 'raw prediction');
     },
   );
 }
