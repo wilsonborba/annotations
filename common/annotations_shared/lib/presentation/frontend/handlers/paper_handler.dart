@@ -606,7 +606,10 @@ class PaperHandler extends ChangeNotifier {
   }
 
   /// Persist one standalone table; repeated local-save retries replace its stable ID.
-  Future<void> saveStandaloneTable(Map<String, Object?> proposed) async {
+  Future<void> saveStandaloneTable(
+    Map<String, Object?> proposed, {
+    bool placeAtEnd = false,
+  }) async {
     if (_disposed ||
         !editingEnabled ||
         session is! NotesEditor ||
@@ -618,15 +621,65 @@ class PaperHandler extends ChangeNotifier {
     final existing = paper.itemsJson
         .where((item) => item['id'] == id)
         .firstOrNull;
-    final bottom = layout?.boundsOf(layout!.units)?.bottom ?? 0;
+    final obstacles = <Rect>[
+      for (final unit in layout?.units ?? <String>[])
+        if (unit != id)
+          if (layout!.rectOf(unit) case final rect?)
+            Rect.fromLTRB(
+              rect.left.toDouble(),
+              rect.top.toDouble(),
+              rect.right.toDouble(),
+              rect.bottom.toDouble(),
+            ),
+      ...placementObstacles(),
+    ];
+    final width =
+        existing?['width'] as num? ??
+        EditorGrid.floor(math.min(800, paper.page.width));
+    final height = EditorGrid.ceil(proposed['height'] as num);
+    final x = existing?['x'] as num? ?? 0;
+    var y =
+        existing?['y'] as num? ??
+        EditorGrid.ceil(math.max(0, view.value?.visiblePage.top ?? 0));
+    if (placeAtEnd) {
+      y = EditorGrid.ceil(
+        obstacles.fold<double>(
+              0,
+              (bottom, rect) => math.max(bottom, rect.bottom),
+            ) +
+            24,
+      );
+    }
+    if (existing == null || placeAtEnd) {
+      // Find a free position from the visible page downwards. Paper grows
+      // with content; a large import does not have to fit in the viewport.
+      // Existing content, including ink and wrapped cards, never moves.
+      for (var attempt = 0; attempt <= obstacles.length; attempt++) {
+        final area = Rect.fromLTWH(
+          x.toDouble(),
+          y.toDouble(),
+          width.toDouble(),
+          height.toDouble(),
+        );
+        final overlaps = obstacles
+            .where((rect) => overlapsCells(area, rect))
+            .toList();
+        if (overlaps.isEmpty) break;
+        y = EditorGrid.ceil(
+          overlaps.fold<double>(
+                y.toDouble(),
+                (bottom, rect) => math.max(bottom, rect.bottom),
+              ) +
+              24,
+        );
+      }
+    }
     final item = <String, Object?>{
       ...proposed,
-      'x': existing?['x'] ?? 0,
-      'y': existing?['y'] ?? EditorGrid.ceil(bottom + 24),
-      'width':
-          existing?['width'] ??
-          EditorGrid.floor(math.min(800, paper.page.width)),
-      'height': EditorGrid.ceil((proposed['height'] as num)),
+      'x': x,
+      'y': y,
+      'width': width,
+      'height': height,
     };
     final decision = apply(HistoryCommand(CommandKind.paste), (rules, current) {
       final upgraded = current.schema.version >= 2
@@ -643,7 +696,12 @@ class PaperHandler extends ChangeNotifier {
       );
     });
     if (!decision.accepted) {
-      throw const FormatException('tablePlacementRejected');
+      throw FormatException(
+        decision.error?.rule == EditorRule.documentSchema
+            ? 'tableInvalidData'
+            : 'tablePlacementRejected',
+        '${decision.error?.rule}/${decision.error?.code}',
+      );
     }
     await autosave.flush();
     if (_disposed || autosave.state.value != SaveState.saved) {

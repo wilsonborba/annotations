@@ -114,6 +114,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   /// The workspace that holds this note open, released on dispose.
   LocalWorkspace? _heldIn;
   LocalNote? _note;
+  LocalNote? _originalRepresentation, _typedRepresentation;
   bool _missing = false;
   bool _focusMode = false;
   bool _pageLocked = false;
@@ -649,8 +650,12 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       setState(() => _missing = true);
       return;
     }
+    final representations = await workspace.representations(note, accountId);
+    if (!mounted || generation != _openGeneration) return;
     setState(() {
       _note = note;
+      _originalRepresentation = representations.original;
+      _typedRepresentation = representations.typed;
       _handler = PaperHandler.open(note, NoteAutosave(workspace.store));
       if (!_titleFocus.hasFocus) {
         _titleController.text = note.title ?? '';
@@ -1147,8 +1152,30 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       ),
     );
     if (accepted == true && mounted && isCurrent()) {
-      showAppToast(context, context.tr('transcriptionTypedSaved'));
+      final representations = await workspace.representations(
+        currentNote,
+        installed.localOwnerId,
+      );
+      if (!mounted || !isCurrent()) return;
+      if (representations.typed case final typed?) {
+        context.go('/v1/write/${Uri.encodeComponent(typed.id)}');
+      } else {
+        showAppToast(context, context.tr('transcriptionTypedSaved'));
+      }
     }
+  }
+
+  Future<void> _switchRepresentation(LocalNote target) async {
+    final handler = _handler;
+    final generation = _openGeneration;
+    if (handler == null || _pageLocked) return;
+    await handler.autosave.flush();
+    if (!mounted || generation != _openGeneration) return;
+    if (handler.saveState.value != SaveState.saved) {
+      showAppToast(context, context.tr('saveFailed'));
+      return;
+    }
+    context.go('/v1/write/${Uri.encodeComponent(target.id)}');
   }
 
   Future<void> _openContentJobs() async {
@@ -1671,6 +1698,36 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                                 ? null
                                                 : _prepareQuiz,
                                           ),
+                                  ),
+                                if (_originalRepresentation != null &&
+                                    _typedRepresentation != null)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      AppButton(
+                                        key: const Key('editor-view-original'),
+                                        label: context.tr('quizOriginal'),
+                                        onPressed:
+                                            _note?.id ==
+                                                _originalRepresentation!.id
+                                            ? null
+                                            : () => _switchRepresentation(
+                                                _originalRepresentation!,
+                                              ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      AppButton(
+                                        key: const Key('editor-view-typed'),
+                                        label: context.tr('quizTyped'),
+                                        onPressed:
+                                            _note?.id ==
+                                                _typedRepresentation!.id
+                                            ? null
+                                            : () => _switchRepresentation(
+                                                _typedRepresentation!,
+                                              ),
+                                      ),
+                                    ],
                                   ),
                                 if (transcriptionEntryVisible)
                                   track(

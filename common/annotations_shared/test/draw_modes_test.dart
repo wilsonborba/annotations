@@ -602,6 +602,106 @@ void main() {
       await finish(tester);
     });
 
+    for (final zoom in [0.7, 1.6, 2.4]) {
+      testWidgets('Draw Select yields an actual dot drag at zoom $zoom', (
+        tester,
+      ) async {
+        await pump(tester);
+        await toDraw(tester);
+        paper.zoomTo(zoom, focal: screenOf(40, 260));
+        await tester.pump();
+        draw.selectTool(DrawTool.select);
+        paper.select(ObjectSelection(['ink1']));
+        await tester.pump();
+        await tester.tap(byKey('edit-points'));
+        await tester.pump();
+        final before = points.storedNodes.first;
+        final steps = notes().stepsBack;
+        await drag(tester, [
+          Offset(before.x / 100, before.y / 100),
+          Offset(before.x / 100 + 40, before.y / 100 + 24),
+        ]);
+        expect(points.storedNodes.first.x, before.x + 4000);
+        expect(points.storedNodes.first.y, before.y + 2400);
+        expect(paper.selection.value.isEmpty, isTrue);
+        expect(notes().stepsBack, steps + 1);
+        final reopened = NoteDocument.fromJson(
+          paper.document.toJson(),
+          schema: paper.document.schema,
+        );
+        expect(reopened.toJson(), paper.document.toJson());
+        paper.undo();
+        expect(points.storedNodes.first.x, before.x);
+        expect(points.storedNodes.first.y, before.y);
+        await finish(tester);
+      });
+    }
+
+    for (final kind in [
+      PointerDeviceKind.mouse,
+      PointerDeviceKind.stylus,
+      PointerDeviceKind.touch,
+    ]) {
+      testWidgets('$kind release relocation never adds an ink segment', (
+        tester,
+      ) async {
+        await pump(tester);
+        await toDraw(tester);
+        if (kind == PointerDeviceKind.touch)
+          await preferences.setFingerDrawing(true);
+        final start = screenOf(400, 600);
+        void send(PointerEvent event) =>
+            tester.binding.handlePointerEvent(event);
+        send(
+          PointerDownEvent(
+            pointer: 81,
+            kind: kind,
+            position: start,
+            buttons: kPrimaryMouseButton,
+          ),
+        );
+        send(
+          PointerMoveEvent(
+            pointer: 81,
+            kind: kind,
+            position: screenOf(500, 650),
+            buttons: kPrimaryMouseButton,
+          ),
+        );
+        send(
+          PointerMoveEvent(
+            pointer: 81,
+            kind: kind,
+            position: screenOf(0, 0),
+            buttons: kPrimaryMouseButton,
+            synthesized: true,
+          ),
+        );
+        send(PointerUpEvent(pointer: 81, kind: kind, position: screenOf(0, 0)));
+        await tester.pump();
+        final samples = cols(item('new0')!['samples']);
+        expect(samples.x, [40000, 50000]);
+        expect(samples.y, [60000, 65000]);
+        // A separate stroke may deliberately cross to the same origin.
+        await drag(
+          tester,
+          [const Offset(500, 650), const Offset(0, 0)],
+          kind: kind,
+          pointer: 82,
+        );
+        final intentional = cols(item('new1')!['samples']);
+        expect((intentional.x as List).last, 0);
+        expect((intentional.y as List).last, 0);
+        expect(items().length, 7);
+        final reopened = NoteDocument.fromJson(
+          paper.document.toJson(),
+          schema: paper.document.schema,
+        );
+        expect(reopened.toJson(), paper.document.toJson());
+        await finish(tester);
+      });
+    }
+
     testWidgets('every point command works with keys and buttons', (
       tester,
     ) async {
