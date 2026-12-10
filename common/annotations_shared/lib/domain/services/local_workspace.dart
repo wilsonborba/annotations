@@ -158,17 +158,19 @@ class LocalWorkspace {
     for (final note in visible) {
       if (hidden.contains(note.id)) continue;
       final linked = collapsed[note.id];
-      final members = [note, if (linked != null) linked];
+      final members = [note, ?linked];
       if (projectId != null &&
           !members.any(
             (member) => catalog.projectForNote(member.id) == projectId,
-          ))
+          )) {
         continue;
+      }
       if (tag != null &&
           !members.any(
             (member) => catalog.tagsForNote(member.id).contains(tag),
-          ))
+          )) {
         continue;
+      }
       result.add(
         linked != null && linked.updatedAt.isAfter(note.updatedAt)
             ? note.withLatestChange(linked.updatedAt)
