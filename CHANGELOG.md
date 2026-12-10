@@ -1,3 +1,7 @@
+## 2.6.6 — browser
+
+- Format Instant visitor dates in the selected English, Brazilian Portuguese or Thai language while preserving device timezone and the 24-hour clock.
+
 ## 2.6.5 — installed apps
 
 - Let explicit embedded Task, report and quiz controls work in Draw Select. Keep pen, eraser, shapes and active point editing on the canvas surface.
