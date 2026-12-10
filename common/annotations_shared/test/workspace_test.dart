@@ -175,11 +175,51 @@ void main() {
       expect((await ws.notes(accountId: 'other')).map((n) => n.id), [
         'different-owner',
       ]);
+      ws.catalog.createLocalProject(
+        'legacy-child',
+        'Legacy typed organization',
+      );
+      ws.catalog.assignNoteToProject('accepted', 'legacy-child');
+      ws.catalog.addTag('accepted', 'legacy-typed-tag');
+      expect(
+        (await ws.notes(
+          accountId: 'owner',
+          projectId: 'legacy-child',
+        )).map((n) => n.id),
+        ['drawing'],
+      );
+      expect(
+        (await ws.notes(
+          accountId: 'owner',
+          tag: 'legacy-typed-tag',
+        )).map((n) => n.id),
+        ['drawing'],
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      await typed('accepted', original.id, 'owner');
+      final logical = await ws.notes(accountId: 'owner');
+      expect(logical.first.id, 'drawing');
+      expect(
+        logical.first.updatedAt,
+        (await store.load('accepted'))!.updatedAt,
+      );
       ws.catalog.createLocalProject('p', 'Practice');
       ws.catalog.assignNoteToProject('drawing', 'p');
       expect(
         (await ws.notes(accountId: 'owner', projectId: 'p')).map((n) => n.id),
         ['drawing'],
+      );
+      await typed('legacy-copy', original.id, 'owner');
+      expect(
+        (await ws.notes(accountId: 'owner')).map((n) => n.id),
+        containsAll(['drawing', 'accepted', 'legacy-copy']),
+      );
+      expect(
+        (await ws.representations(
+          (await store.load('accepted'))!,
+          'owner',
+        )).typed?.id,
+        'accepted',
       );
     },
   );

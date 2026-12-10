@@ -120,17 +120,15 @@ class WorkspaceHandler extends ChangeNotifier {
 
   /// Shows the local notes of [accountId]; false when a newer load started.
   Future<bool> _list(int generation, String? accountId) async {
-    final accountNotes = await workspace.notes(accountId: accountId);
+    final accountNotes = await workspace.physicalNotes(accountId: accountId);
+    final logicalNotes = await workspace.notes(
+      accountId: accountId,
+      projectId: projectId,
+      tag: tag,
+    );
     if (generation != _loadGeneration) return false;
     _accountNotes = accountNotes;
-    notes = [
-      for (final note in accountNotes)
-        if ((projectId == null ||
-                workspace.catalog.projectForNote(note.id) == projectId) &&
-            (tag == null ||
-                workspace.catalog.tagsForNote(note.id).contains(tag)))
-          note,
-    ];
+    notes = logicalNotes;
     error = null;
     notifyListeners();
     return true;
