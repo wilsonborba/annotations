@@ -463,7 +463,7 @@ final class ReportsEmbedSource {
       return _state(ReportsEmbedState.unavailable, null);
     }
     final periodKeys = ['period_field', 'period_from', 'period_to'];
-    final hasPeriod = periodKeys.any(item.containsKey);
+    final hasPeriod = periodKeys.any((key) => item[key] != null);
     final period = hasPeriod
         ? ReportsPeriodSelection.fromFields(
             item['period_field'],
@@ -471,7 +471,8 @@ final class ReportsEmbedSource {
             item['period_to'],
           )
         : null;
-    if (hasPeriod && (period == null || mode != 'live')) {
+    if ((hasPeriod && period == null) ||
+        (mode != 'live' && periodKeys.any(item.containsKey))) {
       return _state(ReportsEmbedState.unavailable, null);
     }
     reference = ReportsCardReference.fromFields(
