@@ -505,11 +505,14 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
               ),
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: OutlinedButton(
-                  key: const Key('reports-create-import-table'),
-                  onPressed: _editingEnabled ? _importTable : null,
-                  child: Text(
-                    context.tr(_importing ? 'loading' : 'chartImportTable'),
+                child: Tooltip(
+                  message: context.tr('chartImportFormats'),
+                  child: OutlinedButton(
+                    key: const Key('reports-create-import-table'),
+                    onPressed: _editingEnabled ? _importTable : null,
+                    child: Text(
+                      context.tr(_importing ? 'loading' : 'chartImportTable'),
+                    ),
                   ),
                 ),
               ),
