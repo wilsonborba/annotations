@@ -24,15 +24,27 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         var snapshots = 0, requests = 0;
+        final resourceName = locale == 'en'
+            ? 'Chosen resource.txt'
+            : 'Measurements.csv';
+        final resourceMime = locale == 'en' ? 'text/plain' : 'text/csv';
+        final resourceBytes = utf8.encode('Synthetic selected resource');
         final client = MockClient((request) async {
           requests++;
-          if (request.url.path == '/me/files')
+          if (request.url.path == '/me/files') {
+            final body = jsonDecode(request.body) as Map;
+            if (body['filename'] == resourceName) {
+              expect(body['content_type'], resourceMime);
+              return http.Response('{"file_id":"resource-file"}', 201);
+            }
+            expect(body['content_type'], 'application/pdf');
             return http.Response('{"file_id":"snapshot-file"}', 201);
+          }
           if (request.method == 'PUT') return http.Response('{}', 200);
           if (request.url.path == '/me/content_jobs') {
             final body = jsonDecode(request.body) as Map;
             expect(body['text'], contains('What is the value?'));
-            expect(body['file_ids'], ['snapshot-file']);
+            expect(body['file_ids'], ['snapshot-file', 'resource-file']);
             return http.Response(
               '{"job_id":"question-job","status":"queued"}',
               201,
@@ -72,6 +84,9 @@ void main() {
                 isOwnerScopeCurrent: () => true,
                 ownerScopeRevision: owner,
                 expectedOwnerScopeRevision: 1,
+                pickFiles: () async => [XFile(resourceName)],
+                fileLengthForTesting: (_) async => resourceBytes.length,
+                readFileForTesting: (_) async => resourceBytes,
                 noteContext: const {
                   'title': 'Private local note',
                   'local_revision': 3,
@@ -93,6 +108,19 @@ void main() {
         await tester.pumpAndSettle();
         expect(requests, 0);
         expect(snapshots, 0);
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('content-job-select-files')),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.byKey(const Key('content-job-select-files')));
+        await tester.pumpAndSettle();
+        expect(find.text(resourceName), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('note-question')),
+          -120,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.enterText(
           find.byKey(const Key('note-question')),
           'What is the value?',
