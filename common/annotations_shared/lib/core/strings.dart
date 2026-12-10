@@ -75,6 +75,11 @@ const strings = <String, List<String>>{
   'visitorSort': ["Sort by entry", "Ordenar por entrada", "เรียงตามเวลาเข้า"],
   'visitorNewest': ["Newest first", "Mais recentes", "ใหม่ที่สุดก่อน"],
   'visitorOldest': ["Oldest first", "Mais antigos", "เก่าที่สุดก่อน"],
+  'visitorIncomplete': [
+    'Some observations could not be linked. This history may be incomplete.',
+    'Algumas observações não puderam ser vinculadas. Este histórico pode estar incompleto.',
+    'ไม่สามารถเชื่อมโยงข้อมูลบางรายการได้ ประวัตินี้อาจไม่ครบถ้วน',
+  ],
   'visitorIp': ["IP address", "Endereço IP", "ที่อยู่ IP"],
   'visitorEntry': ["First activity", "Primeira atividade", "กิจกรรมแรก"],
   'visitorLastObserved': ["Last activity", "Última atividade", "กิจกรรมล่าสุด"],
