@@ -67,7 +67,11 @@ void main() {
             ),
           );
           expect(grid.controller!.text, 'Edited via full-value editor');
-          expect(grid.style!.color, const Color(0xffDC2626));
+          await tester.pump();
+          final visible = tester.widget<Text>(
+            find.byKey(const Key('chart-cell-display-0-0')),
+          );
+          expect(visible.style!.color, const Color(0xffDC2626));
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox());
         },
@@ -323,5 +327,62 @@ void main() {
       expect(find.byType(ChartTablePage), findsNothing);
     },
     variant: TargetPlatformVariant({TargetPlatform.android}),
+  );
+  testWidgets(
+    'imported column widths retain distinguishing values and long inactive cells ellipsize',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final draft = ChartTableDraft();
+      draft.cells[0][0] = 'Acceptance row 100';
+      draft.cells[1][0] = 'A much longer imported value ${'x' * 160}';
+      await tester.pumpWidget(
+        AppScope(
+          preferences: Preferences(),
+          service: fixtureService(),
+          child: MaterialApp(
+            theme: appTheme(Brightness.dark),
+            home: ChartTablePage(
+              standalone: true,
+              initialItem: draft.toItem(id: 'widths'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final first = find.byKey(const Key('chart-cell-0-0'));
+      final header = find.byKey(const Key('chart-header-0'));
+      final width = tester.getSize(first).width;
+      expect(width, greaterThan(160));
+      expect(width, lessThanOrEqualTo(360));
+      expect(tester.getSize(header).width, width);
+      expect(tester.getTopLeft(header).dx, tester.getTopLeft(first).dx);
+      final display = tester.widget<Text>(
+        find.byKey(const Key('chart-cell-display-1-0')),
+      );
+      expect(display.overflow, TextOverflow.ellipsis);
+      expect(display.maxLines, 1);
+      await tester.tap(first);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      final field = tester.widget<TextField>(
+        find.descendant(
+          of: find.byKey(const Key('chart-cell-0-1')),
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(field.focusNode!.hasFocus, isTrue);
+      await tester.enterText(find.byKey(const Key('chart-cell-0-1')), '47');
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('chart-cell-1-0')));
+      await tester.pump();
+      final value = tester.widget<TextField>(
+        find.byKey(const Key('table-cell-value')),
+      );
+      expect(value.controller!.text, draft.cells[1][0]);
+      expect(tester.takeException(), isNull);
+    },
   );
 }
