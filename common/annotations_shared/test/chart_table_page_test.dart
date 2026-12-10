@@ -1,0 +1,265 @@
+import 'package:annotations_shared/domain/services/preferences.dart';
+import 'package:annotations_shared/domain/models/reports_embed_data.dart';
+import 'package:annotations_shared/domain/services/reports_embed_source.dart';
+import 'package:annotations_shared/presentation/frontend/components/reports_create_dialog.dart';
+import 'package:annotations_shared/domain/services/reports_chart_data.dart';
+import 'package:annotations_shared/presentation/frontend/components/chart_table_page.dart';
+import 'package:annotations_shared/presentation/frontend/components/scope.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'fixtures.dart';
+import 'package:reports_view/reports_view.dart' show DatasetPage;
+
+void main() {
+  testWidgets(
+    'manual table edits values, navigates cells and returns typed rows',
+    (tester) async {
+      final preferences = Preferences();
+      addTearDown(preferences.dispose);
+      ReportsChartSourceTable? saved;
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: fixtureService(),
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () async {
+                    saved = await showChartTablePage(context);
+                  },
+                  child: const Text('Open table'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open table'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chart-table-add-row')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('chart-table-add-column')));
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const Key('chart-cell-0-0')),
+        'January',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final next = tester.widget<TextField>(
+        find.descendant(
+          of: find.byKey(const Key('chart-cell-0-1')),
+          matching: find.byType(TextField),
+        ),
+      );
+      expect(next.focusNode!.hasFocus, isTrue);
+      await tester.enterText(find.byKey(const Key('chart-cell-0-1')), '47');
+      await tester.tap(find.byKey(const Key('chart-table-confirm')));
+      await tester.pumpAndSettle();
+      expect(saved!.rows, [
+        {'Category': 'January', 'Value': 47, 'Column 3': null},
+      ]);
+    },
+  );
+  testWidgets(
+    'Linux retains quick entry and opens manual data editing explicitly',
+    (tester) async {
+      final preferences = Preferences();
+      addTearDown(preferences.dispose);
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: fixtureService(),
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showReportsCreateDialog(
+                    context,
+                    projectName: 'Charts',
+                    templates: const [],
+                    tables: const [],
+                    create: ({required item, required operationKey}) async =>
+                        throw StateError('not submitted'),
+                  ),
+                  child: const Text('Quick chart'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Quick chart'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byKey(const Key('reports-create-new-table')), findsNothing);
+      await tester.tap(find.byKey(const Key('reports-create-full-editor')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('reports-create-new-table')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ChartTablePage), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('chart-cell-0-0')),
+        'January',
+      );
+      await tester.enterText(find.byKey(const Key('chart-cell-0-1')), '47');
+      await tester.tap(find.byKey(const Key('chart-table-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.byType(ChartTablePage), findsNothing);
+      expect(
+        find.byKey(const Key('reports-create-edit-table')),
+        findsOneWidget,
+      );
+      expect(find.text('New table · 1'), findsOneWidget);
+    },
+    variant: TargetPlatformVariant({TargetPlatform.linux}),
+  );
+
+  testWidgets(
+    'Android imports chart source while manual grid controls stay absent',
+    (tester) async {
+      final preferences = Preferences();
+      addTearDown(preferences.dispose);
+      final table = ReportsChartSourceTable(
+        fileId: 'import',
+        name: 'monthly.csv',
+        columns: const [
+          ReportsChartSourceColumn(name: 'month', type: 'string'),
+          ReportsChartSourceColumn(name: 'sales', type: 'float'),
+        ],
+        rows: const [
+          {'month': 'Jan', 'sales': 47},
+        ],
+      );
+      final template = ReportsTemplateChoice.fromJson({
+        'template_id': 'bar',
+        'version': 1,
+        'kind': 'chart',
+        'visual': 'bar',
+        'title': 'Bar',
+        'slots': [
+          {
+            'slot_name': 'category',
+            'role': 'dimension',
+            'is_required': true,
+            'min_count': 1,
+            'max_count': 1,
+            'accepted_types': ['string'],
+          },
+          {
+            'slot_name': 'value',
+            'role': 'measure',
+            'is_required': true,
+            'min_count': 1,
+            'max_count': 1,
+            'accepted_types': ['float'],
+          },
+        ],
+        'options': [],
+      });
+      Map<String, Object?>? submitted;
+      var creates = 0, previews = 0;
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: fixtureService(),
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showReportsCreateDialog(
+                    context,
+                    projectName: 'Charts',
+                    templates: [template],
+                    tables: const [],
+                    importTables: () async => [table],
+                    preview: (reference) async {
+                      if (previews++ == 0) {
+                        throw StateError('transient preview error');
+                      }
+                      final page = DatasetPage.fromJson({
+                        'dataset_id': 'primary',
+                        'title': 'Saved monthly chart',
+                        'can_view': true,
+                        'fields': [
+                          {
+                            'name': 'month',
+                            'type': 'string',
+                            'role': 'dimension',
+                          },
+                          {'name': 'sales', 'type': 'float', 'role': 'measure'},
+                        ],
+                        'rows': table.rows,
+                        'offset': 0,
+                        'limit': 100,
+                        'total_rows': 1,
+                        'lineage': {
+                          'calculation_id': 'monthly',
+                          'calculation_version': 1,
+                          'calculated_at': '2026-12-10T00:00:00Z',
+                        },
+                      });
+                      return ReportsEmbedData(
+                        state: ReportsEmbedState.readable,
+                        reference: null,
+                        descriptor: page.descriptor,
+                        page: page,
+                      );
+                    },
+                    create: ({required item, required operationKey}) async {
+                      submitted = item;
+                      creates++;
+                      return const ReportsEmbedReference(
+                        reportId: 'chart',
+                        projectSlug: 'charts',
+                        reportSlug: 'monthly',
+                        datasetId: 'primary',
+                        mode: 'live',
+                        source: 'upload',
+                      );
+                    },
+                  ),
+                  child: const Text('Quick chart'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Quick chart'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reports-create-full-editor')), findsNothing);
+      await tester.tap(find.byKey(const Key('reports-create-import-table')));
+      await tester.pumpAndSettle();
+      for (final entry in {'category': 'month', 'value': 'sales'}.entries) {
+        final picker = find.byKey(
+          Key(
+            'reports-create-slot-${template.selectionId}-import-${entry.key}',
+          ),
+        );
+        await tester.ensureVisible(picker);
+        await tester.tap(picker);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(entry.value).last);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const Key('reports-create-submit')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reports-create-error')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('reports-create-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text('Insert chart'), findsOneWidget);
+      expect(creates, 1);
+      expect(previews, 2);
+      await tester.tap(find.byKey(const Key('reports-create-submit')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(submitted!['rows'], table.rows);
+      expect(submitted!['mapping'], {'category': 'month', 'value': 'sales'});
+      expect(find.byType(ChartTablePage), findsNothing);
+    },
+    variant: TargetPlatformVariant({TargetPlatform.android}),
+  );
+}
