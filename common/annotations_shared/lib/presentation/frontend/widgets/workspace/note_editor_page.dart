@@ -39,6 +39,7 @@ import '../../handlers/export_handler.dart';
 import '../../handlers/reports_pdf_capture.dart';
 import '../export/export_dialog.dart';
 import '../../components/reports_search_dialog.dart';
+import '../../components/reports_discovery_page.dart';
 import '../../components/reports_create_dialog.dart';
 import '../../components/task_card_picker.dart';
 import '../typed/note_screen.dart';
@@ -222,19 +223,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (!current()) return;
     try {
       final language = AppScope.of(dialogContext).preferences.locale;
-      final project = await showReportsProjectPicker(
+      final reference = await showReportsDiscoveryScreen(
         dialogContext,
         source: source,
-        language: language,
-        isOwnerScopeCurrent: current,
-        ownerScopeRevision: _reportsOwnerScopeRevision,
-        expectedOwnerScopeRevision: generation,
-      );
-      if (!current() || project == null || !dialogContext.mounted) return;
-      final reference = await showReportsSearchDialog(
-        dialogContext,
-        source: source,
-        project: project.slug,
         language: language,
         isOwnerScopeCurrent: current,
         ownerScopeRevision: _reportsOwnerScopeRevision,
