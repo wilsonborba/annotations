@@ -39,6 +39,7 @@ import 'note_capacity_test.dart' show handwriting;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  registerReviewLanguageTests();
 
   testWidgets(
     'stale selection never widens and cancel leaves Original untouched',
@@ -769,6 +770,272 @@ void main() {
   });
 }
 
+void registerReviewLanguageTests() {
+  testWidgets(
+    'individual selected and all review languages preserve edits and submit versioned metadata',
+    (tester) async {
+      final bridgePath =
+          Platform.environment['ANNOTATIONS_PUBLIC_REVIEW_FIXTURE'];
+      final bridge = bridgePath == null
+          ? null
+          : jsonDecode(File(bridgePath).readAsStringSync())
+                as Map<String, dynamic>;
+      final directory = Directory.systemTemp.createTempSync(
+        'annotations_review_languages_',
+      );
+      addTearDown(() => directory.deleteSync(recursive: true));
+      final original = NoteDocument.fromJson({
+        'page': {
+          'width': 1000,
+          'background': {'kind': 'blank'},
+        },
+        'items':
+            bridge?['document']['items'] ?? [handwriting(4), handwriting(5)],
+      }, schema: DocumentSchema('note-original', 1));
+      final note = LocalNote(
+        id: 'review-language-ui',
+        schema: original.schema,
+        document: original,
+        title: 'Synthetic multilingual review',
+        revision: 1,
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+        syncState: bridge == null
+            ? LocalSyncState.local
+            : LocalSyncState.synced,
+        accountId: 'owner-a',
+        serverOriginalRevisionId: bridge?['source_revision'] as String?,
+      );
+      final drafts = TranscriptionDraftService(
+        persistenceFile: File('${directory.path}/drafts.json'),
+      );
+      final runId = bridge?['run'] as String? ?? 'run-language-ui';
+      drafts.saveDraft(
+        noteId: note.id,
+        accountId: 'owner-a',
+        runId: runId,
+        downloadId: 'download-1',
+        modelVersion: bridge?['model'] as String? ?? 'model-v1',
+        platform: 'linux',
+        language: 'en',
+        schemaVersion: 1,
+        sourceRevision: 1,
+        sourceRevisionId: bridge?['source_revision'] as String?,
+        sourceHash: bridge == null
+            ? sha256
+                  .convert(utf8.encode(jsonEncode(original.toJson())))
+                  .toString()
+            : null,
+        selectedSourceItemIds: ['s4', 's5'],
+        selectedInkDocument: original.toJson(),
+        passages: [
+          for (final id in ['s4', 's5'])
+            TranscriptionPassage(
+              partId: id,
+              sourceItemIds: [id],
+              sourceHash: 'source-$id',
+              x: 1,
+              y: id == 's4' ? 1 : 100,
+              kind: TranscriptionPassageKind.text,
+              text: id == 's4' ? 'model suggestion' : 'second model suggestion',
+            ),
+        ],
+      );
+      final publicClient = bridge == null ? null : http.Client();
+      addTearDown(() => publicClient?.close());
+      final delivered = <Map<String, dynamic>>[];
+      var lost = false;
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['schema_version'], 2);
+        final event = Map<String, dynamic>.from(
+          (body['events'] as List).single as Map,
+        );
+        delivered.add(event);
+        http.Response response;
+        if (bridge != null) {
+          response = await publicClient!.post(
+            Uri.parse(
+              'https://api.asodya.com/apps/annotations/v1${request.url.path}',
+            ),
+            headers: {
+              'Content-Type': 'application/json',
+              'Cookie': bridge['cookie'] as String,
+              'X-CSRF-Token': bridge['csrf'] as String,
+              'Origin': 'https://annotations.asodya.com',
+              'User-Agent': 'Mozilla/5.0 AsodyaSyntheticReviewQA/1.0',
+            },
+            body: request.body,
+          );
+          expectSync(
+            response.statusCode,
+            anyOf(200, 201),
+            reason: 'Public language feedback must acknowledge durable receipt',
+          );
+        } else {
+          response = http.Response(
+            jsonEncode({
+              'run_id': runId,
+              'events': [
+                {'event_id': event['event_id']},
+              ],
+            }),
+            200,
+          );
+        }
+        if (event['stage'] == 'accepted' && !lost) {
+          lost = true;
+          return http.Response('lost response after durable commit', 503);
+        }
+        return response;
+      });
+      addTearDown(client.close);
+      Future<TranscriptionSession?> session() async =>
+          const TranscriptionSession(
+            accountId: 'owner-a',
+            readHeaders: {},
+            mutationHeaders: {},
+            isCurrent: _current,
+          );
+      final preferences = Preferences();
+      addTearDown(preferences.dispose);
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(api: ApiAdapter(client: client)),
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: TranscriptionReviewPage(
+              note: note,
+              access: TranscriptionReviewAccess(
+                workflow: _workflow(
+                  directory,
+                  client,
+                  drafts,
+                  session,
+                  enabled: true,
+                  feedbackStore: _SynchronousFeedbackQueue(),
+                ),
+                runtime: _UnusedRuntime(),
+                platform: 'linux',
+              ),
+              store: _ReadOnlyStore(note),
+              ownerAccountId: 'owner-a',
+              isOwnerScopeCurrent: () => true,
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      Future<void> tap(Finder finder) async {
+        FocusManager.instance.primaryFocus?.unfocus();
+        await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.ensureVisible(finder);
+        await tester.pump();
+        await tester.tap(finder);
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      Future<void> choose(String key, String label) async {
+        await tap(find.byKey(Key(key)));
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byKey(const Key('transcription-language-all')));
+      await choose('transcription-bulk-recognition', 'ไทย');
+      await choose('transcription-bulk-translation', 'Português (Brasil)');
+      await tap(find.byKey(const Key('transcription-apply-languages')));
+      expect(
+        drafts
+            .reopenDraft(note.id, accountId: 'owner-a')!
+            .passages
+            .every(
+              (p) =>
+                  p.recognitionLanguage == 'th' &&
+                  p.translationLanguage == 'pt-BR',
+            ),
+        isTrue,
+      );
+      await tap(find.byKey(const Key('transcription-review-select-s4')));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('transcription-language-selected')),
+        -200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('transcription-review-passages')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tap(find.byKey(const Key('transcription-language-selected')));
+      await choose('transcription-bulk-recognition', 'Português (Brasil)');
+      await choose('transcription-bulk-translation', 'English');
+      await tap(find.byKey(const Key('transcription-apply-languages')));
+      expect(
+        drafts
+            .reopenDraft(note.id, accountId: 'owner-a')!
+            .passages
+            .last
+            .recognitionLanguage,
+        'th',
+      );
+      final translation = find.byKey(const Key('transcription-translation-s4'));
+      await tester.ensureVisible(translation);
+      await _reviewText(tester, translation, 'Hello');
+      // Changing only the recognition language must not erase a typed translation.
+      await choose('transcription-label-language-s4-pt-BR', 'English');
+      expect(tester.widget<TextField>(translation).controller!.text, 'Hello');
+      await choose('transcription-label-language-s4-en', 'Português (Brasil)');
+      final correction = find.byKey(const Key('transcription-text-s4'));
+      await tester.ensureVisible(correction);
+      await _reviewText(tester, correction, 'Reviewed first text');
+      await tap(find.byKey(const Key('transcription-accept-text-s4')));
+      await _waitReview(tester, () => lost);
+      final frozen = Map<String, dynamic>.from(delivered.last);
+      await tap(find.byKey(const Key('transcription-retry-feedback')));
+      await _waitReview(
+        tester,
+        () => drafts
+            .reopenDraft(note.id, accountId: 'owner-a')!
+            .passages
+            .first
+            .feedbackAccepted,
+      );
+      expect(delivered.last, frozen);
+      expect(frozen['language'], 'en');
+      expect(frozen['recognition_language'], 'pt-BR');
+      expect(frozen['translation_language'], 'en');
+      expect(frozen['translation'], 'Hello');
+      expect(frozen['suggestion'], 'model suggestion');
+      await _linuxScreenshot(tester, 'review-language-receipt-and-translation');
+      final saved = TranscriptionDraftService(
+        persistenceFile: File('${directory.path}/drafts.json'),
+      ).reopenDraft(note.id, accountId: 'owner-a')!;
+      expect(saved.passages.first.recognitionLanguage, 'pt-BR');
+      expect(saved.passages.first.translation, 'Hello');
+      expect(saved.passages.last.recognitionLanguage, 'th');
+      if (bridge != null) {
+        final out = Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'];
+        if (out != null)
+          File('$out/public-language-review-receipt.json').writeAsStringSync(
+            jsonEncode({
+              'fixture':
+                  'Synthetic recognition; actual Linux UI/public feedback. Received, not approved or trained.',
+              'run_id': runId,
+              'events': delivered,
+              'same_id_after_lost_receipt':
+                  delivered.last['event_id'] == frozen['event_id'],
+            }),
+          );
+      }
+    },
+  );
+}
+
 bool _current() => true;
 
 TranscriptionWorkflowService _workflow(
@@ -924,14 +1191,26 @@ Future<void> _linuxScreenshot(WidgetTester tester, String name) async {
   if (!Platform.isLinux || directory == null) return;
   await tester.runAsync(() async {
     Directory(directory).createSync(recursive: true);
-    final focused = await Process.run('xdotool', ['getwindowfocus']);
-    final window = '${focused.stdout}'.trim();
-    final result = await Process.run('import', [
-      '-window',
-      RegExp(r'^\d+$').hasMatch(window) ? window : 'root',
-      '$directory/$name.png',
+    final found = await Process.run('xdotool', [
+      'search',
+      '--onlyvisible',
+      '--pid',
+      '$pid',
     ]);
+    final window = '${found.stdout}'.trim().split('\n').first;
+    expect(RegExp(r'^\d+$').hasMatch(window), isTrue);
+    final xwd = '$directory/$name.xwd';
+    final capture = await Process.run('xwd', [
+      '-silent',
+      '-id',
+      window,
+      '-out',
+      xwd,
+    ]);
+    expect(capture.exitCode, 0);
+    final result = await Process.run('convert', [xwd, '$directory/$name.png']);
     expect(result.exitCode, 0, reason: '${result.stderr}');
+    File(xwd).deleteSync();
   });
 }
 
@@ -969,8 +1248,8 @@ Future<void> _reviewText(WidgetTester tester, Finder field, String text) async {
 }
 
 Future<void> _waitReview(WidgetTester tester, bool Function() ready) async {
-  final deadline = DateTime.now().add(const Duration(seconds: 15));
-  while (!ready() && DateTime.now().isBefore(deadline)) {
+  final elapsed = Stopwatch()..start();
+  while (!ready() && elapsed.elapsed < const Duration(seconds: 15)) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );

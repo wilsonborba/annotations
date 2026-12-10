@@ -1,6 +1,54 @@
 import 'landing_strings.dart';
 
 const strings = <String, List<String>>{
+  'apply': ['Apply', 'Aplicar', 'ใช้'],
+  'transcriptionRunLanguage': [
+    'Recognition language for this run',
+    'Idioma do reconhecimento desta execução',
+    'ภาษาสำหรับการรู้จำครั้งนี้',
+  ],
+  "keepCurrent": ["Keep current", "Manter atual", "คงค่าเดิม"],
+  "transcriptionReviewSaveFailed": [
+    "Could not save review labels. Your edits remain here; try again.",
+    "Não foi possível salvar os rótulos. Suas edições continuam aqui; tente novamente.",
+    "บันทึกข้อมูลการตรวจทานไม่ได้ ข้อความที่แก้ไขยังอยู่ ลองอีกครั้ง",
+  ],
+  "transcriptionReviewLanguageNote": [
+    "Review labels can contain different languages. The model run language stays unchanged. Changing a translation target clears its previous text. Translation is entered manually.",
+    "Os rótulos podem ter idiomas diferentes. O idioma da execução do modelo não muda. Alterar o destino limpa a tradução anterior. A tradução é inserida manualmente.",
+    "ข้อความที่ตรวจทานใช้ต่างภาษาได้ ภาษาที่โมเดลใช้ยังคงเดิม การเปลี่ยนภาษาเป้าหมายจะล้างคำแปลเดิม คุณต้องป้อนคำแปลเอง",
+  ],
+  "transcriptionLanguagesAll": [
+    "Languages for all",
+    "Idiomas de todos",
+    "ภาษาของทุกรายการ",
+  ],
+  "transcriptionLanguagesSelected": [
+    "Languages for selected",
+    "Idiomas dos selecionados",
+    "ภาษาของรายการที่เลือก",
+  ],
+  "transcriptionTranslationText": [
+    "Translation (entered by you)",
+    "Tradução (inserida por você)",
+    "คำแปล (ที่คุณป้อน)",
+  ],
+  "transcriptionNoTranslation": ["No translation", "Sem tradução", "ไม่แปล"],
+  "transcriptionTranslationLanguage": [
+    "Translation target language",
+    "Idioma de destino da tradução",
+    "ภาษาเป้าหมายการแปล",
+  ],
+  "transcriptionLabelLanguage": [
+    "Recognition label language",
+    "Idioma do rótulo reconhecido",
+    "ภาษาของข้อความที่ตรวจทาน",
+  ],
+  "transcriptionLanguages": [
+    "Review languages",
+    "Idiomas da revisão",
+    "ภาษาสำหรับการตรวจทาน",
+  ],
   'visitorHistory': [
     "Visitor history",
     "Histórico de visitantes",
