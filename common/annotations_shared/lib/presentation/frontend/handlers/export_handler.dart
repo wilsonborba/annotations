@@ -449,7 +449,11 @@ class ExportHandler extends ChangeNotifier {
         if (includeTyped) ...referencedFiles(typedNote!.document),
       };
       final attachments = <String, Uint8List>{};
+      final attachmentNames = <String, String>{};
       for (final id in ids) {
+        final info = await store.attachment(id);
+        if (_disposed || _invalidated || seq != _buildSeq) return;
+        if (info != null) attachmentNames[id] = info.name;
         final fileBytes = await store.readAttachment(id);
         if (_disposed || _invalidated || seq != _buildSeq) return;
         if (fileBytes != null) attachments[id] = fileBytes;
@@ -460,7 +464,10 @@ class ExportHandler extends ChangeNotifier {
         if (includeTyped) typedNote!.document,
       ];
       final csvTables = <String, List<List<String>>>{};
-      for (final fileId in _referenceFileIds(selectedDocuments, 'csv_table')) {
+      for (final fileId in {
+        ..._referenceFileIds(selectedDocuments, 'csv_table'),
+        ..._referenceFileIds(selectedDocuments, 'file_card'),
+      }) {
         final info = await store.attachment(fileId);
         if (_disposed || _invalidated || seq != _buildSeq) return;
         final bytes = attachments[fileId];
@@ -469,10 +476,10 @@ class ExportHandler extends ChangeNotifier {
         }
       }
       final pdfPreviews = <String, Uint8List>{};
-      for (final fileId in _referenceFileIds(
-        selectedDocuments,
-        'pdf_preview',
-      )) {
+      for (final fileId in {
+        ..._referenceFileIds(selectedDocuments, 'pdf_preview'),
+        ..._referenceFileIds(selectedDocuments, 'file_card'),
+      }) {
         final info = await store.attachment(fileId);
         if (_disposed || _invalidated || seq != _buildSeq) return;
         final bytes = attachments[fileId];
@@ -586,6 +593,7 @@ class ExportHandler extends ChangeNotifier {
           orientation: orientation,
           audience: audience,
           continueWithPlaceholders: _placeholders,
+          attachmentNames: Map.unmodifiable(attachmentNames),
         ),
         availableFileIds: attachments.keys.toSet(),
         failedChartIds: failedChartIds,

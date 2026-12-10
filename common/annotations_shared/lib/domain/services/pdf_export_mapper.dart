@@ -45,6 +45,7 @@ final class PdfExportOptions {
   final PdfAudience audience;
   final bool continueWithPlaceholders;
   final String? publicBaseUrl;
+  final Map<String, String> attachmentNames;
 
   const PdfExportOptions({
     this.mode = PdfExportMode.original,
@@ -53,6 +54,7 @@ final class PdfExportOptions {
     this.audience = PdfAudience.personal,
     this.continueWithPlaceholders = false,
     this.publicBaseUrl,
+    this.attachmentNames = const {},
   });
 
   PdfPageFormat get pageFormat {
@@ -872,7 +874,11 @@ class PdfExportMapper {
         !_hasOversizedOriginalUnit(selectedOriginal, options, title) &&
         !hasCsvOrPdfReferences &&
         !hasTypedHandwriting &&
-        taskSummaries.isEmpty;
+        taskSummaries.isEmpty &&
+        !_hasReferenceKind(
+          [selectedOriginal, selectedTyped],
+          const {'file_card'},
+        );
     final pre = preflight(
       original: original,
       typed: typed,
@@ -906,7 +912,14 @@ class PdfExportMapper {
       final safeId = entry.key.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
       final extension = entry.value == 'csv_table' ? 'csv' : 'pdf';
       final stem = 'source-$safeId';
-      var filename = '$stem.$extension';
+      final originalName = options.attachmentNames[entry.key]
+          ?.split(RegExp(r'[/\\]'))
+          .last
+          .replaceAll(RegExp(r'[\x00-\x1F]'), '')
+          .trim();
+      var filename = originalName?.isNotEmpty == true
+          ? originalName!
+          : '$stem.$extension';
       var suffix = 2;
       while (companions.any((companion) => companion.filename == filename)) {
         filename = '$stem-$suffix.$extension';
@@ -1079,7 +1092,10 @@ class PdfExportMapper {
         kind == 'csv_table' ||
         kind == 'pdf_preview' ||
         kind == 'file') {
-      final name = '${item['name'] ?? item['filename'] ?? ''}'.trim();
+      final name =
+          (options.attachmentNames['${item['file_id'] ?? ''}'] ??
+                  '${item['name'] ?? item['filename'] ?? ''}')
+              .trim();
       final fileId = '${item['file_id'] ?? ''}'.trim();
       final label = kind == 'csv_table'
           ? 'CSV file'
@@ -2410,6 +2426,37 @@ class PdfExportMapper {
       );
     }
 
+    if (kind == 'file_card') {
+      final fileId = '${item['file_id'] ?? ''}';
+      final name =
+          options.attachmentNames[fileId] ?? '${item['name'] ?? 'Attachment'}';
+      final preview = pdfPreviews[fileId];
+      final bytes = attachments[fileId];
+      Uint8List? image = preview;
+      if (image == null && bytes != null) {
+        try {
+          if (img.decodeImage(bytes) != null) image = bytes;
+        } on Object {
+          /* Keep a named file card. */
+        }
+      }
+      return pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            name,
+            style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+          ),
+          if (image != null) ...[
+            pw.SizedBox(height: 5),
+            pw.Expanded(
+              child: pw.Image(pw.MemoryImage(image), fit: pw.BoxFit.contain),
+            ),
+          ],
+        ],
+      );
+    }
+
     if (kind == 'pdf_preview') {
       final preview = pdfPreviews['${item['file_id'] ?? ''}'];
       if (preview == null) {
@@ -2426,7 +2473,8 @@ class PdfExportMapper {
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
             pw.Text(
-              '${item['name'] ?? item['filename'] ?? 'PDF attachment'}',
+              options.attachmentNames['${item['file_id'] ?? ''}'] ??
+                  '${item['name'] ?? item['filename'] ?? 'PDF attachment'}',
               style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
             ),
             pw.SizedBox(height: 6),
@@ -2487,7 +2535,10 @@ class PdfExportMapper {
     if (kind == 'image' || kind == 'figure') {
       final bytes = attachments['${item['file_id'] ?? ''}'];
       if (bytes != null) {
-        final label = '${item['name'] ?? item['filename'] ?? ''}'.trim();
+        final label =
+            (options.attachmentNames['${item['file_id'] ?? ''}'] ??
+                    '${item['name'] ?? item['filename'] ?? ''}')
+                .trim();
         return pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           children: [
@@ -2795,12 +2846,15 @@ class PdfExportMapper {
         ),
       ];
     }
-    if (kind == 'reports_embed' ||
+    if (kind == 'file_card' ||
+        kind == 'reports_embed' ||
         kind == 'website_card' ||
         kind == 'youtube_card' ||
         kind == 'csv_table' ||
         kind == 'pdf_preview') {
-      final previewHeight = kind == 'pdf_preview' ? 170.0 : 220.0;
+      final previewHeight = kind == 'pdf_preview' || kind == 'file_card'
+          ? 170.0
+          : 220.0;
       return [
         pw.Inseparable(
           child: pw.Padding(
@@ -2922,7 +2976,13 @@ class PdfExportMapper {
       ];
     }
     if (kind == 'figure') {
-      final caption = (b['caption'] as List?) ?? const [];
+      final storedCaption = (b['caption'] as List?) ?? const [];
+      final filename = options.attachmentNames['${b['file_id'] ?? ''}'];
+      final caption = storedCaption.isNotEmpty
+          ? storedCaption
+          : [
+              if (filename != null) {'text': filename},
+            ];
       final image = attachments['${b['file_id'] ?? ''}'];
       final captionWidget = caption.isEmpty
           ? null

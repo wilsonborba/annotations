@@ -20,7 +20,9 @@ void main() {
     final prefix =
         Platform.environment['ANNOTATIONS_PDF_ACCEPTANCE_PREFIX'] ?? 'after';
     for (final old in Directory(directory).listSync().whereType<File>()) {
-      if (old.uri.pathSegments.last.startsWith('$prefix-inspection-review-') && old.path.endsWith('.png')) old.deleteSync();
+      if (old.uri.pathSegments.last.startsWith('$prefix-inspection-review-') &&
+          old.path.endsWith('.png'))
+        old.deleteSync();
     }
     final chart = img.Image(width: 600, height: 300);
     img.fill(chart, color: img.ColorRgb8(248, 250, 252));
@@ -202,6 +204,10 @@ void main() {
       options: const PdfExportOptions(
         mode: PdfExportMode.both,
         continueWithPlaceholders: true,
+        attachmentNames: {
+          'photo-file': 'Site overview.png',
+          'pdf-file': 'Inspection checklist.pdf',
+        },
       ),
       reportImages: {
         jsonEncode(['fixture-report', '', '', 'fixture-data', 'live', '']):
