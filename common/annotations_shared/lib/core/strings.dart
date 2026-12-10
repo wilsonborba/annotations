@@ -1195,12 +1195,23 @@ const strings = <String, List<String>>{
   ],
   'noteOriginalView': ['Original', 'Original', 'ต้นฉบับ'],
   'noteTypedView': ['Typed', 'Digitada', 'ฉบับพิมพ์'],
+  'noteQuestionOpen': ['Ask', 'Perguntar', 'ถาม'],
   'noteQuestionTitle': [
     'Ask Cortex',
     'Perguntar ao Cortex',
     'ถาม Cortex เกี่ยวกับโน้ตนี้',
   ],
   'noteQuestion': ['Your question', 'Sua pergunta', 'คำถามของคุณ'],
+  'contentJobCleanupRetry': [
+    'Retry cleanup',
+    'Repetir limpeza',
+    'ลองล้างอีกครั้ง',
+  ],
+  'contentJobCleanupPending': [
+    'Your answer is saved. Temporary input cleanup could not be confirmed. Retry cleanup before another question; original files and the note are preserved.',
+    'Sua resposta está salva. Não foi possível confirmar a remoção das cópias temporárias. Repita a limpeza antes de outra pergunta; os arquivos originais e a nota são preservados.',
+    'บันทึกคำตอบแล้ว แต่ยังยืนยันการลบสำเนาชั่วคราวไม่ได้ ลองล้างอีกครั้งก่อนถามใหม่ ไฟล์ต้นฉบับและโน้ตยังคงอยู่',
+  ],
   'noteQuestionAnswerDraft': [
     'Answer draft',
     'Rascunho da resposta',
