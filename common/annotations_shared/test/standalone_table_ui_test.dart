@@ -21,10 +21,14 @@ Future<void> typeCell(WidgetTester tester, String key, String value) async {
     await tester.enterText(field, value);
     return;
   }
+  debugPrint('Native table input: tap $key');
   await tester.tap(field);
+  debugPrint('Native table input: tapped');
   await tester.pump();
+  debugPrint('Native table input: clearing');
   await tester.runAsync(() async {
     await Process.run('xdotool', ['key', '--clearmodifiers', 'ctrl+a']);
+    debugPrint('Native table input: cleared');
     final result = await Process.run('xdotool', [
       'type',
       '--clearmodifiers',
@@ -33,6 +37,7 @@ Future<void> typeCell(WidgetTester tester, String key, String value) async {
       value,
     ]);
     expectSync(result.exitCode, 0);
+    debugPrint('Native table input: typed');
     await Future<void>.delayed(const Duration(milliseconds: 100));
   });
   await tester.pump();
@@ -132,6 +137,13 @@ void main() {
       stage('grid-ready');
       await typeCell(tester, 'chart-cell-0-0', 'December');
       await typeCell(tester, 'chart-cell-0-1', '25%');
+      // Row and cell overrides stay distinct from the column default.
+      await tester.tap(find.byKey(const Key('chart-row-1'))); await tester.pump();
+      await tester.tap(find.byType(DropdownButtonFormField<ChartColumnType>)); await tester.pumpAndSettle();
+      await tester.tap(find.text('Date').last); await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chart-cell-2-0'))); await tester.pump();
+      await tester.tap(find.byType(DropdownButtonFormField<ChartColumnType>)); await tester.pumpAndSettle();
+      await tester.tap(find.text('Number').last); await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('chart-column-1')));
       await tester.pump();
       await tester.tap(find.byType(DropdownButtonFormField<ChartColumnType>));
@@ -170,6 +182,8 @@ void main() {
       final draft = ChartTableDraft.fromItem(item.toJson());
       expect(draft.cells[0], ['December', '25%']);
       expect(draft.typeAt(0, 1), ChartColumnType.percentage);
+      expect(draft.typeAt(1, 0), ChartColumnType.date);
+      expect(draft.typeAt(2, 0), ChartColumnType.number);
       expect(draft.styleAt(0, 1), containsPair('italic', true));
       expect(draft.styleAt(0, 0), containsPair('bold', true));
       await screenshot(tester, 'standalone-canvas-after-save');
