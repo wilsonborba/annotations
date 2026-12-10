@@ -663,6 +663,7 @@ final class ReportsEmbedSource {
       'report': showcaseJson['report'],
       'title': showcaseJson['title'],
       'description': showcaseJson['description'],
+      'period': showcaseJson['period'],
       'datasets': descriptors,
     };
     if (page.visual == null) {
