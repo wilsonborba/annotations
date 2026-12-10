@@ -21,7 +21,10 @@ final class _StubLinuxAppUpdater implements LinuxAppUpdater {
   );
 
   @override
-  Future<void> installAndRestart(PlatformRelease release) {
+  Future<void> installAndRestart(
+    PlatformRelease release, {
+    LinuxUpdateProgressCallback? onProgress,
+  }) {
     throw UnsupportedError('Linux in-app updates are only supported on Linux.');
   }
 }
