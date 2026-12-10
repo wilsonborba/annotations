@@ -294,7 +294,7 @@ void main() {
       revision: 1,
       createdAt: DateTime.utc(2026),
       updatedAt: DateTime.utc(2026),
-      syncState: LocalSyncState.local,
+      syncState: bridge == null ? LocalSyncState.local : LocalSyncState.synced,
       accountId: 'owner-a',
       serverOriginalRevisionId: bridge?['source_revision'] as String?,
     );
