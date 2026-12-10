@@ -501,7 +501,10 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
 
   @override
   void pointerMove(PointerMoveEvent e) {
-    if (e.pointer != _pointer) return;
+    if (e.pointer != _pointer || e.synthesized) return;
+    // Flutter synthesizes a move to a differing release/proximity position
+    // before PointerUp. That position is not a sampled pen contact. Keep all
+    // real moves, including intentional long diagonals and paper-edge points.
     final p = _page(e.localPosition);
     if (p == null) return;
     if (isErasing) {
