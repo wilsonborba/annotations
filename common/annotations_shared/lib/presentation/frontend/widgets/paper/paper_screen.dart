@@ -809,18 +809,21 @@ class _PaperScreenState extends State<PaperScreen> {
                 widget.loadTaskCard != null ||
                 widget.loadQuizCard != null ||
                 widget.publicProjection)
-              NoteEmbeddedCardsLayer(
-                document: widget.handler.document,
-                view: view,
-                reportsSource: widget.reportsSource,
-                trustedAccountId: widget.trustedReportsAccountId,
-                publicProjection: widget.publicProjection,
-                language: widget.reportsLanguage,
-                loadTask: widget.loadTaskCard,
-                updateTask: widget.updateTaskCard,
-                loadQuiz: widget.loadQuizCard,
-                onTaskCardMeasurementChanged:
-                    widget.handler.reportTaskCardMeasurement,
+              IgnorePointer(
+                ignoring: widget.handler.tool == SelectionTool.draw,
+                child: NoteEmbeddedCardsLayer(
+                  document: widget.handler.document,
+                  view: view,
+                  reportsSource: widget.reportsSource,
+                  trustedAccountId: widget.trustedReportsAccountId,
+                  publicProjection: widget.publicProjection,
+                  language: widget.reportsLanguage,
+                  loadTask: widget.loadTaskCard,
+                  updateTask: widget.updateTaskCard,
+                  loadQuiz: widget.loadQuizCard,
+                  onTaskCardMeasurementChanged:
+                      widget.handler.reportTaskCardMeasurement,
+                ),
               ),
             if (widget.foreground != null) widget.foreground!(context, view),
           ],
