@@ -406,12 +406,12 @@ void main() {
       scrollable: passageScroll,
     );
     expect(otherTextField, findsOneWidget);
-    await tester.enterText(otherTextField, 'unsaved second passage edit');
+    await _reviewText(tester, otherTextField, 'unsaved second passage edit');
     final secondController = tester
         .widget<TextField>(otherTextField)
         .controller!;
     await tester.scrollUntilVisible(textField, -150, scrollable: passageScroll);
-    await tester.enterText(textField, 'corrected text kept for retry');
+    await _reviewText(tester, textField, 'corrected text kept for retry');
     await tester.pump();
     final accept = find.byKey(const Key('transcription-accept-text-s4'));
     final acceptButton = find.descendant(
@@ -831,4 +831,34 @@ Future<void> _linuxScreenshot(WidgetTester tester, String name) async {
     ]);
     expect(result.exitCode, 0, reason: '${result.stderr}');
   });
+}
+
+Future<void> _reviewText(WidgetTester tester, Finder field, String text) async {
+  if (!Platform.isLinux ||
+      Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'] == null) {
+    await tester.enterText(field, text);
+    return;
+  }
+  // Exercise the actual GTK keyboard/IME path in the isolated Linux window.
+  await tester.tap(field);
+  await tester.pump();
+  await tester.runAsync(() async {
+    final selected = await Process.run('xdotool', [
+      'key',
+      '--clearmodifiers',
+      'ctrl+a',
+    ]);
+    expect(selected.exitCode, 0);
+    final typed = await Process.run('xdotool', [
+      'type',
+      '--clearmodifiers',
+      '--delay',
+      '1',
+      text,
+    ]);
+    expect(typed.exitCode, 0);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  });
+  await tester.pump();
+  expect(tester.widget<TextField>(field).controller!.text, text);
 }
