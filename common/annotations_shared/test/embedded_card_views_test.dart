@@ -114,6 +114,30 @@ void main() {
     await tester.binding.setSurfaceSize(null);
   });
 
+  testWidgets('authorized reports use the dataset title and most specific period', (tester) async {
+    final report = ReportView.fromJson({
+      'project': 'public', 'report': 'delivery', 'title': 'Delivery',
+      'period': {'start': '2026-01-01', 'end': '2026-12-31'},
+    });
+    for (final hasDatasetPeriod in [false, true]) {
+      final page = DatasetPage.fromJson({
+        ..._dataset,
+        if (hasDatasetPeriod) 'meta': {'source': 'Ledger', 'period_start': '2026-04-01'},
+      });
+      await tester.pumpWidget(_host(ReportsEmbedCard(
+        data: ReportsEmbedData(state: ReportsEmbedState.readable, reference: null,
+          reportView: report, descriptor: page.descriptor, page: page),
+        loading: false, snapshot: false, updatedAt: DateTime(2026, 5, 1, 9, 40),
+      )));
+      expect(find.text('Monthly'), findsOneWidget);
+      expect(find.text('Delivery'), findsNothing);
+      expect(find.textContaining('2026-01-01 – 2026-12-31'), hasDatasetPeriod ? findsNothing : findsOneWidget);
+      expect(find.textContaining('Ledger · 2026-04-01'), hasDatasetPeriod ? findsOneWidget : findsNothing);
+      expect(find.textContaining('unavailable'), findsNothing);
+      expect(find.textContaining('Updated'), findsOneWidget);
+    }
+  });
+
   testWidgets('bound Reports card renders its configured body in one outer frame', (
     tester,
   ) async {
@@ -157,7 +181,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(ChartFrame), findsOneWidget);
+    expect(find.byKey(const Key('reports-chart-body')), findsOneWidget);
     expect(find.byType(RankingBars), findsOneWidget);
     expect(find.byType(DonutChart), findsNothing);
   });
@@ -195,7 +219,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(ChartFrame), findsOneWidget);
+    expect(find.byKey(const Key('reports-chart-body')), findsOneWidget);
     expect(find.text('Could not load chart'), findsOneWidget);
     expect(find.byType(DonutChart), findsNothing);
   });
