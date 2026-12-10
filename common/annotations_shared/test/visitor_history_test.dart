@@ -7,6 +7,7 @@ import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/instant/visitor_history.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -136,6 +137,106 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('mat***@example.com'), findsNothing);
       expect(find.byKey(const Key('instant-visitor-history')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      account.dispose();
+      preferences.dispose();
+    },
+  );
+
+  testWidgets(
+    'visitor dates follow selected EN PT and Thai with English app locale',
+    (tester) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final localEntry = DateTime(2026, 12, 11, 17, 35);
+      final localLast = DateTime(2026, 12, 11, 17, 36);
+      final client = MockClient((request) async {
+        if (request.url.path == '/user/info/v1/') {
+          return http.Response(
+            jsonEncode({
+              'data': {'uuid_id': 'manager', 'email': 'owner@example.com'},
+            }),
+            200,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'has_more': false,
+            'items': [
+              {
+                'ip': null,
+                'entered_at': localEntry.toUtc().toIso8601String(),
+                'last_observed_at': localLast.toUtc().toIso8601String(),
+                'masked_email': 'qa***@example.com',
+                'signed_in': true,
+                'locale': 'en',
+              },
+            ],
+          }),
+          200,
+        );
+      });
+      final account = AccountService(
+        client: client,
+        gateway: 'https://gateway.test',
+        platform: SessionPlatform(
+          readCookie: (_) => 'manager-session',
+          deleteCookie: (_) {},
+          origin: () => 'https://annotations.test',
+          open: (_) async {},
+          aes: (Uint8List key, Uint8List iv, Uint8List data) async => data,
+        ),
+      );
+      await account.check();
+      final preferences = Preferences();
+      final api = ApiAdapter(client: client, base: 'https://gateway.test');
+      final service = AnnotationsService(api: api);
+      String formatted(MaterialLocalizations local, DateTime date) =>
+          '${local.formatMediumDate(date)} ${local.formatTimeOfDay(TimeOfDay.fromDateTime(date), alwaysUse24HourFormat: true)}';
+      final english = await GlobalMaterialLocalizations.delegate.load(
+        const Locale('en'),
+      );
+      final englishEntry = formatted(english, localEntry);
+      for (final (language, locale) in [
+        ('en', const Locale('en')),
+        ('pt-BR', const Locale('pt', 'BR')),
+        ('th', const Locale('th')),
+      ]) {
+        preferences.locale = language;
+        await tester.pumpWidget(
+          AppScope(
+            account: account,
+            preferences: preferences,
+            service: service,
+            child: MaterialApp(
+              locale: const Locale('en'),
+              home: Scaffold(
+                body: VisitorHistoryDialog(
+                  code: 'qa_room',
+                  owner: 'manager',
+                  api: api,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final local = await GlobalMaterialLocalizations.delegate.load(locale);
+        final entry = formatted(local, localEntry);
+        expect(find.text(entry), findsOneWidget, reason: language);
+        expect(
+          find.text(formatted(local, localLast)),
+          findsOneWidget,
+          reason: language,
+        );
+        expect(find.textContaining('17:35'), findsOneWidget);
+        if (language != 'en') {
+          expect(entry, isNot(englishEntry));
+          expect(find.text(englishEntry), findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+      }
       await tester.pumpWidget(const SizedBox.shrink());
       account.dispose();
       preferences.dispose();

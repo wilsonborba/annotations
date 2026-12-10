@@ -9,6 +9,8 @@ dependencies:
   screen_trail: ^0.1.0
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   http: ^1.6.0
   # Retry-After HTTP-date parsing for the existing bounded telemetry queue.
   http_parser: 4.1.2
