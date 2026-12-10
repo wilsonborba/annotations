@@ -178,6 +178,10 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
                         ),
                       ),
                       IconButton(
+                        constraints: const BoxConstraints.tightFor(
+                          width: 48,
+                          height: 48,
+                        ),
                         tooltip: context.tr('close'),
                         onPressed: () => Navigator.pop(context),
                         icon: const Icon(Icons.close),
@@ -367,6 +371,10 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         IconButton(
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
                           tooltip: context.tr('visitorPrevious'),
                           onPressed: _page > 1 && !_loading
                               ? () {
@@ -384,6 +392,10 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
                           ),
                         ),
                         IconButton(
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
                           tooltip: context.tr('visitorNext'),
                           onPressed: _more && !_loading
                               ? () {
