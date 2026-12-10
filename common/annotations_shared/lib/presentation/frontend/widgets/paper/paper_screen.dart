@@ -4,6 +4,7 @@ import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 
 import '../../../../core/platform_profile.dart';
 import '../../../../domain/services/object_selection.dart' show SelectionTool;
+import '../../../../domain/services/draw_tools.dart' show DrawTool;
 import '../../components/task_dialog.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
@@ -809,8 +810,19 @@ class _PaperScreenState extends State<PaperScreen> {
                 widget.loadTaskCard != null ||
                 widget.loadQuizCard != null ||
                 widget.publicProjection)
-              IgnorePointer(
-                ignoring: widget.handler.tool == SelectionTool.draw,
+              ListenableBuilder(
+                listenable: Listenable.merge([draw, points, widget.handler]),
+                builder: (context, child) => IgnorePointer(
+                  // Draw Select routes page gestures to object selection;
+                  // explicit controls still own their presses. Ink, erasing
+                  // and point editing continue through the card surface.
+                  ignoring:
+                      widget.handler.locked ||
+                      points.active ||
+                      (widget.handler.tool == SelectionTool.draw &&
+                          draw.tools.active != DrawTool.select),
+                  child: child,
+                ),
                 child: NoteEmbeddedCardsLayer(
                   document: widget.handler.document,
                   view: view,

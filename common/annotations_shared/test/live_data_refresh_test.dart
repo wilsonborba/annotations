@@ -9,6 +9,7 @@ import 'package:annotations_shared/dal/remote/reports_api_adapter.dart';
 import 'package:annotations_shared/domain/models/note_document.dart';
 import 'package:annotations_shared/domain/services/note_autosave.dart';
 import 'package:annotations_shared/domain/services/note_history.dart';
+import 'package:annotations_shared/domain/services/object_selection.dart';
 import 'package:annotations_shared/domain/services/quiz_card_service.dart';
 import 'package:annotations_shared/domain/services/reports_embed_source.dart';
 import 'package:annotations_shared/domain/services/task_card_service.dart';
@@ -210,6 +211,92 @@ Future<void> _settle(WidgetTester tester) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'Draw Select opens Task controls without selecting or moving it',
+    (tester) async {
+      final live = await _open(tester, items: [_task]);
+      await tester.tap(find.byKey(const Key('mode-draw')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('draw-tool-select')));
+      await tester.pump();
+      final before = jsonEncode(live.paper.document.toJson());
+      await tester.tap(find.byKey(const Key('task-card-open')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('task-dialog')), findsOneWidget);
+      expect(jsonEncode(live.paper.document.toJson()), before);
+      expect(live.paper.selection.value.isEmpty, isTrue);
+      await tester.tap(find.byKey(const Key('task-dialog-close')));
+      await tester.pumpAndSettle();
+
+      live.paper.locked = true;
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const Key('task-card-open')),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('task-dialog')), findsNothing);
+      expect(jsonEncode(live.paper.document.toJson()), before);
+
+      live.paper.lockEditingControls = false;
+      expect(live.paper.controlsLocked, isFalse);
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const Key('task-card-open')),
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('task-dialog')), findsNothing);
+      expect(jsonEncode(live.paper.document.toJson()), before);
+    },
+  );
+
+  testWidgets('switching Draw Select to a pen writes over a Task control', (
+    tester,
+  ) async {
+    final live = await _open(tester, items: [_task]);
+    await tester.tap(find.byKey(const Key('mode-draw')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('draw-tool-select')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('draw-tool-round')));
+    await tester.pump();
+    live.paper.lockEditingControls = false;
+    live.paper.locked = true;
+    await tester.pump();
+    final start = tester.getCenter(find.byKey(const Key('task-card-open')));
+    final gesture = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveBy(const Offset(32, -24));
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const Key('task-dialog')), findsNothing);
+    final items = live.paper.document.toJson()['items'] as List;
+    expect(items.where((item) => item['kind'] == 'stroke'), hasLength(1));
+    expect(items.singleWhere((item) => item['kind'] == 'task_card'), _task);
+
+    live.paper.locked = false;
+    await tester.tap(find.byKey(const Key('draw-tool-select')));
+    live.paper.select(
+      ObjectSelection([
+        items.singleWhere((item) => item['kind'] == 'stroke')['id'] as String,
+      ]),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('edit-points')));
+    await tester.pump();
+    final pointDocument = jsonEncode(live.paper.document.toJson());
+    await tester.tap(
+      find.byKey(const Key('task-card-open')),
+      warnIfMissed: false,
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('task-dialog')), findsNothing);
+    expect(jsonEncode(live.paper.document.toJson()), pointDocument);
+  });
 
   testWidgets(
     'page zoom preserves report logical viewport, requests and document',
