@@ -232,12 +232,13 @@ void main() {
   testWidgets('locked: writing goes on, edits and the toolbar room never move '
       'the paper; unlock by click and by keyboard', (tester) async {
     final h = await open(tester);
+    await tester.tap(find.byKey(const Key('mode-draw')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('view-lock')));
     await tester.pump();
     final at = h.view.value;
-    // A pen stroke in Draw mode.
-    await tester.tap(find.byKey(const Key('mode-draw')));
-    await tester.pump();
+    // The pen selected before locking remains writable.
+
     final items = (h.document as PaperDocument).items.length;
     await stroke(
       tester,
@@ -330,7 +331,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('Focus hides the status panel and keeps tools, the lock, '
+  testWidgets('Focus shows only canvas controls and preserves '
       'selection, mode and view; it does not lock', (tester) async {
     final changes = <bool>[];
     final h = await open(tester, onFocus: changes.add);
@@ -342,12 +343,18 @@ void main() {
     await tester.pump();
     expect(changes, [true]);
     expect(find.byKey(const Key('paper-status')), findsNothing);
-    expect(find.byKey(const Key('paper-toolbar')), findsOneWidget);
-    expect(find.byKey(const Key('mode-switch')), findsOneWidget);
+    expect(find.byKey(const Key('paper-toolbar')), findsNothing);
+    expect(find.byKey(const Key('mode-switch')), findsNothing);
     expect(find.byKey(const Key('view-lock')), findsOneWidget);
     expect(find.byKey(const Key('toolbar-exit-focus')), findsOneWidget);
     expect(h.locked, isFalse);
-    expect(h.view.value, at);
+    final focusedView = h.view.value!;
+    expect(focusedView.zoom, at!.zoom);
+    final beforeCenter = at.toPage(Offset(at.size.width, at.size.height) / 2);
+    final afterCenter = focusedView.toPage(
+      Offset(focusedView.size.width, focusedView.size.height) / 2,
+    );
+    expect((afterCenter - beforeCenter).distance, lessThan(1));
     expect(h.tool.name, 'draw');
     expect(h.selection.value.ids, {'t0'});
     await tester.tap(find.byKey(const Key('toolbar-exit-focus')));
