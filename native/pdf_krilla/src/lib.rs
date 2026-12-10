@@ -45,6 +45,14 @@ pub struct PdfDocumentInput {
     pub paper_height: f32,
     #[serde(default = "default_margin")]
     pub margin: f32,
+    #[serde(default)]
+    pub margin_left: Option<f32>,
+    #[serde(default)]
+    pub margin_top: Option<f32>,
+    #[serde(default)]
+    pub margin_right: Option<f32>,
+    #[serde(default)]
+    pub margin_bottom: Option<f32>,
     /// "pages" (Original fixed-position pages) or "flow" (Typed flowing blocks).
     pub mode: String,
     #[serde(default)]
@@ -428,17 +436,26 @@ pub fn render_document_pdf_bytes(
         .ok_or_else(|| "invalid paper size".to_string())?;
 
     if input.mode == "flow" {
-        let printable_w = (input.paper_width - input.margin * 2.0).max(80.0);
-        let max_y = input.paper_height - input.margin;
+        let margin = |value: Option<f32>, extent: f32| {
+            value
+                .filter(|v| v.is_finite() && *v >= 0.0 && *v < extent / 2.0)
+                .unwrap_or(input.margin)
+        };
+        let left = margin(input.margin_left, input.paper_width);
+        let right = margin(input.margin_right, input.paper_width);
+        let top = margin(input.margin_top, input.paper_height);
+        let bottom = margin(input.margin_bottom, input.paper_height);
+        let printable_w = (input.paper_width - left - right).max(80.0);
+        let max_y = input.paper_height - bottom;
         let mut page = doc.start_page_with(settings.clone());
         let mut surface = page.surface();
-        let mut y = input.margin + 18.0;
+        let mut y = top + 18.0;
 
         if let Some(title) = &input.title {
             if !title.is_empty() {
                 let spans = plain_spans(title, 18.0, true, false);
                 for line in &layout(&spans, printable_w, &metrics) {
-                    draw_line(&mut surface, fonts, &metrics, &spans, line, input.margin, y);
+                    draw_line(&mut surface, fonts, &metrics, &spans, line, left, y);
                     y += 24.0;
                 }
                 y += 8.0;
@@ -458,12 +475,12 @@ pub fn render_document_pdf_bytes(
             } else {
                 lines.first().map_or(block.line_height, step)
             };
-            if y + min_needed > max_y && y > input.margin + 24.0 {
+            if y + min_needed > max_y && y > top + 24.0 {
                 surface.finish();
                 page.finish();
                 page = doc.start_page_with(settings.clone());
                 surface = page.surface();
-                y = input.margin + block.font_size;
+                y = top + block.font_size;
             }
             for line in &lines {
                 if y > max_y {
@@ -471,9 +488,9 @@ pub fn render_document_pdf_bytes(
                     page.finish();
                     page = doc.start_page_with(settings.clone());
                     surface = page.surface();
-                    y = input.margin + block.font_size;
+                    y = top + block.font_size;
                 }
-                draw_line(&mut surface, fonts, &metrics, &spans, line, input.margin, y);
+                draw_line(&mut surface, fonts, &metrics, &spans, line, left, y);
                 y += step(line);
             }
             y += block.space_after;
@@ -647,4 +664,55 @@ pub unsafe extern "C" fn asodya_krilla_wasm_render_pdf(
         return 0;
     }
     ((out_ptr as usize as u64) << 32) | (out_len as u64)
+}
+
+#[cfg(test)]
+mod margin_tests {
+    use super::*;
+
+    #[test]
+    fn flow_keeps_legacy_margin_and_accepts_formal_asymmetric_margins() {
+        let font = std::fs::read("../../common/annotations_shared/lib/presentation/frontend/assets/fonts/IBMPlexSansThai-Regular.ttf").unwrap();
+        for (name, margins, expected_left) in [
+            ("legacy", serde_json::json!({}), 36.0_f32),
+            (
+                "formal",
+                serde_json::json!({"margin_left":85.04,"margin_top":85.04,"margin_right":56.69,"margin_bottom":56.69}),
+                85.04_f32,
+            ),
+        ] {
+            let mut model = serde_json::json!({"title":"Margin fixture", "paper_width":595.28,"paper_height":841.89,"mode":"flow","blocks":[]});
+            model
+                .as_object_mut()
+                .unwrap()
+                .extend(margins.as_object().unwrap().clone());
+            let input: PdfDocumentInput = serde_json::from_value(model).unwrap();
+            let bytes = render_document_pdf_bytes(&input, font.clone(), Vec::new()).unwrap();
+            let path = std::env::temp_dir().join(format!(
+                "annotations-margin-{name}-{}.pdf",
+                std::process::id()
+            ));
+            std::fs::write(&path, bytes).unwrap();
+            let output = std::process::Command::new("pdftotext")
+                .args(["-bbox", path.to_str().unwrap(), "-"])
+                .output()
+                .unwrap();
+            std::fs::remove_file(path).unwrap();
+            assert!(output.status.success());
+            let bbox = String::from_utf8(output.stdout).unwrap();
+            let first = bbox
+                .split("xMin=\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap()
+                .parse::<f32>()
+                .unwrap();
+            assert!(
+                (first - expected_left).abs() < 1.0,
+                "{name}: first x={first}"
+            );
+        }
+    }
 }

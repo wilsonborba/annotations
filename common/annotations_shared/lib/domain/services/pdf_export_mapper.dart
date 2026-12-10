@@ -45,6 +45,7 @@ final class PdfExportOptions {
   final PdfAudience audience;
   final bool continueWithPlaceholders;
   final String? publicBaseUrl;
+  final Map<String, String> attachmentNames;
 
   const PdfExportOptions({
     this.mode = PdfExportMode.original,
@@ -53,6 +54,7 @@ final class PdfExportOptions {
     this.audience = PdfAudience.personal,
     this.continueWithPlaceholders = false,
     this.publicBaseUrl,
+    this.attachmentNames = const {},
   });
 
   PdfPageFormat get pageFormat {
@@ -146,6 +148,10 @@ final class ThaiShapingEvidence {
 /// Never starts transcription, never mutates the note, and never renders from screenshots.
 class PdfExportMapper {
   static const double marginPt = 36.0;
+  static const double typedLeftPt = 85.04;
+  static const double typedTopPt = 85.04;
+  static const double typedRightPt = 56.69;
+  static const double typedBottomPt = 56.69;
 
   /// The editor's text size in page units (`annotationsTextStyle`).
   static const double editorTextSize = 16;
@@ -867,7 +873,12 @@ class PdfExportMapper {
         !hasAvailableInlineImages &&
         !_hasOversizedOriginalUnit(selectedOriginal, options, title) &&
         !hasCsvOrPdfReferences &&
-        !hasTypedHandwriting;
+        !hasTypedHandwriting &&
+        taskSummaries.isEmpty &&
+        !_hasReferenceKind(
+          [selectedOriginal, selectedTyped],
+          const {'file_card'},
+        );
     final pre = preflight(
       original: original,
       typed: typed,
@@ -901,7 +912,14 @@ class PdfExportMapper {
       final safeId = entry.key.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
       final extension = entry.value == 'csv_table' ? 'csv' : 'pdf';
       final stem = 'source-$safeId';
-      var filename = '$stem.$extension';
+      final originalName = options.attachmentNames[entry.key]
+          ?.split(RegExp(r'[/\\]'))
+          .last
+          .replaceAll(RegExp(r'[\x00-\x1F]'), '')
+          .trim();
+      var filename = originalName?.isNotEmpty == true
+          ? originalName!
+          : '$stem.$extension';
       var suffix = 2;
       while (companions.any((companion) => companion.filename == filename)) {
         filename = '$stem-$suffix.$extension';
@@ -1074,7 +1092,10 @@ class PdfExportMapper {
         kind == 'csv_table' ||
         kind == 'pdf_preview' ||
         kind == 'file') {
-      final name = '${item['name'] ?? ''}'.trim();
+      final name =
+          (options.attachmentNames['${item['file_id'] ?? ''}'] ??
+                  '${item['name'] ?? item['filename'] ?? ''}')
+              .trim();
       final fileId = '${item['file_id'] ?? ''}'.trim();
       final label = kind == 'csv_table'
           ? 'CSV file'
@@ -1388,13 +1409,13 @@ class PdfExportMapper {
               ...itemSpans,
             ],
             baseSize: 11,
-            scale: 11.0 / editorTextSize,
+            scale: 12.0 / editorTextSize,
           );
           blocksOut.add({
             'kind': 'list_item',
             'text': '$marker${itemSpans.map(_spanText).join()}',
-            'font_size': 11.0,
-            'line_height': 16.5,
+            'font_size': 12.0,
+            'line_height': 18.0,
             'space_after': 2.0,
             'spans': outputSpans,
           });
@@ -1419,13 +1440,13 @@ class PdfExportMapper {
           blocksOut.add({
             'kind': 'table_row',
             'text': rowSpans.map(_spanText).join(),
-            'font_size': 11.0,
-            'line_height': 16.5,
+            'font_size': 12.0,
+            'line_height': 18.0,
             'space_after': 3.0,
             'spans': nativeSpans(
               rowSpans,
               baseSize: 11,
-              scale: 11.0 / editorTextSize,
+              scale: 12.0 / editorTextSize,
               bold: isHeader,
             ),
           });
@@ -1449,13 +1470,13 @@ class PdfExportMapper {
           blocksOut.add({
             'kind': 'figure_caption',
             'text': captionSpans.map(_spanText).join(),
-            'font_size': 11.0,
-            'line_height': 16.5,
+            'font_size': 12.0,
+            'line_height': 18.0,
             'space_after': 6.0,
             'spans': nativeSpans(
               captionSpans,
               baseSize: 11,
-              scale: 11.0 / editorTextSize,
+              scale: 12.0 / editorTextSize,
             ),
           });
         }
@@ -1522,13 +1543,13 @@ class PdfExportMapper {
         blocksOut.add({
           'kind': kind,
           'text': text,
-          'font_size': 11.0,
-          'line_height': 16.5,
+          'font_size': 12.0,
+          'line_height': 18.0,
           'space_after': 6.0,
           'spans': nativeSpans(
             spans,
-            baseSize: 11.0,
-            scale: 11.0 / editorTextSize,
+            baseSize: 12.0,
+            scale: 12.0 / editorTextSize,
           ),
         });
       }
@@ -1538,7 +1559,11 @@ class PdfExportMapper {
       'title': title,
       'paper_width': format.width,
       'paper_height': format.height,
-      'margin': marginPt,
+      'margin': typedRightPt,
+      'margin_left': typedLeftPt,
+      'margin_top': typedTopPt,
+      'margin_right': typedRightPt,
+      'margin_bottom': typedBottomPt,
       'mode': 'flow',
       'blocks': blocksOut,
     });
@@ -1676,7 +1701,16 @@ class PdfExportMapper {
                 pw.Expanded(
                   child: pw.Stack(
                     children: [
-                      for (final it in pageItems)
+                      for (final it in [
+                        ...pageItems.where(
+                          (it) =>
+                              it['kind'] != 'stroke' && it['kind'] != 'shape',
+                        ),
+                        ...pageItems.where(
+                          (it) =>
+                              it['kind'] == 'stroke' || it['kind'] == 'shape',
+                        ),
+                      ])
                         if (it['kind'] == 'stroke' || it['kind'] == 'shape')
                           _originalInkWidget(
                             it,
@@ -1985,7 +2019,14 @@ class PdfExportMapper {
         height: height,
         child: pw.Stack(
           children: [
-            for (final item in items)
+            for (final item in [
+              ...items.where(
+                (it) => it['kind'] != 'stroke' && it['kind'] != 'shape',
+              ),
+              ...items.where(
+                (it) => it['kind'] == 'stroke' || it['kind'] == 'shape',
+              ),
+            ])
               if (item['kind'] == 'stroke' || item['kind'] == 'shape')
                 _originalInkWidget(
                   item,
@@ -2221,7 +2262,7 @@ class PdfExportMapper {
         height: h,
         padding: const pw.EdgeInsets.all(4),
         decoration: pw.BoxDecoration(
-          border: pw.Border.all(color: PdfColors.grey400),
+          border: pw.Border.all(color: PdfColors.grey300, width: 0.4),
         ),
         child: _renderItemBody(
           item,
@@ -2385,6 +2426,37 @@ class PdfExportMapper {
       );
     }
 
+    if (kind == 'file_card') {
+      final fileId = '${item['file_id'] ?? ''}';
+      final name =
+          options.attachmentNames[fileId] ?? '${item['name'] ?? 'Attachment'}';
+      final preview = pdfPreviews[fileId];
+      final bytes = attachments[fileId];
+      Uint8List? image = preview;
+      if (image == null && bytes != null) {
+        try {
+          if (img.decodeImage(bytes) != null) image = bytes;
+        } on Object {
+          /* Keep a named file card. */
+        }
+      }
+      return pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            name,
+            style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+          ),
+          if (image != null) ...[
+            pw.SizedBox(height: 5),
+            pw.Expanded(
+              child: pw.Image(pw.MemoryImage(image), fit: pw.BoxFit.contain),
+            ),
+          ],
+        ],
+      );
+    }
+
     if (kind == 'pdf_preview') {
       final preview = pdfPreviews['${item['file_id'] ?? ''}'];
       if (preview == null) {
@@ -2396,10 +2468,21 @@ class PdfExportMapper {
       return pw.Container(
         width: width,
         height: height,
-        decoration: pw.BoxDecoration(
-          border: pw.Border.all(color: PdfColors.grey500, width: 0.5),
+        padding: const pw.EdgeInsets.all(6),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              options.attachmentNames['${item['file_id'] ?? ''}'] ??
+                  '${item['name'] ?? item['filename'] ?? 'PDF attachment'}',
+              style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.SizedBox(height: 6),
+            pw.Expanded(
+              child: pw.Image(pw.MemoryImage(preview), fit: pw.BoxFit.contain),
+            ),
+          ],
         ),
-        child: pw.Image(pw.MemoryImage(preview), fit: pw.BoxFit.contain),
       );
     }
 
@@ -2420,6 +2503,16 @@ class PdfExportMapper {
       );
     }
 
+    if (kind == 'task_card' && options.audience == PdfAudience.personal) {
+      final task = taskSummaries['${item['task_id'] ?? ''}'];
+      if (task != null) {
+        return pw.FittedBox(
+          fit: pw.BoxFit.scaleDown,
+          alignment: pw.Alignment.topLeft,
+          child: pw.SizedBox(width: width, child: _taskPdfBlock(task)),
+        );
+      }
+    }
     if (kind == 'task') {
       if (options.audience == PdfAudience.public) {
         return pw.Text(
@@ -2442,7 +2535,26 @@ class PdfExportMapper {
     if (kind == 'image' || kind == 'figure') {
       final bytes = attachments['${item['file_id'] ?? ''}'];
       if (bytes != null) {
-        return pw.Image(pw.MemoryImage(bytes), fit: pw.BoxFit.contain);
+        final label =
+            (options.attachmentNames['${item['file_id'] ?? ''}'] ??
+                    '${item['name'] ?? item['filename'] ?? ''}')
+                .trim();
+        return pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Expanded(
+              child: pw.Image(pw.MemoryImage(bytes), fit: pw.BoxFit.contain),
+            ),
+            if (label.isNotEmpty)
+              pw.Text(
+                label,
+                style: const pw.TextStyle(
+                  fontSize: 8,
+                  color: PdfColors.grey700,
+                ),
+              ),
+          ],
+        );
       }
       return pw.Text(
         'Image unavailable (marked placeholder)',
@@ -2542,8 +2654,8 @@ class PdfExportMapper {
       theme: _theme(baseFont, boldFont, thaiFont),
     );
     final format = options.pageFormat;
-    final printableW = format.width - marginPt * 2;
-    final printableH = format.height - marginPt * 2;
+    final printableW = format.width - typedLeftPt - typedRightPt;
+    final printableH = format.height - typedTopPt - typedBottomPt;
     final blocks = ((document.toJson()['blocks'] as List?) ?? const [])
         .map((e) => Map<String, dynamic>.from(e as Map))
         .toList();
@@ -2557,7 +2669,19 @@ class PdfExportMapper {
       doc.addPage(
         pw.MultiPage(
           pageFormat: format,
-          margin: const pw.EdgeInsets.all(marginPt),
+          margin: const pw.EdgeInsets.fromLTRB(
+            typedLeftPt,
+            typedTopPt,
+            typedRightPt,
+            typedBottomPt,
+          ),
+          footer: (context) => pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              '${context.pageNumber}',
+              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey600),
+            ),
+          ),
           build: (_) => [
             if (firstOutput)
               pw.Header(
@@ -2598,7 +2722,7 @@ class PdfExportMapper {
       final titleHeight = firstOutput && title.isNotEmpty
           ? _titleReservePt(title).clamp(28.0, printableH / 2).toDouble()
           : 0.0;
-      final previewHeight = math.max(1.0, printableH - titleHeight);
+      final previewHeight = math.max(1.0, printableH - titleHeight - 1.0);
       final preview = _buildOversizedPage(
         block,
         document: document,
@@ -2618,7 +2742,12 @@ class PdfExportMapper {
       doc.addPage(
         pw.Page(
           pageFormat: format,
-          margin: const pw.EdgeInsets.all(marginPt),
+          margin: const pw.EdgeInsets.fromLTRB(
+            typedLeftPt,
+            typedTopPt,
+            typedRightPt,
+            typedBottomPt,
+          ),
           build: (_) => pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
             children: [
@@ -2649,7 +2778,12 @@ class PdfExportMapper {
       doc.addPage(
         pw.Page(
           pageFormat: format,
-          margin: const pw.EdgeInsets.all(marginPt),
+          margin: const pw.EdgeInsets.fromLTRB(
+            typedLeftPt,
+            typedTopPt,
+            typedRightPt,
+            typedBottomPt,
+          ),
           build: (_) => pw.Header(
             level: 0,
             child: pw.Text(
@@ -2712,33 +2846,50 @@ class PdfExportMapper {
         ),
       ];
     }
-    if (kind == 'reports_embed' ||
+    if (kind == 'file_card' ||
+        kind == 'reports_embed' ||
         kind == 'website_card' ||
         kind == 'youtube_card' ||
         kind == 'csv_table' ||
         kind == 'pdf_preview') {
+      final previewHeight = kind == 'pdf_preview' || kind == 'file_card'
+          ? 170.0
+          : 220.0;
       return [
-        pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(vertical: 4),
-          child: pw.SizedBox(
-            width: 400,
-            height: 320,
-            child: _renderItemBody(
-              b,
-              kind: kind,
-              options: options,
+        pw.Inseparable(
+          child: pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 4),
+            child: pw.SizedBox(
               width: 400,
-              height: 320,
-              reportImages: reportImages,
-              attachments: attachments,
-              taskSummaries: taskSummaries,
-              quizSummaries: quizSummaries,
-              csvTables: csvTables,
-              pdfPreviews: pdfPreviews,
+              height: previewHeight,
+              child: _renderItemBody(
+                b,
+                kind: kind,
+                options: options,
+                width: 400,
+                height: previewHeight,
+                reportImages: reportImages,
+                attachments: attachments,
+                taskSummaries: taskSummaries,
+                quizSummaries: quizSummaries,
+                csvTables: csvTables,
+                pdfPreviews: pdfPreviews,
+              ),
             ),
           ),
         ),
       ];
+    }
+    if (kind == 'task_card' && options.audience == PdfAudience.personal) {
+      final task = taskSummaries['${b['task_id'] ?? ''}'];
+      if (task != null) {
+        return [
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 10),
+            child: _taskPdfBlock(task),
+          ),
+        ];
+      }
     }
     if (_isSummaryKind(kind) || _isReferenceCardKind(kind)) {
       return [
@@ -2825,7 +2976,13 @@ class PdfExportMapper {
       ];
     }
     if (kind == 'figure') {
-      final caption = (b['caption'] as List?) ?? const [];
+      final storedCaption = (b['caption'] as List?) ?? const [];
+      final filename = options.attachmentNames['${b['file_id'] ?? ''}'];
+      final caption = storedCaption.isNotEmpty
+          ? storedCaption
+          : [
+              if (filename != null) {'text': filename},
+            ];
       final image = attachments['${b['file_id'] ?? ''}'];
       final captionWidget = caption.isEmpty
           ? null
@@ -2858,7 +3015,7 @@ class PdfExportMapper {
               if (image != null)
                 pw.SizedBox(
                   width: 400,
-                  height: 300,
+                  height: 170,
                   child: pw.Image(
                     pw.MemoryImage(image),
                     fit: pw.BoxFit.contain,
@@ -2895,6 +3052,17 @@ class PdfExportMapper {
       return [_typedHandwritingWidget(b, typedItems)];
     }
     if (kind == 'task_card' || kind == 'quiz_card') {
+      final task = taskSummaries['${b['task_id'] ?? ''}'];
+      if (kind == 'task_card' &&
+          options.audience == PdfAudience.personal &&
+          task != null) {
+        return [
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 10),
+            child: _taskPdfBlock(task),
+          ),
+        ];
+      }
       return [
         pw.Text(
           _itemTextSummary(
@@ -2916,8 +3084,63 @@ class PdfExportMapper {
         ),
       ];
     }
-    return [pw.Paragraph(text: text, style: const pw.TextStyle(fontSize: 11))];
+    return [
+      pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 10),
+        child: pw.RichText(
+          textAlign: pw.TextAlign.justify,
+          text: pw.TextSpan(
+            style: const pw.TextStyle(fontSize: 12, lineSpacing: 5),
+            children: spans.isEmpty
+                ? [pw.TextSpan(text: text)]
+                : _typedTextSpans(spans, fontSize: 12),
+          ),
+        ),
+      ),
+    ];
   }
+
+  pw.Widget _taskPdfBlock(TaskSummary task) => pw.Container(
+    padding: const pw.EdgeInsets.all(10),
+    decoration: pw.BoxDecoration(
+      color: PdfColors.grey100,
+      border: pw.Border(
+        left: pw.BorderSide(color: PdfColors.blueGrey600, width: 3),
+      ),
+    ),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(
+          'TASK  /  ${task.completed ? 'Completed' : 'Open'}',
+          style: pw.TextStyle(
+            fontSize: 8,
+            color: PdfColors.blueGrey700,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 5),
+        pw.Text(
+          task.title,
+          style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+        ),
+        if (task.dueDate?.trim().isNotEmpty == true) ...[
+          pw.SizedBox(height: 4),
+          pw.Text(
+            'Due: ${task.dueDate}',
+            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+          ),
+        ],
+        if (task.description?.trim().isNotEmpty == true) ...[
+          pw.SizedBox(height: 6),
+          pw.Text(
+            task.description!,
+            style: const pw.TextStyle(fontSize: 10, lineSpacing: 3),
+          ),
+        ],
+      ],
+    ),
+  );
 
   pw.Widget _typedHandwritingWidget(
     Map<String, dynamic> json,
