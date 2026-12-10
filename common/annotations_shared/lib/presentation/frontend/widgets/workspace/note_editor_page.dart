@@ -1677,7 +1677,11 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                               final useCompactActions =
                                   constraints.maxWidth < 480;
                               final useWrappedActions =
-                                  constraints.maxWidth < 720 ||
+                                  constraints.maxWidth <
+                                      ((contentJobsVisible ||
+                                              _typedRepresentation != null)
+                                          ? 1450
+                                          : 720) ||
                                   MediaQuery.textScalerOf(context).scale(14) >
                                       14.5;
                               final children = <Widget>[
@@ -1818,7 +1822,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                     children: [
                                       AppButton(
                                         key: const Key('editor-view-original'),
-                                        label: context.tr('quizOriginal'),
+                                        label: context.tr('noteOriginalView'),
                                         onPressed:
                                             _note?.id ==
                                                 _originalRepresentation!.id
@@ -1830,7 +1834,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                       const SizedBox(width: 4),
                                       AppButton(
                                         key: const Key('editor-view-typed'),
-                                        label: context.tr('quizTyped'),
+                                        label: context.tr('noteTypedView'),
                                         onPressed:
                                             _note?.id ==
                                                 _typedRepresentation!.id
