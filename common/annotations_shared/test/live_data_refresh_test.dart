@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/components/reports_embed_card.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/gestures.dart';
@@ -345,7 +346,7 @@ void main() {
       final wideViewport = tester
           .renderObject<RenderBox>(find.byType(ReportsEmbedCard).last)
           .size;
-      await setWindow(tester, const Size(420, 800));
+      await setWindow(tester, const Size(320, 720));
       await tester.pump();
       expect(
         tester.widget<Text>(find.byKey(const Key('report-content-scale'))).data,
@@ -366,7 +367,7 @@ void main() {
             .width,
         lessThan(wideViewport.width),
       );
-      expect(tester.getCenter(plus).dx, lessThan(420));
+      expect(tester.getCenter(plus).dx, lessThan(320));
       await tester.tap(plus);
       await tester.pump();
       expect(
@@ -388,6 +389,54 @@ void main() {
       expect(find.byKey(const Key('report-content-scale')), findsNothing);
     },
   );
+
+  testWidgets('Portuguese report controls fit and work at320dp portrait', (
+    tester,
+  ) async {
+    final live = await _open(
+      tester,
+      items: [
+        {..._report, 'y': 240},
+      ],
+    );
+    final scope = AppScope.of(tester.element(find.byType(ReportsEmbedCard)));
+    await scope.preferences.language('pt-BR');
+    await setWindow(tester, const Size(320, 720));
+    live.paper.zoomTo(.5, focal: Offset.zero);
+    live.paper.scrollBy(
+      -live.paper.view.value!.scroll * live.paper.view.value!.zoom,
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('reports-magnify')));
+    await tester.pumpAndSettle();
+    expect(find.text('Relatório'), findsOneWidget);
+    for (final key in [
+      'report-content-minus',
+      'report-content-plus',
+      'report-content-reset',
+      'report-content-close',
+    ]) {
+      final rect = tester.getRect(find.byKey(Key(key)));
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(320));
+      expect(rect.height, greaterThanOrEqualTo(40));
+    }
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(const Key('report-content-close')))
+          .tooltip,
+      'Fechar',
+    );
+    await tester.tap(find.byKey(const Key('report-content-plus')));
+    await tester.pump();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('report-content-scale'))).data,
+      '125%',
+    );
+    await tester.tap(find.byKey(const Key('report-content-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('report-content-scale')), findsNothing);
+  });
 
   testWidgets('an edit of other content makes no live data request', (
     tester,
