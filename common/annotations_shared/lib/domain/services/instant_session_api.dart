@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../dal/remote/api_adapter.dart';
 import '../../dal/remote/reports_http_client.dart';
 import 'installed_account.dart';
+import 'instant_visit_context.dart';
 
 /// Instant stays public; a valid existing session may identify its creator.
 /// Browser cookies and CSRF use the established Reports transport; installed
@@ -24,14 +25,14 @@ class InstantSessionApi extends ApiAdapter {
     Map<String, String>? query,
     Map<String, String>? headers,
     bool compress = false,
-  }) {
+  }) async {
     final mutation = !const ['GET', 'HEAD', 'OPTIONS'].contains(method);
     final auth = kIsWeb
         ? browserReportsHeaders(mutation: mutation)
         : installed?.activeSession?.authHeaders(isMutation: mutation) ??
               <String, String>{};
     if (!kIsWeb) {
-      return _source.request(
+      final result = await _source.request(
         path,
         method: method,
         body: body,
@@ -39,8 +40,10 @@ class InstantSessionApi extends ApiAdapter {
         headers: {...auth, ...?headers},
         compress: compress,
       );
+      _loaded(path, method, result);
+      return result;
     }
-    return super.request(
+    final result = await super.request(
       path,
       method: method,
       body: body,
@@ -48,6 +51,20 @@ class InstantSessionApi extends ApiAdapter {
       headers: {...auth, ...?headers},
       compress: compress,
     );
+    _loaded(path, method, result);
+    return result;
+  }
+
+  void _loaded(String path, String method, Map<String, dynamic> data) {
+    final parts = path.split('/').where((p) => p.isNotEmpty).toList();
+    if (method == 'GET' && parts.length == 2 && parts[0] == 'instant') {
+      instantVisitContext.loaded(
+        parts[1],
+        data['visitor_reference'] is String
+            ? data['visitor_reference'] as String
+            : null,
+      );
+    }
   }
 
   void dispose() {
