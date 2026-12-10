@@ -384,6 +384,37 @@ void main() {
   });
 
   group('ExportHandler & B13 coverage', () {
+    test(
+      'headless note snapshot generates the validated PDF without preview rasterization',
+      () async {
+        final handler = ExportHandler(
+          note: _pairedCandidate(id: 'headless-note', schema: _origSchema),
+          store: store,
+          renderPreview: false,
+          renderPages: (_, _) async => throw StateError(
+            'Headless generation must not rasterize a preview',
+          ),
+        );
+        addTearDown(handler.dispose);
+        await handler.build();
+        expect(handler.stage, ExportStage.ready);
+        expect(handler.preflight!.ok, isTrue);
+        expect(handler.pages, isEmpty);
+        final output = handler.output!.pdfs.single;
+        expect(ascii.decode(output.bytes.take(4).toList()), '%PDF');
+        final doc = await PdfDocument.openData(
+          Uint8List.fromList(output.bytes),
+        );
+        try {
+          expect(doc.pages, isNotEmpty);
+          final text = await doc.pages.first.loadText();
+          expect(text!.fullText, contains('Cell cycle notes'));
+        } finally {
+          doc.dispose();
+        }
+      },
+    );
+
     test('partial Report row labels are fully localized', () {
       expect(
         partialReportRowsLabel(1, 3, 'en'),
