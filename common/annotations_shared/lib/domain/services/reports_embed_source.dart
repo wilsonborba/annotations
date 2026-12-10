@@ -766,16 +766,8 @@ final class ReportsEmbedSource {
     if (descriptor == null || !descriptor.canView) {
       throw const ReportsAccessException();
     }
-    final period = reference.period;
-    if (period != null &&
-        !descriptor.filters.any(
-          (filter) => filter.type == 'date' && filter.field == period.field,
-        )) {
-      throw const FormatException(
-        'The source does not support this period filter.',
-      );
-    }
-
+    // The dataset endpoint validates filters against its current definition.
+    // A summary descriptor can omit filter details that the data page provides.
     final pageJson = await api.datasetPageJson(
       session,
       reference,

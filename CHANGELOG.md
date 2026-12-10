@@ -1,3 +1,7 @@
+## 2.2.23
+
+- Report period selection uses the loaded dataset metadata, including date filters supplied by the preview. Empty dataset dates fall back to the report period (#80).
+
 ## 2.2.22
 
 - Handwriting review keeps the original model prediction apart from corrected text across repeated corrections, saved drafts and feedback retries. Confirmed corrections remain the training label. Older corrected drafts that lost their prediction show it as unavailable; their feedback uses an empty suggestion rather than inventing a prediction (#96).
