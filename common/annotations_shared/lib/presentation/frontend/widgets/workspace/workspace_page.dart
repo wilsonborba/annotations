@@ -21,10 +21,13 @@ import '../landing/landing_blocks.dart' show isPhone;
 /// `/v1/write`: the writer workspace of an installed app. Own notes only,
 /// no public feed (A2/F1); "Untitled note" until named (D1.1).
 class WorkspacePage extends StatefulWidget {
-  const WorkspacePage({super.key, this.handler});
+  const WorkspacePage({super.key, this.handler, this.updater});
 
   /// Tests give their own; the app makes one from the workspace.
   final WorkspaceHandler? handler;
+
+  /// Optional adapter for a host-controlled install workflow.
+  final LinuxAppUpdater? updater;
 
   @override
   State<WorkspacePage> createState() => _WorkspacePageState();
@@ -32,7 +35,7 @@ class WorkspacePage extends StatefulWidget {
 
 class _WorkspacePageState extends State<WorkspacePage> {
   WorkspaceHandler? _handler;
-  late final LinuxAppUpdater _updater = LinuxAppUpdater();
+  late final LinuxAppUpdater _updater = widget.updater ?? LinuxAppUpdater();
   LinuxUpdateStatus? _updateStatus;
   bool _checkingUpdate = false;
   bool _updatingApp = false;
@@ -252,7 +255,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
                         onPressed: () => context.go('/v1/instant'),
                       ),
                     if (_updater.supported)
-                      _updateStatus?.updateAvailable == true
+                      _updatingApp
+                          ? SizedBox(
+                              width: 260,
+                              child: _updateProgressView(context),
+                            )
+                          : _updateStatus?.updateAvailable == true
                           ? AppButton.primary(
                               key: const Key('workspace-update-app'),
                               label: context
@@ -278,11 +286,6 @@ class _WorkspacePageState extends State<WorkspacePage> {
                             ),
                   ],
                 ),
-                if (_updatingApp)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 20),
-                    child: _updateProgressView(context),
-                  ),
                 const SizedBox(height: 24),
                 Wrap(
                   spacing: 8,
@@ -413,6 +416,7 @@ class _NoteRow extends StatelessWidget {
           border: Border(bottom: BorderSide(color: c.border)),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: Column(
@@ -421,46 +425,54 @@ class _NoteRow extends StatelessWidget {
                   Text(
                     note.title ?? context.tr('untitledNote'),
                     style: text.titleMedium,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 4),
                   Text(
                     [date, ?project, ...tags.map((t) => '#$t')].join('  '),
                     style: text.bodySmall!.copyWith(color: c.textSecondary),
                   ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (handler.failed[note.id] case final retry?) ...[
+                        track(
+                          'workspace.cloud.retry',
+                          AppButton(
+                            key: Key('retry-${note.id}'),
+                            label: context.tr('retry'),
+                            onPressed: retry,
+                          ),
+                        ),
+                      ],
+                      _chip(
+                        context,
+                        Key('state-${note.id}'),
+                        context.tr(
+                          handler.busy.contains(note.id)
+                              ? 'stateWorking'
+                              : handler.failed.containsKey(note.id)
+                              ? 'stateFailed'
+                              : state,
+                        ),
+                      ),
+                      // Sync and publication are separate states (annotations#71).
+                      if (handler.published.containsKey(note.id)) ...[
+                        _chip(
+                          context,
+                          Key('published-${note.id}'),
+                          context.tr('statePublished'),
+                        ),
+                      ],
+                    ],
+                  ),
                 ],
               ),
             ),
-            if (handler.failed[note.id] case final retry?) ...[
-              track(
-                'workspace.cloud.retry',
-                AppButton(
-                  key: Key('retry-${note.id}'),
-                  label: context.tr('retry'),
-                  onPressed: retry,
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-            _chip(
-              context,
-              Key('state-${note.id}'),
-              context.tr(
-                handler.busy.contains(note.id)
-                    ? 'stateWorking'
-                    : handler.failed.containsKey(note.id)
-                    ? 'stateFailed'
-                    : state,
-              ),
-            ),
-            // Sync and publication are separate states (annotations#71).
-            if (handler.published.containsKey(note.id)) ...[
-              const SizedBox(width: 8),
-              _chip(
-                context,
-                Key('published-${note.id}'),
-                context.tr('statePublished'),
-              ),
-            ],
             const SizedBox(width: 8),
             AppMenuButton(
               key: Key('actions-${note.id}'),

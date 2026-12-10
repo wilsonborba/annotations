@@ -37,7 +37,7 @@ void main() {
             'has_more': r.url.queryParameters['page'] == '1',
             'items': [
               {
-                'ip': '192.0.2.12',
+                'ip': null,
                 'entered_at': '2026-12-10T12:00:00Z',
                 'last_observed_at': '2026-12-10T12:00:10Z',
                 'masked_email': 'mat***@example.com',
@@ -101,6 +101,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('mat***@example.com'), findsOneWidget);
       expect(find.text('matilda@example.com'), findsNothing);
+      expect(find.text('Unavailable'), findsOneWidget);
+      expect(find.text('null'), findsNothing);
+      expect(find.textContaining('Delivery can be delayed'), findsOneWidget);
       expect(
         find.textContaining(
           'departure and total viewing time are not recorded',
