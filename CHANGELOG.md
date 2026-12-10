@@ -1,3 +1,8 @@
+## 2.6.5 — installed apps
+
+- Let explicit embedded Task, report and quiz controls work in Draw Select. Keep pen, eraser, shapes and active point editing on the canvas surface.
+- Suppress embedded navigation whenever the page is locked, including when the optional toolbar-lock preference is off.
+
 ## 2.6.4 — installed apps
 
 - Keep visitor history usable at 320dp in Portuguese with a scrolling body, fixed accessible Close/pager controls and a flexible page counter. Browser already carries this repair in2.6.3.
