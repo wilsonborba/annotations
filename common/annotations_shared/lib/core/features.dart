@@ -165,8 +165,8 @@ const Map<Feature, FeatureRow> featureTable = {
   Feature.modelDownload: FeatureRow(_a, _x, _x),
   // Mandatory for integrated transcription; no new phone or browser tool.
   Feature.trainingFeedback: FeatureRow(_a, _x, _x),
-  // Explicit and default-off on full writers; others read results.
-  Feature.cortexProcessing: FeatureRow(_a, _r, _r),
+  // Explicit owner consent on Linux and Android (#82); browser reads results.
+  Feature.cortexProcessing: FeatureRow(_a, _a, _r),
   // Online owners create/add Reports on full writers and phones.
   Feature.reportsCreateUpdate: FeatureRow(_a, _a, _r),
   Feature.reportsSnapshotDisplay: FeatureRow(_a, _a, _a),

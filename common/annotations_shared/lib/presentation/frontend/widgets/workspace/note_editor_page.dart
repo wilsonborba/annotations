@@ -1256,7 +1256,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
             final export = ExportHandler(
               note: snapshot,
               store: workspace.store,
-              renderPages: (_, _) async => [],
+              renderPreview: false,
               loadTaskSummary: (taskId) async {
                 if (!isCurrent()) return null;
                 final card = 'question-$taskId';

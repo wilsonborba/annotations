@@ -167,6 +167,8 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
                     label: 'Media and documents',
                     extensions: [
                       'pdf',
+                      'txt',
+                      'csv',
                       'png',
                       'jpg',
                       'jpeg',
@@ -232,6 +234,8 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
     final extension = name.split('.').last.toLowerCase();
     return switch (extension) {
       'pdf' => 'application/pdf',
+      'txt' => 'text/plain',
+      'csv' => 'text/csv',
       'png' => 'image/png',
       'jpg' || 'jpeg' => 'image/jpeg',
       'webp' => 'image/webp',
@@ -282,7 +286,12 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
       if (mounted && widget.isOwnerScopeCurrent()) {
         setState(() {
           _busy = false;
-          _error = _failureText(error, context.tr('contentJobStartFailed'));
+          _error = _failureText(
+            error,
+            widget.prepareNoteSnapshot != null && _noteSnapshot == null
+                ? context.tr('noteQuestionSnapshotUnavailable')
+                : context.tr('contentJobStartFailed'),
+          );
         });
       }
     }
@@ -477,7 +486,13 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
                   ),
                 ),
               if (draft != null && !draft.accepted) ...[
-                Text(context.tr('contentJobResultTitle')),
+                Text(
+                  context.tr(
+                    widget.noteContext == null
+                        ? 'contentJobResultTitle'
+                        : 'noteQuestionAnswerDraft',
+                  ),
+                ),
                 const SizedBox(height: 8),
                 SelectableText(
                   draft.extractedText,
