@@ -43,6 +43,96 @@ NoteDocument document(int version, List<Map<String, Object?>> items) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
+    'explicit null period fields retain their new contract without filtering',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final nullable = {
+        ...filtered,
+        'period_field': null,
+        'period_from': null,
+        'period_to': null,
+      };
+      expect(
+        const EditorRules().check(document(3, [nullable])).accepted,
+        isTrue,
+      );
+      expect(
+        requiredTypedSchemaVersion({
+          'blocks': [nullable],
+        }),
+        2,
+      );
+      expect(requiredTypedSchemaVersion({'blocks': []}), 1);
+      var datasetRequests = 0;
+      final descriptor = {
+        'dataset_id': 'daily',
+        'title': 'Sales',
+        'can_view': true,
+        'fields': [
+          {'name': 'sales', 'type': 'integer', 'role': 'measure'},
+        ],
+      };
+      final source = ReportsEmbedSource(
+        api: ReportsApiAdapter(
+          headersProvider: ({required mutation}) async => {},
+          client: MockClient((request) async {
+            if (request.url.path.endsWith('/me'))
+              return http.Response(jsonEncode({'user_uuid_id': 'reader'}), 200);
+            if (request.url.path.endsWith('/reports/sales'))
+              return http.Response(
+                jsonEncode({
+                  'project': 'work',
+                  'report': 'sales',
+                  'datasets': [descriptor],
+                }),
+                200,
+              );
+            if (request.url.path.endsWith('/datasets/daily')) {
+              datasetRequests++;
+              expect(
+                request.url.queryParameters.keys.any(
+                  (key) => key.startsWith('f.'),
+                ),
+                isFalse,
+              );
+              return http.Response(
+                jsonEncode({
+                  ...descriptor,
+                  'rows': [
+                    {'sales': 10},
+                  ],
+                  'total_rows': 1,
+                  'offset': 0,
+                  'limit': 5000,
+                }),
+                200,
+              );
+            }
+            return http.Response('{}', 404);
+          }),
+        ),
+        hasStoredViewerSession: () async => true,
+      );
+      expect(
+        (await source.loadDocument(
+          Map<String, dynamic>.from(nullable),
+          trustedAccountId: 'reader',
+        )).canRender,
+        isTrue,
+      );
+      expect(datasetRequests, 1);
+      expect(
+        (await source.loadDocument(
+          Map<String, dynamic>.from({...nullable, 'period_field': 'day'}),
+          trustedAccountId: 'reader',
+        )).canRender,
+        isFalse,
+      );
+      expect(datasetRequests, 1);
+    },
+  );
+
+  test(
     'inserting a live period upgrades atomically and undo retains its schema',
     () async {
       final root = await Directory.systemTemp.createTemp('filtered-insert-');
