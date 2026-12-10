@@ -15,6 +15,10 @@ final class TranscriptionPassage {
   final double x;
   final TranscriptionPassageKind kind;
   final String text;
+
+  /// Original recognizer output, kept apart from editable ground truth. Null
+  /// means an older corrected draft did not retain its model prediction.
+  final String? modelPrediction;
   final bool uncertain;
   final bool keepAsInk;
   final bool userCorrected;
@@ -29,12 +33,13 @@ final class TranscriptionPassage {
     required this.x,
     required this.kind,
     required this.text,
+    String? modelPrediction,
     this.uncertain = false,
     this.keepAsInk = false,
     this.userCorrected = false,
     this.feedbackAccepted = false,
     this.preservedData,
-  });
+  }) : modelPrediction = modelPrediction ?? (userCorrected ? null : text);
 
   TranscriptionPassage copyWith({
     String? sourceHash,
@@ -52,6 +57,7 @@ final class TranscriptionPassage {
     x: x,
     kind: kind,
     text: text ?? this.text,
+    modelPrediction: modelPrediction,
     uncertain: uncertain ?? this.uncertain,
     keepAsInk: keepAsInk ?? this.keepAsInk,
     userCorrected: userCorrected ?? this.userCorrected,
@@ -67,6 +73,7 @@ final class TranscriptionPassage {
     'x': x,
     'kind': kind.name,
     'text': text,
+    if (modelPrediction != null) 'model_prediction': modelPrediction,
     'uncertain': uncertain,
     'keep_as_ink': keepAsInk,
     'user_corrected': userCorrected,
@@ -85,6 +92,7 @@ final class TranscriptionPassage {
         x: (j['x'] as num?)?.toDouble() ?? 0,
         kind: TranscriptionPassageKind.values.byName('${j['kind'] ?? 'text'}'),
         text: '${j['text'] ?? ''}',
+        modelPrediction: j['model_prediction'] as String?,
         uncertain: (j['uncertain'] as bool?) ?? false,
         keepAsInk: (j['keep_as_ink'] as bool?) ?? false,
         userCorrected: (j['user_corrected'] as bool?) ?? false,
