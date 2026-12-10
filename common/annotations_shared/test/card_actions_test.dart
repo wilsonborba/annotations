@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:annotations_shared/domain/models/note_document.dart';
 import 'package:annotations_shared/domain/services/note_autosave.dart';
 import 'package:annotations_shared/domain/services/read_only_store.dart';
@@ -9,6 +11,7 @@ import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_scr
 import 'package:annotations_shared/presentation/frontend/widgets/typed/note_screen.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'design_goldens_test.dart' show loadAppFonts;
@@ -103,33 +106,36 @@ Future<_Env> _open(
     host(
       // The app shows its messages in the page's Scaffold.
       Scaffold(
-        body: PaperScreen(
-          handler: env.paper,
-          attachments: env.files,
-          loadTaskCard: (_) async => env.task,
-          updateTaskCard: !canUpdate
-              ? null
-              : (id, changes) async {
-                  expect(id, 'task-1');
-                  env.updates.add(changes);
-                  final fail = env.failNext;
-                  env.failNext = null;
-                  if (fail != null) throw fail;
-                  env.task = TaskSummary(
-                    taskId: id,
-                    title: (changes['title'] as String?) ?? env.task.title,
-                    description: changes.containsKey('description')
-                        ? changes['description'] as String?
-                        : env.task.description,
-                    dueDate: changes.containsKey('due_date')
-                        ? changes['due_date'] as String?
-                        : env.task.dueDate,
-                    completed: changes.containsKey('status')
-                        ? changes['status'] == 'completed'
-                        : env.task.completed,
-                  );
-                  return env.task;
-                },
+        body: RepaintBoundary(
+          key: const Key('card-actions-surface'),
+          child: PaperScreen(
+            handler: env.paper,
+            attachments: env.files,
+            loadTaskCard: (_) async => env.task,
+            updateTaskCard: !canUpdate
+                ? null
+                : (id, changes) async {
+                    expect(id, 'task-1');
+                    env.updates.add(changes);
+                    final fail = env.failNext;
+                    env.failNext = null;
+                    if (fail != null) throw fail;
+                    env.task = TaskSummary(
+                      taskId: id,
+                      title: (changes['title'] as String?) ?? env.task.title,
+                      description: changes.containsKey('description')
+                          ? changes['description'] as String?
+                          : env.task.description,
+                      dueDate: changes.containsKey('due_date')
+                          ? changes['due_date'] as String?
+                          : env.task.dueDate,
+                      completed: changes.containsKey('status')
+                          ? changes['status'] == 'completed'
+                          : env.task.completed,
+                    );
+                    return env.task;
+                  },
+          ),
         ),
       ),
     ),
@@ -317,6 +323,94 @@ void main() {
   });
 
   group('links', () {
+    testWidgets(
+      'selected link controls paint and receive presses above a neighboring task',
+      (tester) async {
+        final env = await _open(tester, [
+          {..._taskItem, 'x': 0, 'y': 0, 'height': 240},
+          {..._linkItem, 'x': 0, 'y': 240},
+        ]);
+        final taskBefore = Map<String, Object?>.from(_item(env.paper, 't1'));
+        await click(tester, screen(env.paper, 160, 280));
+        await tester.pumpAndSettle();
+        final bar = tester.getRect(find.byKey(const Key('card-bar')));
+        final neighbor = env.paper.view.value!.rectToScreen(
+          _rect(env.paper, 't1'),
+        );
+        expect(
+          bar.overlaps(neighbor),
+          isTrue,
+          reason: 'Exercise the actual covered-controls geometry',
+        );
+        expect(
+          find.byKey(const Key('card-bar-open')).hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('card-bar-edit-link')).hitTestable(),
+          findsOneWidget,
+        );
+        final label = find.descendant(
+          of: find.byKey(const Key('card-bar-open')),
+          matching: find.text('Open'),
+        );
+        final labelRect = tester.getRect(label);
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(const Key('card-actions-surface')),
+        );
+        final origin = boundary.localToGlobal(Offset.zero);
+        await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          final pixels = (await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!;
+          final area = labelRect.shift(-origin);
+          var textPixels = 0;
+          for (var y = area.top.ceil(); y < area.bottom.floor(); y++) {
+            for (var x = area.left.ceil(); x < area.right.floor(); x++) {
+              final offset = (y * image.width + x) * 4;
+              if (pixels.getUint8(offset) < 100 &&
+                  pixels.getUint8(offset + 1) < 100 &&
+                  pixels.getUint8(offset + 2) < 100) {
+                textPixels++;
+              }
+            }
+          }
+          expect(
+            textPixels,
+            greaterThan(10),
+            reason:
+                'The Open label must paint over the blank lower part of the neighboring card',
+          );
+          image.dispose();
+        });
+        await click(tester, _centerOf(tester, 'card-bar-open'));
+        await tester.pumpAndSettle();
+        expect(env.launched.map((uri) => '$uri'), [
+          'https://bio.example.org/a',
+        ]);
+        expect(env.paper.selection.value.ids, ['l1']);
+        await click(tester, _centerOf(tester, 'card-bar-edit-link'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('link-title-field')),
+          'Link kept next to task',
+        );
+        await tester.tap(find.byKey(const Key('link-save')));
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pumpAndSettle();
+        expect(_item(env.paper, 'l1')['title'], 'Link kept next to task');
+        expect(_item(env.paper, 't1'), taskBefore);
+        await click(tester, screen(env.paper, 100, 40));
+        await tester.pumpAndSettle();
+        expect(env.paper.selection.value.ids, ['t1']);
+        await click(tester, _centerOf(tester, 'task-card-open'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('task-dialog')), findsOneWidget);
+        expect(env.updates, isEmpty);
+      },
+    );
+
     testWidgets('a tap selects the card and never opens the link; Open and '
         'Edit link show next to it', (tester) async {
       final env = await _open(tester, [_linkItem]);
