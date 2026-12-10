@@ -69,7 +69,13 @@ class ReportsEmbedCard extends StatelessWidget {
     final readable = d?.canRender == true;
     final header = _header(context, d, readable);
     final body = readable
-        ? _ReportsChart(data: d!, build: () => _chart(d))
+        ? _ReportsChart(
+            data: d!,
+            preview:
+                !snapshot &&
+                onOpen != null &&
+                d.state == ReportsEmbedState.readable,
+          )
         : _status(context, d);
     return Theme(
       data: reportTheme,
@@ -163,37 +169,6 @@ class ReportsEmbedCard extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-
-  Widget _chart(ReportsEmbedData d) {
-    final page = d.page!;
-    final frameState = d.state == ReportsEmbedState.offline
-        ? ChartFrameState.offline
-        : page.rows.isEmpty
-        ? ChartFrameState.empty
-        : ChartFrameState.ready;
-    return Padding(
-      padding: const EdgeInsets.all(4),
-      child: ChartFrame(
-        page: page,
-        mode: ChartFrameMode.embed,
-        state: frameState,
-        title: d.reportView?.title ?? page.descriptor.title,
-        subtitle: d.reportView?.description,
-        snapshotDate: d.capturedAt?.toIso8601String(),
-        enableTableToggle: false,
-        showAxisTitles: false,
-        child: LayoutBuilder(
-          builder: (context, box) => VisualChooser.build(
-            page,
-            Slot(page.descriptor.datasetId),
-            full: true,
-            height: box.maxHeight,
-            frame: box.maxWidth,
-          ),
-        ),
       ),
     );
   }
@@ -299,22 +274,123 @@ class ReportsEmbedCard extends StatelessWidget {
 /// chart, so a large dataset does not block each frame (annotations#79).
 /// Theme and language changes still reach the chart through its context.
 class _ReportsChart extends StatefulWidget {
-  const _ReportsChart({required this.data, required this.build});
+  const _ReportsChart({required this.data, required this.preview});
 
   final ReportsEmbedData data;
-  final Widget Function() build;
+  final bool preview;
 
   @override
   State<_ReportsChart> createState() => _ReportsChartState();
 }
 
 class _ReportsChartState extends State<_ReportsChart> {
-  late Widget _chart = widget.build();
+  late Widget _chart;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chart = _buildChart();
+  }
 
   @override
   void didUpdateWidget(_ReportsChart old) {
     super.didUpdateWidget(old);
-    if (!identical(old.data, widget.data)) _chart = widget.build();
+    if (!identical(old.data, widget.data) || old.preview != widget.preview) {
+      _chart = _buildChart();
+    }
+  }
+
+  Widget _buildChart() {
+    final data = widget.data;
+    final page = data.page!;
+    final descriptor = page.descriptor;
+    final slot = Slot(descriptor.datasetId);
+    final title = descriptor.title.trim().isEmpty
+        ? descriptor.datasetId
+        : descriptor.title;
+    final meta = descriptor.meta;
+    final source = meta?.source.trim() ?? '';
+    final dates = [meta?.periodStart, meta?.periodEnd].nonNulls
+        .map((date) => date.trim())
+        .where((date) => date.isNotEmpty)
+        .toSet();
+    final period = data.reportView?.period;
+    if (dates.isEmpty && period != null) {
+      dates.addAll(
+        [
+          period.start,
+          period.end,
+        ].map((date) => date.trim()).where((date) => date.isNotEmpty),
+      );
+    }
+    final visual = VisualChooser.resolve(page, slot);
+    final limit = widget.preview ? VisualChooser.previewLimit(visual) : null;
+    final count = page.totalRows > page.rows.length
+        ? page.totalRows
+        : page.rows.length;
+    final tier = meta?.tier ?? descriptor.dataTier;
+    final labels = [
+      if (tier == 'sample') context.tr('reportsSample'),
+      if (tier == 'real') context.tr('reportsReal'),
+      if (tier == 'hybrid') context.tr('reportsHybrid'),
+      if (source.isNotEmpty) source,
+      if (dates.isNotEmpty) dates.join(' – '),
+      if (limit != null && count > limit && visual != Visual.map)
+        context.tr('reportsPreviewRows', {
+          'shown': '${page.rows.length.clamp(0, limit)}',
+          'total': '$count',
+        }),
+    ];
+    final text = Theme.of(context).textTheme;
+    return Semantics(
+      key: const Key('reports-chart-body'),
+      label: ChartFrame.semanticsSummary(page, title: title),
+      container: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.titleSmall,
+            ),
+            if (descriptor.description.trim().isNotEmpty)
+              Text(
+                descriptor.description,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodySmall,
+              ),
+            if (labels.isNotEmpty)
+              Text(
+                labels.join(' · '),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: text.labelSmall,
+              ),
+            Expanded(
+              child: ChartFrame.body(
+                state: page.rows.isEmpty
+                    ? ChartFrameState.empty
+                    : ChartFrameState.ready,
+                child: LayoutBuilder(
+                  builder: (context, box) => VisualChooser.build(
+                    page,
+                    slot,
+                    full: !widget.preview,
+                    height: box.maxHeight,
+                    frame: box.maxWidth,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override

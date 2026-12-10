@@ -853,6 +853,10 @@ const strings = <String, List<String>>{
     'ไม่พบบันทึกนี้หรือบันทึกนี้ไม่ได้เผยแพร่',
   ],
   'retry': ['Try again', 'Tentar novamente', 'ลองอีกครั้ง'],
+  'reportsSample': ['Sample', 'Amostra', 'ตัวอย่าง'],
+  'reportsReal': ['Real', 'Real', 'ข้อมูลจริง'],
+  'reportsHybrid': ['Hybrid', 'Híbrido', 'ข้อมูลผสม'],
+  'reportsPreviewRows': ['{shown} of {total} rows', '{shown} de {total} linhas', '{shown} จาก {total} แถว'],
   'reportsLive': ['Live', 'Ao vivo', 'สด'],
   'reportsSnapshot': ['Snapshot', 'Instantâneo', 'ภาพถ่ายข้อมูล'],
   'reportsCaptured': [
