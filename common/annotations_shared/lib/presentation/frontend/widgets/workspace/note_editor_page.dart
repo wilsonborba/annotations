@@ -1248,10 +1248,27 @@ class _NoteEditorPageState extends State<NoteEditorPage>
             if (!isCurrent()) throw StateError('Note owner changed');
             final reports = _reportsSourceFor(snapshot, installed);
             final language = AppScope.of(context).preferences.locale;
+            final sessionApi = ApiAdapter(
+              client: SessionClient(installed, installed.client),
+            );
+            final tasks = TaskCardService(sessionApi);
+            final quizzes = QuizCardService(sessionApi);
             final export = ExportHandler(
               note: snapshot,
               store: workspace.store,
               renderPages: (_, _) async => [],
+              loadTaskSummary: (taskId) async {
+                if (!isCurrent()) return null;
+                final card = 'question-$taskId';
+                tasks.attachCard(card, taskId, isInstant: false);
+                await tasks.refreshTask(taskId);
+                return isCurrent() ? tasks.card(card)?.cached : null;
+              },
+              loadQuizSummary: (quizId) async {
+                if (!isCurrent()) return null;
+                final summary = await quizzes.readOwnerSummary(quizId);
+                return isCurrent() ? summary : null;
+              },
               loadReportsEmbed: reports == null
                   ? null
                   : (item) => reports.loadDocument(
