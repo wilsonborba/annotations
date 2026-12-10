@@ -917,13 +917,22 @@ class PdfExportMapper {
           .last
           .replaceAll(RegExp(r'[\x00-\x1F]'), '')
           .trim();
-      var filename = originalName?.isNotEmpty == true
-          ? originalName!
+      final baseName =
+          originalName != null &&
+              originalName.isNotEmpty &&
+              originalName != '.' &&
+              originalName != '..'
+          ? originalName
           : '$stem.$extension';
+      var filename = baseName;
+      final dot = baseName.lastIndexOf('.');
+      final nameStem = dot > 0 ? baseName.substring(0, dot) : baseName;
+      final nameExtension = dot > 0 ? baseName.substring(dot) : '';
       var suffix = 2;
-      while (companions.any((companion) => companion.filename == filename)) {
-        filename = '$stem-$suffix.$extension';
-        suffix++;
+      while (companions.any((companion) => companion.filename == filename) ||
+          filename == '$slug-original.pdf' ||
+          filename == '$slug-typed.pdf') {
+        filename = '$nameStem (${suffix++})$nameExtension';
       }
       companions.add(PdfCompanionFile(filename: filename, bytes: bytes));
     }
