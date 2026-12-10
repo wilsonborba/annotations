@@ -310,7 +310,8 @@ class _ReportsChartState extends State<_ReportsChart> {
         : descriptor.title;
     final meta = descriptor.meta;
     final source = meta?.source.trim() ?? '';
-    final dates = [meta?.periodStart, meta?.periodEnd].nonNulls
+    final selectedPeriod = data.reference?.period;
+    final dates = [selectedPeriod?.from ?? meta?.periodStart, selectedPeriod?.to ?? meta?.periodEnd].nonNulls
         .map((date) => date.trim())
         .where((date) => date.isNotEmpty)
         .toSet();
