@@ -429,10 +429,27 @@ class _PaperToolbarState extends State<PaperToolbar> {
             (compact ? 104 : 190) +
             _gap * (history.isEmpty ? 2 : 3) +
             (points.selectedTarget != null ? _slot : 0) +
+            ((widget.selection?.canGroup == true ||
+                    widget.selection?.canUngroup == true)
+                ? 112
+                : 0) +
             8;
         final (shown, rest) = _fit(widget.extent - fixed - _slot);
         children.addAll([
           _divider(c),
+          if (widget.selection case final selection? when selection.canGroup)
+            AppButton(
+              key: const Key('selection-group'),
+              icon: AppIcons.group,
+              label: context.tr('selectionGroup'),
+              onPressed: selection.group,
+            ),
+          if (widget.selection case final selection? when selection.canUngroup)
+            AppButton(
+              key: const Key('selection-ungroup'),
+              label: context.tr('selectionUngroup'),
+              onPressed: selection.ungroup,
+            ),
           DrawToolbar(draw: draw, axis: _axis, bare: true, tools: shown),
           if (rest.isNotEmpty) _more(context, rest),
           if (points.selectedTarget case final id?)
