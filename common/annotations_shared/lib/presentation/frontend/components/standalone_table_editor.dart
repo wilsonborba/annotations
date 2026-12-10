@@ -18,6 +18,8 @@ Future<void> editStandaloneTable(
     context,
     item: item,
     save: paper.saveStandaloneTable,
+    saveAtEnd: (proposed) =>
+        paper.saveStandaloneTable(proposed, placeAtEnd: true),
     isOwnerScopeCurrent: () => !paper.isDisposed && paper.editingEnabled,
     ownerScopeRevision: paper.lifetimeRevision,
     expectedOwnerScopeRevision: revision,
