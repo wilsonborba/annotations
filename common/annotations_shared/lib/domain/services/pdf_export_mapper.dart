@@ -30,6 +30,22 @@ String _reportImageKey(Map<String, dynamic> item) => jsonEncode([
   item['dataset_id'] ?? '',
   item['mode'] ?? '',
   item['snapshot_id'] ?? '',
+  item['width'] ?? 'typed',
+  item['height'] ?? 'typed',
+  if (item.containsKey('period_field')) ...[
+    item['period_field'],
+    item['period_from'],
+    item['period_to'],
+  ],
+]);
+
+String _legacyReportImageKey(Map<String, dynamic> item) => jsonEncode([
+  item['report_id'] ?? '',
+  item['project_slug'] ?? '',
+  item['report_slug'] ?? '',
+  item['dataset_id'] ?? '',
+  item['mode'] ?? '',
+  item['snapshot_id'] ?? '',
   if (item.containsKey('period_field')) ...[
     item['period_field'],
     item['period_from'],
@@ -303,8 +319,12 @@ class PdfExportMapper {
         if (kind == 'reports_embed') {
           final refId = '${node['report_id'] ?? ''}';
           final cardKey = _reportImageKey(Map<String, dynamic>.from(node));
+          final legacyKey = _legacyReportImageKey(
+            Map<String, dynamic>.from(node),
+          );
           if (failedChartIds.contains(refId) ||
-              failedChartIds.contains(cardKey)) {
+              failedChartIds.contains(cardKey) ||
+              failedChartIds.contains(legacyKey)) {
             issues.add(
               PdfPreflightIssue(
                 kind: 'failed_chart',
@@ -314,7 +334,8 @@ class PdfExportMapper {
             );
           }
           if (partialChartIds.contains(refId) ||
-              partialChartIds.contains(cardKey)) {
+              partialChartIds.contains(cardKey) ||
+              partialChartIds.contains(legacyKey)) {
             issues.add(
               PdfPreflightIssue(
                 kind: 'partial_chart',
@@ -2582,9 +2603,14 @@ class PdfExportMapper {
           style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
         );
       }
-      final image = reportImages[_reportImageKey(item)];
+      final image =
+          reportImages[_reportImageKey(item)] ??
+          reportImages[_legacyReportImageKey(item)];
       if (image != null) {
-        return pw.Image(pw.MemoryImage(image), fit: pw.BoxFit.contain);
+        return pw.Image(
+          pw.MemoryImage(image),
+          fit: item.containsKey('width') ? pw.BoxFit.fill : pw.BoxFit.contain,
+        );
       }
       return pw.Text(
         'Report snapshot unavailable (marked placeholder)',

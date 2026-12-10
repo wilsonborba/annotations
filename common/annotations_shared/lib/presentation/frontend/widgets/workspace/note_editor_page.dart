@@ -1855,12 +1855,18 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                                       );
                                                 },
                                           renderReportsChart:
-                                              (data, {required partial}) =>
-                                                  captureReportsPdfChart(
-                                                    context,
-                                                    data,
-                                                    language: language,
-                                                  ),
+                                              (
+                                                data, {
+                                                required partial,
+                                                required snapshot,
+                                                required size,
+                                              }) => captureReportsPdfChart(
+                                                context,
+                                                data,
+                                                size: size,
+                                                snapshot: snapshot,
+                                                language: language,
+                                              ),
                                           loadTaskSummary: taskCards == null
                                               ? null
                                               : (taskId) async {

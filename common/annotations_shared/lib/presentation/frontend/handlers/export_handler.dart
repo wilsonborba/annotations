@@ -27,7 +27,12 @@ typedef PdfPagesRenderer =
 typedef ReportsEmbedLoader =
     Future<ReportsEmbedData> Function(Map<String, dynamic> item);
 typedef ReportsChartRenderer =
-    Future<Uint8List> Function(ReportsEmbedData data, {required bool partial});
+    Future<Uint8List> Function(
+      ReportsEmbedData data, {
+      required bool partial,
+      required bool snapshot,
+      required ui.Size size,
+    });
 typedef TaskSummaryLoader = Future<TaskSummary?> Function(String taskId);
 typedef QuizSummaryLoader = Future<QuizSummary?> Function(String quizId);
 
@@ -322,6 +327,8 @@ class ExportHandler extends ChangeNotifier {
     item['dataset_id'] ?? '',
     item['mode'] ?? '',
     item['snapshot_id'] ?? '',
+    item['width'] ?? 'typed',
+    item['height'] ?? 'typed',
     if (item.containsKey('period_field')) ...[
       item['period_field'],
       item['period_from'],
@@ -575,7 +582,15 @@ class ExportHandler extends ChangeNotifier {
               failedChartIds.add(imageKey);
               continue;
             }
-            final image = await render(data, partial: !data.complete);
+            final image = await render(
+              data,
+              partial: !data.complete,
+              snapshot: item['mode'] == 'snapshot',
+              size: ui.Size(
+                (item['width'] as num?)?.toDouble() ?? 720,
+                (item['height'] as num?)?.toDouble() ?? 520,
+              ),
+            );
             if (_disposed || _invalidated || seq != _buildSeq) return;
             if (image.lengthInBytes > 4 * 1024 * 1024 ||
                 reportImageBytes + image.lengthInBytes > 16 * 1024 * 1024) {
