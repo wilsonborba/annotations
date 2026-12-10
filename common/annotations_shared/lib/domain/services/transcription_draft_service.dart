@@ -936,9 +936,13 @@ class TranscriptionDraftService {
             ],
           },
     ];
-    return NoteDocument.fromJson({
-      'blocks': blocks,
-    }, schema: DocumentSchema(DocumentFamily.typed.schemaName, 1));
+    return NoteDocument.fromJson(
+      {'blocks': blocks},
+      schema: DocumentSchema(
+        DocumentFamily.typed.schemaName,
+        requiredTypedSchemaVersion({'blocks': blocks}),
+      ),
+    );
   }
 
   Map<String, Object?> _retainedInkBlock(TranscriptionPassage passage) {

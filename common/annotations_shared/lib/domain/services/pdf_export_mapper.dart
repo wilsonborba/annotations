@@ -30,6 +30,11 @@ String _reportImageKey(Map<String, dynamic> item) => jsonEncode([
   item['dataset_id'] ?? '',
   item['mode'] ?? '',
   item['snapshot_id'] ?? '',
+  if (item.containsKey('period_field')) ...[
+    item['period_field'],
+    item['period_from'],
+    item['period_to'],
+  ],
 ]);
 
 String _quizReferenceId(Map<String, dynamic> item) {

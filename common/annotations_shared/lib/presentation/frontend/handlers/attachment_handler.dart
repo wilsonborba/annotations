@@ -329,7 +329,17 @@ class AttachmentHandler extends ChangeNotifier {
       at.dx.clamp(0, math.max(0, paper.pageWidth - width)),
     );
     final y0 = EditorGrid.floor(math.max(0, at.dy));
-    final document = paper.document;
+    NoteDocument upgrade(NoteDocument document) =>
+        item['kind'] == 'reports_embed' &&
+            item['period_field'] != null &&
+            document.schema.family == DocumentFamily.original &&
+            document.schema.version < 3
+        ? NoteDocument.fromJson(
+            document.toJson(),
+            schema: DocumentSchema('note-original', 3),
+          )
+        : document;
+    final document = upgrade(paper.document);
     for (var step = 0; step < 2000; step++) {
       final y = y0 + step * EditorGrid.cell;
       final candidate = {...item, 'x': x, 'y': y};
@@ -368,7 +378,8 @@ class AttachmentHandler extends ChangeNotifier {
       if (d.accepted) {
         final decision = paper.apply(
           HistoryCommand(CommandKind.card),
-          (rules, doc) => rules.check(doc, {'op': 'add', 'item': candidate}),
+          (rules, doc) =>
+              rules.check(upgrade(doc), {'op': 'add', 'item': candidate}),
         );
         if (decision.accepted) {
           paper.select(ObjectSelection([candidate['id'] as String]));

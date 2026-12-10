@@ -6,6 +6,7 @@ import 'dart:math';
 import '../../core/features.dart';
 import '../../dal/remote/transcription_api_adapter.dart';
 import '../models/transcription_session.dart';
+import '../models/note_document.dart';
 import 'transcription_feedback_codec.dart';
 
 final class LocalRecognitionResult {
@@ -676,8 +677,8 @@ final class TranscriptionRunService {
       'event_id': eventId,
       'source_revision_id': ?sourceRevisionId,
       'source_hash': ?sourceHash,
-      // The ink input is Original (v1/v2); the recognizer emits Typed v1.
-      'schema_version': 1,
+      // The result contract follows the emitted Typed payload, never the input.
+      'schema_version': requiredTypedSchemaVersion(result.document),
       'document': result.document,
       'runtime': {
         'name': result.runtimeName,
