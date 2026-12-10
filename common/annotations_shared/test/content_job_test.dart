@@ -12,6 +12,40 @@ import 'package:http/testing.dart';
 import 'support/annotations_api_contract.dart';
 
 void main() {
+  test('progress diagnostics omit private exception and source text', () {
+    final messages = <String>[];
+    final api =
+        ApiAdapter(client: MockClient((_) async => http.Response('{}', 200)))
+          ..onError = (error, stack, operation) {
+            messages.add('$operation $error');
+          };
+    final service = ContentJobService(
+      api: api,
+      persistence: InMemoryContentJobPersistence(),
+    );
+    service.reportProgressFailure(
+      const FormatException('secret note payload'),
+      StackTrace.current,
+    );
+    service.reportProgressFailure(
+      ApiError(502, 'private provider response'),
+      StackTrace.current,
+    );
+    expect(messages.length, 2);
+    expect(messages.first, contains('protocol'));
+    expect(messages.last, contains('HTTP 502'));
+    expect(messages.join(), isNot(contains('secret note')));
+    expect(messages.join(), isNot(contains('private provider')));
+    api.onError = (_, _, _) => throw StateError('diagnostic failed');
+    expect(
+      () => service.reportProgressFailure(
+        StateError('private'),
+        StackTrace.current,
+      ),
+      returnsNormally,
+    );
+  });
+
   test(
     'interrupted accepted SSE reads the same terminal job without another model start',
     () async {
