@@ -1,3 +1,9 @@
+## 2.5.1
+
+- Generate a validated temporary note PDF without requiring UI preview pages, fixing real installed Ask Cortex submission. Preserve TXT/CSV resource MIME and expose them in the native picker.
+- Shorten action labels, retain privacy/recovery guidance beside controls, and make report magnifier controls fit narrow English/Portuguese screens.
+- Hide inert report controls during PDF capture while preserving the exact chart/header geometry and ink alignment.
+
 ## 2.5.0
 
 - Ask Cortex about an installed owner note through explicit temporary PDF-view/context consent and selected resources, with durable same-job retries and a private answer draft. This does not sync, publish or add the source to Cortex memory.

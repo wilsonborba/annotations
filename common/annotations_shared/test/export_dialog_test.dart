@@ -261,7 +261,34 @@ void main() {
         return (left, top, right, bottom);
       }
 
-      for (final size in [const Size(800, 400), const Size(400, 600)]) {
+      Future<int> actionGlyphPixels(ui.Image image, Size size) async {
+        final bytes = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        final scale = image.width / size.width;
+        var count = 0;
+        for (var y = (4 * scale).ceil(); y < (30 * scale).floor(); y++) {
+          for (
+            var x = ((size.width - 110) * scale).ceil();
+            x < ((size.width - 8) * scale).floor();
+            x++
+          ) {
+            final at = (y * image.width + x) * 4;
+            if (bytes.getUint8(at) < 170 &&
+                bytes.getUint8(at + 1) < 170 &&
+                bytes.getUint8(at + 2) < 170 &&
+                bytes.getUint8(at + 3) > 200)
+              count++;
+          }
+        }
+        return count;
+      }
+
+      for (final size in [
+        const Size(800, 400),
+        const Size(400, 600),
+        const Size(260, 400),
+      ]) {
         final key = GlobalKey();
         final data = _chartData();
         await tester.pumpWidget(
@@ -288,6 +315,7 @@ void main() {
                         language: 'en',
                         onOpen: () {},
                         onRefresh: () {},
+                        onMagnify: () {},
                       ),
                     ),
                   ),
@@ -316,7 +344,14 @@ void main() {
             (frame.image.width, frame.image.height),
             ((size.width * 1.25).round(), (size.height * 1.25).round()),
           );
-          final actual = await orangeBox(screen!);
+          expect(await actionGlyphPixels(screen!, size), greaterThan(0));
+          expect(
+            await actionGlyphPixels(frame.image, size),
+            0,
+            reason:
+                'Export keeps button slots but paints no inert action glyphs',
+          );
+          final actual = await orangeBox(screen);
           final exported = await orangeBox(frame.image);
           expect(
             exported,
@@ -349,6 +384,37 @@ void main() {
   });
 
   group('ExportHandler & B13 coverage', () {
+    test(
+      'headless note snapshot generates the validated PDF without preview rasterization',
+      () async {
+        final handler = ExportHandler(
+          note: _pairedCandidate(id: 'headless-note', schema: _origSchema),
+          store: store,
+          renderPreview: false,
+          renderPages: (_, _) async => throw StateError(
+            'Headless generation must not rasterize a preview',
+          ),
+        );
+        addTearDown(handler.dispose);
+        await handler.build();
+        expect(handler.stage, ExportStage.ready);
+        expect(handler.preflight!.ok, isTrue);
+        expect(handler.pages, isEmpty);
+        final output = handler.output!.pdfs.single;
+        expect(ascii.decode(output.bytes.take(4).toList()), '%PDF');
+        final doc = await PdfDocument.openData(
+          Uint8List.fromList(output.bytes),
+        );
+        try {
+          expect(doc.pages, isNotEmpty);
+          final text = await doc.pages.first.loadText();
+          expect(text!.fullText, contains('Cell cycle notes'));
+        } finally {
+          doc.dispose();
+        }
+      },
+    );
+
     test('partial Report row labels are fully localized', () {
       expect(
         partialReportRowsLabel(1, 3, 'en'),

@@ -90,6 +90,7 @@ class ExportHandler extends ChangeNotifier {
     PdfPageRenderer? renderPdfPage,
     Future<String?> Function(String name)? saveLocation,
     this.audience = PdfAudience.personal,
+    this.renderPreview = true,
     this.loadReportsEmbed,
     this.renderReportsChart,
     this.loadTaskSummary,
@@ -116,6 +117,9 @@ class ExportHandler extends ChangeNotifier {
   /// The printed title of a note that has none, in the interface language.
   final String untitledTitle;
   final PdfAudience audience;
+
+  /// Generate the same validated PDF without rasterizing UI preview pages.
+  final bool renderPreview;
   final ReportsEmbedLoader? loadReportsEmbed;
   final ReportsChartRenderer? renderReportsChart;
   final TaskSummaryLoader? loadTaskSummary;
@@ -641,6 +645,15 @@ class ExportHandler extends ChangeNotifier {
         output = out;
         preflight = out.preflight;
         stage = out.preflight.ok ? ExportStage.failed : ExportStage.preflight;
+        notifyListeners();
+        return;
+      }
+
+      if (!renderPreview) {
+        _replacePreview(const []);
+        output = out;
+        preflight = out.preflight;
+        stage = ExportStage.ready;
         notifyListeners();
         return;
       }

@@ -16,105 +16,157 @@ import 'package:http/testing.dart';
 import 'fixtures.dart';
 
 void main() {
-  testWidgets(
-    'note snapshot is prepared and transferred only after question and explicit consent',
-    (tester) async {
-      var snapshots = 0, requests = 0;
-      final client = MockClient((request) async {
-        requests++;
-        if (request.url.path == '/me/files')
-          return http.Response('{"file_id":"snapshot-file"}', 201);
-        if (request.method == 'PUT') return http.Response('{}', 200);
-        if (request.url.path == '/me/content_jobs') {
-          final body = jsonDecode(request.body) as Map;
-          expect(body['text'], contains('What is the value?'));
-          expect(body['file_ids'], ['snapshot-file']);
+  for (final locale in ['en', 'pt-BR']) {
+    testWidgets(
+      'narrow $locale note question keeps consent, send and answer distinct',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        var snapshots = 0, requests = 0;
+        final resourceName = locale == 'en'
+            ? 'Chosen resource.txt'
+            : 'Measurements.csv';
+        final resourceMime = locale == 'en' ? 'text/plain' : 'text/csv';
+        final resourceBytes = utf8.encode('Synthetic selected resource');
+        final client = MockClient((request) async {
+          requests++;
+          if (request.url.path == '/me/files') {
+            final body = jsonDecode(request.body) as Map;
+            if (body['filename'] == resourceName) {
+              expect(body['content_type'], resourceMime);
+              return http.Response('{"file_id":"resource-file"}', 201);
+            }
+            expect(body['content_type'], 'application/pdf');
+            return http.Response('{"file_id":"snapshot-file"}', 201);
+          }
+          if (request.method == 'PUT') return http.Response('{}', 200);
+          if (request.url.path == '/me/content_jobs') {
+            final body = jsonDecode(request.body) as Map;
+            expect(body['text'], contains('What is the value?'));
+            expect(body['file_ids'], ['snapshot-file', 'resource-file']);
+            return http.Response(
+              '{"job_id":"question-job","status":"queued"}',
+              201,
+            );
+          }
+          if (request.url.path.endsWith('/events'))
+            return http.Response(
+              'id: 2\nevent: completed\ndata: {"status":"completed"}\n\n',
+              200,
+              headers: {'content-type': 'text/event-stream'},
+            );
           return http.Response(
-            '{"job_id":"question-job","status":"queued"}',
-            201,
-          );
-        }
-        if (request.url.path.endsWith('/events'))
-          return http.Response(
-            'id: 2\nevent: completed\ndata: {"status":"completed"}\n\n',
+            '{"job_id":"question-job","status":"completed","event_cursor":2,"draft":{"format":"markdown","text":"The value is 42."}}',
             200,
-            headers: {'content-type': 'text/event-stream'},
           );
-        return http.Response(
-          '{"job_id":"question-job","status":"completed","event_cursor":2,"draft":{"format":"markdown","text":"The value is 42."}}',
-          200,
+        });
+        final service = ContentJobService(
+          api: ApiAdapter(client: client, base: 'https://api.test'),
+          persistence: InMemoryContentJobPersistence(),
+          enabled: true,
+          sessionProvider: () async => TranscriptionSession(
+            accountId: 'owner-a',
+            readHeaders: const {},
+            mutationHeaders: const {},
+            isCurrent: () => true,
+          ),
         );
-      });
-      final service = ContentJobService(
-        api: ApiAdapter(client: client, base: 'https://api.test'),
-        persistence: InMemoryContentJobPersistence(),
-        enabled: true,
-        sessionProvider: () async => TranscriptionSession(
-          accountId: 'owner-a',
-          readHeaders: const {},
-          mutationHeaders: const {},
-          isCurrent: () => true,
-        ),
-      );
-      final owner = ValueNotifier(1);
-      await tester.pumpWidget(
-        AppScope(
-          preferences: Preferences(),
-          service: fixtureService(),
-          child: MaterialApp(
-            home: ContentJobReviewPage(
-              noteId: 'private-local-note',
-              service: service,
-              isOwnerScopeCurrent: () => true,
-              ownerScopeRevision: owner,
-              expectedOwnerScopeRevision: 1,
-              noteContext: const {
-                'title': 'Private local note',
-                'local_revision': 3,
-                'representation': 'Original',
-              },
-              prepareNoteSnapshot: () async {
-                snapshots++;
-                return const ContentJobSelectedFile(
-                  filename: 'Note revision3.pdf',
-                  contentType: 'application/pdf',
-                  bytes: [37, 80, 68, 70],
-                );
-              },
-              insertText: (_, _) async => false,
+        final owner = ValueNotifier(1);
+        await tester.pumpWidget(
+          AppScope(
+            preferences: Preferences()..locale = locale,
+            service: fixtureService(),
+            child: MaterialApp(
+              home: ContentJobReviewPage(
+                noteId: 'private-local-note',
+                service: service,
+                isOwnerScopeCurrent: () => true,
+                ownerScopeRevision: owner,
+                expectedOwnerScopeRevision: 1,
+                pickFiles: () async => [XFile(resourceName)],
+                fileLengthForTesting: (_) async => resourceBytes.length,
+                readFileForTesting: (_) async => resourceBytes,
+                noteContext: const {
+                  'title': 'Private local note',
+                  'local_revision': 3,
+                  'representation': 'Original',
+                },
+                prepareNoteSnapshot: () async {
+                  snapshots++;
+                  return const ContentJobSelectedFile(
+                    filename: 'Note revision3.pdf',
+                    contentType: 'application/pdf',
+                    bytes: [37, 80, 68, 70],
+                  );
+                },
+                insertText: (_, _) async => false,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(requests, 0);
-      expect(snapshots, 0);
-      await tester.enterText(
-        find.byKey(const Key('note-question')),
-        'What is the value?',
-      );
-      await tester.pump();
-      expect(
-        tester
-            .widget<FilledButton>(find.byKey(const Key('content-job-start')))
-            .onPressed,
-        isNull,
-      );
-      expect(requests, 0);
-      expect(snapshots, 0);
-      await tester.tap(find.byKey(const Key('note-question-consent')));
-      await tester.pump();
-      await tester.ensureVisible(find.byKey(const Key('content-job-start')));
-      await tester.tap(find.byKey(const Key('content-job-start')));
-      await tester.pumpAndSettle();
-      expect(snapshots, 1);
-      expect(find.text('The value is 42.'), findsOneWidget);
-      expect(requests, greaterThan(0));
-      await tester.pumpWidget(const SizedBox());
-      owner.dispose();
-      client.close();
-    },
-  );
+        );
+        await tester.pumpAndSettle();
+        expect(requests, 0);
+        expect(snapshots, 0);
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('content-job-select-files')),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.byKey(const Key('content-job-select-files')));
+        await tester.pumpAndSettle();
+        expect(find.text(resourceName), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('note-question')),
+          -120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.enterText(
+          find.byKey(const Key('note-question')),
+          'What is the value?',
+        );
+        await tester.pump();
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('content-job-start')),
+          160,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(
+          tester
+              .widget<FilledButton>(find.byKey(const Key('content-job-start')))
+              .onPressed,
+          isNull,
+        );
+        expect(requests, 0);
+        expect(snapshots, 0);
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('note-question-consent')),
+          -120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.byKey(const Key('note-question-consent')));
+        await tester.pump();
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('content-job-start')),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.byKey(const Key('content-job-start')));
+        await tester.pumpAndSettle();
+        expect(snapshots, 1);
+        expect(find.text('The value is 42.'), findsOneWidget);
+        expect(requests, greaterThan(0));
+        expect(
+          find.text(locale == 'en' ? 'Answer draft' : 'Rascunho da resposta'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        owner.dispose();
+        client.close();
+      },
+    );
+  }
 
   testWidgets('resume refreshes failed terminal status and error', (
     tester,
@@ -192,7 +244,7 @@ void main() {
     expect(find.byKey(const Key('content-job-progress')), findsOneWidget);
     expect(
       tester.widget<Text>(find.byKey(const Key('content-job-progress'))).data,
-      'Job status: failed',
+      'Status: failed',
     );
     expect(find.text('Processing error: Worker stopped'), findsOneWidget);
     expect(find.byKey(const Key('content-job-resume')), findsNothing);

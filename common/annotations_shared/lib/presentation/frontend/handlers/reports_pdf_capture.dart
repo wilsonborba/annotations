@@ -107,6 +107,8 @@ Future<Uint8List> captureReportsPdfChart(
                           snapshot: snapshotMode,
                           language: language,
                           onOpen: () {},
+                          onMagnify: () {},
+                          paintActions: false,
                           onRefresh: snapshotMode ? null : () {},
                         ),
                         Positioned(
