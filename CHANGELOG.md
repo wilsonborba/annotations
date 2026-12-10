@@ -1,3 +1,8 @@
+## 2.2.21
+
+- Add report opens a dedicated discovery screen on Linux and Android, with search, project and data tier filters, pagination, readable source selection, report information and a preview. The compact picker links to it.
+- A custom period uses an explicitly identified snapshot that keeps the selected values and does not refresh. Live insertion uses all available dates. Existing note schema v1 remains unchanged (#80).
+
 ## 2.2.20
 
 - Embedded report cards show the dataset title and its period, using the report period when needed. Large live tables and horizontal bar charts open quickly with a bounded preview and access to the full report.
