@@ -424,6 +424,25 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         templates: templates,
         tables: tables,
         create: create,
+        preview: (reference) async {
+          if (!current()) throw StateError('The active note changed.');
+          final item =
+              DocumentItem.fromJson({
+                    'id': 'chart-preview',
+                    'kind': 'reports_embed',
+                    'x': 0,
+                    'y': 0,
+                    'width': 480,
+                    'height': 320,
+                    ...reference.toDocumentFields(),
+                  }, family: DocumentFamily.original)
+                  as ReportsEmbed;
+          return source.loadEmbed(
+            item,
+            trustedAccountId: note.accountId ?? installed.localOwnerId!,
+            language: language,
+          );
+        },
         isOwnerScopeCurrent: current,
         ownerScopeRevision: _reportsOwnerScopeRevision,
         expectedOwnerScopeRevision: generation,
