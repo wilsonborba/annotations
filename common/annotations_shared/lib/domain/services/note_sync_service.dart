@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/local_note.dart';
+import '../models/note_provenance.dart';
 import '../models/note_document.dart';
 import '../../dal/remote/api_adapter.dart';
 import 'installed_account.dart';
@@ -241,6 +242,8 @@ class NoteSyncService {
     await store.save(
       LocalNoteDraft(
         id: clientId,
+        imported: true,
+        provenance: NoteProvenance.fromJson(detail['provenance']),
         schema: schema,
         document: document,
         title: detail['title'] as String?,
@@ -296,6 +299,8 @@ class NoteSyncService {
     await store.save(
       LocalNoteDraft(
         id: local.id,
+        imported: true,
+        provenance: NoteProvenance.fromJson(detail['provenance']),
         schema: schema,
         document: document,
         title: (detail['title'] as String?) ?? local.title,
@@ -683,6 +688,15 @@ class NoteSyncService {
             };
     }
 
+    if (note.provenance != null) {
+      final history = note.provenance!.toJson(
+        forSync: true,
+        accountId: accountId,
+      );
+      if (!isFirstUpload) history.remove('origin');
+      if (history.isNotEmpty) payload['provenance'] = history;
+    }
+
     // The API accepts only ready server files of the owner (annotations#71).
     final body = await _withServerFiles(
       payload,
@@ -781,6 +795,8 @@ class NoteSyncService {
       final savedCopy = await store.save(
         LocalNoteDraft(
           id: conflictId,
+          imported: true,
+          provenance: NoteProvenance.fromJson(serverResp['provenance']),
           schema: serverSchema,
           document: serverDoc,
           title:
@@ -863,6 +879,13 @@ class NoteSyncService {
           'schema_version': typed.schema.version,
           'document': typed.document.toJson(),
           'transcription_run_id': runId,
+          if (typed.provenance?.lastContentEdit case final edit?)
+            'provenance': {
+              'last_content_edit': edit.toJson(
+                forSync: true,
+                accountId: accountId,
+              ),
+            },
         },
         accountId: accountId,
         requestApi: api,
