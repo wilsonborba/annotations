@@ -511,6 +511,7 @@ void main() {
     tester.widget<AppButton>(proceed).onPressed!.call();
     await tester.pump();
     expect(find.textContaining('Saving the Typed note'), findsOneWidget);
+    await _linuxScreenshot(tester, 'transcript-saving-after-receipt');
     expect(find.textContaining('Submitting your review'), findsNothing);
     expect(find.byKey(const Key('transcription-submitted')), findsOneWidget);
     store.saveGate!.complete();
@@ -522,6 +523,7 @@ void main() {
       find.textContaining('The Typed note could not be saved'),
       findsOneWidget,
     );
+    await _linuxScreenshot(tester, 'transcript-local-failure-receipt-retained');
     expect(feedbackAttempts, callsAfterReceipt);
     expect(tester.widget<AppButton>(proceed).onPressed, isNotNull);
   });
@@ -815,4 +817,18 @@ final class _TestInstalledAccount extends InstalledAccount {
 
   @override
   String? get localOwnerId => _session.verifiedUserUuidId;
+}
+
+Future<void> _linuxScreenshot(WidgetTester tester, String name) async {
+  final directory = Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'];
+  if (!Platform.isLinux || directory == null) return;
+  await tester.runAsync(() async {
+    Directory(directory).createSync(recursive: true);
+    final result = await Process.run('import', [
+      '-window',
+      'root',
+      '$directory/$name.png',
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+  });
 }
