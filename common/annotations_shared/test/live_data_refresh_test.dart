@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'package:annotations_shared/presentation/frontend/components/reports_embed_card.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/gestures.dart';
 
 import 'package:annotations_shared/core/local_store_settings.dart';
 import 'package:annotations_shared/dal/remote/reports_api_adapter.dart';
@@ -198,6 +201,193 @@ Future<void> _settle(WidgetTester tester) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'page zoom preserves report logical viewport, requests and document',
+    (tester) async {
+      final live = await _open(tester, items: [_report]);
+      final body = find.byType(ReportsEmbedCard);
+      final before = jsonEncode(live.paper.document.toJson());
+      for (final z in [0.5, 1.0, 2.0, 1.0]) {
+        live.paper.zoomTo(z, focal: Offset.zero);
+        await tester.pump();
+        final box = tester.renderObject<RenderBox>(body);
+        expect(box.size, const Size(480, 320));
+        final screen = MatrixUtils.transformRect(
+          box.getTransformTo(null),
+          Offset.zero & box.size,
+        );
+        expect(screen.width, closeTo(480 * z, .01));
+        expect(screen.height, closeTo(320 * z, .01));
+        expect(live.reports, 1);
+        expect(jsonEncode(live.paper.document.toJson()), before);
+      }
+      live.paper.zoomTo(999);
+      await tester.pump();
+      expect(live.paper.view.value!.zoom, live.paper.settings.maxZoom);
+      live.paper.zoomTo(.001);
+      await tester.pump();
+      expect(live.paper.view.value!.zoom, live.paper.settings.minZoom);
+    },
+  );
+  testWidgets('touch pinch over report belongs to the canvas', (tester) async {
+    final live = await _open(tester, items: [_report]);
+    live.paper.zoomTo(1, focal: Offset.zero);
+    await tester.pump();
+    final box = tester.renderObject<RenderBox>(find.byType(ReportsEmbedCard));
+    final center = box.localToGlobal(const Offset(240, 200));
+    final a = await tester.createGesture(
+      pointer: 71,
+      kind: PointerDeviceKind.touch,
+    );
+    final b = await tester.createGesture(
+      pointer: 72,
+      kind: PointerDeviceKind.touch,
+    );
+    await a.down(center - const Offset(35, 0));
+    await b.down(center + const Offset(35, 0));
+    await tester.pump();
+    await a.moveTo(center - const Offset(80, 0));
+    await b.moveTo(center + const Offset(80, 0));
+    await tester.pump();
+    await a.up();
+    await b.up();
+    await tester.pump();
+    expect(live.paper.view.value!.zoom, greaterThan(1.1));
+    expect(box.size, const Size(480, 320));
+  });
+  testWidgets(
+    'expanded report has accessible bounded manual content scale independent of canvas pinch',
+    (tester) async {
+      final live = await _open(tester, items: [_report]);
+      final document = jsonEncode(live.paper.document.toJson());
+      await tester.tap(find.byKey(const Key('reports-magnify')));
+      await tester.pumpAndSettle();
+      final plus = find.byKey(const Key('report-content-plus'));
+      final minus = find.byKey(const Key('report-content-minus'));
+      expect(tester.widget<IconButton>(plus).tooltip, isNotEmpty);
+      for (var i = 0; i < 8; i++) {
+        await tester.tap(plus);
+        await tester.pump();
+      }
+      expect(
+        tester.widget<Text>(find.byKey(const Key('report-content-scale'))).data,
+        '300%',
+      );
+      expect(
+        tester
+            .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+            .transformationController!
+            .value
+            .entry(0, 0),
+        3,
+      );
+      expect(tester.widget<IconButton>(plus).onPressed, isNull);
+      for (var i = 0; i < 10; i++) {
+        await tester.tap(minus);
+        await tester.pump();
+      }
+      expect(
+        tester.widget<Text>(find.byKey(const Key('report-content-scale'))).data,
+        '50%',
+      );
+      expect(
+        tester
+            .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+            .transformationController!
+            .value
+            .entry(0, 0),
+        .5,
+      );
+      expect(tester.widget<IconButton>(minus).onPressed, isNull);
+      await tester.tap(find.byKey(const Key('report-content-reset')));
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('report-content-scale'))).data,
+        '100%',
+      );
+      final center = tester.getCenter(find.byType(InteractiveViewer));
+      final a = await tester.createGesture(
+            pointer: 81,
+            kind: PointerDeviceKind.touch,
+          ),
+          b = await tester.createGesture(
+            pointer: 82,
+            kind: PointerDeviceKind.touch,
+          );
+      await a.down(center - const Offset(30, 0));
+      await b.down(center + const Offset(30, 0));
+      await tester.pump();
+      await a.moveTo(center - const Offset(90, 0));
+      await b.moveTo(center + const Offset(90, 0));
+      await tester.pump();
+      await a.up();
+      await b.up();
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('report-content-scale'))).data,
+        '100%',
+      );
+      expect(
+        tester
+            .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+            .transformationController!
+            .value
+            .entry(0, 0),
+        1,
+      );
+      await tester.tap(plus);
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('report-content-scale'))).data,
+        '125%',
+      );
+      final wideViewport = tester
+          .renderObject<RenderBox>(find.byType(ReportsEmbedCard).last)
+          .size;
+      await setWindow(tester, const Size(420, 800));
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('report-content-scale'))).data,
+        '125%',
+      );
+      expect(
+        tester
+            .widget<InteractiveViewer>(find.byType(InteractiveViewer))
+            .transformationController!
+            .value
+            .entry(0, 0),
+        1.25,
+      );
+      expect(
+        tester
+            .renderObject<RenderBox>(find.byType(ReportsEmbedCard).last)
+            .size
+            .width,
+        lessThan(wideViewport.width),
+      );
+      expect(tester.getCenter(plus).dx, lessThan(420));
+      await tester.tap(plus);
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('report-content-scale'))).data,
+        '150%',
+      );
+      await tester.tap(find.byKey(const Key('report-content-reset')));
+      await tester.pump();
+      live.paper.zoomTo(2);
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('report-content-scale'))).data,
+        '100%',
+      );
+      expect(live.reports, 1);
+      expect(jsonEncode(live.paper.document.toJson()), document);
+      await tester.tap(find.byTooltip('Close').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('report-content-scale')), findsNothing);
+    },
+  );
 
   testWidgets('an edit of other content makes no live data request', (
     tester,

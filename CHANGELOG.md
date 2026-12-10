@@ -1,3 +1,9 @@
+## 2.5.0
+
+- Ask Cortex about an installed owner note through explicit temporary PDF-view/context consent and selected resources, with durable same-job retries and a private answer draft. This does not sync, publish or add the source to Cortex memory.
+- Sync a pending linked Typed representation through its one logical workspace row, preserving the Original and same cloud note identity; label Original/Typed views accurately.
+- Preserve report/task logical layout under page zoom, expose separate bounded report-content magnification, and retain pending ordinary Instant views across redacted route tracking.
+
 ## 2.4.2
 
 - Compact the spreadsheet toolbar, expose the full selected value, preserve selected text formatting and make every color swatch visible in dark mode.

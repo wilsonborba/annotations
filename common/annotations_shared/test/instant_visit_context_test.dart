@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:annotations_shared/core/tracking.dart';
 import 'package:annotations_shared/domain/services/instant_visit_context.dart';
 import 'package:annotations_shared/domain/services/instant_trail_transport.dart';
 import 'package:screen_trail/screen_trail.dart';
@@ -17,6 +18,35 @@ Map<String, dynamic> batch(
   String session = 'existing-session',
 }) => {'session_id': session, 'events': events};
 void main() {
+  test(
+    'actual tracker observer template cannot cancel a pending concrete room view',
+    () async {
+      var linked = false;
+      final transport = createTrailTransport(
+        client: MockClient((r) async {
+          linked =
+              r.headers['x-instant-entries']?.contains(
+                'opaque-current-generation',
+              ) ==
+              true;
+          expect(r.body, isNot(contains('ordinary-capability')));
+          return http.Response('{}', 202);
+        }),
+      );
+      final tracker = createTracker(transport: transport, autoFlush: false);
+      tracker.view('/v1/instant/ordinary-capability');
+      tracker.view('/v1/instant/:code');
+      instantVisitContext.loaded(
+        'ordinary-capability',
+        'opaque-current-generation',
+      );
+      await tracker.flush();
+      expect(linked, isTrue);
+      tracker.dispose();
+      transport.close();
+    },
+  );
+
   test(
     'successful room load privately links only the existing exact view sequence',
     () async {

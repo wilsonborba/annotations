@@ -49,7 +49,7 @@ final class HistoryNotice {
   final int back, forward;
 }
 
-typedef TaskCardDryHeightAtScreenWidth = double? Function(double screenWidth);
+typedef TaskCardDryHeightAtPageWidth = double? Function(double pageWidth);
 
 /// Whether [a] and [b] share grid cells, as the editor rules compare
 /// collision units: each rectangle widened outward to whole cells, and
@@ -68,19 +68,19 @@ typedef TaskCardMeasurementChanged =
       Object owner,
       double width,
       double? height,
-      TaskCardDryHeightAtScreenWidth? dryHeightAtScreenWidth,
+      TaskCardDryHeightAtPageWidth? dryHeightAtPageWidth,
     );
 
 final class _TaskCardWidthMeasurement {
   const _TaskCardWidthMeasurement({
     required this.owner,
     required this.width,
-    required this.dryHeightAtScreenWidth,
+    required this.dryHeightAtPageWidth,
   });
 
   final Object owner;
   final double width;
-  final TaskCardDryHeightAtScreenWidth dryHeightAtScreenWidth;
+  final TaskCardDryHeightAtPageWidth dryHeightAtPageWidth;
 }
 
 /// What the viewport shows: [scroll] is the page point at the top left of
@@ -305,9 +305,9 @@ class PaperHandler extends ChangeNotifier {
     Object owner,
     double width,
     double? height,
-    TaskCardDryHeightAtScreenWidth? dryHeightAtScreenWidth,
+    TaskCardDryHeightAtPageWidth? dryHeightAtPageWidth,
   ) {
-    if (height == null || dryHeightAtScreenWidth == null) {
+    if (height == null || dryHeightAtPageWidth == null) {
       _unregisterTaskCardMeasurement(id, owner);
       return;
     }
@@ -329,7 +329,7 @@ class PaperHandler extends ChangeNotifier {
     _taskCardWidthMeasurements[id] = _TaskCardWidthMeasurement(
       owner: owner,
       width: width,
-      dryHeightAtScreenWidth: dryHeightAtScreenWidth,
+      dryHeightAtPageWidth: dryHeightAtPageWidth,
     );
     if (changed) _notifyTaskCardMeasurementChanged();
   }
@@ -380,11 +380,11 @@ class PaperHandler extends ChangeNotifier {
       return null;
     }
     try {
-      final screenHeight = measurement.dryHeightAtScreenWidth(pageWidth * zoom);
-      if (screenHeight == null || !screenHeight.isFinite || screenHeight <= 0) {
+      final pageHeight = measurement.dryHeightAtPageWidth(pageWidth);
+      if (pageHeight == null || !pageHeight.isFinite || pageHeight <= 0) {
         return null;
       }
-      final height = screenHeight / zoom;
+      final height = pageHeight;
       return height.isFinite && height > 0 ? height : null;
     } on FlutterError {
       return null;
