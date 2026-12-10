@@ -1,3 +1,7 @@
+## 2.3.1 — 2026-12-10
+
+- Keep local recognition output on the registered Typed-v1 contract independently of an Original-v2 table note used as input. Registration retains the actual Original version; existing v1 inputs and durable result retry remain compatible. Validate both input versions and structured Typed output.
+
 ## 2.3.0 — 2026-12-10
 
 - Linux adds a normal-menu standalone spreadsheet, cell/row/column selection and types, insert/delete operations, CSV/Excel import, and cell/row/column bold, italic and text color. Reopen preserves styles and percentage/date semantics; saved tables can feed chart creation. Keep the quick chart popup and its explicit full editor, chart preview/insert, and Android file-based flow.
