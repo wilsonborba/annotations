@@ -139,6 +139,32 @@ class DrawToolButton extends StatelessWidget {
           }
         },
       );
+      if (tool.pen != null || tool == DrawTool.shapes) {
+        final style = active && draw.editsSelection
+            ? draw.style
+            : draw.tools.styleOf(tool);
+        return Stack(
+          children: [
+            button,
+            Positioned(
+              right: 5,
+              bottom: 3,
+              child: IgnorePointer(
+                child: Container(
+                  key: Key('draw-tool-color-${tool.name}'),
+                  width: 12,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: inkColor(style.color),
+                    borderRadius: BorderRadius.circular(2),
+                    border: Border.all(color: context.colors.border),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      }
       if (!danger) return button;
       return KeyedSubtree(key: const Key('eraser-danger-state'), child: button);
     },
