@@ -1,3 +1,10 @@
+## 2.2.25
+
+- Chart creation keeps the quick popup. Linux adds an explicit full editor with editable source cells, numbered rows, lettered columns, column types, scrolling and keyboard navigation. Draft percentages and dates retain their editing semantics when reopened (#78, #91).
+- Android and Linux can import CSV/Excel directly in chart creation. Android keeps the quick flow and has no manual grid controls (#93).
+- Preview the saved chart before inserting it; a failed preview retries the original chart without creating another one. Thirteen immutable Reports templates cover fundamental bar, line, area, pie, doughnut, scatter, histogram and combination charts (#92).
+- The Reports engine now applies the chosen chart template and recovers valid pre-upgrade chart bindings. Persisted note v1 stays unchanged. Standalone formatted tables, row/cell formatting and advanced chart controls remain separate work.
+
 ## 2.2.24
 
 - Focus fills the screen with the canvas and groups Exit Focus and Lock on the left. Lock keeps the current writing configuration and blocks navigation, including keyboard and system back. Editing toolbar and corner controls are included by default, with an input settings option (#97, #98).
