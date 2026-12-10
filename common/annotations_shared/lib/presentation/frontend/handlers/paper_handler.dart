@@ -212,6 +212,7 @@ class PaperHandler extends ChangeNotifier {
     _lockEditingControls = value;
     notifyListeners();
   }
+
   bool get controlsLocked => locked && lockEditingControls;
   bool _locked = false;
   set locked(bool value) {
@@ -293,6 +294,8 @@ class PaperHandler extends ChangeNotifier {
   final _taskCardWidthMeasurements = <String, _TaskCardWidthMeasurement>{};
   bool _taskCardMeasurementNotificationPending = false;
   bool _disposed = false;
+  bool get isDisposed => _disposed;
+  final lifetimeRevision = ValueNotifier<int>(0);
 
   /// Records the natural, current layout of an owner task card in page units.
   /// Task details stay remote; only transient geometry is retained here so
@@ -602,6 +605,52 @@ class PaperHandler extends ChangeNotifier {
     ).accepted;
   }
 
+  /// Persist one standalone table; repeated local-save retries replace its stable ID.
+  Future<void> saveStandaloneTable(Map<String, Object?> proposed) async {
+    if (_disposed ||
+        !editingEnabled ||
+        session is! NotesEditor ||
+        document is! OriginalDocument) {
+      throw const FormatException('tableScopeExpired');
+    }
+    final paper = document as OriginalDocument;
+    final id = proposed['id'];
+    final existing = paper.itemsJson
+        .where((item) => item['id'] == id)
+        .firstOrNull;
+    final bottom = layout?.boundsOf(layout!.units)?.bottom ?? 0;
+    final item = <String, Object?>{
+      ...proposed,
+      'x': existing?['x'] ?? 0,
+      'y': existing?['y'] ?? EditorGrid.ceil(bottom + 24),
+      'width':
+          existing?['width'] ??
+          EditorGrid.floor(math.min(800, paper.page.width)),
+      'height': EditorGrid.ceil((proposed['height'] as num)),
+    };
+    final decision = apply(HistoryCommand(CommandKind.paste), (rules, current) {
+      final upgraded = current.schema.version == 2
+          ? current
+          : NoteDocument.fromJson(
+              current.toJson(),
+              schema: DocumentSchema('note-original', 2),
+            );
+      return rules.check(
+        upgraded,
+        existing == null
+            ? {'op': 'add', 'item': item}
+            : {'op': 'replace', 'item': item},
+      );
+    });
+    if (!decision.accepted) {
+      throw const FormatException('tablePlacementRejected');
+    }
+    await autosave.flush();
+    if (_disposed || autosave.state.value != SaveState.saved) {
+      throw const FormatException('tableSaveFailed');
+    }
+  }
+
   String? _editingText;
 
   /// The text item open in the live editor. The content layer leaves it
@@ -850,6 +899,8 @@ class PaperHandler extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    lifetimeRevision.value++;
+    lifetimeRevision.dispose();
     _taskCardWidthMeasurements.clear();
     _measuredTaskCardHeights.clear();
     view.dispose();

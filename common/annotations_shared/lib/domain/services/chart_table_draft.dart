@@ -37,11 +37,236 @@ final class ChartTableDraft {
             ),
       );
     }
+    for (var r = 0; r < cells.length; r++) {
+      for (var c = 0; c < headers.length; c++) {
+        final stored = source?.editorCellTypes;
+        if (stored != null) {
+          final type = ChartColumnType.values
+              .where((t) => t.name == stored[r][c])
+              .firstOrNull;
+          if (type != null && type != types[c]) cellTypes['$r:$c'] = type;
+        }
+        final style = source?.editorStyles;
+        if (style != null && style[r][c].isNotEmpty) {
+          styles['$r:$c'] = Map.from(style[r][c]);
+        }
+      }
+    }
   }
+  factory ChartTableDraft.fromItem(Map<String, Object?> item) {
+    final columns = (item['columns'] as List).cast<Map>();
+    final rows = (item['rows'] as List).cast<Map>();
+    final source = ReportsChartSourceTable(
+      fileId: '${item['id']}',
+      name: 'Table',
+      columns: [
+        for (final column in columns)
+          ReportsChartSourceColumn(
+            name: '${column['name']}',
+            type: column['type'] == 'number' || column['type'] == 'percentage'
+                ? 'float'
+                : 'string',
+            editorType: '${column['type']}',
+          ),
+      ],
+      rows: const [],
+      editorCells: [
+        for (final row in rows)
+          [
+            for (final cell in (row['cells'] as List).cast<Map>())
+              ((cell['spans'] as List).cast<Map>())
+                  .map((span) => '${span['text']}')
+                  .join(),
+          ],
+      ],
+      editorCellTypes: [
+        for (final row in rows)
+          [
+            for (final cell in (row['cells'] as List).cast<Map>())
+              '${cell['type']}',
+          ],
+      ],
+      editorStyles: [
+        for (final row in rows)
+          [
+            for (final cell in (row['cells'] as List).cast<Map>())
+              {
+                for (final entry
+                    in ((cell['spans'] as List).first as Map).entries)
+                  if (entry.key != 'text') '${entry.key}': entry.value,
+              },
+          ],
+      ],
+    );
+    return ChartTableDraft(source: source);
+  }
+
   late final String sourceId;
   final headers = <String>[];
   final types = <ChartColumnType>[];
   final cells = <List<String>>[];
+
+  final cellTypes = <String, ChartColumnType>{};
+  final styles = <String, Map<String, Object?>>{};
+
+  ChartColumnType typeAt(int row, int column) =>
+      cellTypes['$row:$column'] ?? types[column];
+  Map<String, Object?> styleAt(int row, int column) =>
+      styles['$row:$column'] ?? const {};
+  void setType(Iterable<(int, int)> selected, ChartColumnType type) {
+    for (final (r, c) in selected) {
+      cellTypes['$r:$c'] = type;
+    }
+  }
+
+  void format(Iterable<(int, int)> selected, String property, Object? value) {
+    for (final (r, c) in selected) {
+      final style = styles.putIfAbsent('$r:$c', () => {});
+      if (value == null || value == false) {
+        style.remove(property);
+      } else {
+        style[property] = value;
+      }
+    }
+  }
+
+  void _remapCells(int Function(int) row, int Function(int) column) {
+    final nextTypes = <String, ChartColumnType>{},
+        nextStyles = <String, Map<String, Object?>>{};
+    String? key(String value) {
+      final coordinates = value.split(':').map(int.parse).toList();
+      final r = row(coordinates[0]), c = column(coordinates[1]);
+      return r < 0 || c < 0 ? null : '$r:$c';
+    }
+
+    for (final entry in cellTypes.entries) {
+      final k = key(entry.key);
+      if (k != null) nextTypes[k] = entry.value;
+    }
+    for (final entry in styles.entries) {
+      final k = key(entry.key);
+      if (k != null) nextStyles[k] = entry.value;
+    }
+    cellTypes
+      ..clear()
+      ..addAll(nextTypes);
+    styles
+      ..clear()
+      ..addAll(nextStyles);
+  }
+
+  void insertRow(int at) {
+    if (cells.length >= 1000) throw const FormatException('At most 1000 rows.');
+    _remapCells((r) => r >= at ? r + 1 : r, (c) => c);
+    cells.insert(at, List.filled(headers.length, '', growable: true));
+  }
+
+  void deleteRow(int at) {
+    if (cells.length == 1) {
+      throw const FormatException('Keep at least one row.');
+    }
+    cells.removeAt(at);
+    _remapCells(
+      (r) => r == at
+          ? -1
+          : r > at
+          ? r - 1
+          : r,
+      (c) => c,
+    );
+  }
+
+  void insertColumn(int at) {
+    addColumn();
+    final name = headers.removeLast(), type = types.removeLast();
+    for (final row in cells) {
+      row.removeLast();
+      row.insert(at, '');
+    }
+    headers.insert(at, name);
+    types.insert(at, type);
+    _remapCells((r) => r, (c) => c >= at ? c + 1 : c);
+  }
+
+  void deleteColumn(int at) {
+    if (headers.length == 1) {
+      throw const FormatException('Keep at least one column.');
+    }
+    headers.removeAt(at);
+    types.removeAt(at);
+    for (final row in cells) {
+      row.removeAt(at);
+    }
+    _remapCells(
+      (r) => r,
+      (c) => c == at
+          ? -1
+          : c > at
+          ? c - 1
+          : c,
+    );
+  }
+
+  Map<String, Object?> toItem({
+    required String id,
+    double x = 0,
+    double y = 0,
+    double width = 800,
+  }) => {
+    'id': id,
+    'kind': 'table',
+    'x': x,
+    'y': y,
+    'width': width,
+    'height': 36.0 * (cells.length + 1),
+    'header': true,
+    'columns': [
+      for (var c = 0; c < headers.length; c++)
+        {'name': headers[c], 'type': types[c].name},
+    ],
+    'rows': [
+      for (var r = 0; r < cells.length; r++)
+        {
+          'cells': [
+            for (var c = 0; c < headers.length; c++)
+              {
+                'type': typeAt(r, c).name,
+                'spans': [
+                  {'text': cells[r][c], ...styleAt(r, c)},
+                ],
+              },
+          ],
+        },
+    ],
+  };
+
+  ReportsChartSourceTable selectedTable(
+    String name,
+    int top,
+    int left,
+    int bottom,
+    int right,
+  ) {
+    final selected = ChartTableDraft();
+    selected.headers
+      ..clear()
+      ..addAll(headers.sublist(left, right + 1));
+    selected.types
+      ..clear()
+      ..addAll(types.sublist(left, right + 1));
+    selected.cells
+      ..clear()
+      ..addAll([
+        for (var r = top; r <= bottom; r++) cells[r].sublist(left, right + 1),
+      ]);
+    for (var r = top; r <= bottom; r++) {
+      for (var c = left; c <= right; c++) {
+        selected.cellTypes['${r - top}:${c - left}'] = typeAt(r, c);
+        selected.styles['${r - top}:${c - left}'] = Map.from(styleAt(r, c));
+      }
+    }
+    return selected.toTable(name);
+  }
 
   void addRow() {
     if (cells.length >= 1000) throw const FormatException('At most 1000 rows.');
@@ -73,12 +298,71 @@ final class ChartTableDraft {
     return result;
   }
 
+  ChartColumnType _chartColumnType(int column) {
+    final present = <ChartColumnType>{
+      for (var r = 0; r < cells.length; r++)
+        if (cells[r][column].trim().isNotEmpty) typeAt(r, column),
+    };
+    if (present.isEmpty) return types[column];
+    if (present.every(
+      (t) => t == ChartColumnType.number || t == ChartColumnType.percentage,
+    )) {
+      return present.length == 1 ? present.single : ChartColumnType.number;
+    }
+    if (present.every(
+      (t) => t == ChartColumnType.text || t == ChartColumnType.date,
+    )) {
+      return present.length == 1 ? present.single : ChartColumnType.text;
+    }
+    throw FormatException(
+      'Column ${columnLabel(column)} mixes text and numeric types. Select a consistent chart range.',
+    );
+  }
+
+  /// Reopen a note table as a chart source without dropping mixed cell types.
+  /// An incompatible whole-table schema stays editable until a consistent
+  /// chart range is selected; raw text is never mislabeled numeric.
+  ReportsChartSourceTable editableSource(String name) {
+    try {
+      return toTable(name);
+    } on FormatException {
+      return ReportsChartSourceTable(
+        fileId: sourceId,
+        name: name,
+        columns: [
+          for (var c = 0; c < headers.length; c++)
+            ReportsChartSourceColumn(
+              name: headers[c],
+              type: 'string',
+              editorType: types[c].name,
+            ),
+        ],
+        rows: [
+          for (final row in cells)
+            {for (var c = 0; c < headers.length; c++) headers[c]: row[c]},
+        ],
+        editorCells: [for (final row in cells) List.of(row)],
+        editorCellTypes: [
+          for (var r = 0; r < cells.length; r++)
+            [for (var c = 0; c < headers.length; c++) typeAt(r, c).name],
+        ],
+        editorStyles: [
+          for (var r = 0; r < cells.length; r++)
+            [for (var c = 0; c < headers.length; c++) Map.from(styleAt(r, c))],
+        ],
+      );
+    }
+  }
+
   ReportsChartSourceTable toTable(String name) {
     final names = headers.map((value) => value.trim()).toList();
     if (names.any((value) => value.isEmpty) ||
         names.toSet().length != names.length) {
       throw const FormatException('Column names must be nonempty and unique.');
     }
+    final columnTypes = [
+      for (var c = 0; c < names.length; c++) _chartColumnType(c),
+    ];
     final rows = <Map<String, Object?>>[];
     for (var r = 0; r < cells.length; r++) {
       if (cells[r].every((value) => value.trim().isEmpty)) continue;
@@ -87,7 +371,7 @@ final class ChartTableDraft {
         final value = cells[r][c].trim();
         Object? parsed = value.isEmpty ? null : value;
         if (value.isNotEmpty) {
-          switch (types[c]) {
+          switch (typeAt(r, c)) {
             case ChartColumnType.text:
               break;
             case ChartColumnType.number:
@@ -100,7 +384,7 @@ final class ChartTableDraft {
                   'Cell ${columnLabel(c)}${r + 1} needs a finite number.',
                 );
               }
-              parsed = types[c] == ChartColumnType.percentage
+              parsed = typeAt(r, c) == ChartColumnType.percentage
                   ? number / 100
                   : number;
             case ChartColumnType.date:
@@ -124,8 +408,8 @@ final class ChartTableDraft {
     // The existing Reports owner endpoint infers schema from the first row.
     // Do not advertise a numeric mapping that that endpoint would reject.
     for (var c = 0; c < names.length; c++) {
-      if ((types[c] == ChartColumnType.number ||
-              types[c] == ChartColumnType.percentage) &&
+      if ((columnTypes[c] == ChartColumnType.number ||
+              columnTypes[c] == ChartColumnType.percentage) &&
           rows.first[names[c]] == null) {
         throw FormatException(
           'The first data row needs a number in ${columnLabel(c)}.',
@@ -136,10 +420,10 @@ final class ChartTableDraft {
       for (var c = 0; c < names.length; c++)
         ReportsChartSourceColumn(
           name: names[c],
-          editorType: types[c].name,
+          editorType: columnTypes[c].name,
           type:
-              types[c] == ChartColumnType.number ||
-                  types[c] == ChartColumnType.percentage
+              columnTypes[c] == ChartColumnType.number ||
+                  columnTypes[c] == ChartColumnType.percentage
               ? 'float'
               : 'string',
         ),
@@ -151,6 +435,17 @@ final class ChartTableDraft {
       name: name.trim().isEmpty ? 'New table' : name.trim(),
       columns: columns,
       rows: rows,
+      editorCellTypes: [
+        for (var r = 0; r < cells.length; r++)
+          [for (var c = 0; c < headers.length; c++) typeAt(r, c).name],
+      ],
+      editorStyles: [
+        for (var r = 0; r < cells.length; r++)
+          [
+            for (var c = 0; c < headers.length; c++)
+              Map<String, Object?>.from(styleAt(r, c)),
+          ],
+      ],
       editorCells: List.unmodifiable(
         cells.map((row) => List<String>.unmodifiable(row)),
       ),
