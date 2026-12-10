@@ -262,6 +262,17 @@ void main() {
   testWidgets('failed correction stays visible and retries the same event', (
     tester,
   ) async {
+    final bridgePath =
+        Platform.environment['ANNOTATIONS_PUBLIC_REVIEW_FIXTURE'];
+    final bridge = bridgePath == null
+        ? null
+        : Map<String, dynamic>.from(
+            jsonDecode(File(bridgePath).readAsStringSync()) as Map,
+          );
+    final publicResponses = <Map<String, Object?>>[];
+    final runId = bridge?['run'] as String? ?? 'run-feedback-retry';
+    final publicClient = bridge == null ? null : http.Client();
+    addTearDown(() => publicClient?.close());
     final directory = Directory.systemTemp.createTempSync(
       'annotations_transcription_feedback_retry_',
     );
@@ -273,7 +284,7 @@ void main() {
         'width': 1000,
         'background': {'kind': 'blank'},
       },
-      'items': [handwriting(4), handwriting(5)],
+      'items': bridge?['document']['items'] ?? [handwriting(4), handwriting(5)],
     }, schema: DocumentSchema(DocumentFamily.original.schemaName, 1));
     final note = LocalNote(
       id: 'note-feedback-retry',
@@ -285,6 +296,7 @@ void main() {
       updatedAt: DateTime.utc(2026),
       syncState: LocalSyncState.local,
       accountId: 'owner-a',
+      serverOriginalRevisionId: bridge?['source_revision'] as String?,
     );
     final store = _ReadOnlyStore(note)..failSaves = false;
     final drafts = TranscriptionDraftService(
@@ -293,18 +305,21 @@ void main() {
     drafts.saveDraft(
       noteId: note.id,
       accountId: 'owner-a',
-      runId: 'run-feedback-retry',
+      runId: runId,
       downloadId: 'download-1',
-      modelVersion: 'model-v1',
+      modelVersion: bridge?['model'] as String? ?? 'model-v1',
       platform: 'linux',
       language: 'en',
       schemaVersion: 1,
       selectedSourceItemIds: const ['s4', 's5'],
       selectedInkDocument: original.toJson(),
       sourceRevision: note.revision,
-      sourceHash: sha256
-          .convert(utf8.encode(jsonEncode(original.toJson())))
-          .toString(),
+      sourceRevisionId: bridge?['source_revision'] as String?,
+      sourceHash: bridge != null
+          ? null
+          : sha256
+                .convert(utf8.encode(jsonEncode(original.toJson())))
+                .toString(),
       passages: [
         TranscriptionPassage(
           partId: 's4',
@@ -329,18 +344,43 @@ void main() {
     final eventIds = <String>[];
     var feedbackAttempts = 0;
     final client = MockClient((request) async {
-      if (request.url.path !=
-          '/me/transcriptions/run-feedback-retry/feedback') {
+      if (request.url.path != '/me/transcriptions/$runId/feedback') {
         return http.Response('unexpected route', 404);
       }
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       final event = (body['events'] as List).single as Map<String, dynamic>;
       eventIds.add(event['event_id'] as String);
       feedbackAttempts++;
+      if (bridge != null) {
+        final response = await publicClient!.post(
+          Uri.parse(
+            'https://api.asodya.com/apps/annotations/v1${request.url.path}',
+          ),
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': bridge['cookie'] as String,
+            'X-CSRF-Token': bridge['csrf'] as String,
+            'Origin': 'https://annotations.asodya.com',
+            'User-Agent': 'Mozilla/5.0 AsodyaLinuxReviewAcceptance/1.0',
+          },
+          body: request.body,
+        );
+        expect(
+          response.statusCode,
+          anyOf(200, 201),
+          reason:
+              'Public feedback status ${response.statusCode}: ${response.body}',
+        );
+        publicResponses.add({'status': response.statusCode, 'event': event});
+        // The server committed; deliberately lose its first receipt at the UI boundary.
+        if (feedbackAttempts == 1)
+          return http.Response('receipt lost after commit', 503);
+        return response;
+      }
       if (feedbackAttempts == 1) return http.Response('offline', 503);
       return http.Response(
         jsonEncode({
-          'run_id': 'run-feedback-retry',
+          'run_id': runId,
           'events': [
             {'event_id': event['event_id']},
           ],
@@ -503,6 +543,14 @@ void main() {
       }
     }
     expect(find.byKey(const Key('transcription-submitted')), findsOneWidget);
+    expect(
+      drafts
+          .reopenDraft(note.id, accountId: 'owner-a')!
+          .passages
+          .singleWhere((p) => p.partId == 's5')
+          .text,
+      'unsaved second passage edit',
+    );
     final callsAfterReceipt = feedbackAttempts;
     store.failSaves = true;
     store.saveGate = Completer<void>();
@@ -526,6 +574,24 @@ void main() {
     await _linuxScreenshot(tester, 'transcript-local-failure-receipt-retained');
     expect(feedbackAttempts, callsAfterReceipt);
     expect(tester.widget<AppButton>(proceed).onPressed, isNotNull);
+    if (bridge != null) {
+      final output = Directory(
+        Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR']!,
+      );
+      File(
+        '${output.path}/public-native-review-evidence.json',
+      ).writeAsStringSync(
+        jsonEncode({
+          'run': runId,
+          'source_revision': bridge['source_revision'],
+          'model': bridge['model'],
+          'public_responses': publicResponses,
+          'typed_save_failure_preserves_receipt': true,
+          'fixture':
+              'synthetic result; actual Linux GTK review and authenticated public feedback; no training approval',
+        }),
+      );
+    }
   });
 
   testWidgets('the editor opens review for its selected Original unit', (
@@ -824,9 +890,11 @@ Future<void> _linuxScreenshot(WidgetTester tester, String name) async {
   if (!Platform.isLinux || directory == null) return;
   await tester.runAsync(() async {
     Directory(directory).createSync(recursive: true);
+    final focused = await Process.run('xdotool', ['getwindowfocus']);
+    final window = '${focused.stdout}'.trim();
     final result = await Process.run('import', [
       '-window',
-      'root',
+      RegExp(r'^\d+$').hasMatch(window) ? window : 'root',
       '$directory/$name.png',
     ]);
     expect(result.exitCode, 0, reason: '${result.stderr}');
