@@ -33,7 +33,7 @@ const expectedMatrix = <Feature, String>{
   Feature.transcriptionDrafts: 'arr',
   Feature.modelDownload: 'axx',
   Feature.trainingFeedback: 'axx',
-  Feature.cortexProcessing: 'arr',
+  Feature.cortexProcessing: 'aar',
   Feature.reportsCreateUpdate: 'aar',
   Feature.reportsSnapshotDisplay: 'aaa',
   Feature.reportsExportProtection: 'aaa',
