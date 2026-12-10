@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../../../../dal/remote/api_adapter.dart';
 import '../../../../domain/services/instant_session_api.dart';
@@ -139,7 +140,7 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
     }
   }
 
-  String _time(dynamic value) {
+  String _time(BuildContext context, dynamic value) {
     final date = DateTime.tryParse('$value')?.toLocal();
     if (date == null) return '—';
     final local = MaterialLocalizations.of(context);
@@ -148,6 +149,22 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
 
   @override
   Widget build(BuildContext context) {
+    // Shell language is independent of MaterialApp's default. Scope the stock
+    // delegates to this dialog, preserving the rest of the application's locale.
+    final locale = switch (AppScope.of(context).preferences.locale) {
+      'pt-BR' => const Locale('pt', 'BR'),
+      'th' => const Locale('th'),
+      _ => const Locale('en'),
+    };
+    return Localizations.override(
+      context: context,
+      locale: locale,
+      delegates: GlobalMaterialLocalizations.delegates,
+      child: Builder(builder: _buildDialog),
+    );
+  }
+
+  Widget _buildDialog(BuildContext context) {
     final scope = AppScope.of(context);
     return ListenableBuilder(
       listenable: Listenable.merge([scope.account, scope.installed]),
@@ -323,12 +340,16 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
                                                 ),
                                                 DataCell(
                                                   Text(
-                                                    _time(row['entered_at']),
+                                                    _time(
+                                                      context,
+                                                      row['entered_at'],
+                                                    ),
                                                   ),
                                                 ),
                                                 DataCell(
                                                   Text(
                                                     _time(
+                                                      context,
                                                       row['last_observed_at'],
                                                     ),
                                                   ),
