@@ -1189,9 +1189,9 @@ const strings = <String, List<String>>{
     'ไม่สามารถแก้ไขโน้ตนี้ได้แล้ว',
   ],
   'tablePlacementRejected': [
-    'The expanded table would overlap another block. Keep editing, or place this table below existing content. Your draft is retained.',
-    'A tabela ampliada sobreporia outro bloco. Continue editando ou mova esta tabela abaixo do conteúdo existente. Seu rascunho foi mantido.',
-    'ตารางไม่พอดีกับพื้นที่นี้ ย้ายบล็อกใกล้เคียงแล้วลองอีกครั้ง ร่างของคุณยังอยู่',
+    'This table overlaps another block. Move it below or keep editing; your draft is kept.',
+    'Esta tabela sobrepõe outro bloco. Mova abaixo ou continue editando; seu rascunho está salvo.',
+    'ตารางทับบล็อกอื่น ย้ายลงด้านล่างหรือแก้ไขต่อ ร่างของคุณยังอยู่',
   ],
   'tableInvalidNumber': [
     'Cell {cell} needs a valid number for its selected type. Change the value or data type.',
