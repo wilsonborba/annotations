@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'package:file_selector/file_selector.dart' as fs;
+import '../../../domain/services/reports_xlsx_data.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +10,8 @@ import '../../../domain/services/reports_chart_data.dart';
 import '../../../domain/services/reports_embed_source.dart';
 import '../../../dal/remote/api_adapter.dart';
 import 'scope.dart';
+import 'chart_table_page.dart';
+import 'reports_embed_card.dart';
 
 typedef NoteReportsChartCreator =
     Future<ReportsEmbedReference> Function({
@@ -24,23 +28,30 @@ Future<ReportsEmbedReference?> showReportsCreateDialog(
   bool Function()? isOwnerScopeCurrent,
   ValueListenable<int>? ownerScopeRevision,
   int? expectedOwnerScopeRevision,
+  Future<ReportsEmbedData> Function(ReportsEmbedReference)? preview,
+  bool? allowTableEditing,
+  Future<List<ReportsChartSourceTable>> Function()? importTables,
 }) {
   if (isOwnerScopeCurrent?.call() == false) {
     return Future.value(null);
   }
   final supported = templates.where(_supportsSingleColumnSlots).toList();
-  return showDialog<ReportsEmbedReference>(
-    context: context,
-    builder: (dialogContext) => _ReportsCreateDialog(
-      projectName: projectName,
-      templates: supported,
-      tables: tables,
-      create: create,
-      isOwnerScopeCurrent: isOwnerScopeCurrent,
-      ownerScopeRevision: ownerScopeRevision,
-      expectedOwnerScopeRevision: expectedOwnerScopeRevision,
-    ),
+  final editTables =
+      allowTableEditing ??
+      (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux);
+  Widget editor(BuildContext dialogContext) => _ReportsCreateDialog(
+    projectName: projectName,
+    templates: supported,
+    tables: tables,
+    create: create,
+    preview: preview,
+    isOwnerScopeCurrent: isOwnerScopeCurrent,
+    ownerScopeRevision: ownerScopeRevision,
+    expectedOwnerScopeRevision: expectedOwnerScopeRevision,
+    allowTableEditing: editTables,
+    importTables: importTables,
   );
+  return showDialog<ReportsEmbedReference>(context: context, builder: editor);
 }
 
 bool _supportsSingleColumnSlots(ReportsTemplateChoice template) {
@@ -58,18 +69,24 @@ class _ReportsCreateDialog extends StatefulWidget {
     required this.templates,
     required this.tables,
     required this.create,
+    required this.preview,
     required this.isOwnerScopeCurrent,
     required this.ownerScopeRevision,
     required this.expectedOwnerScopeRevision,
+    required this.allowTableEditing,
+    required this.importTables,
   });
 
   final String projectName;
   final List<ReportsTemplateChoice> templates;
   final List<ReportsChartSourceTable> tables;
   final NoteReportsChartCreator create;
+  final Future<ReportsEmbedData> Function(ReportsEmbedReference)? preview;
   final bool Function()? isOwnerScopeCurrent;
   final ValueListenable<int>? ownerScopeRevision;
   final int? expectedOwnerScopeRevision;
+  final bool allowTableEditing;
+  final Future<List<ReportsChartSourceTable>> Function()? importTables;
 
   @override
   State<_ReportsCreateDialog> createState() => _ReportsCreateDialogState();
@@ -85,7 +102,86 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
   String? _tableId;
   String? _error;
   bool _saving = false;
+  ReportsEmbedReference? _createdReference;
+  ReportsEmbedData? _preview;
   bool _operationConflict = false;
+  late final List<ReportsChartSourceTable> _tables = [...widget.tables];
+  bool _scopeExpired = false;
+  bool _fullScreen = false;
+  ModalRoute<dynamic>? _ownedRoute;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _ownedRoute ??= ModalRoute.of(context);
+  }
+
+  bool _importing = false;
+  Future<void> _importTable() async {
+    if (!_editingEnabled || !_scopeCurrent || _importing) return;
+    setState(() {
+      _importing = true;
+      _error = null;
+    });
+    try {
+      final List<ReportsChartSourceTable> imported;
+      if (widget.importTables != null) {
+        imported = await widget.importTables!();
+      } else {
+        final file = await fs.openFile(
+          acceptedTypeGroups: const [
+            fs.XTypeGroup(label: 'CSV / Excel', extensions: ['csv', 'xlsx']),
+          ],
+        );
+        if (!_scopeCurrent || file == null) return;
+        final bytes = await file.readAsBytes();
+        if (!_scopeCurrent) return;
+        final id = 'import-${DateTime.now().microsecondsSinceEpoch}';
+        imported = file.name.toLowerCase().endsWith('.xlsx')
+            ? ReportsXlsxData.parse(fileId: id, name: file.name, bytes: bytes)
+            : [
+                ReportsChartSourceTable.parse(
+                  fileId: id,
+                  name: file.name,
+                  bytes: bytes,
+                ),
+              ];
+      }
+      if (!mounted || !_scopeCurrent || imported.isEmpty) return;
+      setState(() {
+        _tables.addAll(imported);
+        _tableId = imported.first.selectionId;
+        _mapping.clear();
+      });
+    } on Object {
+      if (mounted && _scopeCurrent) {
+        setState(() => _error = context.tr('chartImportFailed'));
+      }
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  Future<void> _editTable({bool createNew = false}) async {
+    if (!_editingEnabled || !_scopeCurrent) return;
+    final old = createNew ? null : _table;
+    final result = await showChartTablePage(
+      context,
+      source: old,
+      isOwnerScopeCurrent: widget.isOwnerScopeCurrent,
+      ownerScopeRevision: widget.ownerScopeRevision,
+      expectedOwnerScopeRevision: widget.expectedOwnerScopeRevision,
+    );
+    if (!mounted || !_scopeCurrent || result == null) return;
+    setState(() {
+      _tables.removeWhere(
+        (candidate) => candidate.selectionId == result.selectionId,
+      );
+      _tables.add(result);
+      _tableId = result.selectionId;
+      _mapping.clear();
+    });
+  }
 
   static String _newOperationKey() {
     final random = math.Random.secure();
@@ -103,20 +199,21 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
   }
 
   ReportsChartSourceTable? get _table {
-    for (final candidate in widget.tables) {
+    for (final candidate in _tables) {
       if (candidate.selectionId == _tableId) return candidate;
     }
-    return widget.tables.firstOrNull;
+    return _tables.firstOrNull;
   }
 
-  bool get _scopeCurrent => widget.isOwnerScopeCurrent?.call() ?? true;
-  bool get _editingEnabled => !_saving && _pendingItem == null;
+  bool get _scopeCurrent =>
+      !_scopeExpired && (widget.isOwnerScopeCurrent?.call() ?? true);
+  bool get _editingEnabled => !_saving && !_importing && _pendingItem == null;
 
   @override
   void initState() {
     super.initState();
     _templateSelectionId = widget.templates.firstOrNull?.selectionId;
-    _tableId = widget.tables.firstOrNull?.selectionId;
+    _tableId = _tables.firstOrNull?.selectionId;
     widget.ownerScopeRevision?.addListener(_scopeChanged);
     _syncTemplateDefaults();
   }
@@ -126,8 +223,13 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
         _scopeCurrent) {
       return;
     }
+    if (_scopeExpired) return;
+    setState(() => _scopeExpired = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Navigator.of(context).pop();
+      final route = _ownedRoute;
+      if (mounted && route != null && route.isActive) {
+        route.navigator?.removeRoute(route);
+      }
     });
   }
 
@@ -168,7 +270,8 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
   }
 
   bool get _canSubmit {
-    if (_operationConflict) return false;
+    if (_operationConflict || _importing) return false;
+    if (_createdReference != null) return !_saving && _scopeCurrent;
     if (_pendingItem != null) return !_saving && _scopeCurrent;
     final template = _template;
     final table = _table;
@@ -223,6 +326,10 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
     final template = _template;
     final table = _table;
     if (!_canSubmit) return;
+    if (_createdReference != null && _preview?.canRender == true) {
+      Navigator.of(context).pop(_createdReference);
+      return;
+    }
     var item = _pendingItem;
     if (item == null) {
       if (template == null || table == null) return;
@@ -252,18 +359,33 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
       _error = null;
     });
     try {
-      final reference = await widget.create(
-        item: item,
-        operationKey: _operationKey,
-      );
-      if (!mounted) return;
-      if (!_scopeCurrent) {
-        Navigator.of(context).pop();
-        return;
+      final reference =
+          _createdReference ??
+          await widget.create(item: item, operationKey: _operationKey);
+      if (!mounted || !_scopeCurrent) return;
+      if (widget.preview == null) {
+        Navigator.of(context).pop(reference);
+      } else {
+        _createdReference = reference;
+        final data = await widget.preview!(reference);
+        if (!mounted || !_scopeCurrent) return;
+        setState(() {
+          _preview = data;
+          if (!data.canRender) _error = context.tr('chartPreviewFailed');
+        });
       }
-      Navigator.of(context).pop(reference);
     } on ApiError catch (error) {
       if (!mounted || !_scopeCurrent) return;
+      if (_createdReference != null) {
+        setState(() {
+          _preview = const ReportsEmbedData(
+            state: ReportsEmbedState.unavailable,
+            reference: null,
+          );
+          _error = context.tr('chartPreviewFailed');
+        });
+        return;
+      }
       setState(() {
         final operationKeyConflict =
             error.status == 409 &&
@@ -283,7 +405,19 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
       });
     } on Object {
       if (mounted && _scopeCurrent) {
-        setState(() => _error = context.tr('reportsCreateFailed'));
+        setState(() {
+          if (_createdReference != null) {
+            _preview = const ReportsEmbedData(
+              state: ReportsEmbedState.unavailable,
+              reference: null,
+            );
+          }
+          _error = context.tr(
+            _createdReference == null
+                ? 'reportsCreateFailed'
+                : 'chartPreviewFailed',
+          );
+        });
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -305,7 +439,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
     final template = _template;
     final table = _table;
     final narrow = MediaQuery.sizeOf(context).width < 600;
-    return AlertDialog(
+    final dialog = AlertDialog(
       insetPadding: narrow
           ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
           : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
@@ -320,6 +454,15 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (widget.allowTableEditing && !_fullScreen)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: OutlinedButton(
+                    key: const Key('reports-create-full-editor'),
+                    onPressed: () => setState(() => _fullScreen = true),
+                    child: Text(context.tr('chartFullEditor')),
+                  ),
+                ),
               Text(context.tr('reportsCreatePersonalNotice')),
               const SizedBox(height: 6),
               Text(
@@ -343,7 +486,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                   labelText: context.tr('reportsCreateSourceTable'),
                 ),
                 items: [
-                  for (final candidate in widget.tables)
+                  for (final candidate in _tables)
                     DropdownMenuItem(
                       value: candidate.selectionId,
                       child: Text(
@@ -359,6 +502,39 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                         _mapping.clear();
                       }),
               ),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: OutlinedButton(
+                  key: const Key('reports-create-import-table'),
+                  onPressed: _editingEnabled ? _importTable : null,
+                  child: Text(
+                    context.tr(_importing ? 'loading' : 'chartImportTable'),
+                  ),
+                ),
+              ),
+              if (widget.allowTableEditing && _fullScreen)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Wrap(
+                    spacing: 12,
+                    children: [
+                      OutlinedButton(
+                        key: const Key('reports-create-new-table'),
+                        onPressed: _editingEnabled
+                            ? () => _editTable(createNew: true)
+                            : null,
+                        child: Text(context.tr('chartNewTable')),
+                      ),
+                      OutlinedButton(
+                        key: const Key('reports-create-edit-table'),
+                        onPressed: _editingEnabled && table != null
+                            ? _editTable
+                            : null,
+                        child: Text(context.tr('chartEditTable')),
+                      ),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: const Key('reports-create-template'),
@@ -401,10 +577,29 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                 for (final option in template.options)
                   _optionControl(context, option),
               ],
-              if (widget.templates.isEmpty || widget.tables.isEmpty)
+              if (widget.templates.isEmpty || _tables.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(context.tr('reportsCreateUnavailable')),
+                ),
+              if (_createdReference != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(context.tr('chartPreviewNotice')),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 300,
+                        child: ReportsEmbedCard(
+                          data: _preview,
+                          loading: _saving,
+                          snapshot: false,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               if (_error != null)
                 Padding(
@@ -430,18 +625,42 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
           FilledButton(
             key: const Key('reports-create-submit'),
             onPressed:
-                widget.templates.isEmpty || widget.tables.isEmpty || !_canSubmit
+                widget.templates.isEmpty || _tables.isEmpty || !_canSubmit
                 ? null
                 : _submit,
             child: Text(
               _saving
                   ? context.tr('reportsSaving')
+                  : _createdReference != null && _preview?.canRender == true
+                  ? context.tr('chartInsert')
                   : _pendingItem != null
                   ? context.tr('reportsRetry')
                   : context.tr('reportsCreateAction'),
             ),
           ),
       ],
+    );
+    if (_scopeExpired) return const SizedBox.shrink();
+    if (!_fullScreen) return dialog;
+    return Dialog.fullscreen(
+      child: Scaffold(
+        appBar: AppBar(automaticallyImplyLeading: false, title: dialog.title),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: dialog.content,
+          ),
+        ),
+        bottomNavigationBar: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: dialog.actions ?? const [],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -451,7 +670,6 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
     ReportsChartSourceTable table,
   ) {
     final name = slot['slot_name'] as String;
-    final role = slot['role'] as String? ?? name;
     final required = slot['is_required'] == true;
     final candidates = table.columns
         .where((column) => _slotAccepts(slot, column))
@@ -465,7 +683,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
         isExpanded: true,
         initialValue: _mapping[name] ?? (required ? null : ''),
         decoration: InputDecoration(
-          labelText: '${_humanize(role)}${required ? ' *' : ''}',
+          labelText: '${_humanize(name)}${required ? ' *' : ''}',
         ),
         items: [
           if (!required)
