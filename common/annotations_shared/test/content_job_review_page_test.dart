@@ -16,6 +16,106 @@ import 'package:http/testing.dart';
 import 'fixtures.dart';
 
 void main() {
+  testWidgets(
+    'note snapshot is prepared and transferred only after question and explicit consent',
+    (tester) async {
+      var snapshots = 0, requests = 0;
+      final client = MockClient((request) async {
+        requests++;
+        if (request.url.path == '/me/files')
+          return http.Response('{"file_id":"snapshot-file"}', 201);
+        if (request.method == 'PUT') return http.Response('{}', 200);
+        if (request.url.path == '/me/content_jobs') {
+          final body = jsonDecode(request.body) as Map;
+          expect(body['text'], contains('What is the value?'));
+          expect(body['file_ids'], ['snapshot-file']);
+          return http.Response(
+            '{"job_id":"question-job","status":"queued"}',
+            201,
+          );
+        }
+        if (request.url.path.endsWith('/events'))
+          return http.Response(
+            'id: 2\nevent: completed\ndata: {"status":"completed"}\n\n',
+            200,
+            headers: {'content-type': 'text/event-stream'},
+          );
+        return http.Response(
+          '{"job_id":"question-job","status":"completed","event_cursor":2,"draft":{"format":"markdown","text":"The value is 42."}}',
+          200,
+        );
+      });
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: InMemoryContentJobPersistence(),
+        enabled: true,
+        sessionProvider: () async => TranscriptionSession(
+          accountId: 'owner-a',
+          readHeaders: const {},
+          mutationHeaders: const {},
+          isCurrent: () => true,
+        ),
+      );
+      final owner = ValueNotifier(1);
+      await tester.pumpWidget(
+        AppScope(
+          preferences: Preferences(),
+          service: fixtureService(),
+          child: MaterialApp(
+            home: ContentJobReviewPage(
+              noteId: 'private-local-note',
+              service: service,
+              isOwnerScopeCurrent: () => true,
+              ownerScopeRevision: owner,
+              expectedOwnerScopeRevision: 1,
+              noteContext: const {
+                'title': 'Private local note',
+                'local_revision': 3,
+                'representation': 'Original',
+              },
+              prepareNoteSnapshot: () async {
+                snapshots++;
+                return const ContentJobSelectedFile(
+                  filename: 'Note revision3.pdf',
+                  contentType: 'application/pdf',
+                  bytes: [37, 80, 68, 70],
+                );
+              },
+              insertText: (_, _) async => false,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(requests, 0);
+      expect(snapshots, 0);
+      await tester.enterText(
+        find.byKey(const Key('note-question')),
+        'What is the value?',
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('content-job-start')))
+            .onPressed,
+        isNull,
+      );
+      expect(requests, 0);
+      expect(snapshots, 0);
+      await tester.tap(find.byKey(const Key('note-question-consent')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('content-job-start')));
+      await tester.tap(find.byKey(const Key('content-job-start')));
+      await tester.pumpAndSettle();
+      expect(snapshots, 1);
+      expect(find.text('The value is 42.'), findsOneWidget);
+      expect(requests, greaterThan(0));
+      await tester.pumpWidget(const SizedBox());
+      owner.dispose();
+      client.close();
+    },
+  );
+
   testWidgets('resume refreshes failed terminal status and error', (
     tester,
   ) async {

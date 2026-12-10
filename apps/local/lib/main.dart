@@ -6,6 +6,7 @@ import 'package:annotations_shared/domain/services/annotations_service.dart';
 import 'package:annotations_shared/domain/services/local_note_store.dart';
 import 'package:annotations_shared/domain/services/local_workspace.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/transcription_access.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/workspace/content_job_access.dart';
 import 'core/settings.dart';
 
 Future<void> main() async {
@@ -26,6 +27,10 @@ Future<void> main() async {
           api: service.api,
         )
       : null;
+  final contentJobsAccess = await openDeviceContentJobAccess(
+    installed: installed,
+    api: service.api,
+  );
   // The writer workspace (annotations#38): the notes on this device, their
   // projects and tags, and the first-start intro until it was seen.
   runApp(
@@ -35,6 +40,7 @@ Future<void> main() async {
       introSeen: await introWasSeen(),
       installed: installed,
       transcriptionAccess: transcriptionAccess,
+      contentJobsAccess: contentJobsAccess,
     ),
   );
 }

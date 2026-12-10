@@ -75,6 +75,22 @@ const strings = <String, List<String>>{
   'visitorSort': ["Sort by entry", "Ordenar por entrada", "เรียงตามเวลาเข้า"],
   'visitorNewest': ["Newest first", "Mais recentes", "ใหม่ที่สุดก่อน"],
   'visitorOldest': ["Oldest first", "Mais antigos", "เก่าที่สุดก่อน"],
+  'reportsMagnify': ['Enlarge report', 'Ampliar relatório', 'ขยายรายงาน'],
+  'reportsContentSmaller': [
+    'Reduce report content',
+    'Reduzir conteúdo do relatório',
+    'ย่อเนื้อหารายงาน',
+  ],
+  'reportsContentLarger': [
+    'Enlarge report content',
+    'Ampliar conteúdo do relatório',
+    'ขยายเนื้อหารายงาน',
+  ],
+  'reportsContentReset': [
+    'Reset report content to 100%',
+    'Restaurar conteúdo para 100%',
+    'คืนขนาดเนื้อหารายงานเป็น 100%',
+  ],
   'visitorIncomplete': [
     'Some observations could not be linked. This history may be incomplete.',
     'Algumas observações não puderam ser vinculadas. Este histórico pode estar incompleto.',
@@ -1194,6 +1210,34 @@ const strings = <String, List<String>>{
     'Check column names and cell data types. Your draft is retained.',
     'Confira os nomes das colunas e tipos das células. Seu rascunho foi mantido.',
     'ตรวจสอบชื่อคอลัมน์และชนิดข้อมูล ร่างของคุณยังอยู่',
+  ],
+  'noteOriginalView': ['Original', 'Original', 'ต้นฉบับ'],
+  'noteTypedView': ['Typed', 'Digitada', 'ฉบับพิมพ์'],
+  'noteQuestionTitle': [
+    'Ask Cortex about this note',
+    'Perguntar ao Cortex sobre esta nota',
+    'ถาม Cortex เกี่ยวกับโน้ตนี้',
+  ],
+  'noteQuestion': ['Your question', 'Sua pergunta', 'คำถามของคุณ'],
+  'noteQuestionSend': [
+    'Send temporary note context',
+    'Enviar contexto temporário da nota',
+    'ส่งบริบทโน้ตชั่วคราว',
+  ],
+  'noteQuestionScope': [
+    'Only this view is included as a PDF snapshot. Choose additional resources below. The answer is kept as a private draft for review.',
+    'Somente esta visualização é incluída como PDF. Escolha recursos adicionais abaixo. A resposta fica como rascunho privado para revisão.',
+    'รวมเฉพาะมุมมองนี้เป็น PDF เลือกทรัพยากรเพิ่มเติมด้านล่าง คำตอบจะเป็นร่างส่วนตัวเพื่อให้ตรวจทาน',
+  ],
+  'noteQuestionConsent': [
+    'Send this view and my selected resources temporarily to Cortex. This does not sync or publish the note or add it to Cortex memory.',
+    'Enviar esta visualização e os recursos selecionados temporariamente ao Cortex. Isso não sincroniza, publica nem adiciona a nota à memória do Cortex.',
+    'ส่งมุมมองนี้และทรัพยากรที่เลือกไปยัง Cortex ชั่วคราว โดยไม่ซิงค์ เผยแพร่ หรือเพิ่มลงในหน่วยความจำ Cortex',
+  ],
+  'noteQuestionSnapshotUnavailable': [
+    'The selected view could not be prepared completely. Check missing files or unavailable cards, then retry; nothing was sent.',
+    'Não foi possível preparar toda a visualização. Confira arquivos ou cartões indisponíveis e tente novamente; nada foi enviado.',
+    'ไม่สามารถเตรียมมุมมองที่เลือกได้ครบถ้วน ตรวจสอบไฟล์หรือการ์ดที่ไม่พร้อมแล้วลองใหม่ ยังไม่ได้ส่งข้อมูล',
   ],
   'tableCellValue': ['Cell value', 'Valor da célula', 'ค่าเซลล์'],
   'tableStructure': ['Rows and columns', 'Linhas e colunas', 'แถวและคอลัมน์'],

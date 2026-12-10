@@ -164,6 +164,7 @@ void main() {
       final linked = await ws.representations(original, 'owner');
       expect(linked.original?.id, 'drawing');
       expect(linked.typed?.id, 'accepted');
+      expect((await ws.syncTarget(original, 'owner'))?.id, 'accepted');
       final child = (await store.load('accepted'))!;
       expect(
         (await ws.representations(child, 'owner')).original?.id,
@@ -210,6 +211,11 @@ void main() {
         ['drawing'],
       );
       await typed('legacy-copy', original.id, 'owner');
+      expect(
+        (await ws.syncTarget(original, 'owner'))?.id,
+        'drawing',
+        reason: 'Ambiguous legacy children remain independently recoverable',
+      );
       expect(
         (await ws.notes(accountId: 'owner')).map((n) => n.id),
         containsAll(['drawing', 'accepted', 'legacy-copy']),
