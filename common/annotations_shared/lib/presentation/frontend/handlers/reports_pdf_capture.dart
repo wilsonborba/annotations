@@ -1,11 +1,13 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:reports_view/reports_view.dart';
 
 import '../../../core/strings.dart';
+import '../components/reports_embed_card.dart';
 import '../../../domain/models/reports_embed_data.dart';
 
 const _printPalette = ReportPalette(
@@ -42,18 +44,35 @@ Future<Uint8List> captureReportsPdfChart(
   BuildContext context,
   ReportsEmbedData data, {
   String language = 'en',
+  Size size = const Size(720, 520),
+  bool? snapshot,
 }) async {
   final page = data.page;
   if (!data.canRender || page == null) {
     throw StateError('Reports data is not available for export.');
   }
   if (page.visual != null && page.visualTemplate == null) {
-    throw StateError('Reports visual template metadata is not available for export.');
+    throw StateError(
+      'Reports visual template metadata is not available for export.',
+    );
   }
+  if (!size.width.isFinite ||
+      !size.height.isFinite ||
+      size.width < 1 ||
+      size.height < 1 ||
+      size.width > 10000 ||
+      size.height > 10000) {
+    throw StateError('Reports card bounds are not renderable.');
+  }
+  final pixelRatio = math.min(
+    1.25,
+    math.sqrt(2000000 / (size.width * size.height)),
+  );
+  final appTheme = Theme.of(context);
+  final snapshotMode = snapshot ?? (data.capturedAt != null);
   final overlay = Overlay.of(context, rootOverlay: true);
   final key = GlobalKey();
-  final partial = !data.complete;
-  final printTheme = _printPalette.toTheme(Brightness.light);
+
   final entry = OverlayEntry(
     builder: (context) => Positioned(
       left: -10000,
@@ -65,64 +84,43 @@ Future<Uint8List> captureReportsPdfChart(
           locale: Locale(language.split('-').first),
           child: MediaQuery(
             data: MediaQuery.of(context).copyWith(
-              size: const Size(720, 520),
-              devicePixelRatio: 1.25,
+              size: size,
+              devicePixelRatio: pixelRatio,
               disableAnimations: true,
               textScaler: TextScaler.noScaling,
             ),
             child: Theme(
-              data: printTheme,
+              data: appTheme,
               child: Material(
                 color: _printPalette.canvas,
                 child: RepaintBoundary(
                   key: key,
                   child: SizedBox(
-                    width: 720,
-                    height: 520,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (partial)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Text(
-                                partialReportRowsLabel(
-                                  page.rows.length,
-                                  page.totalRows,
-                                  language,
-                                ),
-                                style: printTheme.textTheme.bodySmall,
-                              ),
-                            ),
-                          Expanded(
-                            child: ChartFrame(
-                              page: page,
-                              mode: ChartFrameMode.embed,
-                              state: data.state == ReportsEmbedState.offline
-                                  ? ChartFrameState.offline
-                                  : page.rows.isEmpty
-                                  ? ChartFrameState.empty
-                                  : ChartFrameState.ready,
-                              title:
-                                  data.reportView?.title ??
-                                  page.descriptor.title,
-                              subtitle: data.reportView?.description,
-                              snapshotDate: data.capturedAt?.toIso8601String(),
-                              fixedHeight: 460,
-                              enableTableToggle: false,
-                              child: VisualChooser.build(
-                                page,
-                                Slot(page.descriptor.datasetId),
-                                full: true,
-                                height: 420,
-                                frame: 480,
-                              ),
+                    width: size.width,
+                    height: size.height,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ReportsEmbedCard(
+                          data: data,
+                          loading: false,
+                          snapshot: snapshotMode,
+                          language: language,
+                          onOpen: () {},
+                          onRefresh: snapshotMode ? null : () {},
+                        ),
+                        Positioned(
+                          bottom: 2,
+                          right: 4,
+                          child: Text(
+                            translate('reportsPrivateExportStamp', language),
+                            style: const TextStyle(
+                              fontSize: 7,
+                              color: Color(0xFF52525B),
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -142,7 +140,7 @@ Future<Uint8List> captureReportsPdfChart(
     if (boundary is! RenderRepaintBoundary || !boundary.hasSize) {
       throw StateError('Reports chart did not produce a render surface.');
     }
-    final image = await boundary.toImage(pixelRatio: 1.25);
+    final image = await boundary.toImage(pixelRatio: pixelRatio);
     try {
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
       if (bytes == null || bytes.lengthInBytes > 4 * 1024 * 1024) {

@@ -629,7 +629,7 @@ class PaperHandler extends ChangeNotifier {
       'height': EditorGrid.ceil((proposed['height'] as num)),
     };
     final decision = apply(HistoryCommand(CommandKind.paste), (rules, current) {
-      final upgraded = current.schema.version == 2
+      final upgraded = current.schema.version >= 2
           ? current
           : NoteDocument.fromJson(
               current.toJson(),

@@ -65,6 +65,7 @@ const _quickSave = LocalStoreSettings(
 
 class _Live {
   var reports = 0;
+  final reportQueries = <Map<String, String>>[];
   var snapshots = 0;
   final tasks = <String>[];
   var quizzes = 0;
@@ -102,6 +103,7 @@ class _Live {
         }
         if (path.contains('/datasets/')) {
           reports++;
+          reportQueries.add(request.url.queryParameters);
           final dataset = path.split('/').last;
           return http.Response(
             jsonEncode({
@@ -151,6 +153,7 @@ class _Live {
 Future<_Live> _open(
   WidgetTester tester, {
   List<Map<String, Object?>> items = const [_report, _task, _quiz],
+  int version = 1,
 }) async {
   final live = _Live();
   await setWindow(tester, desktop);
@@ -162,7 +165,7 @@ Future<_Live> _open(
         'background': {'kind': 'blank'},
       },
       'items': items,
-    }, schema: DocumentSchema('note-original', 1)),
+    }, schema: DocumentSchema('note-original', version)),
     autosave: NoteAutosave(FileStore(), settings: _quickSave),
   );
   addTearDown(live.paper.dispose);
@@ -245,6 +248,51 @@ void main() {
     expect((live.reports, live.tasks.length, live.quizzes), (1, 1, 1));
     expect(find.text('Water the plants'), findsOneWidget);
   });
+
+  testWidgets(
+    'filtered live definition survives edits, refresh and the cadence',
+    (tester) async {
+      final live = await _open(
+        tester,
+        version: 3,
+        items: [
+          {
+            ..._report,
+            'period_field': 'day',
+            'period_from': '2026-12-01',
+            'period_to': '2026-12-10',
+          },
+          _task,
+        ],
+      );
+      expect(live.reports, 1);
+      live.edit({
+        'op': 'update',
+        'id': 'r1',
+        'changes': {'x': 55},
+      });
+      await _settle(tester);
+      expect(live.reports, 1);
+      live.edit({
+        'op': 'update',
+        'id': 'r1',
+        'changes': {'period_to': '2026-12-09'},
+      });
+      await _settle(tester);
+      expect((live.reports, live.tasks.length), (2, 1));
+      await tester.tap(find.byKey(const Key('reports-refresh')));
+      await _settle(tester);
+      expect(live.reports, 3);
+      await tester.pump(const Duration(minutes: 15));
+      await _settle(tester);
+      expect(live.reports, 4);
+      expect(live.reportQueries.first['f.day.to'], '2026-12-10');
+      for (final query in live.reportQueries.skip(1)) {
+        expect(query['f.day.from'], '2026-12-01');
+        expect(query['f.day.to'], '2026-12-09');
+      }
+    },
+  );
 
   testWidgets('a changed source loads only that card', (tester) async {
     final live = await _open(tester);
