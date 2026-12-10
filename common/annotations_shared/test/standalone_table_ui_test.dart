@@ -61,6 +61,8 @@ void main() {
   testWidgets(
     'Linux normal Add opens standalone grid, structural edits retain styles, SQLite reopen is editable',
     (tester) async {
+      void stage(String name) { if (Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'] != null) debugPrint('Native table stage: $name'); }
+      stage('start');
       SharedPreferences.setMockInitialValues({});
       if (Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'] != null) {
         await tester.runAsync(() async {
@@ -73,6 +75,7 @@ void main() {
           ]);
         });
       }
+      stage('window-ready');
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -80,9 +83,11 @@ void main() {
       final root = (await tester.runAsync(
         () => Directory.systemTemp.createTemp('annotations_native_table_'),
       ))!;
+      stage('temporary-directory-ready');
       var store = (await tester.runAsync(
         () => SqliteNoteStore.open(root.path),
       ))!;
+      stage('sqlite-open');
       final preferences = Preferences();
       var saver = NoteAutosave(store);
       var paper = PaperHandler(
@@ -114,14 +119,17 @@ void main() {
         preferences.dispose();
         await tester.runAsync(() => root.delete(recursive: true));
       });
+      stage('mounting-paper');
       await host();
       await tester.pumpAndSettle();
+      stage('paper-ready');
       await tester.tap(find.byKey(const Key('add-menu')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('create-standalone-table')), findsOneWidget);
       await tester.tap(find.byKey(const Key('create-standalone-table')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('chart-cell-0-0')), findsOneWidget);
+      stage('grid-ready');
       await typeCell(tester, 'chart-cell-0-0', 'December');
       await typeCell(tester, 'chart-cell-0-1', '25%');
       await tester.tap(find.byKey(const Key('chart-column-1')));
