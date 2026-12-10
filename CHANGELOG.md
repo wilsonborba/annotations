@@ -1,3 +1,9 @@
+## 2.4.1
+
+- Fix direct point dragging in Draw Select; label Group visibly and keep synthetic release positions out of freehand samples.
+- Present explicitly linked Original/Typed representations as one logical workspace note, with view switching, legacy organization and recoverable alternate records preserved. Keep image/file resources in accepted formal output.
+- Refine Linux spreadsheet hierarchy/grid, find free insertion space, offer explicit recovery for overlapping expansion, and identify invalid cells without losing the draft.
+
 ## 2.4.0 — 2026-12-10
 
 - Preserve live report date filters through opt-in Original3 and Typed2 formats, existing Reports queries, sync, reopen and PDF. Retain immutable older schemas/defaults and prevent old-client content downgrade.
