@@ -844,6 +844,35 @@ class ContentJobService {
     return frames;
   }
 
+  /// Report only a bounded failure category, never event/source bodies or
+  /// exception text that could include note data. Diagnostics cannot affect
+  /// owner fences or start another execution.
+  void reportProgressFailure(Object error, StackTrace stack) {
+    final kind = error is ApiError
+        ? 'http'
+        : error is FormatException
+        ? 'protocol'
+        : error is TranscriptionSessionChangedException
+        ? 'session_changed'
+        : error is http.ClientException ||
+              error is HttpException ||
+              error is SocketException
+        ? 'transport'
+        : 'unknown';
+    try {
+      api.onError?.call(
+        _ContentJobProgressFailure(
+          kind,
+          error is ApiError ? error.status : null,
+        ),
+        stack,
+        'GET /me/content_jobs/:job_id/events failure=$kind${error is ApiError && error.status >= 100 && error.status <= 599 ? ' status=${error.status}' : ''}',
+      );
+    } on Object {
+      // A failed diagnostic must not change the private result/retry flow.
+    }
+  }
+
   /// Resumes SSE events from `GET /me/content_jobs/{id}/events?after=<seq>` with
   /// `Last-Event-ID` header without re-uploading any files.
   Future<ContentJobDraft?> resumeJob(
@@ -1354,4 +1383,13 @@ Stream<({int seq, String status})> _parseContentJobSse(
   }
   final finalFrame = flush();
   if (finalFrame != null) yield finalFrame;
+}
+
+final class _ContentJobProgressFailure implements Exception {
+  const _ContentJobProgressFailure(this.kind, this.status);
+  final String kind;
+  final int? status;
+  @override
+  String toString() =>
+      'Content job progress failure: $kind${status == null ? '' : ' (HTTP $status)'}';
 }
