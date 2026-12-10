@@ -17,6 +17,7 @@ class ReportsEmbedCard extends StatelessWidget {
     this.onRetry,
     this.onSignIn,
     this.onOpen,
+    this.onMagnify,
     this.onRefresh,
     this.updatedAt,
     this.language,
@@ -36,6 +37,7 @@ class ReportsEmbedCard extends StatelessWidget {
   final VoidCallback? onRetry;
   final VoidCallback? onSignIn;
   final VoidCallback? onOpen;
+  final VoidCallback? onMagnify;
 
   /// Loads the live data again now; null hides the button.
   final VoidCallback? onRefresh;
@@ -167,6 +169,16 @@ class ReportsEmbedCard extends StatelessWidget {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.refresh, size: 16),
+              ),
+            ),
+          if (readable && onMagnify != null)
+            PaperControl(
+              child: IconButton(
+                key: const Key('reports-magnify'),
+                tooltip: _tr(context, 'reportsMagnify'),
+                visualDensity: VisualDensity.compact,
+                onPressed: onMagnify,
+                icon: const Icon(Icons.zoom_in, size: 16),
               ),
             ),
           if (readable && onOpen != null)

@@ -171,15 +171,48 @@ class LocalWorkspace {
           )) {
         continue;
       }
+      final latest = linked != null && linked.updatedAt.isAfter(note.updatedAt)
+          ? linked.updatedAt
+          : note.updatedAt;
+      final state =
+          linked != null &&
+              linked.syncState != LocalSyncState.synced &&
+              note.serverNoteId != null
+          ? LocalSyncState.changed
+          : note.syncState;
       result.add(
-        linked != null && linked.updatedAt.isAfter(note.updatedAt)
-            ? note.withLatestChange(linked.updatedAt)
+        latest != note.updatedAt || state != note.syncState
+            ? note.withLatestChange(latest, state: state)
             : note,
       );
     }
     // Ambiguous multiple Typed/conflict records stay independently recoverable.
     result.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return result;
+  }
+
+  /// The logical row's Sync action includes its pending unambiguous Typed
+  /// representation. That existing sync path safely syncs the Original first
+  /// only when necessary and attaches Typed to the same server note identity.
+  Future<LocalNote?> syncTarget(LocalNote row, String? accountId) async {
+    final source = await loadNoteForAccount(row.id, accountId);
+    if (source == null || source.schema.family != DocumentFamily.original) {
+      return source;
+    }
+    final children = (await physicalNotes(accountId: accountId))
+        .where(
+          (candidate) =>
+              candidate.schema.family == DocumentFamily.typed &&
+              !candidate.isConflictCopy &&
+              candidate.transcriptionSourceNoteId == source.id &&
+              (source.accountId == null ||
+                  candidate.accountId == source.accountId),
+        )
+        .toList();
+    return children.length == 1 &&
+            children.single.syncState != LocalSyncState.synced
+        ? children.single
+        : source;
   }
 
   /// Accessible representations of one explicitly linked logical note. An
