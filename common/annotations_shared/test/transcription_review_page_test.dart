@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -261,6 +262,17 @@ void main() {
   testWidgets('failed correction stays visible and retries the same event', (
     tester,
   ) async {
+    final bridgePath =
+        Platform.environment['ANNOTATIONS_PUBLIC_REVIEW_FIXTURE'];
+    final bridge = bridgePath == null
+        ? null
+        : Map<String, dynamic>.from(
+            jsonDecode(File(bridgePath).readAsStringSync()) as Map,
+          );
+    final publicResponses = <Map<String, Object?>>[];
+    final runId = bridge?['run'] as String? ?? 'run-feedback-retry';
+    final publicClient = bridge == null ? null : http.Client();
+    addTearDown(() => publicClient?.close());
     final directory = Directory.systemTemp.createTempSync(
       'annotations_transcription_feedback_retry_',
     );
@@ -272,7 +284,7 @@ void main() {
         'width': 1000,
         'background': {'kind': 'blank'},
       },
-      'items': [handwriting(4), handwriting(5)],
+      'items': bridge?['document']['items'] ?? [handwriting(4), handwriting(5)],
     }, schema: DocumentSchema(DocumentFamily.original.schemaName, 1));
     final note = LocalNote(
       id: 'note-feedback-retry',
@@ -282,8 +294,9 @@ void main() {
       revision: 1,
       createdAt: DateTime.utc(2026),
       updatedAt: DateTime.utc(2026),
-      syncState: LocalSyncState.local,
+      syncState: bridge == null ? LocalSyncState.local : LocalSyncState.synced,
       accountId: 'owner-a',
+      serverOriginalRevisionId: bridge?['source_revision'] as String?,
     );
     final store = _ReadOnlyStore(note)..failSaves = false;
     final drafts = TranscriptionDraftService(
@@ -292,18 +305,21 @@ void main() {
     drafts.saveDraft(
       noteId: note.id,
       accountId: 'owner-a',
-      runId: 'run-feedback-retry',
+      runId: runId,
       downloadId: 'download-1',
-      modelVersion: 'model-v1',
+      modelVersion: bridge?['model'] as String? ?? 'model-v1',
       platform: 'linux',
       language: 'en',
       schemaVersion: 1,
       selectedSourceItemIds: const ['s4', 's5'],
       selectedInkDocument: original.toJson(),
       sourceRevision: note.revision,
-      sourceHash: sha256
-          .convert(utf8.encode(jsonEncode(original.toJson())))
-          .toString(),
+      sourceRevisionId: bridge?['source_revision'] as String?,
+      sourceHash: bridge != null
+          ? null
+          : sha256
+                .convert(utf8.encode(jsonEncode(original.toJson())))
+                .toString(),
       passages: [
         TranscriptionPassage(
           partId: 's4',
@@ -328,18 +344,50 @@ void main() {
     final eventIds = <String>[];
     var feedbackAttempts = 0;
     final client = MockClient((request) async {
-      if (request.url.path !=
-          '/me/transcriptions/run-feedback-retry/feedback') {
+      if (request.url.path != '/me/transcriptions/$runId/feedback') {
         return http.Response('unexpected route', 404);
       }
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       final event = (body['events'] as List).single as Map<String, dynamic>;
       eventIds.add(event['event_id'] as String);
       feedbackAttempts++;
+      if (bridge != null) {
+        final response = await publicClient!.post(
+          Uri.parse(
+            'https://api.asodya.com/apps/annotations/v1${request.url.path}',
+          ),
+          headers: {
+            'Content-Type': 'application/json',
+            'Cookie': bridge['cookie'] as String,
+            'X-CSRF-Token': bridge['csrf'] as String,
+            'Origin': 'https://annotations.asodya.com',
+            'User-Agent': 'Mozilla/5.0 AsodyaLinuxReviewAcceptance/1.0',
+          },
+          body: request.body,
+        );
+        debugPrint(
+          'Synthetic public feedback receipt: ${response.statusCode} ${response.body}',
+        );
+        expectSync(
+          response.statusCode,
+          anyOf(200, 201),
+          reason:
+              'Public feedback status ${response.statusCode}: ${response.body}',
+        );
+        publicResponses.add({'status': response.statusCode, 'event': event});
+        // The server committed; deliberately lose its first receipt at the UI boundary.
+        if (feedbackAttempts == 1)
+          return http.Response('receipt lost after commit', 503);
+        return http.Response(
+          response.body,
+          response.statusCode,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }
       if (feedbackAttempts == 1) return http.Response('offline', 503);
       return http.Response(
         jsonEncode({
-          'run_id': 'run-feedback-retry',
+          'run_id': runId,
           'events': [
             {'event_id': event['event_id']},
           ],
@@ -393,20 +441,24 @@ void main() {
     final textField = find.byKey(const Key('transcription-text-s4'));
     final otherTextField = find.byKey(const Key('transcription-text-s5'));
     expect(textField, findsOneWidget);
-    final passageScroll = find.descendant(
-      of: find.byKey(const Key('transcription-review-passages')),
-      matching: find.byType(Scrollable),
-    ).first;
+    final passageScroll = find
+        .descendant(
+          of: find.byKey(const Key('transcription-review-passages')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
     await tester.scrollUntilVisible(
       otherTextField,
       150,
       scrollable: passageScroll,
     );
     expect(otherTextField, findsOneWidget);
-    await tester.enterText(otherTextField, 'unsaved second passage edit');
-    final secondController = tester.widget<TextField>(otherTextField).controller!;
+    await _reviewText(tester, otherTextField, 'unsaved second passage edit');
+    final secondController = tester
+        .widget<TextField>(otherTextField)
+        .controller!;
     await tester.scrollUntilVisible(textField, -150, scrollable: passageScroll);
-    await tester.enterText(textField, 'corrected text kept for retry');
+    await _reviewText(tester, textField, 'corrected text kept for retry');
     await tester.pump();
     final accept = find.byKey(const Key('transcription-accept-text-s4'));
     final acceptButton = find.descendant(
@@ -426,16 +478,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
+    if (bridge != null)
+      await _waitReview(
+        tester,
+        () =>
+            find.byKey(const Key('transcription-error')).evaluate().isNotEmpty,
+      );
     expect(feedbackAttempts, 1);
     expect(find.byKey(const Key('transcription-error')), findsOneWidget);
     expect(
       tester.widget<TextField>(textField).controller!.text,
       'corrected text kept for retry',
     );
-    expect(
-      secondController.text,
-      'unsaved second passage edit',
-    );
+    expect(secondController.text, 'unsaved second passage edit');
     expect(
       find.byKey(const Key('transcription-retry-feedback')),
       findsOneWidget,
@@ -471,6 +526,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
+    if (bridge != null)
+      await _waitReview(
+        tester,
+        () => drafts
+            .reopenDraft(note.id, accountId: 'owner-a')!
+            .pendingFeedbackEvents
+            .isEmpty,
+      );
     final savedAfterRetry = drafts.reopenDraft(note.id, accountId: 'owner-a')!;
     expect(
       savedAfterRetry.passages
@@ -488,6 +551,77 @@ void main() {
     expect(eventIds, isNotEmpty);
     expect(eventIds.toSet(), {frozenEventId});
     expect(find.byKey(const Key('transcription-retry-feedback')), findsNothing);
+    for (final id in ['s4', 's5']) {
+      final accept = find.byKey(Key('transcription-accept-text-$id'));
+      await tester.scrollUntilVisible(
+        accept,
+        id == 's4' ? -150 : 150,
+        scrollable: passageScroll,
+      );
+      tester.widget<AppButton>(accept).onPressed!.call();
+      for (var frame = 0; frame < 10; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      if (bridge != null)
+        await _waitReview(
+          tester,
+          () => drafts
+              .reopenDraft(note.id, accountId: 'owner-a')!
+              .passages
+              .singleWhere((p) => p.partId == id)
+              .feedbackAccepted,
+        );
+    }
+    expect(find.byKey(const Key('transcription-submitted')), findsOneWidget);
+    expect(
+      drafts
+          .reopenDraft(note.id, accountId: 'owner-a')!
+          .passages
+          .singleWhere((p) => p.partId == 's5')
+          .text,
+      'unsaved second passage edit',
+    );
+    final callsAfterReceipt = feedbackAttempts;
+    store.failSaves = true;
+    store.saveGate = Completer<void>();
+    final proceed = find.byKey(const Key('transcription-accept-typed'));
+    await tester.scrollUntilVisible(proceed, 150, scrollable: passageScroll);
+    tester.widget<AppButton>(proceed).onPressed!.call();
+    await tester.pump();
+    expect(find.textContaining('Saving the Typed note'), findsOneWidget);
+    await _linuxScreenshot(tester, 'transcript-saving-after-receipt');
+    expect(find.textContaining('Submitting your review'), findsNothing);
+    expect(find.byKey(const Key('transcription-submitted')), findsOneWidget);
+    store.saveGate!.complete();
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const Key('transcription-submitted')), findsOneWidget);
+    expect(
+      find.textContaining('The Typed note could not be saved'),
+      findsOneWidget,
+    );
+    await _linuxScreenshot(tester, 'transcript-local-failure-receipt-retained');
+    expect(feedbackAttempts, callsAfterReceipt);
+    expect(tester.widget<AppButton>(proceed).onPressed, isNotNull);
+    if (bridge != null) {
+      final output = Directory(
+        Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR']!,
+      );
+      File(
+        '${output.path}/public-native-review-evidence.json',
+      ).writeAsStringSync(
+        jsonEncode({
+          'run': runId,
+          'source_revision': bridge['source_revision'],
+          'model': bridge['model'],
+          'public_responses': publicResponses,
+          'typed_save_failure_preserves_receipt': true,
+          'fixture':
+              'synthetic result; actual Linux GTK review and authenticated public feedback; no training approval',
+        }),
+      );
+    }
   });
 
   testWidgets('the editor opens review for its selected Original unit', (
@@ -645,9 +779,13 @@ TranscriptionWorkflowService _workflow(
   bool enabled = false,
   PendingTranscriptionFeedbackStore? feedbackStore,
 }) {
-  final api = TranscriptionApiAdapter(
-    ApiAdapter(client: client, base: 'https://api.test'),
-  );
+  final adapter = ApiAdapter(client: client, base: 'https://api.test');
+  if (Platform.environment['ANNOTATIONS_PUBLIC_REVIEW_FIXTURE'] != null) {
+    adapter.onError = (error, stack, operation) => debugPrint(
+      'Synthetic receipt client error: ${error.runtimeType}: $error at $operation',
+    );
+  }
+  final api = TranscriptionApiAdapter(adapter);
   return TranscriptionWorkflowService(
     downloads: ModelDownloadService(
       api: api,
@@ -703,12 +841,13 @@ final class _SynchronousFeedbackQueue
   }
 }
 
-final class _ReadOnlyStore implements LocalNoteStore {
+final class _ReadOnlyStore implements LocalNoteStore, AtomicTypedNoteStore {
   _ReadOnlyStore(this.note);
 
   final LocalNote note;
   final List<LocalNoteDraft> saved = [];
   bool failSaves = true;
+  Completer<void>? saveGate;
   int loadCalls = 0;
 
   @override
@@ -720,11 +859,21 @@ final class _ReadOnlyStore implements LocalNoteStore {
   @override
   Future<LocalNote> save(LocalNoteDraft draft) async {
     saved.add(draft);
+    await saveGate?.future;
     if (failSaves) {
       throw StateError('This fixture intentionally fails the first save.');
     }
     return note;
   }
+
+  @override
+  Future<LocalNote> saveTypedForSource(
+    LocalNoteDraft draft, {
+    required String sourceNoteId,
+    required String? targetOwnerId,
+    required int expectedSourceRevision,
+    required String? expectedServerSourceRevisionId,
+  }) => save(draft);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -768,4 +917,68 @@ final class _TestInstalledAccount extends InstalledAccount {
 
   @override
   String? get localOwnerId => _session.verifiedUserUuidId;
+}
+
+Future<void> _linuxScreenshot(WidgetTester tester, String name) async {
+  final directory = Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'];
+  if (!Platform.isLinux || directory == null) return;
+  await tester.runAsync(() async {
+    Directory(directory).createSync(recursive: true);
+    final focused = await Process.run('xdotool', ['getwindowfocus']);
+    final window = '${focused.stdout}'.trim();
+    final result = await Process.run('import', [
+      '-window',
+      RegExp(r'^\d+$').hasMatch(window) ? window : 'root',
+      '$directory/$name.png',
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+  });
+}
+
+Future<void> _reviewText(WidgetTester tester, Finder field, String text) async {
+  if (!Platform.isLinux ||
+      Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'] == null) {
+    await tester.enterText(field, text);
+    return;
+  }
+  // Center the actual editable hit area above the fixed action footer.
+  await Scrollable.ensureVisible(tester.element(field), alignment: 0.5);
+  await tester.pump();
+  // Exercise the actual GTK keyboard/IME path in the isolated Linux window.
+  await tester.tap(field);
+  await tester.pump();
+  await tester.runAsync(() async {
+    final selected = await Process.run('xdotool', [
+      'key',
+      '--clearmodifiers',
+      'ctrl+a',
+    ]);
+    expect(selected.exitCode, 0);
+    final typed = await Process.run('xdotool', [
+      'type',
+      '--clearmodifiers',
+      '--delay',
+      '1',
+      text,
+    ]);
+    expect(typed.exitCode, 0);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  });
+  await tester.pump();
+  expect(tester.widget<TextField>(field).controller!.text, text);
+}
+
+Future<void> _waitReview(WidgetTester tester, bool Function() ready) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 15));
+  while (!ready() && DateTime.now().isBefore(deadline)) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+  }
+  expect(
+    ready(),
+    isTrue,
+    reason: 'Timed out waiting for the public review receipt.',
+  );
 }
