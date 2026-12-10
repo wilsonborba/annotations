@@ -900,6 +900,26 @@ const strings = <String, List<String>>{
     'Suas anotações, só leitura no navegador. Edite no app.',
     'บันทึกของคุณ อ่านได้อย่างเดียวในเบราว์เซอร์ แก้ไขในแอป',
   ],
+  'noteHistoryCreated': ['Created', 'Criação', 'สร้าง'],
+  'noteHistoryEdited': ['Content edited', 'Conteúdo editado', 'แก้ไขเนื้อหา'],
+  'noteHistoryUnavailable': ['Unavailable', 'Indisponível', 'ไม่มีข้อมูล'],
+  'noteHistoryCloud': ['Cloud copy', 'Cópia na nuvem', 'สำเนาบนคลาวด์'],
+  'noteHistoryReceived': ['First received', 'Primeiro envio', 'รับครั้งแรก'],
+  'noteHistorySaved': [
+    'Last saved to cloud',
+    'Último envio à nuvem',
+    'บันทึกบนคลาวด์ล่าสุด',
+  ],
+  'noteHistoryRevision': [
+    'Revision {revision}',
+    'Revisão {revision}',
+    'รุ่น {revision}',
+  ],
+  'noteHistoryHelp': [
+    'Creation and content edits use saved device records. Missing history stays unavailable. Cloud times show receipt; other devices may have unsynced changes. Times use this device’s timezone.',
+    'Criação e edição usam registros salvos no dispositivo. O histórico ausente fica indisponível. Os horários da nuvem indicam o recebimento; outros dispositivos podem ter alterações não sincronizadas. Os horários usam o fuso deste dispositivo.',
+    'การสร้างและแก้ไขใช้ข้อมูลที่บันทึกไว้บนอุปกรณ์ ประวัติที่ไม่มีจะแสดงว่าไม่มีข้อมูล เวลาบนคลาวด์คือเวลารับข้อมูล อุปกรณ์อื่นอาจมีการเปลี่ยนแปลงที่ยังไม่ซิงก์ เวลาใช้เขตเวลาของอุปกรณ์นี้',
+  ],
   'myNotesEmpty': [
     'No synced notes yet. Sync a note from the app to see it here.',
     'Nenhuma anotação sincronizada ainda. Sincronize pelo app para ver aqui.',

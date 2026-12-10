@@ -689,10 +689,12 @@ class NoteSyncService {
     }
 
     if (note.provenance != null) {
-      payload['provenance'] = note.provenance!.toJson(
+      final history = note.provenance!.toJson(
         forSync: true,
         accountId: accountId,
       );
+      if (!isFirstUpload) history.remove('origin');
+      if (history.isNotEmpty) payload['provenance'] = history;
     }
 
     // The API accepts only ready server files of the owner (annotations#71).
@@ -877,6 +879,13 @@ class NoteSyncService {
           'schema_version': typed.schema.version,
           'document': typed.document.toJson(),
           'transcription_run_id': runId,
+          if (typed.provenance?.lastContentEdit case final edit?)
+            'provenance': {
+              'last_content_edit': edit.toJson(
+                forSync: true,
+                accountId: accountId,
+              ),
+            },
         },
         accountId: accountId,
         requestApi: api,
