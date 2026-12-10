@@ -16,6 +16,11 @@ final class InstantVisitContext {
   final _entries = <String, PendingInstantVisit>{};
   final _events = Expando<PendingInstantVisit>();
   void route(String path) {
+    // Navigator observers report the already-redacted route template. It is
+    // the same room, not navigation back home; keep the pending concrete view.
+    if (path == '/v1/instant/:code') {
+      return;
+    }
     final room = _room(path);
     for (final entry in _entries.values) {
       if (entry.code != room && !entry.settled) entry.settled = true;
