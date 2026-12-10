@@ -385,8 +385,9 @@ final class _Ctx {
                 DateTime.tryParse(value)?.toIso8601String().startsWith(value) ==
                     true;
             if (!validDate(from)) _fail('invalid_type', item.at('period_from'));
-            if (!validDate(to) || from.compareTo(to) > 0)
+            if (!validDate(to) || from.compareTo(to) > 0) {
               _fail('invalid_type', item.at('period_to'));
+            }
           }
         }
       case 'task_card':

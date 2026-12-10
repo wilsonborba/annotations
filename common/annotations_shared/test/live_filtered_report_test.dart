@@ -9,6 +9,8 @@ import 'package:annotations_shared/domain/services/note_autosave.dart';
 import 'package:annotations_shared/domain/services/reports_embed_source.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart';
+import 'package:annotations_shared/presentation/frontend/handlers/attachment_handler.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -40,6 +42,39 @@ NoteDocument document(int version, List<Map<String, Object?>> items) =>
     }, schema: DocumentSchema('note-original', version));
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'inserting a live period upgrades atomically and undo restores legacy schema',
+    () async {
+      final root = await Directory.systemTemp.createTemp('filtered-insert-');
+      final store = await SqliteNoteStore.open(root.path);
+      final saver = NoteAutosave(store);
+      final paper = PaperHandler(
+        noteId: 'insert',
+        document: document(1, []),
+        autosave: saver,
+      );
+      final attachments = AttachmentHandler(paper: paper);
+      expect(
+        attachments.addStructuredCard({...filtered}, at: Offset.zero),
+        isTrue,
+      );
+      expect(paper.document.schema.version, 3);
+      expect(const EditorRules().check(paper.document).accepted, isTrue);
+      paper.undo();
+      expect((paper.document as PaperDocument).itemsJson, isEmpty);
+      paper.redo();
+      expect(paper.document.schema.version, 3);
+      await saver.flush();
+      expect((await store.load('insert'))!.schema.version, 3);
+      attachments.dispose();
+      await paper.close();
+      paper.dispose();
+      saver.dispose();
+      await store.close();
+      await root.delete(recursive: true);
+    },
+  );
+
   test(
     'v3 table editing, undo and SQLite reopen retain the same live filter',
     () async {

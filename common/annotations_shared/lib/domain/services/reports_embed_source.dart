@@ -471,8 +471,9 @@ final class ReportsEmbedSource {
             item['period_to'],
           )
         : null;
-    if (hasPeriod && (period == null || mode != 'live'))
+    if (hasPeriod && (period == null || mode != 'live')) {
       return _state(ReportsEmbedState.unavailable, null);
+    }
     reference = ReportsCardReference.fromFields(
       project: projectSlug,
       report: reportSlug,
