@@ -378,7 +378,11 @@ void main() {
         // The server committed; deliberately lose its first receipt at the UI boundary.
         if (feedbackAttempts == 1)
           return http.Response('receipt lost after commit', 503);
-        return response;
+        return http.Response(
+          response.body,
+          response.statusCode,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
       }
       if (feedbackAttempts == 1) return http.Response('offline', 503);
       return http.Response(
@@ -775,9 +779,13 @@ TranscriptionWorkflowService _workflow(
   bool enabled = false,
   PendingTranscriptionFeedbackStore? feedbackStore,
 }) {
-  final api = TranscriptionApiAdapter(
-    ApiAdapter(client: client, base: 'https://api.test'),
-  );
+  final adapter = ApiAdapter(client: client, base: 'https://api.test');
+  if (Platform.environment['ANNOTATIONS_PUBLIC_REVIEW_FIXTURE'] != null) {
+    adapter.onError = (error, stack, operation) => debugPrint(
+      'Synthetic receipt client error: ${error.runtimeType}: $error at $operation',
+    );
+  }
+  final api = TranscriptionApiAdapter(adapter);
   return TranscriptionWorkflowService(
     downloads: ModelDownloadService(
       api: api,
