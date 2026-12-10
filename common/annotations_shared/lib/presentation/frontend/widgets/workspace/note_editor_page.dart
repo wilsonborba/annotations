@@ -1111,7 +1111,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         !_ownerMatchesInstalled(currentNote, installed, session)) {
       return;
     }
-    await Navigator.of(context).push<bool>(
+    final accepted = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (context) => TranscriptionReviewPage(
           note: currentNote,
@@ -1123,6 +1123,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         ),
       ),
     );
+    if (accepted == true && mounted && isCurrent()) {
+      showAppToast(context, context.tr('transcriptionTypedSaved'));
+    }
   }
 
   Future<void> _openContentJobs() async {

@@ -333,9 +333,24 @@ class _PaperCanvasState extends State<PaperCanvas>
             document: handler.document,
             filesVersion: cache.files?.version ?? 0,
             hidden: handler.editingText,
+            inkOnly: false,
           ),
         ),
         if (widget.foreground != null) widget.foreground!(context, view),
+        // Stored ink shares the active stroke's plane above live cards. It
+        // never claims a pointer; page input remains responsible for writing.
+        IgnorePointer(
+          child: layer(
+            'ink',
+            ContentLayerPainter(
+              view: view,
+              cache: cache,
+              document: handler.document,
+              filesVersion: cache.files?.version ?? 0,
+              inkOnly: true,
+            ),
+          ),
+        ),
         // The layers above the foreground only draw; pointers reach the
         // live editor and its message below them.
         IgnorePointer(
