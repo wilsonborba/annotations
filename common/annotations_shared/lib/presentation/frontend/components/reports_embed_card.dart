@@ -18,6 +18,7 @@ class ReportsEmbedCard extends StatelessWidget {
     this.onSignIn,
     this.onOpen,
     this.onMagnify,
+    this.paintActions = true,
     this.onRefresh,
     this.updatedAt,
     this.language,
@@ -38,6 +39,9 @@ class ReportsEmbedCard extends StatelessWidget {
   final VoidCallback? onSignIn;
   final VoidCallback? onOpen;
   final VoidCallback? onMagnify;
+
+  /// Export hides controls while preserving their exact header layout slots.
+  final bool paintActions;
 
   /// Loads the live data again now; null hides the button.
   final VoidCallback? onRefresh;
@@ -115,6 +119,14 @@ class ReportsEmbedCard extends StatelessWidget {
     );
   }
 
+  Widget _headerAction({required Widget child}) => Visibility(
+    visible: paintActions,
+    maintainSize: true,
+    maintainState: true,
+    maintainAnimation: true,
+    child: PaperControl(child: child),
+  );
+
   Widget _header(BuildContext context, ReportsEmbedData? d, bool readable) {
     final label = _tr(context, snapshot ? 'reportsSnapshot' : 'reportsLive');
     final stamp = snapshot && d?.capturedAt != null
@@ -157,7 +169,7 @@ class ReportsEmbedCard extends StatelessWidget {
               ),
             ),
           if (readable && !snapshot && onRefresh != null)
-            PaperControl(
+            _headerAction(
               child: IconButton(
                 key: const Key('reports-refresh'),
                 tooltip: _tr(context, 'reportsRefresh'),
@@ -172,7 +184,7 @@ class ReportsEmbedCard extends StatelessWidget {
               ),
             ),
           if (readable && onMagnify != null)
-            PaperControl(
+            _headerAction(
               child: IconButton(
                 key: const Key('reports-magnify'),
                 tooltip: _tr(context, 'reportsMagnify'),
@@ -182,7 +194,7 @@ class ReportsEmbedCard extends StatelessWidget {
               ),
             ),
           if (readable && onOpen != null)
-            PaperControl(
+            _headerAction(
               child: IconButton(
                 key: const Key('reports-open-in-reports'),
                 tooltip: _tr(context, 'reportsOpen'),

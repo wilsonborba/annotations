@@ -1118,6 +1118,9 @@ final class _ReadOnlyStore implements LocalNoteStore, AtomicTypedNoteStore {
   int loadCalls = 0;
 
   @override
+  Future<List<LocalNote>> notes() async => [note];
+
+  @override
   Future<LocalNote?> load(String id) async {
     loadCalls++;
     return id == note.id ? note : null;

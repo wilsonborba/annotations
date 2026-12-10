@@ -685,12 +685,15 @@ class _ChartTablePageState extends State<ChartTablePage> {
                     ],
                   ),
                   actions: [
-                    AppButton.subtle(
-                      key: const Key('table-import'),
-                      iconOnly: MediaQuery.sizeOf(context).width < 1050,
-                      label: context.tr('chartImportTable'),
-                      icon: AppIcons.upload,
-                      onPressed: importing ? null : importFile,
+                    Tooltip(
+                      message: context.tr('chartImportFormats'),
+                      child: AppButton.subtle(
+                        key: const Key('table-import'),
+                        iconOnly: MediaQuery.sizeOf(context).width < 1050,
+                        label: context.tr('chartImportTable'),
+                        icon: AppIcons.upload,
+                        onPressed: importing ? null : importFile,
+                      ),
                     ),
                     TextButton(
                       onPressed: saving

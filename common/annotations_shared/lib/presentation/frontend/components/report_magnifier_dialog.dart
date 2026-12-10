@@ -39,6 +39,7 @@ class _ReportMagnifierDialogState extends State<ReportMagnifierDialog> {
 
   @override
   Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
     child: SizedBox(
       width: 1100,
       height: 760,
@@ -46,49 +47,74 @@ class _ReportMagnifierDialogState extends State<ReportMagnifierDialog> {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    context.tr('reportsMagnify'),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                IconButton(
-                  key: const Key('report-content-minus'),
-                  tooltip: context.tr('reportsContentSmaller'),
-                  onPressed: _scale <= ReportMagnifierDialog.minScale
-                      ? null
-                      : () => _set(_scale - ReportMagnifierDialog.step),
-                  icon: const Icon(Icons.remove),
-                ),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    '${(_scale * 100).round()}%',
-                    key: const Key('report-content-scale'),
-                  ),
-                ),
-                IconButton(
-                  key: const Key('report-content-plus'),
-                  tooltip: context.tr('reportsContentLarger'),
-                  onPressed: _scale >= ReportMagnifierDialog.maxScale
-                      ? null
-                      : () => _set(_scale + ReportMagnifierDialog.step),
-                  icon: const Icon(Icons.add),
-                ),
-                IconButton(
-                  key: const Key('report-content-reset'),
-                  tooltip: context.tr('reportsContentReset'),
-                  onPressed: () => _set(1),
-                  icon: const Icon(Icons.restart_alt),
-                ),
-                IconButton(
-                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final title = Text(
+                  context.tr('reportsViewerTitle'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                );
+                final close = IconButton(
+                  key: const Key('report-content-close'),
+                  tooltip: context.tr('close'),
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close),
-                ),
-              ],
+                );
+                final controls = <Widget>[
+                  IconButton(
+                    key: const Key('report-content-minus'),
+                    tooltip: context.tr('reportsContentSmaller'),
+                    onPressed: _scale <= ReportMagnifierDialog.minScale
+                        ? null
+                        : () => _set(_scale - ReportMagnifierDialog.step),
+                    icon: const Icon(Icons.remove),
+                  ),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      '${(_scale * 100).round()}%',
+                      key: const Key('report-content-scale'),
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('report-content-plus'),
+                    tooltip: context.tr('reportsContentLarger'),
+                    onPressed: _scale >= ReportMagnifierDialog.maxScale
+                        ? null
+                        : () => _set(_scale + ReportMagnifierDialog.step),
+                    icon: const Icon(Icons.add),
+                  ),
+                  IconButton(
+                    key: const Key('report-content-reset'),
+                    tooltip: context.tr('reportsContentReset'),
+                    onPressed: () => _set(1),
+                    icon: const Icon(Icons.restart_alt),
+                  ),
+                ];
+                if (box.maxWidth < 420) {
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(child: title),
+                          close,
+                        ],
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: controls,
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: title),
+                    ...controls,
+                    close,
+                  ],
+                );
+              },
             ),
           ),
           Expanded(
