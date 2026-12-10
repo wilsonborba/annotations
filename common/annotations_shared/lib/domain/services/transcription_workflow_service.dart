@@ -6,6 +6,7 @@ import '../models/transcription_session.dart';
 import 'model_download_service.dart';
 import 'transcription_draft_service.dart';
 import 'transcription_run_service.dart';
+import 'transcription_feedback_codec.dart';
 
 /// Converts the accepted runtime result document into reviewable passages.
 /// The concrete model owns this mapping; the coordinator does not guess a
@@ -620,7 +621,7 @@ final class TranscriptionWorkflowService {
     if (strokes.isEmpty) {
       throw const TranscriptionWorkflowUnavailableException();
     }
-    final intent = <String, Object?>{
+    final intent = transcriptionFeedbackWireEvent(<String, Object?>{
       'segment_id': passage.partId,
       'source_item_ids': sourceIds,
       'strokes': strokes,
@@ -629,12 +630,13 @@ final class TranscriptionWorkflowService {
       'stage': stage,
       'language': draft.language!,
       'model_version': draft.modelVersion!,
-    };
+    });
     for (final pending in draft.pendingFeedbackEvents) {
-      if (pending.length == intent.length + 1 &&
+      final wirePending = transcriptionFeedbackWireEvent(pending);
+      if (wirePending.length == intent.length + 1 &&
           intent.entries.every(
             (entry) =>
-                jsonEncode(pending[entry.key]) == jsonEncode(entry.value),
+                jsonEncode(wirePending[entry.key]) == jsonEncode(entry.value),
           )) {
         return Map<String, Object?>.from(pending);
       }
