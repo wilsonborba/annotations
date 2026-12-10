@@ -471,6 +471,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
+    if (bridge != null)
+      await _waitReview(
+        tester,
+        () =>
+            find.byKey(const Key('transcription-error')).evaluate().isNotEmpty,
+      );
     expect(feedbackAttempts, 1);
     expect(find.byKey(const Key('transcription-error')), findsOneWidget);
     expect(
@@ -513,6 +519,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
+    if (bridge != null)
+      await _waitReview(
+        tester,
+        () => drafts
+            .reopenDraft(note.id, accountId: 'owner-a')!
+            .pendingFeedbackEvents
+            .isEmpty,
+      );
     final savedAfterRetry = drafts.reopenDraft(note.id, accountId: 'owner-a')!;
     expect(
       savedAfterRetry.passages
@@ -541,6 +555,15 @@ void main() {
       for (var frame = 0; frame < 10; frame++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
+      if (bridge != null)
+        await _waitReview(
+          tester,
+          () => drafts
+              .reopenDraft(note.id, accountId: 'owner-a')!
+              .passages
+              .singleWhere((p) => p.partId == id)
+              .feedbackAccepted,
+        );
     }
     expect(find.byKey(const Key('transcription-submitted')), findsOneWidget);
     expect(
@@ -907,6 +930,9 @@ Future<void> _reviewText(WidgetTester tester, Finder field, String text) async {
     await tester.enterText(field, text);
     return;
   }
+  // Center the actual editable hit area above the fixed action footer.
+  await Scrollable.ensureVisible(tester.element(field), alignment: 0.5);
+  await tester.pump();
   // Exercise the actual GTK keyboard/IME path in the isolated Linux window.
   await tester.tap(field);
   await tester.pump();
@@ -929,4 +955,19 @@ Future<void> _reviewText(WidgetTester tester, Finder field, String text) async {
   });
   await tester.pump();
   expect(tester.widget<TextField>(field).controller!.text, text);
+}
+
+Future<void> _waitReview(WidgetTester tester, bool Function() ready) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 15));
+  while (!ready() && DateTime.now().isBefore(deadline)) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+  }
+  expect(
+    ready(),
+    isTrue,
+    reason: 'Timed out waiting for the public review receipt.',
+  );
 }
