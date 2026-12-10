@@ -138,6 +138,59 @@ void main() {
   );
 
   test(
+    'export archive disambiguates original filenames and rejects dot basenames',
+    () async {
+      final source = pw.Document()
+        ..addPage(pw.Page(build: (_) => pw.Text('source')));
+      final bytes = await source.save();
+      final document = NoteDocument.fromJson({
+        'page': {
+          'width': 1000,
+          'background': {'kind': 'blank'},
+        },
+        'items': [
+          for (var i = 0; i < 3; i++)
+            {
+              'id': 'card-$i',
+              'kind': 'pdf_preview',
+              'file_id': 'file-$i',
+              'x': 40,
+              'y': 40 + i * 180,
+              'width': 500,
+              'height': 160,
+            },
+        ],
+      }, schema: paperSchema);
+      final output = await PdfExportMapper().export(
+        title: 'Names',
+        slug: 'names',
+        original: document,
+        options: const PdfExportOptions(
+          mode: PdfExportMode.original,
+          attachmentNames: {
+            'file-0': '../Inspection checklist.pdf',
+            'file-1': 'Inspection checklist.pdf',
+            'file-2': '..',
+          },
+        ),
+        attachments: {for (var i = 0; i < 3; i++) 'file-$i': bytes},
+        availableFileIds: {for (var i = 0; i < 3; i++) 'file-$i'},
+        pdfPreviews: {for (var i = 0; i < 3; i++) 'file-$i': logo},
+        baseFont: baseFont,
+        boldFont: boldFont,
+        thaiFont: thaiFont,
+      );
+      expect(output.preflight.ok, isTrue);
+      expect(output.companions.map((f) => f.filename), [
+        'Inspection checklist.pdf',
+        'Inspection checklist (2).pdf',
+        'source-file-2.pdf',
+      ]);
+      expect(output.companions.map((f) => f.bytes), everyElement(bytes));
+    },
+  );
+
+  test(
     'Original and Typed file cards print CSV rows and a PDF page image; export ZIP retains source files',
     () async {
       final sourceCsv = Uint8List.fromList(
