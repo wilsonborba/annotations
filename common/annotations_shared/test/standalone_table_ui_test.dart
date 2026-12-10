@@ -1,0 +1,206 @@
+import 'dart:io';
+import 'package:annotations_shared/dal/local/sqlite_note_store.dart';
+import 'package:annotations_shared/domain/models/note_document.dart';
+import 'package:annotations_shared/domain/services/chart_table_draft.dart';
+import 'package:annotations_shared/domain/services/note_autosave.dart';
+import 'package:annotations_shared/domain/services/preferences.dart';
+import 'package:annotations_shared/presentation/frontend/components/scope.dart';
+import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_canvas.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'fixtures.dart';
+
+Future<void> typeCell(WidgetTester tester, String key, String value) async {
+  final field = find.byKey(Key(key));
+  if (Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'] == null) {
+    await tester.enterText(field, value);
+    return;
+  }
+  await tester.tap(field);
+  await tester.pump();
+  await tester.runAsync(() async {
+    await Process.run('xdotool', ['key', '--clearmodifiers', 'ctrl+a']);
+    final result = await Process.run('xdotool', [
+      'type',
+      '--clearmodifiers',
+      '--delay',
+      '2',
+      value,
+    ]);
+    expectSync(result.exitCode, 0);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  });
+  await tester.pump();
+  final input = tester.widget<EditableText>(
+    find.descendant(of: field, matching: find.byType(EditableText)),
+  );
+  expect(input.controller.text, value);
+}
+
+Future<void> screenshot(WidgetTester tester, String name) async {
+  final output = Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'];
+  if (output == null) return;
+  await tester.runAsync(() async {
+    await Directory(output).create(recursive: true);
+    final focused = await Process.run('xdotool', ['getwindowfocus']);
+    final result = await Process.run('import', [
+      '-window',
+      '${focused.stdout}'.trim(),
+      '$output/$name.png',
+    ]);
+    expectSync(result.exitCode, 0);
+  });
+}
+
+void main() {
+  testWidgets(
+    'Linux normal Add opens standalone grid, structural edits retain styles, SQLite reopen is editable',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      if (Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'] != null) {
+        await tester.runAsync(() async {
+          final focused = await Process.run('xdotool', ['getwindowfocus']);
+          await Process.run('xdotool', [
+            'windowsize',
+            '${focused.stdout}'.trim(),
+            '1200',
+            '900',
+          ]);
+        });
+      }
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final root = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('annotations_native_table_'),
+      ))!;
+      var store = (await tester.runAsync(
+        () => SqliteNoteStore.open(root.path),
+      ))!;
+      final preferences = Preferences();
+      var saver = NoteAutosave(store);
+      var paper = PaperHandler(
+        noteId: 'native-table',
+        document: NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': [],
+        }, schema: DocumentSchema('note-original', 1)),
+        autosave: saver,
+      );
+      Future<void> host() => tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: fixtureService(),
+          child: MaterialApp(
+            home: Scaffold(body: PaperScreen(handler: paper)),
+          ),
+        ),
+      );
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.runAsync(() => paper.close());
+        paper.dispose();
+        saver.dispose();
+        await tester.runAsync(() => store.close());
+        preferences.dispose();
+        await tester.runAsync(() => root.delete(recursive: true));
+      });
+      await host();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('add-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('create-standalone-table')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('create-standalone-table')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chart-cell-0-0')), findsOneWidget);
+      await typeCell(tester, 'chart-cell-0-0', 'December');
+      await typeCell(tester, 'chart-cell-0-1', '25%');
+      await tester.tap(find.byKey(const Key('chart-column-1')));
+      await tester.pump();
+      await tester.tap(find.byType(DropdownButtonFormField<ChartColumnType>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Percentage').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chart-row-0')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('table-bold')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('table-insert-row')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('table-delete-row')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('chart-column-0')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('table-insert-column')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('table-delete-column')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('chart-cell-0-1')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('table-italic')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('table-color-#DC2626FF')));
+      await tester.pump();
+      await screenshot(tester, 'standalone-grid-cell-row-column-formatting');
+      await tester.tap(find.byKey(const Key('chart-table-confirm')));
+      await tester.runAsync(() => paper.close());
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chart-cell-0-0')), findsNothing);
+      final saved = await tester.runAsync(() => store.load('native-table'));
+      expect(saved, isNotNull);
+      final item =
+          (saved!.document as OriginalDocument).items.single as PaperTableItem;
+      final draft = ChartTableDraft.fromItem(item.toJson());
+      expect(draft.cells[0], ['December', '25%']);
+      expect(draft.typeAt(0, 1), ChartColumnType.percentage);
+      expect(draft.styleAt(0, 1), containsPair('italic', true));
+      expect(draft.styleAt(0, 0), containsPair('bold', true));
+      await screenshot(tester, 'standalone-canvas-after-save');
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(() => paper.close());
+      paper.dispose();
+      saver.dispose();
+      await tester.runAsync(() => store.close());
+      store = (await tester.runAsync(() => SqliteNoteStore.open(root.path)))!;
+      final reopened = await tester.runAsync(() => store.load('native-table'));
+      saver = NoteAutosave(store);
+      paper = PaperHandler.open(reopened!, saver);
+      await host();
+      await tester.pumpAndSettle();
+      final view = paper.view.value!;
+      final bounds =
+          ((paper.document as OriginalDocument).items.single as PaperTableItem)
+              .bounds!;
+      await tester.tapAt(
+        tester.getTopLeft(find.byType(PaperCanvas)) +
+            view.toScreen(
+              Offset(bounds.x.toDouble() + 20, bounds.y.toDouble() + 20),
+            ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('edit-standalone-table')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('edit-standalone-table')));
+      await tester.pumpAndSettle();
+      final input = tester.widget<EditableText>(
+        find.descendant(
+          of: find.byKey(const Key('chart-cell-0-1')),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(input.controller.text, '25%');
+      await screenshot(tester, 'standalone-grid-reopened-from-canvas');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
+}
