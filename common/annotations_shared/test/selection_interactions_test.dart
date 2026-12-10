@@ -107,11 +107,15 @@ void main() {
       const task = TaskSummary(
         taskId: 'task-bound-test',
         title: 'Review plant growth',
-        description: 'Record the weekly growth measurements.',
+        // Overflow must come from content at logical width, not page zoom.
+        description:
+            'Record the weekly growth measurements for every tray in the greenhouse. '
+            'Compare the latest measurements with last week and note any plants that did not grow.',
         dueDate: '2026-12-18',
         completed: false,
       );
 
+      double? logicalTaskHeight;
       for (final size in [const Size(834, 1194), const Size(1440, 1000)]) {
         await setWindow(tester, size);
         final taskResult = Completer<TaskSummary?>();
@@ -209,8 +213,16 @@ void main() {
           selectionBounds.bottom,
           greaterThanOrEqualTo(painted.bottom - 1),
         );
+        final renderedPageHeight = painted.height / initialView.zoom;
+        logicalTaskHeight ??= renderedPageHeight;
+        expect(
+          renderedPageHeight,
+          closeTo(logicalTaskHeight, .1),
+          reason:
+              'Page zoom must preserve the task layout in logical page units',
+        );
+        expect(painted.bottom, greaterThan(storedBounds.bottom + 1));
         if (size.width == 834) {
-          expect(painted.bottom, greaterThan(storedBounds.bottom + 1));
           await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
           await click(tester, initialView.toScreen(const Offset(120, 155)));
           await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
@@ -388,8 +400,6 @@ void main() {
           paper.undo();
           await tester.pumpAndSettle();
           expect(item(paper, 'task-bound-single')['width'], singleOldWidth);
-        } else {
-          expect(painted.bottom, lessThanOrEqualTo(storedBounds.bottom + 1));
         }
 
         await tester.pumpWidget(const SizedBox.shrink());
