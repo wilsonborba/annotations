@@ -410,6 +410,23 @@ final class ReportsEmbedSource {
     return report;
   }
 
+  /// Preview through the same authenticated rendering path as an inserted card.
+  Future<ReportsEmbedData> previewReport(
+    ReportsCardReference reference, {
+    String language = 'en',
+  }) async {
+    final session = await _viewerSession();
+    final live = await _liveData(session, reference, language);
+    await _assertSameViewer(session);
+    return _toEmbedData(
+      reference,
+      'live',
+      live.payload,
+      ReportsEmbedState.readable,
+      language: language,
+    );
+  }
+
   Future<ReportsEmbedData> loadDocument(
     Map<String, dynamic> item, {
     String? trustedAccountId,
@@ -603,10 +620,7 @@ final class ReportsEmbedSource {
     ReportsCardReference reference, {
     required String language,
   }) async {
-    final payload = await _publicShowcasePayload(
-      reference,
-      language: language,
-    );
+    final payload = await _publicShowcasePayload(reference, language: language);
     return _toEmbedData(
       reference,
       'live',
@@ -667,10 +681,7 @@ final class ReportsEmbedSource {
       'datasets': descriptors,
     };
     if (page.visual == null) {
-      return {
-        'report_view': reportViewPayload,
-        'dataset_page': cardJson,
-      };
+      return {'report_view': reportViewPayload, 'dataset_page': cardJson};
     }
     final template = await _publishedTemplateForPage(
       page,
@@ -678,10 +689,7 @@ final class ReportsEmbedSource {
       language: language,
     );
     if (template == null) {
-      return {
-        'report_view': reportViewPayload,
-        'dataset_page': cardJson,
-      };
+      return {'report_view': reportViewPayload, 'dataset_page': cardJson};
     }
     final binding = page.visual!;
     return {
@@ -758,6 +766,15 @@ final class ReportsEmbedSource {
     if (descriptor == null || !descriptor.canView) {
       throw const ReportsAccessException();
     }
+    final period = reference.period;
+    if (period != null &&
+        !descriptor.filters.any(
+          (filter) => filter.type == 'date' && filter.field == period.field,
+        )) {
+      throw const FormatException(
+        'The source does not support this period filter.',
+      );
+    }
 
     final pageJson = await api.datasetPageJson(
       session,
@@ -827,11 +844,13 @@ final class ReportsEmbedSource {
     }
     final matches = entries
         .whereType<Map>()
-        .where((entry) =>
-            entry['template_id'] == binding.template &&
-            entry['version'] is num &&
-            (entry['version'] as num) % 1 == 0 &&
-            (entry['version'] as num).toInt() == binding.version)
+        .where(
+          (entry) =>
+              entry['template_id'] == binding.template &&
+              entry['version'] is num &&
+              (entry['version'] as num) % 1 == 0 &&
+              (entry['version'] as num).toInt() == binding.version,
+        )
         .toList(growable: false);
     if (matches.length != 1) return null;
     try {
