@@ -377,7 +377,9 @@ final class ChartTableDraft {
             case ChartColumnType.number:
             case ChartColumnType.percentage:
               final number = num.tryParse(
-                value.replaceFirst(RegExp(r'%$'), ''),
+                typeAt(r, c) == ChartColumnType.percentage
+                    ? value.replaceFirst(RegExp(r'%$'), '')
+                    : value,
               );
               if (number == null || !number.isFinite) {
                 throw FormatException(
