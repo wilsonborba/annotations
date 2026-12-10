@@ -16,62 +16,64 @@ import 'package:reports_view/reports_view.dart' show DatasetPage;
 
 void main() {
   setUpAll(loadAppFonts);
-  for (final size in [
-    const Size(1280, 720),
-    const Size(1280, 480),
-    const Size(800, 480),
-  ]) {
-    testWidgets('compact spreadsheet exposes full selected value at $size', (
-      tester,
-    ) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final draft = ChartTableDraft();
-      final full =
-          'A long selected cell value remains accessible without clipping its only editor';
-      draft.cells[0][0] = full;
-      draft.format([(0, 0)], 'color', '#DC2626FF');
-      await tester.pumpWidget(
-        AppScope(
-          preferences: Preferences(),
-          service: fixtureService(),
-          child: MaterialApp(
-            theme: appTheme(Brightness.dark),
-            home: ChartTablePage(
-              standalone: true,
-              initialItem: draft.toItem(id: 'long-value'),
+  for (final locale in ['en', 'pt-BR']) {
+    for (final size in [
+      const Size(1280, 720),
+      const Size(1280, 480),
+      const Size(800, 480),
+    ]) {
+      testWidgets(
+        'compact $locale spreadsheet exposes full selected value at $size',
+        (tester) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final draft = ChartTableDraft();
+          final full =
+              'A long selected cell value remains accessible without clipping its only editor';
+          draft.cells[0][0] = full;
+          draft.format([(0, 0)], 'color', '#DC2626FF');
+          await tester.pumpWidget(
+            AppScope(
+              preferences: Preferences()..locale = locale,
+              service: fixtureService(),
+              child: MaterialApp(
+                theme: appTheme(Brightness.dark),
+                home: ChartTablePage(
+                  standalone: true,
+                  initialItem: draft.toItem(id: 'long-value'),
+                ),
+              ),
             ),
-          ),
-        ),
+          );
+          await tester.pump();
+          expect(tester.takeException(), isNull);
+          final value = tester.widget<TextField>(
+            find.byKey(const Key('table-cell-value')),
+          );
+          expect(value.controller!.text, full);
+          expect(
+            tester.getTopLeft(find.byKey(const Key('chart-column-0'))).dy,
+            lessThan(size.width >= 1000 ? 200 : 260),
+          );
+          await tester.enterText(
+            find.byKey(const Key('table-cell-value')),
+            'Edited via full-value editor',
+          );
+          final grid = tester.widget<TextField>(
+            find.descendant(
+              of: find.byKey(const Key('chart-cell-0-0')),
+              matching: find.byType(TextField),
+            ),
+          );
+          expect(grid.controller!.text, 'Edited via full-value editor');
+          expect(grid.style!.color, const Color(0xffDC2626));
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+        },
       );
-      await tester.pump();
-      expect(tester.takeException(), isNull);
-      final value = tester.widget<TextField>(
-        find.byKey(const Key('table-cell-value')),
-      );
-      expect(value.controller!.text, full);
-      expect(
-        tester.getTopLeft(find.byKey(const Key('chart-column-0'))).dy,
-        lessThan(size.width >= 1000 ? 200 : 260),
-      );
-      await tester.enterText(
-        find.byKey(const Key('table-cell-value')),
-        'Edited via full-value editor',
-      );
-      final grid = tester.widget<TextField>(
-        find.descendant(
-          of: find.byKey(const Key('chart-cell-0-0')),
-          matching: find.byType(TextField),
-        ),
-      );
-      expect(grid.controller!.text, 'Edited via full-value editor');
-      expect(grid.style!.color, const Color(0xffDC2626));
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-    });
+    }
   }
-
   testWidgets(
     'manual table edits values, navigates cells and returns typed rows',
     (tester) async {
