@@ -425,6 +425,62 @@ void main() {
     expect(state('c', 'stateChanged'), findsOneWidget);
   });
 
+  testWidgets(
+    'dirty note title and actions remain usable at 320dp in EN and PT',
+    (tester) async {
+      const title = 'Provenance cross-device acceptance with a long note title';
+      await tester.runAsync(() async {
+        await store.save(
+          LocalNoteDraft(
+            id: 'narrow-dirty',
+            title: title,
+            schema: DocumentSchema('note-typed', 1),
+            document: NoteDocument.fromJson({
+              'blocks': [
+                {
+                  'id': 'edited',
+                  'kind': 'paragraph',
+                  'spans': [
+                    {'text': 'Actual content changed after the cloud save'},
+                  ],
+                },
+              ],
+            }, schema: DocumentSchema('note-typed', 1)),
+          ),
+        );
+        await store.setSync(
+          'narrow-dirty',
+          state: LocalSyncState.synced,
+          accountId: null,
+        );
+        await saved('narrow-dirty', title);
+      });
+      for (final locale in ['en', 'pt-BR']) {
+        await openApp(tester, workspace(), width: 320);
+        if (locale == 'pt-BR') {
+          await tester.tap(find.text('PT'));
+          await settle(tester);
+        }
+        final row = find.byKey(const Key('note-narrow-dirty'));
+        final actions = find.byKey(const Key('actions-narrow-dirty'));
+        await tester.ensureVisible(actions);
+        await settle(tester);
+        expect(tester.takeException(), isNull);
+        expect(tester.getSize(find.text(title)).width, greaterThan(180));
+        expect(tester.getSize(row).height, lessThan(220));
+        expect(find.text(translate('stateChanged', locale)), findsOneWidget);
+        final target = tester.getRect(actions);
+        expect(target.width, greaterThanOrEqualTo(48));
+        expect(target.height, greaterThanOrEqualTo(48));
+        expect(target.left, greaterThanOrEqualTo(0));
+        expect(target.right, lessThanOrEqualTo(320));
+        await tester.tap(actions);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('export-narrow-dirty')), findsOneWidget);
+      }
+    },
+  );
+
   testWidgets('filters by project and by tag', (tester) async {
     final ws = workspace();
     await tester.runAsync(() async {

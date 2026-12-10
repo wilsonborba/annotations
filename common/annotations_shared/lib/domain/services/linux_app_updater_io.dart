@@ -195,6 +195,9 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
         await Process.run('chmod', ['0755', launcherFile.path]);
       }
 
+      // exit(0) below does not run Dart finally blocks. Release the verified
+      // download before relaunching; extraction and all readers have finished.
+      if (await tempDir.exists()) await tempDir.delete(recursive: true);
       onProgress?.call(const LinuxUpdateProgress(LinuxUpdateStage.restarting));
       final launchExec = File('$currentPath/bundle/annotations_local').path;
       await Process.start(
