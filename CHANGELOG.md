@@ -1,3 +1,10 @@
+## 2.3.0 — 2026-12-10
+
+- Linux adds a normal-menu standalone spreadsheet, cell/row/column selection and types, insert/delete operations, CSV/Excel import, and cell/row/column bold, italic and text color. Reopen preserves styles and percentage/date semantics; saved tables can feed chart creation. Keep the quick chart popup and its explicit full editor, chart preview/insert, and Android file-based flow.
+- Persist standalone tables in opt-in note-original v2; v1 remains immutable/default, and the API rejects old-client downgrades. Add canvas/browser rendering, PDF tables and actual PDF bold/italic font faces. Failed local saves retain the grid and stable table identity for retry.
+- Authenticated Instant managers can inspect existing visitor history; anonymous rooms cannot be claimed. Show unavailable departure/duration explicitly instead of inventing data. Pin room operations/files/polling to their original lifetime so a replaced room is not silently adopted.
+- Native GTK keyboard, type/format/structure changes, SQLite save/reopen and visual capture passed; production schema/readback and released-artifact evidence are recorded in the acceptance tracker. Recognition/translation language controls and wider original workflow acceptance remain separate work.
+
 ## 2.2.27 — 2026-12-10
 
 - Ordinary users create personal charts in the dedicated Annotations destination automatically. Only administrators choose a destination. Backend role and ownership checks protect custom/system destinations and existing receipts.

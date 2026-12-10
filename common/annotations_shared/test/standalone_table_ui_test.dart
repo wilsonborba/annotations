@@ -67,7 +67,11 @@ void main() {
   testWidgets(
     'Linux normal Add opens standalone grid, structural edits retain styles, SQLite reopen is editable',
     (tester) async {
-      void stage(String name) { if (Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'] != null) debugPrint('Native table stage: $name'); }
+      void stage(String name) {
+        if (Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'] != null)
+          debugPrint('Native table stage: $name');
+      }
+
       stage('start');
       SharedPreferences.setMockInitialValues({});
       if (Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'] != null) {
@@ -143,12 +147,18 @@ void main() {
       await typeCell(tester, 'chart-cell-0-0', 'December');
       await typeCell(tester, 'chart-cell-0-1', '25%');
       // Row and cell overrides stay distinct from the column default.
-      await tester.tap(find.byKey(const Key('chart-row-1'))); await tester.pump();
-      await tester.tap(find.byType(DropdownButtonFormField<ChartColumnType>)); await tester.pumpAndSettle();
-      await tester.tap(find.text('Date').last); await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('chart-cell-2-0'))); await tester.pump();
-      await tester.tap(find.byType(DropdownButtonFormField<ChartColumnType>)); await tester.pumpAndSettle();
-      await tester.tap(find.text('Number').last); await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chart-row-1')));
+      await tester.pump();
+      await tester.tap(find.byType(DropdownButtonFormField<ChartColumnType>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Date').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chart-cell-2-0')));
+      await tester.pump();
+      await tester.tap(find.byType(DropdownButtonFormField<ChartColumnType>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Number').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('chart-column-1')));
       await tester.pump();
       await tester.tap(find.byType(DropdownButtonFormField<ChartColumnType>));
@@ -228,6 +238,8 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
     },
-    variant: kDebugMode ? TargetPlatformVariant.only(TargetPlatform.linux) : const DefaultTestVariant(),
+    variant: kDebugMode
+        ? TargetPlatformVariant.only(TargetPlatform.linux)
+        : const DefaultTestVariant(),
   );
 }
