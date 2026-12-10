@@ -676,7 +676,8 @@ final class TranscriptionRunService {
       'event_id': eventId,
       'source_revision_id': ?sourceRevisionId,
       'source_hash': ?sourceHash,
-      'schema_version': schemaVersion,
+      // The ink input is Original (v1/v2); the recognizer emits Typed v1.
+      'schema_version': 1,
       'document': result.document,
       'runtime': {
         'name': result.runtimeName,
