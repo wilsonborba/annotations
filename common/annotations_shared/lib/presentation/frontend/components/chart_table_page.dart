@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:file_selector/file_selector.dart' as fs;
+import '../../../domain/services/reports_xlsx_data.dart';
 
 import '../../../domain/services/chart_table_draft.dart';
 import '../../../domain/services/reports_chart_data.dart';
 import 'scope.dart';
+import 'icons.dart';
 
 Future<ReportsChartSourceTable?> showChartTablePage(
   BuildContext context, {
@@ -24,6 +27,29 @@ Future<ReportsChartSourceTable?> showChartTablePage(
   ),
 );
 
+Future<Map<String, Object?>?> showStandaloneTablePage(
+  BuildContext context, {
+  Map<String, Object?>? item,
+  Future<void> Function(Map<String, Object?> item)? save,
+  bool Function()? isOwnerScopeCurrent,
+  ValueListenable<int>? ownerScopeRevision,
+  int? expectedOwnerScopeRevision,
+}) => Navigator.of(context).push<Map<String, Object?>>(
+  MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (_) => ChartTablePage(
+      standalone: true,
+      saveStandalone: save,
+      initialItem: item,
+      isOwnerScopeCurrent: isOwnerScopeCurrent,
+      ownerScopeRevision: ownerScopeRevision,
+      expectedOwnerScopeRevision: expectedOwnerScopeRevision,
+    ),
+  ),
+);
+
+enum _SelectionScope { cell, range, row, column }
+
 /// Linux's chart data editing screen. The chart is still saved by Reports;
 /// this page never changes a registered note document format.
 class ChartTablePage extends StatefulWidget {
@@ -33,8 +59,14 @@ class ChartTablePage extends StatefulWidget {
     this.isOwnerScopeCurrent,
     this.ownerScopeRevision,
     this.expectedOwnerScopeRevision,
+    this.standalone = false,
+    this.initialItem,
+    this.saveStandalone,
   });
   final ReportsChartSourceTable? source;
+  final bool standalone;
+  final Map<String, Object?>? initialItem;
+  final Future<void> Function(Map<String, Object?> item)? saveStandalone;
   final bool Function()? isOwnerScopeCurrent;
   final ValueListenable<int>? ownerScopeRevision;
   final int? expectedOwnerScopeRevision;
@@ -43,16 +75,182 @@ class ChartTablePage extends StatefulWidget {
 }
 
 class _ChartTablePageState extends State<ChartTablePage> {
-  late final ChartTableDraft draft = ChartTableDraft(source: widget.source);
+  late ChartTableDraft draft = widget.initialItem == null
+      ? ChartTableDraft(source: widget.source)
+      : ChartTableDraft.fromItem(widget.initialItem!);
   late final TextEditingController title = TextEditingController(
-    text: widget.source?.name ?? 'New table',
+    text:
+        widget.initialItem?['title'] as String? ??
+        widget.source?.name ??
+        'New table',
   );
   final horizontal = ScrollController(), vertical = ScrollController();
   final nodes = <String, FocusNode>{};
-  int selectedRow = 0, selectedColumn = 0;
+  int selectedRow = 0, selectedColumn = 0, endRow = 0, endColumn = 0;
+  int gridRevision = 0;
+  bool useSelection = false, importing = false, saving = false;
+  late final tableItemId =
+      widget.initialItem?['id'] as String? ??
+      'table-${DateTime.now().microsecondsSinceEpoch}';
+  _SelectionScope selection = _SelectionScope.cell;
+  int get top => selection == _SelectionScope.column
+      ? 0
+      : selectedRow < endRow
+      ? selectedRow
+      : endRow;
+  int get bottom => selection == _SelectionScope.column
+      ? draft.cells.length - 1
+      : selectedRow > endRow
+      ? selectedRow
+      : endRow;
+  int get left => selection == _SelectionScope.row
+      ? 0
+      : selectedColumn < endColumn
+      ? selectedColumn
+      : endColumn;
+  int get right => selection == _SelectionScope.row
+      ? draft.headers.length - 1
+      : selectedColumn > endColumn
+      ? selectedColumn
+      : endColumn;
+  Iterable<(int, int)> get selectedCells sync* {
+    for (var r = top; r <= bottom; r++) {
+      for (var c = left; c <= right; c++) {
+        yield (r, c);
+      }
+    }
+  }
+
+  bool selected(int r, int c) =>
+      r >= top && r <= bottom && c >= left && c <= right;
+  ChartColumnType? get selectedType {
+    final values = selectedCells
+        .map((cell) => draft.typeAt(cell.$1, cell.$2))
+        .toSet();
+    return values.length == 1 ? values.single : null;
+  }
+
+  String get selectionLabel =>
+      '${ChartTableDraft.columnLabel(left)}${top + 1}:${ChartTableDraft.columnLabel(right)}${bottom + 1}';
+
+  void cell(int r, int c) => setState(() {
+    if (HardwareKeyboard.instance.isShiftPressed) {
+      selection = _SelectionScope.range;
+      useSelection = true;
+      endRow = r;
+      endColumn = c;
+    } else {
+      selection = _SelectionScope.cell;
+      selectedRow = endRow = r;
+      selectedColumn = endColumn = c;
+    }
+  });
+
+  void structure(void Function() action) {
+    try {
+      setState(() {
+        action();
+        selectedRow = selectedRow.clamp(0, draft.cells.length - 1);
+        selectedColumn = selectedColumn.clamp(0, draft.headers.length - 1);
+        endRow = selectedRow;
+        endColumn = selectedColumn;
+        selection = _SelectionScope.cell;
+        gridRevision++;
+        error = null;
+      });
+    } on FormatException catch (failure) {
+      setState(() => error = context.tr(failure.message));
+    }
+  }
+
+  Future<void> importFile() async {
+    if (importing || expired || widget.isOwnerScopeCurrent?.call() == false) {
+      return;
+    }
+    setState(() => importing = true);
+    try {
+      final file = await fs.openFile(
+        acceptedTypeGroups: const [
+          fs.XTypeGroup(label: 'CSV / Excel', extensions: ['csv', 'xlsx']),
+        ],
+      );
+      if (file == null ||
+          !mounted ||
+          expired ||
+          widget.isOwnerScopeCurrent?.call() == false) {
+        return;
+      }
+      final bytes = await file.readAsBytes();
+      final tables = file.name.toLowerCase().endsWith('.xlsx')
+          ? ReportsXlsxData.parse(
+              fileId: 'import-${DateTime.now().microsecondsSinceEpoch}',
+              name: file.name,
+              bytes: bytes,
+            )
+          : [
+              ReportsChartSourceTable.parse(
+                fileId: 'import-${DateTime.now().microsecondsSinceEpoch}',
+                name: file.name,
+                bytes: bytes,
+              ),
+            ];
+      if (!mounted ||
+          expired ||
+          widget.isOwnerScopeCurrent?.call() == false ||
+          tables.isEmpty) {
+        return;
+      }
+      Future<ReportsChartSourceTable?> chooseSheet() async {
+        final route = DialogRoute<ReportsChartSourceTable>(
+          context: context,
+          builder: (context) => SimpleDialog(
+            title: Text(context.tr('chartSelectSheet')),
+            children: [
+              for (final table in tables)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(context, table),
+                  child: Text(table.name),
+                ),
+            ],
+          ),
+        );
+        auxiliaryRoutes.add(route);
+        try {
+          return await Navigator.of(context).push(route);
+        } finally {
+          auxiliaryRoutes.remove(route);
+        }
+      }
+
+      final chosen = tables.length == 1 ? tables.single : await chooseSheet();
+      if (chosen == null ||
+          !mounted ||
+          expired ||
+          widget.isOwnerScopeCurrent?.call() == false) {
+        return;
+      }
+      setState(() {
+        draft = ChartTableDraft(source: chosen);
+        title.text = chosen.name;
+        selectedRow = endRow = 0;
+        selectedColumn = endColumn = 0;
+        selection = _SelectionScope.cell;
+        gridRevision++;
+        error = null;
+      });
+    } on Object {
+      if (mounted && !expired) {
+        setState(() => error = context.tr('chartImportFailed'));
+      }
+    } finally {
+      if (mounted) setState(() => importing = false);
+    }
+  }
+
   String? error;
   bool expired = false;
   ModalRoute<dynamic>? ownedRoute;
+  final auxiliaryRoutes = <Route<dynamic>>[];
   @override
   void initState() {
     super.initState();
@@ -74,6 +272,9 @@ class _ChartTablePageState extends State<ChartTablePage> {
     }
     setState(() => expired = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final child in List.of(auxiliaryRoutes).reversed) {
+        if (child.isActive) child.navigator?.removeRoute(child);
+      }
       final route = ownedRoute;
       if (mounted && route != null && route.isActive) {
         route.navigator?.removeRoute(route);
@@ -101,8 +302,9 @@ class _ChartTablePageState extends State<ChartTablePage> {
     final r = row.clamp(0, draft.cells.length - 1);
     final c = column.clamp(0, draft.headers.length - 1);
     setState(() {
-      selectedRow = r;
-      selectedColumn = c;
+      selectedRow = endRow = r;
+      selectedColumn = endColumn = c;
+      selection = _SelectionScope.cell;
     });
     if (vertical.hasClients) {
       final offset = r * 48.0;
@@ -161,173 +363,282 @@ class _ChartTablePageState extends State<ChartTablePage> {
     return KeyEventResult.ignored;
   }
 
-  void save() {
-    if (expired || widget.isOwnerScopeCurrent?.call() == false) return;
+  Future<void> save() async {
+    if (saving || expired || widget.isOwnerScopeCurrent?.call() == false) {
+      return;
+    }
     try {
-      Navigator.of(context).pop(draft.toTable(title.text));
+      final Object result = widget.standalone
+          ? {...draft.toItem(id: tableItemId), 'title': title.text.trim()}
+          : useSelection
+          ? draft.selectedTable(title.text, top, left, bottom, right)
+          : draft.toTable(title.text);
+      if (widget.standalone && widget.saveStandalone != null) {
+        setState(() {
+          saving = true;
+          error = null;
+        });
+        await widget.saveStandalone!(result as Map<String, Object?>);
+        if (!mounted ||
+            expired ||
+            widget.isOwnerScopeCurrent?.call() == false) {
+          return;
+        }
+      }
+      if (mounted) Navigator.of(context).pop(result);
     } on FormatException catch (failure) {
-      setState(() => error = failure.message);
+      if (mounted) setState(() => error = context.tr(failure.message));
+    } on Object {
+      if (mounted) {
+        setState(() => error = context.tr('tableSaveFailed'));
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
 
   @override
   Widget build(BuildContext context) => expired
       ? const SizedBox.shrink()
-      : Scaffold(
-          appBar: AppBar(
-            automaticallyImplyLeading: false,
-            title: Text(context.tr('chartTableEditor')),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(context.tr('cancel')),
-              ),
-              FilledButton(
-                key: const Key('chart-table-confirm'),
-                onPressed: save,
-                child: Text(context.tr('chartUseTable')),
-              ),
-              const SizedBox(width: 12),
-            ],
-          ),
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: 230,
-                      child: TextField(
-                        controller: title,
-                        decoration: InputDecoration(
-                          labelText: context.tr('title'),
-                        ),
-                      ),
-                    ),
-                    OutlinedButton(
-                      key: const Key('chart-table-add-row'),
-                      onPressed: draft.cells.length >= 1000
-                          ? null
-                          : () => setState(draft.addRow),
-                      child: Text(context.tr('chartAddRow')),
-                    ),
-                    OutlinedButton(
-                      key: const Key('chart-table-add-column'),
-                      onPressed: draft.headers.length >= 52
-                          ? null
-                          : () => setState(draft.addColumn),
-                      child: Text(context.tr('chartAddColumn')),
-                    ),
-                    SizedBox(
-                      width: 190,
-                      child: DropdownButtonFormField<ChartColumnType>(
-                        key: ValueKey(
-                          'chart-column-type-$selectedColumn-${draft.types[selectedColumn]}',
-                        ),
-                        initialValue: draft.types[selectedColumn],
-                        decoration: InputDecoration(
-                          labelText:
-                              '${ChartTableDraft.columnLabel(selectedColumn)} · ${context.tr('chartColumnType')}',
-                        ),
-                        items: [
-                          for (final type in ChartColumnType.values)
-                            DropdownMenuItem(
-                              value: type,
-                              child: Text(context.tr('chartType${type.name}')),
-                            ),
-                        ],
-                        onChanged: (type) {
-                          if (type != null) {
-                            setState(() => draft.types[selectedColumn] = type);
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(context.tr('chartTableKeyboard')),
-              ),
-              if (error != null)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    error!,
-                    key: const Key('chart-table-error'),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+      : PopScope(
+          canPop: !saving,
+          child: AbsorbPointer(
+            absorbing: saving,
+            child: ExcludeFocus(
+              excluding: saving,
+              child: Scaffold(
+                appBar: AppBar(
+                  automaticallyImplyLeading: false,
+                  title: Text(
+                    context.tr(
+                      widget.standalone ? 'tableEditor' : 'chartTableEditor',
                     ),
                   ),
+                  actions: [
+                    TextButton(
+                      onPressed: saving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: Text(context.tr('cancel')),
+                    ),
+                    FilledButton(
+                      key: const Key('chart-table-confirm'),
+                      onPressed: saving ? null : save,
+                      child: Text(
+                        context.tr(
+                          saving
+                              ? 'tableSaving'
+                              : widget.standalone
+                              ? 'tableInsert'
+                              : 'chartUseTable',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
                 ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: Scrollbar(
-                  controller: horizontal,
-                  thumbVisibility: true,
-                  child: SingleChildScrollView(
-                    controller: horizontal,
-                    scrollDirection: Axis.horizontal,
-                    child: SizedBox(
-                      width: 52 + 160.0 * draft.headers.length,
-                      child: Column(
+                body: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Row(
-                            children: [
-                              const SizedBox(width: 52),
-                              for (var c = 0; c < draft.headers.length; c++)
-                                SizedBox(
-                                  width: 160,
-                                  child: Column(
-                                    children: [
-                                      TextButton(
-                                        key: Key('chart-column-$c'),
-                                        onPressed: () =>
-                                            setState(() => selectedColumn = c),
-                                        child: Text(
-                                          ChartTableDraft.columnLabel(c),
-                                        ),
-                                      ),
-                                      TextFormField(
-                                        key: Key('chart-header-$c'),
-                                        initialValue: draft.headers[c],
-                                        decoration: const InputDecoration(
-                                          isDense: true,
-                                          border: OutlineInputBorder(),
-                                        ),
-                                        onChanged: (value) =>
-                                            draft.headers[c] = value,
-                                      ),
-                                    ],
+                          SizedBox(
+                            width: 230,
+                            child: TextField(
+                              controller: title,
+                              decoration: InputDecoration(
+                                labelText: context.tr('title'),
+                              ),
+                            ),
+                          ),
+                          OutlinedButton(
+                            key: const Key('chart-table-add-row'),
+                            onPressed: draft.cells.length >= 1000
+                                ? null
+                                : () => structure(draft.addRow),
+                            child: Text(context.tr('chartAddRow')),
+                          ),
+                          OutlinedButton(
+                            key: const Key('chart-table-add-column'),
+                            onPressed: draft.headers.length >= 52
+                                ? null
+                                : () => structure(draft.addColumn),
+                            child: Text(context.tr('chartAddColumn')),
+                          ),
+                          OutlinedButton(
+                            key: const Key('table-insert-row'),
+                            onPressed: () =>
+                                structure(() => draft.insertRow(selectedRow)),
+                            child: Text(context.tr('tableInsertRow')),
+                          ),
+                          OutlinedButton(
+                            key: const Key('table-delete-row'),
+                            onPressed: () =>
+                                structure(() => draft.deleteRow(selectedRow)),
+                            child: Text(context.tr('tableDeleteRow')),
+                          ),
+                          OutlinedButton(
+                            key: const Key('table-insert-column'),
+                            onPressed: () => structure(
+                              () => draft.insertColumn(selectedColumn),
+                            ),
+                            child: Text(context.tr('tableInsertColumn')),
+                          ),
+                          OutlinedButton(
+                            key: const Key('table-delete-column'),
+                            onPressed: () => structure(
+                              () => draft.deleteColumn(selectedColumn),
+                            ),
+                            child: Text(context.tr('tableDeleteColumn')),
+                          ),
+                          OutlinedButton(
+                            key: const Key('table-import'),
+                            onPressed: importing ? null : importFile,
+                            child: Text(context.tr('chartImportTable')),
+                          ),
+                          if (!widget.standalone)
+                            FilterChip(
+                              key: const Key('table-use-selection'),
+                              label: Text(
+                                '${context.tr('tableUseSelection')} $selectionLabel',
+                              ),
+                              selected: useSelection,
+                              onSelected: (v) =>
+                                  setState(() => useSelection = v),
+                            ),
+                          if (widget.standalone) ...[
+                            IconButton(
+                              key: const Key('table-bold'),
+                              tooltip: context.tr('bold'),
+                              icon: const AppIcon(AppIcons.bold),
+                              onPressed: () => setState(
+                                () => draft.format(
+                                  selectedCells,
+                                  'bold',
+                                  draft.styleAt(
+                                        selectedRow,
+                                        selectedColumn,
+                                      )['bold'] !=
+                                      true,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              key: const Key('table-italic'),
+                              tooltip: context.tr('italic'),
+                              icon: const AppIcon(AppIcons.italic),
+                              onPressed: () => setState(
+                                () => draft.format(
+                                  selectedCells,
+                                  'italic',
+                                  draft.styleAt(
+                                        selectedRow,
+                                        selectedColumn,
+                                      )['italic'] !=
+                                      true,
+                                ),
+                              ),
+                            ),
+                            for (final color in const [
+                              '#000000FF',
+                              '#DC2626FF',
+                              '#1D4ED8FF',
+                              '#15803DFF',
+                              '#7E22CEFF',
+                            ])
+                              IconButton(
+                                key: Key('table-color-$color'),
+                                tooltip: '${context.tr('textColor')} $color',
+                                icon: AppIcon(
+                                  AppIcons.color,
+                                  color: Color(
+                                    int.parse(
+                                          color.substring(1, 7),
+                                          radix: 16,
+                                        ) |
+                                        0xff000000,
                                   ),
                                 ),
-                            ],
-                          ),
-                          Expanded(
-                            child: Scrollbar(
-                              controller: vertical,
-                              thumbVisibility: true,
-                              child: ListView.builder(
-                                controller: vertical,
-                                itemCount: draft.cells.length,
-                                itemExtent: 48,
-                                itemBuilder: (_, r) => Row(
-                                  children: [
-                                    SizedBox(
-                                      width: 52,
-                                      child: TextButton(
-                                        key: Key('chart-row-$r'),
-                                        onPressed: () =>
-                                            move(r, selectedColumn),
-                                        child: Text('${r + 1}'),
-                                      ),
+                                onPressed: () => setState(
+                                  () => draft.format(
+                                    selectedCells,
+                                    'color',
+                                    color,
+                                  ),
+                                ),
+                              ),
+                          ],
+                          SizedBox(
+                            width: 190,
+                            child: DropdownButtonFormField<ChartColumnType>(
+                              key: ValueKey(
+                                'chart-column-type-$selectionLabel-$selectedType',
+                              ),
+                              initialValue: selectedType,
+                              decoration: InputDecoration(
+                                labelText:
+                                    '$selectionLabel · ${context.tr('tableDataType')}',
+                              ),
+                              items: [
+                                for (final type in ChartColumnType.values)
+                                  DropdownMenuItem(
+                                    value: type,
+                                    child: Text(
+                                      context.tr('chartType${type.name}'),
                                     ),
+                                  ),
+                              ],
+                              onChanged: (type) {
+                                if (type != null) {
+                                  setState(() {
+                                    draft.setType(selectedCells, type);
+                                    if (selection == _SelectionScope.column) {
+                                      draft.types[selectedColumn] = type;
+                                    }
+                                  });
+                                }
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(context.tr('chartTableKeyboard')),
+                    ),
+                    if (error != null)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          error!,
+                          key: const Key('chart-table-error'),
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: Scrollbar(
+                        controller: horizontal,
+                        thumbVisibility: true,
+                        child: SingleChildScrollView(
+                          controller: horizontal,
+                          scrollDirection: Axis.horizontal,
+                          child: SizedBox(
+                            key: ValueKey('table-grid-$gridRevision'),
+                            width: 52 + 160.0 * draft.headers.length,
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    const SizedBox(width: 52),
                                     for (
                                       var c = 0;
                                       c < draft.headers.length;
@@ -335,42 +646,141 @@ class _ChartTablePageState extends State<ChartTablePage> {
                                     )
                                       SizedBox(
                                         width: 160,
-                                        child: Focus(
-                                          onKeyEvent: (_, event) =>
-                                              key(r, c, event),
-                                          child: TextFormField(
-                                            key: Key('chart-cell-$r-$c'),
-                                            focusNode: node(r, c),
-                                            initialValue: draft.cells[r][c],
-                                            decoration: InputDecoration(
-                                              isDense: true,
-                                              filled:
-                                                  selectedRow == r &&
-                                                  selectedColumn == c,
-                                              border:
-                                                  const OutlineInputBorder(),
+                                        child: Column(
+                                          children: [
+                                            TextButton(
+                                              key: Key('chart-column-$c'),
+                                              onPressed: () => setState(() {
+                                                selectedColumn = endColumn = c;
+                                                endRow = selectedRow;
+                                                selection =
+                                                    _SelectionScope.column;
+                                                useSelection = true;
+                                              }),
+                                              child: Text(
+                                                ChartTableDraft.columnLabel(c),
+                                              ),
                                             ),
-                                            onTap: () => setState(() {
-                                              selectedRow = r;
-                                              selectedColumn = c;
-                                            }),
-                                            onChanged: (value) =>
-                                                draft.cells[r][c] = value,
-                                          ),
+                                            TextFormField(
+                                              key: Key('chart-header-$c'),
+                                              initialValue: draft.headers[c],
+                                              decoration: const InputDecoration(
+                                                isDense: true,
+                                                border: OutlineInputBorder(),
+                                              ),
+                                              onChanged: (value) =>
+                                                  draft.headers[c] = value,
+                                            ),
+                                          ],
                                         ),
                                       ),
                                   ],
                                 ),
-                              ),
+                                Expanded(
+                                  child: Scrollbar(
+                                    controller: vertical,
+                                    thumbVisibility: true,
+                                    child: ListView.builder(
+                                      controller: vertical,
+                                      itemCount: draft.cells.length,
+                                      itemExtent: 48,
+                                      itemBuilder: (_, r) => Row(
+                                        children: [
+                                          SizedBox(
+                                            width: 52,
+                                            child: TextButton(
+                                              key: Key('chart-row-$r'),
+                                              onPressed: () => setState(() {
+                                                selectedRow = endRow = r;
+                                                endColumn = selectedColumn;
+                                                selection = _SelectionScope.row;
+                                                useSelection = true;
+                                              }),
+                                              child: Text('${r + 1}'),
+                                            ),
+                                          ),
+                                          for (
+                                            var c = 0;
+                                            c < draft.headers.length;
+                                            c++
+                                          )
+                                            SizedBox(
+                                              width: 160,
+                                              child: Focus(
+                                                onKeyEvent: (_, event) =>
+                                                    key(r, c, event),
+                                                child: TextFormField(
+                                                  key: Key('chart-cell-$r-$c'),
+                                                  focusNode: node(r, c),
+                                                  initialValue:
+                                                      draft.cells[r][c],
+                                                  decoration: InputDecoration(
+                                                    isDense: true,
+                                                    filled: selected(r, c),
+                                                    border:
+                                                        const OutlineInputBorder(),
+                                                  ),
+                                                  style: TextStyle(
+                                                    fontWeight:
+                                                        draft.styleAt(
+                                                              r,
+                                                              c,
+                                                            )['bold'] ==
+                                                            true
+                                                        ? FontWeight.bold
+                                                        : FontWeight.normal,
+                                                    fontStyle:
+                                                        draft.styleAt(
+                                                              r,
+                                                              c,
+                                                            )['italic'] ==
+                                                            true
+                                                        ? FontStyle.italic
+                                                        : FontStyle.normal,
+                                                    color:
+                                                        draft.styleAt(
+                                                              r,
+                                                              c,
+                                                            )['color']
+                                                            is String
+                                                        ? Color(
+                                                            int.parse(
+                                                                  (draft.styleAt(
+                                                                            r,
+                                                                            c,
+                                                                          )['color']
+                                                                          as String)
+                                                                      .substring(
+                                                                        1,
+                                                                        7,
+                                                                      ),
+                                                                  radix: 16,
+                                                                ) |
+                                                                0xff000000,
+                                                          )
+                                                        : null,
+                                                  ),
+                                                  onTap: () => cell(r, c),
+                                                  onChanged: (value) =>
+                                                      draft.cells[r][c] = value,
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         );
 }

@@ -10,14 +10,21 @@ sealed class DocumentItem extends DocumentValue {
   factory DocumentItem.fromJson(
     Object? json, {
     required DocumentFamily family,
+    int version = 1,
   }) => _decode(
     _Object(_freeze(json), ''),
     typed: family == DocumentFamily.typed,
+    version: family == DocumentFamily.original ? version : 1,
   );
 
-  static DocumentItem _decode(_Object o, {required bool typed}) {
+  static DocumentItem _decode(
+    _Object o, {
+    required bool typed,
+    int version = 1,
+  }) {
     final kind = o.string('kind');
     if (!typed) {
+      if (kind == 'table' && version == 2) return PaperTableItem._(o);
       switch (kind) {
         case 'text':
           return TextItem._(o);
@@ -87,6 +94,28 @@ sealed class StructuredItem extends KnownItem {
     bounds = paper ? ItemBounds._read(_object) : null;
   }
   late final ItemBounds? bounds;
+}
+
+/// Standalone editable table, registered only in note-original version 2.
+final class PaperTableItem extends StructuredItem {
+  PaperTableItem._(super.object) : super._(paper: true) {
+    header = _object.boolean('header');
+    title = _object.optionalString('title');
+    columns = _object.models('columns', PaperTableColumn._);
+    rows = _object.models('rows', TableRowValue._);
+  }
+  late final bool header;
+  late final String? title;
+  late final List<PaperTableColumn> columns;
+  late final List<TableRowValue> rows;
+}
+
+final class PaperTableColumn extends DocumentValue {
+  PaperTableColumn._(super.object) : super._() {
+    name = _object.string('name');
+    type = _object.string('type');
+  }
+  late final String name, type;
 }
 
 final class TextItem extends StructuredItem {
