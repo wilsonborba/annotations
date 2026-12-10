@@ -10,6 +10,61 @@ import 'package:flutter_test/flutter_test.dart';
 import 'note_capacity_test.dart' show handwriting;
 
 void main() {
+  test(
+    'preserved filtered report chooses opt-in Typed2 while ordinary output stays Typed1',
+    () {
+      final service = TranscriptionDraftService();
+      final card = <String, Object?>{
+        'id': 'report1',
+        'kind': 'reports_embed',
+        'report_id': 'sales',
+        'project_slug': 'work',
+        'report_slug': 'sales',
+        'dataset_id': 'daily',
+        'mode': 'live',
+        'source': 'link',
+        'period_field': 'day',
+        'period_from': '2026-01-01',
+        'period_to': '2026-01-31',
+      };
+      service.saveDraft(
+        noteId: 'filtered',
+        sourceRevision: 1,
+        passages: [
+          TranscriptionPassage(
+            partId: 'card-source',
+            sourceHash: 'filter-hash',
+            y: 1,
+            x: 0,
+            kind: TranscriptionPassageKind.card,
+            text: '',
+            preservedData: {
+              'typed_blocks': [card],
+            },
+          ),
+        ],
+      );
+      final accepted = service.acceptToTyped('filtered');
+      expect(accepted.schema.version, 2);
+      expect(accepted.toJson()['blocks'], [card]);
+      service.saveDraft(
+        noteId: 'ordinary',
+        sourceRevision: 1,
+        passages: [
+          TranscriptionPassage(
+            partId: 'text-source',
+            sourceHash: 'text-hash',
+            y: 1,
+            x: 0,
+            kind: TranscriptionPassageKind.text,
+            text: 'Recognized text',
+          ),
+        ],
+      );
+      expect(service.acceptToTyped('ordinary').schema.version, 1);
+    },
+  );
+
   final origSchema = DocumentSchema(DocumentFamily.original.schemaName, 1);
 
   test(

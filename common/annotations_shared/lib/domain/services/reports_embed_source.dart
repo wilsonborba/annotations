@@ -462,10 +462,24 @@ final class ReportsEmbedSource {
         datasetId is! String) {
       return _state(ReportsEmbedState.unavailable, null);
     }
+    final periodKeys = ['period_field', 'period_from', 'period_to'];
+    final hasPeriod = periodKeys.any((key) => item[key] != null);
+    final period = hasPeriod
+        ? ReportsPeriodSelection.fromFields(
+            item['period_field'],
+            item['period_from'],
+            item['period_to'],
+          )
+        : null;
+    if ((hasPeriod && period == null) ||
+        (mode != 'live' && periodKeys.any(item.containsKey))) {
+      return _state(ReportsEmbedState.unavailable, null);
+    }
     reference = ReportsCardReference.fromFields(
       project: projectSlug,
       report: reportSlug,
       dataset: datasetId,
+      period: period,
     );
     if (reference == null || rawReference is! String) {
       return _state(ReportsEmbedState.unavailable, reference);

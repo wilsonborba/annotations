@@ -6,6 +6,7 @@ import 'dart:math';
 import '../../core/features.dart';
 import '../../dal/remote/transcription_api_adapter.dart';
 import '../models/transcription_session.dart';
+import '../models/note_document.dart';
 import 'transcription_feedback_codec.dart';
 
 final class LocalRecognitionResult {
@@ -676,8 +677,8 @@ final class TranscriptionRunService {
       'event_id': eventId,
       'source_revision_id': ?sourceRevisionId,
       'source_hash': ?sourceHash,
-      // The ink input is Original (v1/v2); the recognizer emits Typed v1.
-      'schema_version': 1,
+      // The result contract follows the emitted Typed payload, never the input.
+      'schema_version': requiredTypedSchemaVersion(result.document),
       'document': result.document,
       'runtime': {
         'name': result.runtimeName,
@@ -735,7 +736,7 @@ final class TranscriptionRunService {
       final requestBytes = utf8
           .encode(
             jsonEncode({
-              'schema_version': 1,
+              'schema_version': transcriptionFeedbackSchemaVersion(frozen),
               'events': [frozen],
             }),
           )
@@ -925,9 +926,12 @@ final class TranscriptionRunService {
     PendingTranscriptionFeedback event,
   ) async {
     session.requireCurrent();
-    final accepted = await api.submitFeedback(session, event.runId, [
-      transcriptionFeedbackWireEvent(event.body),
-    ]);
+    final accepted = await api.submitFeedback(
+      session,
+      event.runId,
+      [transcriptionFeedbackWireEvent(event.body)],
+      schemaVersion: transcriptionFeedbackSchemaVersion(event.body),
+    );
     if (accepted.length != 1 || !accepted.contains(event.eventId)) {
       throw const TranscriptionFeedbackNotConfirmedException();
     }
@@ -974,6 +978,9 @@ const _feedbackFields = {
   'stage',
   'language',
   'model_version',
+  'recognition_language',
+  'translation_language',
+  'translation',
 };
 
 String _validateFeedbackEvent(Map<String, Object?> event) {
@@ -1000,6 +1007,22 @@ String _validateFeedbackEvent(Map<String, Object?> event) {
       (sourceItemIds is! List ||
           sourceItemIds.any((item) => item is! String))) {
     throw ArgumentError.value(sourceItemIds, 'source_item_ids');
+  }
+  for (final key in const [
+    'recognition_language',
+    'translation_language',
+    'translation',
+  ]) {
+    if (event.containsKey(key) && event[key] is! String) {
+      throw ArgumentError.value(event[key], key);
+    }
+  }
+  if ((event.containsKey('translation') ||
+          event.containsKey('translation_language')) &&
+      !event.containsKey('recognition_language')) {
+    throw ArgumentError(
+      'Version2 feedback requires its reviewed recognition language.',
+    );
   }
   final strokes = event['strokes'];
   if (strokes != null && strokes is! List) {
