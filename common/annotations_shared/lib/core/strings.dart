@@ -1,6 +1,11 @@
 import 'landing_strings.dart';
 
 const strings = <String, List<String>>{
+  'reportsPrivateExportStamp': [
+    'Private report · personal export',
+    'Relatório privado · exportação pessoal',
+    'รายงานส่วนตัว · ส่งออกส่วนบุคคล',
+  ],
   'apply': ['Apply', 'Aplicar', 'ใช้'],
   'transcriptionRunLanguage': [
     'Recognition language for this run',

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:reports_view/reports_view.dart';
+import '../../../core/strings.dart' show translate;
 
 import '../../../domain/models/reports_embed_data.dart';
 import 'paper_control.dart';
@@ -18,9 +19,18 @@ class ReportsEmbedCard extends StatelessWidget {
     this.onOpen,
     this.onRefresh,
     this.updatedAt,
+    this.language,
   });
 
   final ReportsEmbedData? data;
+  final String? language;
+  String _tr(
+    BuildContext context,
+    String key, [
+    Map<String, String> args = const {},
+  ]) => language == null
+      ? context.tr(key, args)
+      : translate(key, language!, args);
   final bool loading;
   final bool snapshot;
   final VoidCallback? onRetry;
@@ -71,6 +81,7 @@ class ReportsEmbedCard extends StatelessWidget {
     final body = readable
         ? _ReportsChart(
             data: d!,
+            language: language,
             preview:
                 !snapshot &&
                 onOpen != null &&
@@ -103,13 +114,13 @@ class ReportsEmbedCard extends StatelessWidget {
   }
 
   Widget _header(BuildContext context, ReportsEmbedData? d, bool readable) {
-    final label = context.tr(snapshot ? 'reportsSnapshot' : 'reportsLive');
+    final label = _tr(context, snapshot ? 'reportsSnapshot' : 'reportsLive');
     final stamp = snapshot && d?.capturedAt != null
-        ? context.tr('reportsCaptured', {'date': _date(d!.capturedAt!)})
+        ? _tr(context, 'reportsCaptured', {'date': _date(d!.capturedAt!)})
         : null;
     final offline = d?.state == ReportsEmbedState.offline;
     final updated = !snapshot && !offline && readable && updatedAt != null
-        ? context.tr('reportsUpdated', {'time': _time(updatedAt!)})
+        ? _tr(context, 'reportsUpdated', {'time': _time(updatedAt!)})
         : null;
     return Container(
       constraints: const BoxConstraints(minHeight: 34),
@@ -123,7 +134,7 @@ class ReportsEmbedCard extends StatelessWidget {
                 if (readable) label else _stateTitle(context, d),
                 if (readable && stamp != null) stamp,
                 ?updated,
-                if (offline) context.tr('reportsOffline'),
+                if (offline) _tr(context, 'reportsOffline'),
               ].join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -137,7 +148,7 @@ class ReportsEmbedCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: 4),
               child: Text(
-                context.tr('reportsLastSaved', {'date': _date(d!.cachedAt!)}),
+                _tr(context, 'reportsLastSaved', {'date': _date(d!.cachedAt!)}),
                 style: Theme.of(
                   context,
                 ).textTheme.labelSmall?.copyWith(color: _palette.textMuted),
@@ -147,7 +158,7 @@ class ReportsEmbedCard extends StatelessWidget {
             PaperControl(
               child: IconButton(
                 key: const Key('reports-refresh'),
-                tooltip: context.tr('reportsRefresh'),
+                tooltip: _tr(context, 'reportsRefresh'),
                 visualDensity: VisualDensity.compact,
                 onPressed: loading ? null : onRefresh,
                 icon: loading
@@ -162,7 +173,7 @@ class ReportsEmbedCard extends StatelessWidget {
             PaperControl(
               child: IconButton(
                 key: const Key('reports-open-in-reports'),
-                tooltip: context.tr('reportsOpen'),
+                tooltip: _tr(context, 'reportsOpen'),
                 visualDensity: VisualDensity.compact,
                 onPressed: onOpen,
                 icon: const Icon(Icons.open_in_new, size: 16),
@@ -176,11 +187,11 @@ class ReportsEmbedCard extends StatelessWidget {
   Widget _status(BuildContext context, ReportsEmbedData? d) {
     final state = d?.state;
     final message = switch (state) {
-      ReportsEmbedState.restricted => context.tr('reportsRestricted'),
-      ReportsEmbedState.signInRequired => context.tr('reportsSignInRequired'),
-      ReportsEmbedState.unavailable => context.tr('reportsUnavailable'),
-      ReportsEmbedState.offline => context.tr('reportsOfflineUnavailable'),
-      ReportsEmbedState.readable || null => context.tr('reportsLoading'),
+      ReportsEmbedState.restricted => _tr(context, 'reportsRestricted'),
+      ReportsEmbedState.signInRequired => _tr(context, 'reportsSignInRequired'),
+      ReportsEmbedState.unavailable => _tr(context, 'reportsUnavailable'),
+      ReportsEmbedState.offline => _tr(context, 'reportsOfflineUnavailable'),
+      ReportsEmbedState.readable || null => _tr(context, 'reportsLoading'),
     };
     // Sign-in and permission states also open the report in the browser.
     final gated =
@@ -228,8 +239,8 @@ class ReportsEmbedCard extends StatelessWidget {
                       ),
                       label: Text(
                         state == ReportsEmbedState.signInRequired
-                            ? context.tr('reportsSignIn')
-                            : context.tr('reportsRetry'),
+                            ? _tr(context, 'reportsSignIn')
+                            : _tr(context, 'reportsRetry'),
                         maxLines: 1,
                       ),
                     ),
@@ -240,7 +251,7 @@ class ReportsEmbedCard extends StatelessWidget {
                       key: const Key('reports-open-from-status'),
                       onPressed: onOpen,
                       icon: const Icon(Icons.open_in_new, size: 15),
-                      label: Text(context.tr('reportsOpen'), maxLines: 1),
+                      label: Text(_tr(context, 'reportsOpen'), maxLines: 1),
                     ),
                   ),
               ],
@@ -274,10 +285,15 @@ class ReportsEmbedCard extends StatelessWidget {
 /// chart, so a large dataset does not block each frame (annotations#79).
 /// Theme and language changes still reach the chart through its context.
 class _ReportsChart extends StatefulWidget {
-  const _ReportsChart({required this.data, required this.preview});
+  const _ReportsChart({
+    required this.data,
+    required this.preview,
+    this.language,
+  });
 
   final ReportsEmbedData data;
   final bool preview;
+  final String? language;
 
   @override
   State<_ReportsChart> createState() => _ReportsChartState();
@@ -285,6 +301,13 @@ class _ReportsChart extends StatefulWidget {
 
 class _ReportsChartState extends State<_ReportsChart> {
   late Widget _chart;
+  String _tr(
+    BuildContext context,
+    String key, [
+    Map<String, String> args = const {},
+  ]) => widget.language == null
+      ? context.tr(key, args)
+      : translate(key, widget.language!, args);
 
   @override
   void didChangeDependencies() {
@@ -295,7 +318,9 @@ class _ReportsChartState extends State<_ReportsChart> {
   @override
   void didUpdateWidget(_ReportsChart old) {
     super.didUpdateWidget(old);
-    if (!identical(old.data, widget.data) || old.preview != widget.preview) {
+    if (!identical(old.data, widget.data) ||
+        old.preview != widget.preview ||
+        old.language != widget.language) {
       _chart = _buildChart();
     }
   }
@@ -311,10 +336,14 @@ class _ReportsChartState extends State<_ReportsChart> {
     final meta = descriptor.meta;
     final source = meta?.source.trim() ?? '';
     final selectedPeriod = data.reference?.period;
-    final dates = [selectedPeriod?.from ?? meta?.periodStart, selectedPeriod?.to ?? meta?.periodEnd].nonNulls
-        .map((date) => date.trim())
-        .where((date) => date.isNotEmpty)
-        .toSet();
+    final dates =
+        [
+              selectedPeriod?.from ?? meta?.periodStart,
+              selectedPeriod?.to ?? meta?.periodEnd,
+            ].nonNulls
+            .map((date) => date.trim())
+            .where((date) => date.isNotEmpty)
+            .toSet();
     final period = data.reportView?.period;
     if (dates.isEmpty && period != null) {
       dates.addAll(
@@ -331,13 +360,13 @@ class _ReportsChartState extends State<_ReportsChart> {
         : page.rows.length;
     final tier = meta?.tier ?? descriptor.dataTier;
     final labels = [
-      if (tier == 'sample') context.tr('reportsSample'),
-      if (tier == 'real') context.tr('reportsReal'),
-      if (tier == 'hybrid') context.tr('reportsHybrid'),
+      if (tier == 'sample') _tr(context, 'reportsSample'),
+      if (tier == 'real') _tr(context, 'reportsReal'),
+      if (tier == 'hybrid') _tr(context, 'reportsHybrid'),
       if (source.isNotEmpty) source,
       if (dates.isNotEmpty) dates.join(' – '),
       if (limit != null && count > limit && visual != Visual.map)
-        context.tr('reportsPreviewRows', {
+        _tr(context, 'reportsPreviewRows', {
           'shown': '${page.rows.length.clamp(0, limit)}',
           'total': '$count',
         }),
