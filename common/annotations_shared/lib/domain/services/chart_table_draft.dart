@@ -230,33 +230,36 @@ final class ChartTableDraft {
     double x = 0,
     double y = 0,
     double width = 800,
-  }) => {
-    'id': id,
-    'kind': 'table',
-    'x': x,
-    'y': y,
-    'width': width,
-    'height': 36.0 * (cells.length + 1),
-    'header': true,
-    'columns': [
-      for (var c = 0; c < headers.length; c++)
-        {'name': headers[c], 'type': types[c].name},
-    ],
-    'rows': [
-      for (var r = 0; r < cells.length; r++)
-        {
-          'cells': [
-            for (var c = 0; c < headers.length; c++)
-              {
-                'type': typeAt(r, c).name,
-                'spans': [
-                  {'text': cells[r][c], ...styleAt(r, c)},
-                ],
-              },
-          ],
-        },
-    ],
-  };
+  }) {
+    _validateStandalone();
+    return {
+      'id': id,
+      'kind': 'table',
+      'x': x,
+      'y': y,
+      'width': width,
+      'height': 36.0 * (cells.length + 1),
+      'header': true,
+      'columns': [
+        for (var c = 0; c < headers.length; c++)
+          {'name': headers[c], 'type': types[c].name},
+      ],
+      'rows': [
+        for (var r = 0; r < cells.length; r++)
+          {
+            'cells': [
+              for (var c = 0; c < headers.length; c++)
+                {
+                  'type': typeAt(r, c).name,
+                  'spans': [
+                    {'text': cells[r][c], ...styleAt(r, c)},
+                  ],
+                },
+            ],
+          },
+      ],
+    };
+  }
 
   ReportsChartSourceTable selectedTable(
     String name,
@@ -284,6 +287,38 @@ final class ChartTableDraft {
       }
     }
     return selected.toTable(name);
+  }
+
+  void _validateStandalone() {
+    final names = headers.map((name) => name.trim()).toList();
+    if (names.any((name) => name.isEmpty) ||
+        names.toSet().length != names.length) {
+      throw const FormatException('tableInvalidHeaders');
+    }
+    for (var r = 0; r < cells.length; r++) {
+      for (var c = 0; c < headers.length; c++) {
+        final value = cells[r][c].trim();
+        if (value.isEmpty) continue;
+        final type = typeAt(r, c);
+        final address = '${columnLabel(c)}${r + 1}';
+        if (type == ChartColumnType.number ||
+            type == ChartColumnType.percentage) {
+          final numeric = type == ChartColumnType.percentage
+              ? value.replaceFirst(RegExp(r'%$'), '').trim()
+              : value;
+          final parsed = double.tryParse(numeric);
+          if (parsed == null || !parsed.isFinite)
+            throw FormatException('tableInvalidNumber', address);
+        } else if (type == ChartColumnType.date) {
+          final date = DateTime.tryParse(value);
+          if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value) ||
+              date == null ||
+              date.toIso8601String().substring(0, 10) != value) {
+            throw FormatException('tableInvalidDate', address);
+          }
+        }
+      }
+    }
   }
 
   void addRow() {

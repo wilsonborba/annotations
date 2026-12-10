@@ -26,6 +26,141 @@ NoteDocument empty() => NoteDocument.fromJson({
 
 void main() {
   test(
+    'standalone invalid cells identify recovery without misreporting page space',
+    () {
+      final draft = ChartTableDraft();
+      draft.cells[0][1] = '25%';
+      expect(
+        () => draft.toItem(id: 'invalid'),
+        throwsA(
+          isA<FormatException>()
+              .having((e) => e.message, 'message', 'tableInvalidNumber')
+              .having((e) => e.source, 'cell', 'B1'),
+        ),
+      );
+      draft.setType([(0, 1)], ChartColumnType.percentage);
+      expect(() => draft.toItem(id: 'valid'), returnsNormally);
+      draft.setType([(0, 1)], ChartColumnType.date);
+      draft.cells[0][1] = '2026-02-30';
+      expect(
+        () => draft.toItem(id: 'invalid-date'),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'tableInvalidDate',
+          ),
+        ),
+      );
+      draft.cells[0][1] = '2026-02-28';
+      expect(() => draft.toItem(id: 'valid-date'), returnsNormally);
+    },
+  );
+
+  test(
+    'new narrow-page large table finds free space without moving occupied content',
+    () async {
+      final schema = DocumentSchema('note-original', 1);
+      final existing = {
+        'id': 'occupied',
+        'kind': 'text',
+        'x': 0,
+        'y': 0,
+        'width': 320,
+        'height': 900,
+        'spans': [
+          {'text': 'Existing content stays here'},
+        ],
+      };
+      final doc = NoteDocument.fromJson({
+        'page': {
+          'width': 320,
+          'background': {'kind': 'blank'},
+        },
+        'items': [existing],
+      }, schema: schema);
+      final saver = NoteAutosave(MemoryStore());
+      final paper = PaperHandler(
+        noteId: 'occupied-note',
+        document: doc,
+        autosave: saver,
+      );
+      final draft = ChartTableDraft();
+      for (var r = draft.cells.length; r < 1000; r++) {
+        draft.addRow();
+      }
+      await paper.saveStandaloneTable(draft.toItem(id: 'large-table'));
+      final items = (paper.document as OriginalDocument).itemsJson;
+      expect(items.first, existing);
+      expect(items.last['y'] as num, greaterThanOrEqualTo(924));
+      expect(items.last['width'], 320);
+      expect(items.last['height'] as num, greaterThan(30000));
+      expect((items.last['rows'] as List).length, 1000);
+      await paper.close();
+      paper.dispose();
+      saver.dispose();
+    },
+  );
+
+  test(
+    'growing an occupied table preserves draft and moves only after explicit recovery',
+    () async {
+      final draft = ChartTableDraft();
+      final table = draft.toItem(id: 'same-table');
+      final neighbor = {
+        'id': 'neighbor',
+        'kind': 'text',
+        'x': 0,
+        'y': 184,
+        'width': 800,
+        'height': 48,
+        'spans': [
+          {'text': 'Never moved automatically'},
+        ],
+      };
+      final doc = NoteDocument.fromJson({
+        'page': {
+          'width': 1000,
+          'background': {'kind': 'blank'},
+        },
+        'items': [table, neighbor],
+      }, schema: DocumentSchema('note-original', 2));
+      final saver = NoteAutosave(MemoryStore());
+      final paper = PaperHandler(
+        noteId: 'grow-table',
+        document: doc,
+        autosave: saver,
+      );
+      draft.addRow();
+      draft.addRow();
+      final expanded = draft.toItem(id: 'same-table');
+      await expectLater(
+        paper.saveStandaloneTable(expanded),
+        throwsA(
+          isA<FormatException>().having(
+            (e) => e.message,
+            'message',
+            'tablePlacementRejected',
+          ),
+        ),
+      );
+      expect(paper.document.toJson(), doc.toJson());
+      await paper.saveStandaloneTable(expanded, placeAtEnd: true);
+      final items = (paper.document as OriginalDocument).itemsJson;
+      expect(items.last, neighbor);
+      expect(items.first['y'] as num, greaterThanOrEqualTo(256));
+      expect((items.first['rows'] as List).length, 5);
+      await paper.saveStandaloneTable(expanded);
+      expect((paper.document as OriginalDocument).itemsJson.length, 2);
+      paper.undo();
+      expect((paper.document as OriginalDocument).itemsJson.last, neighbor);
+      await paper.close();
+      paper.dispose();
+      saver.dispose();
+    },
+  );
+
+  test(
     'cell types and formatting follow inserted/deleted rows and columns and survive reopen',
     () {
       final draft = ChartTableDraft();
