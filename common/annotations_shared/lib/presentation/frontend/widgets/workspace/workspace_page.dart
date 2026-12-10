@@ -416,6 +416,7 @@ class _NoteRow extends StatelessWidget {
           border: Border(bottom: BorderSide(color: c.border)),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: Column(
@@ -424,46 +425,54 @@ class _NoteRow extends StatelessWidget {
                   Text(
                     note.title ?? context.tr('untitledNote'),
                     style: text.titleMedium,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 4),
                   Text(
                     [date, ?project, ...tags.map((t) => '#$t')].join('  '),
                     style: text.bodySmall!.copyWith(color: c.textSecondary),
                   ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (handler.failed[note.id] case final retry?) ...[
+                        track(
+                          'workspace.cloud.retry',
+                          AppButton(
+                            key: Key('retry-${note.id}'),
+                            label: context.tr('retry'),
+                            onPressed: retry,
+                          ),
+                        ),
+                      ],
+                      _chip(
+                        context,
+                        Key('state-${note.id}'),
+                        context.tr(
+                          handler.busy.contains(note.id)
+                              ? 'stateWorking'
+                              : handler.failed.containsKey(note.id)
+                              ? 'stateFailed'
+                              : state,
+                        ),
+                      ),
+                      // Sync and publication are separate states (annotations#71).
+                      if (handler.published.containsKey(note.id)) ...[
+                        _chip(
+                          context,
+                          Key('published-${note.id}'),
+                          context.tr('statePublished'),
+                        ),
+                      ],
+                    ],
+                  ),
                 ],
               ),
             ),
-            if (handler.failed[note.id] case final retry?) ...[
-              track(
-                'workspace.cloud.retry',
-                AppButton(
-                  key: Key('retry-${note.id}'),
-                  label: context.tr('retry'),
-                  onPressed: retry,
-                ),
-              ),
-              const SizedBox(width: 8),
-            ],
-            _chip(
-              context,
-              Key('state-${note.id}'),
-              context.tr(
-                handler.busy.contains(note.id)
-                    ? 'stateWorking'
-                    : handler.failed.containsKey(note.id)
-                    ? 'stateFailed'
-                    : state,
-              ),
-            ),
-            // Sync and publication are separate states (annotations#71).
-            if (handler.published.containsKey(note.id)) ...[
-              const SizedBox(width: 8),
-              _chip(
-                context,
-                Key('published-${note.id}'),
-                context.tr('statePublished'),
-              ),
-            ],
             const SizedBox(width: 8),
             AppMenuButton(
               key: Key('actions-${note.id}'),
