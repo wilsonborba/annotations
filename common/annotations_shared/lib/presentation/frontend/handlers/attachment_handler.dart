@@ -331,7 +331,11 @@ class AttachmentHandler extends ChangeNotifier {
     final y0 = EditorGrid.floor(math.max(0, at.dy));
     NoteDocument upgrade(NoteDocument document) =>
         item['kind'] == 'reports_embed' &&
-            item['period_field'] != null &&
+            const [
+              'period_field',
+              'period_from',
+              'period_to',
+            ].any(item.containsKey) &&
             document.schema.family == DocumentFamily.original &&
             document.schema.version < 3
         ? NoteDocument.fromJson(

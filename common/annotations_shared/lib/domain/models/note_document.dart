@@ -47,7 +47,7 @@ int requiredTypedSchemaVersion(Map<String, Object?> document) {
                   'period_field',
                   'period_from',
                   'period_to',
-                ].any((key) => block[key] != null),
+                ].any(block.containsKey),
           )
       ? 2
       : 1;
