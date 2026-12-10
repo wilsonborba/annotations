@@ -11,6 +11,7 @@ import 'package:annotations_shared/domain/services/note_sync_service.dart';
 import 'package:annotations_shared/domain/services/object_selection.dart';
 import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
+import 'package:annotations_shared/presentation/frontend/components/controls.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/draw_handler.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/attachment_handler.dart';
@@ -537,9 +538,6 @@ void main() {
       expect(byKey('view-lock'), findsOneWidget);
       expect(byKey('focus-start'), findsOneWidget);
       expect(byKey('paper-status-options-expand'), findsOneWidget);
-      final compactToolbarHeight = tester
-          .getRect(byKey('paper-toolbar'))
-          .height;
       expect(find.bySemanticsLabel('Show view controls'), findsOneWidget);
       expect(byKey('paper-button'), findsNothing);
       expect(byKey('zoom-in'), findsNothing);
@@ -605,26 +603,27 @@ void main() {
       expect(byKey('toolbar-exit-focus'), findsOneWidget);
       expect(find.bySemanticsLabel('Exit Focus'), findsOneWidget);
       for (final key in [
+        'paper-toolbar',
         'toolbar-move',
         'toolbar-position',
         'toolbar-expand',
         'mode-type',
         'mode-draw',
         'draw-tool-round',
-        'toolbar-exit-focus',
       ]) {
-        expect(
-          tester.getRect(byKey(key)).shortestSide,
-          greaterThanOrEqualTo(36),
-          reason: '$key remains visible and targetable in Focus',
-        );
+        expect(byKey(key), findsNothing, reason: '$key is hidden in Focus');
       }
-      expect(
-        tester.getRect(byKey('paper-toolbar')).height,
-        compactToolbarHeight,
-      );
+      final exitRect = tester.getRect(byKey('toolbar-exit-focus'));
+      final lockRect = tester.getRect(byKey('view-lock'));
+      expect(exitRect.left, lessThan(100));
+      expect(lockRect.left - exitRect.right, lessThan(24));
       await tester.tap(byKey('view-lock'));
       expect(paper.locked, isTrue);
+      await tester.tap(byKey('toolbar-exit-focus'));
+      await tester.pump();
+      expect(byKey('paper-toolbar'), findsNothing);
+      await tester.tap(byKey('view-lock'));
+      await tester.pump();
       await tester.tap(byKey('toolbar-exit-focus'));
       await tester.pump();
       expect(byKey('paper-status-options-collapse'), findsOneWidget);
@@ -709,6 +708,88 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets(
+    'lock moves only in normal unlocked state and restores its saved position',
+    (tester) async {
+      await pump(tester);
+      final initial = tester.getRect(byKey('view-lock')).topLeft;
+      await tester.drag(byKey('view-lock'), const Offset(160, -90));
+      await tester.pumpAndSettle();
+      final adjusted = tester.getRect(byKey('view-lock')).topLeft;
+      expect((adjusted - initial).distance, greaterThan(100));
+      expect(preferences.pageLockPosition, isNotNull);
+      await tester.tap(byKey('view-lock'));
+      await tester.pump();
+      await tester.drag(byKey('view-lock'), const Offset(100, -60));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(byKey('view-lock')).topLeft, adjusted);
+      expect(paper.locked, isTrue);
+      await tester.tap(byKey('view-lock'));
+      await tester.pump();
+      await tester.tap(byKey('focus-start'));
+      await tester.pump();
+      final focused = tester.getRect(byKey('view-lock')).topLeft;
+      expect(focused.dx, lessThan(150));
+      await tester.drag(byKey('view-lock'), const Offset(100, -60));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(byKey('view-lock')).topLeft, focused);
+      expect(paper.locked, isFalse);
+      await tester.tap(byKey('view-lock'));
+      await tester.pump();
+      await tester.drag(byKey('view-lock'), const Offset(100, -60));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(byKey('view-lock')).topLeft, focused);
+      expect(paper.locked, isTrue);
+      final exit = tester.widget<AppIconButton>(byKey('toolbar-exit-focus'));
+      expect(exit.onPressed, isNull);
+      await tester.tap(byKey('view-lock'));
+      await tester.pump();
+      await tester.tap(byKey('toolbar-exit-focus'));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(byKey('view-lock')).topLeft, adjusted);
+      final saved = preferences.pageLockPosition;
+      await finish(tester);
+      await pump(tester);
+      expect(preferences.pageLockPosition, saved);
+      expect(
+        (tester.getRect(byKey('view-lock')).topLeft - adjusted).distance,
+        lessThan(1),
+      );
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'lock preserves the selected blue pen and can include editing controls',
+    (tester) async {
+      await pump(tester);
+      draw.setMode(SelectionTool.draw);
+      draw.selectTool(DrawTool.brush);
+      draw.change(const InkStyleChange(color: '#0044FFFF', width: 4));
+      await tester.pump();
+      paper.locked = true;
+      draw.selectTool(DrawTool.flat);
+      draw.setMode(SelectionTool.type);
+      draw.change(const InkStyleChange(color: '#FF0000FF', width: 12));
+      expect(draw.tools.active, DrawTool.brush);
+      expect(draw.mode, SelectionTool.draw);
+      expect(draw.style.color, '#0044FFFF');
+      expect(draw.style.width, 4);
+      paper.locked = false;
+      await tester.pump();
+      await tester.tap(byKey('finger-settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(byKey('lock-editing-controls'));
+      await tester.pumpAndSettle();
+      expect(preferences.lockEditingControls, isFalse);
+      paper.locked = true;
+      draw.selectTool(DrawTool.flat);
+      expect(draw.tools.active, DrawTool.flat);
+      expect(paper.locked, isTrue);
+      await finish(tester);
+    },
+  );
+
   testWidgets('narrow fullWriter typed-only Focus retains compact controls', (
     tester,
   ) async {
@@ -724,24 +805,17 @@ void main() {
     await tester.tap(byKey('focus-start'));
     await tester.pump();
     expect(byKey('paper-status'), findsNothing);
-    expect(byKey('toolbar-move'), findsOneWidget);
-    expect(byKey('toolbar-position'), findsOneWidget);
-    expect(byKey('toolbar-expand'), findsOneWidget);
-    expect(byKey('toolbar-exit-focus'), findsOneWidget);
-    expect(find.bySemanticsLabel('Exit Focus'), findsOneWidget);
     for (final key in [
+      'paper-toolbar',
       'toolbar-move',
       'toolbar-position',
       'toolbar-expand',
-      'toolbar-exit-focus',
     ]) {
-      expect(
-        tester.getRect(byKey(key)).shortestSide,
-        greaterThanOrEqualTo(36),
-        reason: '$key remains available in typed-only Focus',
-      );
+      expect(byKey(key), findsNothing);
     }
-    expect(tester.getRect(byKey('paper-toolbar')).height, 62);
+    expect(byKey('view-lock'), findsOneWidget);
+    expect(byKey('toolbar-exit-focus'), findsOneWidget);
+    expect(find.bySemanticsLabel('Exit Focus'), findsOneWidget);
     await tester.tap(byKey('toolbar-exit-focus'));
     await tester.pump();
     expect(byKey('paper-status'), findsOneWidget);

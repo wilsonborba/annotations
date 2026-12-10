@@ -205,6 +205,14 @@ class PaperHandler extends ChangeNotifier {
   /// they are for every input kind; writing and editing go on. It starts
   /// unlocked and ends with the editor.
   bool get locked => _locked;
+  bool _lockEditingControls = true;
+  bool get lockEditingControls => _lockEditingControls;
+  set lockEditingControls(bool value) {
+    if (_lockEditingControls == value) return;
+    _lockEditingControls = value;
+    notifyListeners();
+  }
+  bool get controlsLocked => locked && lockEditingControls;
   bool _locked = false;
   set locked(bool value) {
     if (value == _locked) return;
@@ -256,7 +264,7 @@ class PaperHandler extends ChangeNotifier {
   /// Type mode; the draw handler switches it.
   SelectionTool get tool => _tool;
   set tool(SelectionTool value) {
-    if (value == _tool) return;
+    if (controlsLocked || value == _tool) return;
     _tool = value;
     hover.value = null;
     notifyListeners();
