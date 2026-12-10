@@ -68,6 +68,8 @@ const _quickSave = LocalStoreSettings(
 );
 
 class _Live {
+  _Live({this.lineData = false});
+  final bool lineData;
   var reports = 0;
   final reportQueries = <Map<String, String>>[];
   var snapshots = 0;
@@ -96,7 +98,11 @@ class _Live {
                     'title': dataset,
                     'can_view': true,
                     'fields': [
-                      {'name': 'month', 'type': 'string', 'role': 'dimension'},
+                      {
+                        'name': 'month',
+                        'type': lineData ? 'date' : 'string',
+                        'role': 'dimension',
+                      },
                       {'name': 'sales', 'type': 'integer', 'role': 'measure'},
                     ],
                   },
@@ -119,7 +125,8 @@ class _Live {
                 {'name': 'sales', 'type': 'integer', 'role': 'measure'},
               ],
               'rows': [
-                {'month': 'Jan', 'sales': 11},
+                {'month': lineData ? '2026-12-01' : 'Jan', 'sales': 11},
+                if (lineData) {'month': '2026-12-02', 'sales': 40},
               ],
               'offset': 0,
               'limit': 5000,
@@ -158,8 +165,9 @@ Future<_Live> _open(
   WidgetTester tester, {
   List<Map<String, Object?>> items = const [_report, _task, _quiz],
   int version = 1,
+  bool lineData = false,
 }) async {
-  final live = _Live();
+  final live = _Live(lineData: lineData);
   await setWindow(tester, desktop);
   live.paper = PaperHandler(
     noteId: 'n1',
@@ -260,7 +268,7 @@ void main() {
   testWidgets(
     'repeated mobile pinches from report and task bodies navigate only the page',
     (tester) async {
-      final live = await _open(tester, items: [_report, _task]);
+      final live = await _open(tester, items: [_report, _task], lineData: true);
       await setWindow(tester, const Size(320, 720));
       await tester.pump();
       final before = jsonEncode(live.paper.document.toJson());
