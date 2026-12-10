@@ -54,7 +54,7 @@ class AddMenu extends StatelessWidget {
       if (onAddReport != null)
         AppMenuEntry(
           key: const Key('add-reports-embed'),
-          label: context.tr('reportsAdd'),
+          label: context.tr('reportsAddReport'),
           icon: AppIcons.paper,
           onSelected: onAddReport!,
         ),
@@ -69,7 +69,7 @@ class AddMenu extends StatelessWidget {
         AppMenuEntry(
           key: const Key('create-reports-chart'),
           label: context.tr('reportsCreateFromTable'),
-          icon: AppIcons.path,
+          icon: AppIcons.table,
           onSelected: onCreateReport!,
         ),
     ],
