@@ -309,7 +309,7 @@ void main() {
   test(
     'Original input versions stay distinct from the registered Typed result contract',
     () async {
-      for (final inputVersion in [1, 2]) {
+      for (final inputVersion in [1, 2, 3]) {
         final input = <String, Object?>{
           'page': {
             'width': 1000,
@@ -352,6 +352,59 @@ void main() {
         );
         client.close();
       }
+    },
+  );
+
+  test(
+    'filtered Typed output registers its actual v2 result contract',
+    () async {
+      final document = <String, Object?>{
+        'blocks': [
+          {
+            'id': 'filtered',
+            'kind': 'reports_embed',
+            'report_id': 'sales',
+            'project_slug': 'public',
+            'report_slug': 'sales',
+            'dataset_id': 'daily',
+            'mode': 'live',
+            'source': 'link',
+            'period_field': 'day',
+            'period_from': '2026-12-01',
+            'period_to': '2026-12-10',
+          },
+        ],
+      };
+      final client = MockClient((request) async {
+        final body = _requestBody(request);
+        if (request.url.path == '/me/transcriptions') {
+          return http.Response(jsonEncode(_run('registered')), 201);
+        }
+        expect(body['schema_version'], 2);
+        final typed = NoteDocument.fromJson(
+          body['document'],
+          schema: DocumentSchema('note-typed', body['schema_version'] as int),
+        );
+        expect(const EditorRules().check(typed).accepted, isTrue);
+        return http.Response(jsonEncode(_run('completed')), 200);
+      });
+      await _service(
+        client: client,
+        store: MemoryPendingTranscriptionFeedbackStore(),
+        session: _session('owner-a'),
+        eventId: () => 'result-event-1',
+      ).runLocal(
+        downloadId: 'download-1',
+        modelVersion: 'v1',
+        language: 'en',
+        sourceRevisionId: 'revision-1',
+        selectedInkDocument: {},
+        schemaVersion: 1,
+        modelFile: File('fixture-model'),
+        runtime: _CountingRuntime(document, () {}),
+        onStage: (_) {},
+      );
+      client.close();
     },
   );
 

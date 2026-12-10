@@ -1,3 +1,10 @@
+## 2.4.0 — 2026-12-10
+
+- Preserve live report date filters through opt-in Original3 and Typed2 formats, existing Reports queries, sync, reopen and PDF. Retain immutable older schemas/defaults and prevent old-client content downgrade.
+- Add explicit recognition run language plus per-segment, selected and all review languages, independent manual translation targets/text, and durable opt-in feedback2 metadata with unchanged model/run provenance and retry IDs. No automatic translation or model training is claimed.
+- Capture report cards for PDF at their actual saved geometry using the same preview renderer; preserve chart and ink alignment, private export notices, and period/size image identity.
+- Reject percentage suffixes in number-typed chart cells while percentage types retain0.25 semantics for25%.
+
 ## 2.3.1 — 2026-12-10
 
 - Keep local recognition output on the registered Typed-v1 contract independently of an Original-v2 table note used as input. Registration retains the actual Original version; existing v1 inputs and durable result retry remain compatible. Validate both input versions and structured Typed output.

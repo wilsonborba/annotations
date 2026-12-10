@@ -35,6 +35,24 @@ final class DocumentSchema {
   }
 }
 
+/// Minimum Typed contract required by the emitted payload, independent of ink input.
+int requiredTypedSchemaVersion(Map<String, Object?> document) {
+  final blocks = document['blocks'];
+  return blocks is List &&
+          blocks.any(
+            (block) =>
+                block is Map &&
+                block['kind'] == 'reports_embed' &&
+                const [
+                  'period_field',
+                  'period_from',
+                  'period_to',
+                ].any(block.containsKey),
+          )
+      ? 2
+      : 1;
+}
+
 /// Operational revision metadata stays outside the document body, as in the API.
 /// Moving an item changes [noteRevision], not [document.schema].
 final class NoteRevision {
@@ -83,7 +101,9 @@ sealed class NoteDocument extends DocumentValue {
     if (schema.family == null ||
         !(schema.version == 1 ||
             (schema.family == DocumentFamily.original &&
-                schema.version == 2))) {
+                schema.version <= 3 &&
+                schema.version >= 2) ||
+            (schema.family == DocumentFamily.typed && schema.version == 2))) {
       return OpaqueDocument._(object, schema);
     }
     return switch (schema.family!) {

@@ -19,6 +19,12 @@ final class TranscriptionPassage {
   /// Original recognizer output, kept apart from editable ground truth. Null
   /// means an older corrected draft did not retain its model prediction.
   final String? modelPrediction;
+
+  /// Human-reviewed language and optional translation, independent of the
+  /// immutable recognizer run language kept on the parent draft.
+  final String? recognitionLanguage;
+  final String? translationLanguage;
+  final String? translation;
   final bool uncertain;
   final bool keepAsInk;
   final bool userCorrected;
@@ -34,6 +40,9 @@ final class TranscriptionPassage {
     required this.kind,
     required this.text,
     String? modelPrediction,
+    this.recognitionLanguage,
+    this.translationLanguage,
+    this.translation,
     this.uncertain = false,
     this.keepAsInk = false,
     this.userCorrected = false,
@@ -43,6 +52,10 @@ final class TranscriptionPassage {
 
   TranscriptionPassage copyWith({
     String? sourceHash,
+    String? recognitionLanguage,
+    String? translationLanguage,
+    String? translation,
+    bool clearTranslation = false,
     List<String>? sourceItemIds,
     String? text,
     bool? uncertain,
@@ -58,6 +71,11 @@ final class TranscriptionPassage {
     kind: kind,
     text: text ?? this.text,
     modelPrediction: modelPrediction,
+    recognitionLanguage: recognitionLanguage ?? this.recognitionLanguage,
+    translationLanguage: clearTranslation
+        ? null
+        : translationLanguage ?? this.translationLanguage,
+    translation: clearTranslation ? null : translation ?? this.translation,
     uncertain: uncertain ?? this.uncertain,
     keepAsInk: keepAsInk ?? this.keepAsInk,
     userCorrected: userCorrected ?? this.userCorrected,
@@ -74,6 +92,11 @@ final class TranscriptionPassage {
     'kind': kind.name,
     'text': text,
     if (modelPrediction != null) 'model_prediction': modelPrediction,
+    if (recognitionLanguage != null)
+      'recognition_language': recognitionLanguage,
+    if (translationLanguage != null)
+      'translation_language': translationLanguage,
+    if (translation != null) 'translation': translation,
     'uncertain': uncertain,
     'keep_as_ink': keepAsInk,
     'user_corrected': userCorrected,
@@ -93,6 +116,9 @@ final class TranscriptionPassage {
         kind: TranscriptionPassageKind.values.byName('${j['kind'] ?? 'text'}'),
         text: '${j['text'] ?? ''}',
         modelPrediction: j['model_prediction'] as String?,
+        recognitionLanguage: j['recognition_language'] as String?,
+        translationLanguage: j['translation_language'] as String?,
+        translation: j['translation'] as String?,
         uncertain: (j['uncertain'] as bool?) ?? false,
         keepAsInk: (j['keep_as_ink'] as bool?) ?? false,
         userCorrected: (j['user_corrected'] as bool?) ?? false,
@@ -470,6 +496,61 @@ class TranscriptionDraftService {
     return updated;
   }
 
+  /// Stores reviewed language/translation labels without rewriting the model
+  /// prediction or run provenance. A changed label needs a fresh acceptance;
+  /// already frozen pending events remain immutable for safe retries.
+  TranscriptionDraft configurePassages(
+    String noteId,
+    Set<String> partIds, {
+    required String accountId,
+    String? recognitionLanguage,
+    String? translationLanguage,
+    String? translation,
+    bool clearTranslation = false,
+  }) {
+    final key = _draftKey(noteId, accountId);
+    final draft = _savedDrafts[key];
+    if (draft == null ||
+        partIds.isEmpty ||
+        partIds.any((id) => !draft.passages.any((p) => p.partId == id))) {
+      throw StateError('Missing review passage.');
+    }
+    final language = RegExp(r'^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$');
+    for (final value in [recognitionLanguage, translationLanguage]) {
+      if (value != null && (value.length > 35 || !language.hasMatch(value))) {
+        throw ArgumentError('Invalid review language.');
+      }
+    }
+    final passages = [
+      for (final p in draft.passages)
+        if (!partIds.contains(p.partId))
+          p
+        else
+          (() {
+            final targetChanged =
+                translationLanguage != null &&
+                translationLanguage != p.translationLanguage;
+            final next = p.copyWith(
+              recognitionLanguage: recognitionLanguage,
+              translationLanguage: translationLanguage,
+              translation: targetChanged ? (translation ?? '') : translation,
+              clearTranslation: clearTranslation,
+            );
+            if (next.translation != null && next.translationLanguage == null) {
+              throw ArgumentError('A translation needs its target language.');
+            }
+            return next.recognitionLanguage == p.recognitionLanguage &&
+                    next.translationLanguage == p.translationLanguage &&
+                    next.translation == p.translation
+                ? p
+                : next.copyWith(feedbackAccepted: false);
+          })(),
+    ];
+    final updated = draft.copyWith(passages: passages);
+    _commitDraft(key, updated);
+    return updated;
+  }
+
   /// Applies an owner correction to [partId], surviving future changed-part updates.
   TranscriptionDraft applyUserCorrection(
     String noteId,
@@ -653,6 +734,14 @@ class TranscriptionDraftService {
                       ? passage.sourceItemIds
                       : [passage.partId],
                 ) &&
+            (event?['recognition_language'] == null
+                ? passage.recognitionLanguage == null &&
+                      passage.translationLanguage == null
+                : event?['recognition_language'] ==
+                          (passage.recognitionLanguage ?? draft.language) &&
+                      event?['translation_language'] ==
+                          passage.translationLanguage &&
+                      event?['translation'] == passage.translation) &&
             (passage.keepAsInk ? correction == '' : correction == passage.text))
           passage.copyWith(feedbackAccepted: true)
         else
@@ -847,9 +936,13 @@ class TranscriptionDraftService {
             ],
           },
     ];
-    return NoteDocument.fromJson({
-      'blocks': blocks,
-    }, schema: DocumentSchema(DocumentFamily.typed.schemaName, 1));
+    return NoteDocument.fromJson(
+      {'blocks': blocks},
+      schema: DocumentSchema(
+        DocumentFamily.typed.schemaName,
+        requiredTypedSchemaVersion({'blocks': blocks}),
+      ),
+    );
   }
 
   Map<String, Object?> _retainedInkBlock(TranscriptionPassage passage) {
