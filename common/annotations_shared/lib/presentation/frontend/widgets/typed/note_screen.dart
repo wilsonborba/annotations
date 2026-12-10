@@ -46,6 +46,9 @@ import '../paper/paper_screen.dart';
 
 class NoteScreen extends StatelessWidget {
   final PaperHandler handler;
+  final ValueChanged<bool>? onFocusChanged;
+  final ValueChanged<bool>? onLockChanged;
+  final bool focusMode;
   final PlatformProfile profile;
   final StudySourceReference? studySource;
   final Future<void> Function(String noteId)? onOpenStudySource;
@@ -80,6 +83,9 @@ class NoteScreen extends StatelessWidget {
     super.key,
     required this.handler,
     required this.profile,
+    this.onFocusChanged,
+    this.onLockChanged,
+    this.focusMode = false,
     this.studySource,
     this.onOpenStudySource,
     this.publicProjection = false,
@@ -99,6 +105,8 @@ class NoteScreen extends StatelessWidget {
     final view = switch (noteViewFor(profile, handler.document)) {
       NoteView.paper => PaperScreen(
         handler: handler,
+        onFocusChanged: onFocusChanged,
+        onLockChanged: onLockChanged,
         allowHandwriting: profile != PlatformProfile.phone,
         compactMobileOptions: profile == PlatformProfile.phone,
         publicProjection: publicProjection,
@@ -125,7 +133,8 @@ class NoteScreen extends StatelessWidget {
       ),
     };
     final source = studySource;
-    if (source == null ||
+    if (focusMode ||
+        source == null ||
         handler.document.schema.family != DocumentFamily.original) {
       return view;
     }
