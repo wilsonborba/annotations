@@ -1,4 +1,4 @@
-##2.2.26 —2026-12-10
+## 2.2.26 — 2026-12-10
 
 - Keep committed Linux ink above live embedded cards and preserve drawing input across them.
 - Match handwriting feedback to the existing sample-column wire contract; retry older invalid envelopes with the same decision ID. Preserve adjacent edits and distinguish server receipt from the local Typed-note save.
