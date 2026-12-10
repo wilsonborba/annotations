@@ -411,6 +411,11 @@ const strings = <String, List<String>>{
   ],
   'transcriptionMoveUp': ['Move up', 'Mover para cima', 'เลื่อนขึ้น'],
   'transcriptionMoveDown': ['Move down', 'Mover para baixo', 'เลื่อนลง'],
+  'transcriptionTypedSaved': [
+    'Typed note saved.',
+    'Anotação digitada salva.',
+    'บันทึกโน้ตแบบพิมพ์แล้ว',
+  ],
   'transcriptionAcceptTyped': [
     'Accept as Typed note',
     'Aceitar como anotação digitada',
