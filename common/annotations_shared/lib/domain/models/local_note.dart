@@ -203,29 +203,30 @@ final class LocalNote {
   final bool isConflictCopy;
 
   /// List projection only; storage revision and source identity are unchanged.
-  LocalNote withLatestChange(DateTime latest) => LocalNote(
-    id: id,
-    schema: schema,
-    document: document,
-    title: title,
-    revision: revision,
-    createdAt: createdAt,
-    updatedAt: latest,
-    syncState: syncState,
-    accountId: accountId,
-    serverNoteId: serverNoteId,
-    serverRevision: serverRevision,
-    serverOriginalRevisionId: serverOriginalRevisionId,
-    serverTypedRevisionId: serverTypedRevisionId,
-    preparedStudyId: preparedStudyId,
-    transcriptionSourceNoteId: transcriptionSourceNoteId,
-    transcriptionRunId: transcriptionRunId,
-    transcriptionSourceRevisionId: transcriptionSourceRevisionId,
-    transcriptionSourceHash: transcriptionSourceHash,
-    transcriptionSourceLocalRevision: transcriptionSourceLocalRevision,
-    studySource: studySource,
-    isConflictCopy: isConflictCopy,
-  );
+  LocalNote withLatestChange(DateTime latest, {LocalSyncState? state}) =>
+      LocalNote(
+        id: id,
+        schema: schema,
+        document: document,
+        title: title,
+        revision: revision,
+        createdAt: createdAt,
+        updatedAt: latest,
+        syncState: state ?? syncState,
+        accountId: accountId,
+        serverNoteId: serverNoteId,
+        serverRevision: serverRevision,
+        serverOriginalRevisionId: serverOriginalRevisionId,
+        serverTypedRevisionId: serverTypedRevisionId,
+        preparedStudyId: preparedStudyId,
+        transcriptionSourceNoteId: transcriptionSourceNoteId,
+        transcriptionRunId: transcriptionRunId,
+        transcriptionSourceRevisionId: transcriptionSourceRevisionId,
+        transcriptionSourceHash: transcriptionSourceHash,
+        transcriptionSourceLocalRevision: transcriptionSourceLocalRevision,
+        studySource: studySource,
+        isConflictCopy: isConflictCopy,
+      );
 }
 
 /// A managed copy of an attachment in the app support folder. The note uses
