@@ -14,6 +14,8 @@ final class ReportsChartSourceTable {
     required this.rows,
     String? selectionId,
     this.editorCells,
+    this.editorCellTypes,
+    this.editorStyles,
   }) : selectionId = selectionId ?? fileId;
 
   final String fileId;
@@ -27,6 +29,8 @@ final class ReportsChartSourceTable {
 
   /// Unsaved editor text only. Never serialized into a Reports/note payload.
   final List<List<String>>? editorCells;
+  final List<List<String>>? editorCellTypes;
+  final List<List<Map<String, Object?>>>? editorStyles;
 
   static ReportsChartSourceTable parse({
     required String fileId,
