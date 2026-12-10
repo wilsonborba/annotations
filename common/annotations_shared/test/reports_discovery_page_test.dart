@@ -36,6 +36,7 @@ Map<String, Object?> descriptor(String id) => {
 ReportsEmbedSource source(
   List<http.Request> requests, {
   bool Function()? failSearch,
+  bool previewOnlyDate = false,
 }) => ReportsEmbedSource(
   api: ReportsApiAdapter(
     headersProvider: ({required mutation}) async => const {},
@@ -78,11 +79,26 @@ ReportsEmbedSource source(
           'report': path.split('/').last,
           'title': 'Sales report',
           'description': 'Recorded sales from the ledger.',
-          'datasets': [descriptor('monthly'), descriptor('daily')],
+          'period': {'start': '2026-04-01', 'end': '2026-04-30'},
+          'datasets': [
+            for (final id in ['monthly', 'daily'])
+              {
+                ...descriptor(id),
+                if (previewOnlyDate) 'filters': <Object?>[],
+                if (previewOnlyDate)
+                  'meta': {
+                    'source': 'Ledger',
+                    'period_start': '',
+                    'period_end': '',
+                  },
+              },
+          ],
         };
       } else if (path.contains('/datasets/')) {
         data = {
           ...descriptor(path.split('/').last),
+          if (previewOnlyDate)
+            'meta': {'source': 'Ledger', 'period_start': '', 'period_end': ''},
           'rows': [
             {'date': '2026-02-01', 'sales': 12},
           ],
@@ -226,6 +242,60 @@ void main() {
       expect(
         requests.any((r) => r.url.path.endsWith('/datasets/daily')),
         isTrue,
+      );
+    },
+  );
+
+  testWidgets(
+    'preview-only date metadata enables selection and blank dates use the report period',
+    (tester) async {
+      final requests = <http.Request>[];
+      ReportsEmbedReference? inserted;
+      await pump(
+        tester,
+        source(requests, previewOnlyDate: true),
+        done: (value) => inserted = value,
+      );
+      await tester.tap(
+        find.byKey(const Key('reports-discovery-result-sales1')),
+      );
+      await frames(tester);
+      expect(find.text('2026-04-01 – 2026-04-30'), findsWidgets);
+      await tester.ensureVisible(
+        find.byKey(const Key('reports-discovery-period')),
+      );
+      await tester.tap(find.byKey(const Key('reports-discovery-period')));
+      await frames(tester);
+      expect(find.byType(DateRangePickerDialog), findsOneWidget);
+      final dialog = tester.element(find.byType(DateRangePickerDialog));
+      Navigator.of(dialog).pop(
+        DateTimeRange(start: DateTime(2026, 4, 5), end: DateTime(2026, 4, 10)),
+      );
+      await frames(tester);
+      expect(
+        requests.any(
+          (request) =>
+              request.url.queryParameters['f.date.from'] == '2026-04-05' &&
+              request.url.queryParameters['f.date.to'] == '2026-04-10',
+        ),
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<ChoiceChip>(find.byKey(const Key('reports-discovery-live')))
+            .onSelected,
+        isNull,
+      );
+      await tester.tap(find.byKey(const Key('reports-discovery-confirm')));
+      await frames(tester);
+      expect(inserted?.mode, 'snapshot');
+      expect(
+        requests
+            .where((request) => request.method == 'POST')
+            .single
+            .url
+            .queryParameters['f.date.to'],
+        '2026-04-10',
       );
     },
   );
