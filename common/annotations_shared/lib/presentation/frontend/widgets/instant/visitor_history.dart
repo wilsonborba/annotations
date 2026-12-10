@@ -95,7 +95,7 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
   int _page = 1, _request = 0;
   String _account = 'all', _sort = 'newest';
   List<Map<String, dynamic>> _rows = [];
-  bool _loading = true, _more = false, _failed = false;
+  bool _loading = true, _more = false, _failed = false, _incomplete = false;
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -126,6 +126,7 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
             Map<String, dynamic>.from(row as Map),
         ];
         _more = data['has_more'] == true;
+        _incomplete = data['association_complete'] == false;
         _loading = false;
       });
     } catch (_) {
@@ -187,6 +188,7 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
                       context.tr('visitorEvidenceNote'),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    if (_incomplete) Text(context.tr('visitorIncomplete')),
                     const SizedBox(height: 20),
                     Wrap(
                       spacing: 20,
