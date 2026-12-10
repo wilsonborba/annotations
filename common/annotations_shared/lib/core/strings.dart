@@ -1211,6 +1211,8 @@ const strings = <String, List<String>>{
     'Confira os nomes das colunas e tipos das células. Seu rascunho foi mantido.',
     'ตรวจสอบชื่อคอลัมน์และชนิดข้อมูล ร่างของคุณยังอยู่',
   ],
+  'noteOriginalView': ['Original', 'Original', 'ต้นฉบับ'],
+  'noteTypedView': ['Typed', 'Digitada', 'ฉบับพิมพ์'],
   'noteQuestionTitle': [
     'Ask Cortex about this note',
     'Perguntar ao Cortex sobre esta nota',
