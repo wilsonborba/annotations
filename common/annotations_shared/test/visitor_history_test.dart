@@ -22,15 +22,17 @@ void main() {
       final queries = <Uri>[];
       var permitted = false;
       final client = MockClient((r) async {
-        if (r.url.path == '/user/info/v1/')
+        if (r.url.path == '/user/info/v1/') {
           return http.Response(
             jsonEncode({
               'data': {'uuid_id': 'manager', 'email': 'owner@example.com'},
             }),
             200,
           );
-        if (r.url.path.endsWith('/manager'))
+        }
+        if (r.url.path.endsWith('/manager')) {
           return http.Response('{}', permitted ? 200 : 403);
+        }
         queries.add(r.url);
         return http.Response(
           jsonEncode({
@@ -104,6 +106,22 @@ void main() {
       expect(find.text('Unavailable'), findsOneWidget);
       expect(find.text('null'), findsNothing);
       expect(find.textContaining('Delivery can be delayed'), findsOneWidget);
+      tester.view.physicalSize = const Size(320, 720);
+      preferences.locale = 'pt-BR';
+      await pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Indisponível'), findsOneWidget);
+      for (final control in [find.byTooltip('Fechar')]) {
+        final bounds = tester.getRect(control);
+        expect(bounds.width, greaterThanOrEqualTo(48));
+        expect(bounds.height, greaterThanOrEqualTo(48));
+        expect(bounds.left, greaterThanOrEqualTo(0));
+        expect(bounds.right, lessThanOrEqualTo(320));
+        expect(bounds.bottom, lessThanOrEqualTo(720));
+      }
+      tester.view.physicalSize = const Size(1400, 900);
+      preferences.locale = 'en';
+      await pump();
       expect(
         find.textContaining(
           'departure and total viewing time are not recorded',
