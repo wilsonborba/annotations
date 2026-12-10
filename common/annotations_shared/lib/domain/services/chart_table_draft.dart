@@ -307,8 +307,9 @@ final class ChartTableDraft {
               ? value.replaceFirst(RegExp(r'%$'), '').trim()
               : value;
           final parsed = double.tryParse(numeric);
-          if (parsed == null || !parsed.isFinite)
+          if (parsed == null || !parsed.isFinite) {
             throw FormatException('tableInvalidNumber', address);
+          }
         } else if (type == ChartColumnType.date) {
           final date = DateTime.tryParse(value);
           if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value) ||
