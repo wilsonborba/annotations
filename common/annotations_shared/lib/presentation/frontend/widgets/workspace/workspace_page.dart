@@ -21,10 +21,13 @@ import '../landing/landing_blocks.dart' show isPhone;
 /// `/v1/write`: the writer workspace of an installed app. Own notes only,
 /// no public feed (A2/F1); "Untitled note" until named (D1.1).
 class WorkspacePage extends StatefulWidget {
-  const WorkspacePage({super.key, this.handler});
+  const WorkspacePage({super.key, this.handler, this.updater});
 
   /// Tests give their own; the app makes one from the workspace.
   final WorkspaceHandler? handler;
+
+  /// Optional adapter for a host-controlled install workflow.
+  final LinuxAppUpdater? updater;
 
   @override
   State<WorkspacePage> createState() => _WorkspacePageState();
@@ -32,7 +35,7 @@ class WorkspacePage extends StatefulWidget {
 
 class _WorkspacePageState extends State<WorkspacePage> {
   WorkspaceHandler? _handler;
-  late final LinuxAppUpdater _updater = LinuxAppUpdater();
+  late final LinuxAppUpdater _updater = widget.updater ?? LinuxAppUpdater();
   LinuxUpdateStatus? _updateStatus;
   bool _checkingUpdate = false;
   bool _updatingApp = false;
@@ -252,7 +255,12 @@ class _WorkspacePageState extends State<WorkspacePage> {
                         onPressed: () => context.go('/v1/instant'),
                       ),
                     if (_updater.supported)
-                      _updateStatus?.updateAvailable == true
+                      _updatingApp
+                          ? SizedBox(
+                              width: 260,
+                              child: _updateProgressView(context),
+                            )
+                          : _updateStatus?.updateAvailable == true
                           ? AppButton.primary(
                               key: const Key('workspace-update-app'),
                               label: context
@@ -278,11 +286,6 @@ class _WorkspacePageState extends State<WorkspacePage> {
                             ),
                   ],
                 ),
-                if (_updatingApp)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 20),
-                    child: _updateProgressView(context),
-                  ),
                 const SizedBox(height: 24),
                 Wrap(
                   spacing: 8,
