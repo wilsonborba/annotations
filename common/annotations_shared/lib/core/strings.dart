@@ -322,9 +322,9 @@ const strings = <String, List<String>>{
   ],
   'contentJobResume': ['Resume', 'Retomar', 'ทำงานต่อ'],
   'contentJobResumeFailed': [
-    'The job could not be resumed. Try again.',
-    'Não foi possível retomar a tarefa. Tente novamente.',
-    'ทำงานต่อไม่สำเร็จ ลองอีกครั้ง',
+    'Progress is unavailable. Resume checks the saved job.',
+    'O progresso está indisponível. Retome para consultar a tarefa salva.',
+    'ดูความคืบหน้าไม่ได้ ลองดำเนินต่อเพื่อตรวจดูงานที่บันทึกไว้',
   ],
   'contentJobCancel': ['Cancel', 'Cancelar', 'ยกเลิกงาน'],
   'contentJobCancelling': ['Cancelling…', 'Cancelando…', 'กำลังยกเลิก…'],
