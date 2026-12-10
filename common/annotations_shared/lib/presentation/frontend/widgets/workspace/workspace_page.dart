@@ -36,6 +36,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
   LinuxUpdateStatus? _updateStatus;
   bool _checkingUpdate = false;
   bool _updatingApp = false;
+  LinuxUpdateProgress? _updateProgress;
 
   @override
   void didChangeDependencies() {
@@ -98,15 +99,57 @@ class _WorkspacePageState extends State<WorkspacePage> {
   Future<void> _runAppUpdate(LinuxUpdateStatus status) async {
     final release = status.release;
     if (release == null || _updatingApp || !mounted) return;
-    setState(() => _updatingApp = true);
-    showAppToast(context, context.tr('updatingApp'));
+    setState(() {
+      _updatingApp = true;
+      _updateProgress = null;
+    });
     try {
-      await _updater.installAndRestart(release);
+      await _updater.installAndRestart(
+        release,
+        onProgress: (progress) {
+          if (mounted) setState(() => _updateProgress = progress);
+        },
+      );
     } catch (_) {
       if (mounted) _say('updateFailed');
     } finally {
-      if (mounted) setState(() => _updatingApp = false);
+      if (mounted) {
+        setState(() {
+          _updatingApp = false;
+          _updateProgress = null;
+        });
+      }
     }
+  }
+
+  Widget _updateProgressView(BuildContext context) {
+    final progress = _updateProgress;
+    final stage = progress?.stage ?? LinuxUpdateStage.downloading;
+    final label = context.tr(switch (stage) {
+      LinuxUpdateStage.downloading => 'updateDownloading',
+      LinuxUpdateStage.verifying => 'updateVerifying',
+      LinuxUpdateStage.extracting => 'updateExtracting',
+      LinuxUpdateStage.installing => 'updateInstalling',
+      LinuxUpdateStage.restarting => 'updateRestarting',
+    });
+    final total = progress?.totalBytes;
+    final fraction = progress?.fraction;
+    return Column(
+      key: const Key('linux-update-progress'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(liveRegion: true, child: Text(label)),
+        const SizedBox(height: 8),
+        LinearProgressIndicator(value: fraction),
+        if (stage == LinuxUpdateStage.downloading && total != null && total > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              '${((progress?.receivedBytes ?? 0) / 1048576).toStringAsFixed(1)} / ${(total / 1048576).toStringAsFixed(1)} MB · ${((fraction ?? 0) * 100).floor()}%',
+            ),
+          ),
+      ],
+    );
   }
 
   InstalledAccount? _installed;
@@ -235,6 +278,11 @@ class _WorkspacePageState extends State<WorkspacePage> {
                             ),
                   ],
                 ),
+                if (_updatingApp)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 20),
+                    child: _updateProgressView(context),
+                  ),
                 const SizedBox(height: 24),
                 Wrap(
                   spacing: 8,
