@@ -546,7 +546,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
           accountId: widget.ownerAccountId,
         );
         _busy = false;
-        _syncControllers();
+        _syncControllers(onlyPartId: passage.partId);
       });
       return true;
     } on Object {
@@ -652,7 +652,6 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
         target,
         accountId: widget.ownerAccountId,
       );
-      _syncControllers();
     });
   }
 
@@ -721,10 +720,11 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
     }
   }
 
-  void _syncControllers() {
+  void _syncControllers({String? onlyPartId}) {
     final draft = _draft;
     if (draft == null) return;
     for (final passage in draft.passages) {
+      if (onlyPartId != null && passage.partId != onlyPartId) continue;
       final controller = _controllers.putIfAbsent(
         passage.partId,
         TextEditingController.new,
@@ -1288,14 +1288,6 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
           ),
           const SizedBox(height: 8),
         ],
-        Align(
-          alignment: Alignment.centerRight,
-          child: AppButton.primary(
-            key: const Key('transcription-accept-typed'),
-            label: context.tr('transcriptionAcceptTyped'),
-            onPressed: _busy || !ready ? null : _acceptTyped,
-          ),
-        ),
       ],
     );
     // A failed action and its retry stay in view while the passages scroll.
@@ -1358,6 +1350,18 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
             ),
           ),
         Expanded(child: list),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: AppButton.primary(
+              key: const Key('transcription-accept-typed'),
+              label: context.tr('transcriptionAcceptTyped'),
+              onPressed: _busy || !ready ? null : _acceptTyped,
+            ),
+          ),
+        ),
       ],
     );
   }
