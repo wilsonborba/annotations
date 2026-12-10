@@ -6,6 +6,7 @@ import 'dart:math';
 import '../../core/features.dart';
 import '../../dal/remote/transcription_api_adapter.dart';
 import '../models/transcription_session.dart';
+import 'transcription_feedback_codec.dart';
 
 final class LocalRecognitionResult {
   const LocalRecognitionResult({
@@ -924,7 +925,7 @@ final class TranscriptionRunService {
   ) async {
     session.requireCurrent();
     final accepted = await api.submitFeedback(session, event.runId, [
-      event.body,
+      transcriptionFeedbackWireEvent(event.body),
     ]);
     if (accepted.length != 1 || !accepted.contains(event.eventId)) {
       throw const TranscriptionFeedbackNotConfirmedException();
