@@ -202,9 +202,11 @@ class ContentCache {
 
   /// Draws every item that meets [visible] (page units), in item order,
   /// except [hidden] (the text item open in the live editor).
-  void paint(Canvas canvas, Rect visible, {String? hidden}) {
+  void paint(Canvas canvas, Rect visible, {String? hidden, bool? inkOnly}) {
     final skip = hidden == null ? null : _byId[hidden];
     for (final d in _order) {
+      final ink = d.item is StrokeItem || d.item is ShapeItem;
+      if (inkOnly != null && ink != inkOnly) continue;
       if (!identical(d, skip) && d.bounds.overlaps(visible)) d.draw(canvas);
     }
   }
@@ -414,6 +416,7 @@ class ContentLayerPainter extends CustomPainter {
     required this.document,
     required this.filesVersion,
     this.hidden,
+    this.inkOnly,
   });
 
   final PaperView view;
@@ -427,6 +430,7 @@ class ContentLayerPainter extends CustomPainter {
 
   /// The item that the live text editor draws instead.
   final String? hidden;
+  final bool? inkOnly;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -434,7 +438,7 @@ class ContentLayerPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _applyView(canvas, view);
-    cache.paint(canvas, view.visiblePage, hidden: hidden);
+    cache.paint(canvas, view.visiblePage, hidden: hidden, inkOnly: inkOnly);
     canvas.restore();
   }
 
@@ -443,6 +447,7 @@ class ContentLayerPainter extends CustomPainter {
       old.view != view ||
       !identical(old.document, document) ||
       old.filesVersion != filesVersion ||
+      old.inkOnly != inkOnly ||
       old.hidden != hidden;
 }
 

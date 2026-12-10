@@ -89,6 +89,55 @@ void main() {
       );
 
   test(
+    'file-card export resolves original names from attachment metadata and includes image previews',
+    () async {
+      final document = NoteDocument.fromJson({
+        'page': {
+          'width': 1000,
+          'background': {'kind': 'blank'},
+        },
+        'items': [
+          {
+            'id': 'photo-card',
+            'kind': 'file_card',
+            'file_id': 'opaque-file-id',
+            'x': 40,
+            'y': 40,
+            'width': 500,
+            'height': 260,
+          },
+        ],
+      }, schema: paperSchema);
+      final output = await PdfExportMapper().export(
+        title: 'Attachment check',
+        slug: 'attachment-check',
+        original: document,
+        options: const PdfExportOptions(
+          mode: PdfExportMode.original,
+          attachmentNames: {'opaque-file-id': 'Site overview original.png'},
+        ),
+        attachments: {'opaque-file-id': logo},
+        availableFileIds: {'opaque-file-id'},
+        baseFont: baseFont,
+        boldFont: boldFont,
+        thaiFont: thaiFont,
+      );
+      expect(
+        output.preflight.ok,
+        isTrue,
+        reason: '${output.preflight.issues.map((e) => e.message).toList()}',
+      );
+      final text = await _extractPdfText(output.pdfs.single.bytes);
+      expect(text, contains('Site overview original.png'));
+      expect(text, isNot(contains('opaque-file-id')));
+      expect(
+        latin1.decode(output.pdfs.single.bytes, allowInvalid: true),
+        contains('/Subtype/Image'),
+      );
+    },
+  );
+
+  test(
     'Original and Typed file cards print CSV rows and a PDF page image; export ZIP retains source files',
     () async {
       final sourceCsv = Uint8List.fromList(
@@ -590,14 +639,10 @@ void main() {
     };
     expect(
       entries.keys,
-      containsAll([
-        'references-original.pdf',
-        'source-csv-file.csv',
-        'source-pdf-file.pdf',
-      ]),
+      containsAll(['references-original.pdf', 'table.csv', 'source.pdf']),
     );
-    expect(entries['source-csv-file.csv'], csvBytes);
-    expect(entries['source-pdf-file.pdf'], sourcePdf);
+    expect(entries['table.csv'], csvBytes);
+    expect(entries['source.pdf'], sourcePdf);
   });
 
   test(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -393,10 +394,12 @@ void main() {
     final textField = find.byKey(const Key('transcription-text-s4'));
     final otherTextField = find.byKey(const Key('transcription-text-s5'));
     expect(textField, findsOneWidget);
-    final passageScroll = find.descendant(
-      of: find.byKey(const Key('transcription-review-passages')),
-      matching: find.byType(Scrollable),
-    ).first;
+    final passageScroll = find
+        .descendant(
+          of: find.byKey(const Key('transcription-review-passages')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
     await tester.scrollUntilVisible(
       otherTextField,
       150,
@@ -404,7 +407,9 @@ void main() {
     );
     expect(otherTextField, findsOneWidget);
     await tester.enterText(otherTextField, 'unsaved second passage edit');
-    final secondController = tester.widget<TextField>(otherTextField).controller!;
+    final secondController = tester
+        .widget<TextField>(otherTextField)
+        .controller!;
     await tester.scrollUntilVisible(textField, -150, scrollable: passageScroll);
     await tester.enterText(textField, 'corrected text kept for retry');
     await tester.pump();
@@ -432,10 +437,7 @@ void main() {
       tester.widget<TextField>(textField).controller!.text,
       'corrected text kept for retry',
     );
-    expect(
-      secondController.text,
-      'unsaved second passage edit',
-    );
+    expect(secondController.text, 'unsaved second passage edit');
     expect(
       find.byKey(const Key('transcription-retry-feedback')),
       findsOneWidget,
@@ -488,6 +490,42 @@ void main() {
     expect(eventIds, isNotEmpty);
     expect(eventIds.toSet(), {frozenEventId});
     expect(find.byKey(const Key('transcription-retry-feedback')), findsNothing);
+    for (final id in ['s4', 's5']) {
+      final accept = find.byKey(Key('transcription-accept-text-$id'));
+      await tester.scrollUntilVisible(
+        accept,
+        id == 's4' ? -150 : 150,
+        scrollable: passageScroll,
+      );
+      tester.widget<AppButton>(accept).onPressed!.call();
+      for (var frame = 0; frame < 10; frame++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+    expect(find.byKey(const Key('transcription-submitted')), findsOneWidget);
+    final callsAfterReceipt = feedbackAttempts;
+    store.failSaves = true;
+    store.saveGate = Completer<void>();
+    final proceed = find.byKey(const Key('transcription-accept-typed'));
+    await tester.scrollUntilVisible(proceed, 150, scrollable: passageScroll);
+    tester.widget<AppButton>(proceed).onPressed!.call();
+    await tester.pump();
+    expect(find.textContaining('Saving the Typed note'), findsOneWidget);
+    await _linuxScreenshot(tester, 'transcript-saving-after-receipt');
+    expect(find.textContaining('Submitting your review'), findsNothing);
+    expect(find.byKey(const Key('transcription-submitted')), findsOneWidget);
+    store.saveGate!.complete();
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(find.byKey(const Key('transcription-submitted')), findsOneWidget);
+    expect(
+      find.textContaining('The Typed note could not be saved'),
+      findsOneWidget,
+    );
+    await _linuxScreenshot(tester, 'transcript-local-failure-receipt-retained');
+    expect(feedbackAttempts, callsAfterReceipt);
+    expect(tester.widget<AppButton>(proceed).onPressed, isNotNull);
   });
 
   testWidgets('the editor opens review for its selected Original unit', (
@@ -703,12 +741,13 @@ final class _SynchronousFeedbackQueue
   }
 }
 
-final class _ReadOnlyStore implements LocalNoteStore {
+final class _ReadOnlyStore implements LocalNoteStore, AtomicTypedNoteStore {
   _ReadOnlyStore(this.note);
 
   final LocalNote note;
   final List<LocalNoteDraft> saved = [];
   bool failSaves = true;
+  Completer<void>? saveGate;
   int loadCalls = 0;
 
   @override
@@ -720,11 +759,21 @@ final class _ReadOnlyStore implements LocalNoteStore {
   @override
   Future<LocalNote> save(LocalNoteDraft draft) async {
     saved.add(draft);
+    await saveGate?.future;
     if (failSaves) {
       throw StateError('This fixture intentionally fails the first save.');
     }
     return note;
   }
+
+  @override
+  Future<LocalNote> saveTypedForSource(
+    LocalNoteDraft draft, {
+    required String sourceNoteId,
+    required String? targetOwnerId,
+    required int expectedSourceRevision,
+    required String? expectedServerSourceRevisionId,
+  }) => save(draft);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -768,4 +817,18 @@ final class _TestInstalledAccount extends InstalledAccount {
 
   @override
   String? get localOwnerId => _session.verifiedUserUuidId;
+}
+
+Future<void> _linuxScreenshot(WidgetTester tester, String name) async {
+  final directory = Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'];
+  if (!Platform.isLinux || directory == null) return;
+  await tester.runAsync(() async {
+    Directory(directory).createSync(recursive: true);
+    final result = await Process.run('import', [
+      '-window',
+      'root',
+      '$directory/$name.png',
+    ]);
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+  });
 }
