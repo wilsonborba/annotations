@@ -14,8 +14,9 @@ final class ChartTableDraft {
   ) {
     if (document is! OriginalDocument ||
         document.schema.version < 2 ||
-        item['kind'] != 'table')
+        item['kind'] != 'table') {
       return null;
+    }
     final name = '${item['title'] ?? ''}'.trim();
     return ChartTableDraft.fromItem(
       item,
