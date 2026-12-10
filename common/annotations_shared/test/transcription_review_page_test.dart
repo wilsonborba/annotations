@@ -365,6 +365,9 @@ void main() {
           },
           body: request.body,
         );
+        debugPrint(
+          'Synthetic public feedback receipt: ${response.statusCode} ${response.body}',
+        );
         expect(
           response.statusCode,
           anyOf(200, 201),
