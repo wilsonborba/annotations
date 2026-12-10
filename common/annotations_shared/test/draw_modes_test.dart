@@ -602,36 +602,40 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('Draw Select yields an actual dot drag to Edit Points', (
-      tester,
-    ) async {
-      await pump(tester);
-      await toDraw(tester);
-      draw.selectTool(DrawTool.select);
-      paper.select(ObjectSelection(['ink1']));
-      await tester.pump();
-      await tester.tap(byKey('edit-points'));
-      await tester.pump();
-      final before = points.storedNodes.first;
-      final steps = notes().stepsBack;
-      await drag(tester, [
-        Offset(before.x / 100, before.y / 100),
-        Offset(before.x / 100 + 40, before.y / 100 + 24),
-      ]);
-      expect(points.storedNodes.first.x, before.x + 4000);
-      expect(points.storedNodes.first.y, before.y + 2400);
-      expect(paper.selection.value.isEmpty, isTrue);
-      expect(notes().stepsBack, steps + 1);
-      final reopened = NoteDocument.fromJson(
-        paper.document.toJson(),
-        schema: paper.document.schema,
-      );
-      expect(reopened.toJson(), paper.document.toJson());
-      paper.undo();
-      expect(points.storedNodes.first.x, before.x);
-      expect(points.storedNodes.first.y, before.y);
-      await finish(tester);
-    });
+    for (final zoom in [0.7, 1.6, 2.4]) {
+      testWidgets('Draw Select yields an actual dot drag at zoom $zoom', (
+        tester,
+      ) async {
+        await pump(tester);
+        await toDraw(tester);
+        paper.zoomTo(zoom, focal: screenOf(40, 260));
+        await tester.pump();
+        draw.selectTool(DrawTool.select);
+        paper.select(ObjectSelection(['ink1']));
+        await tester.pump();
+        await tester.tap(byKey('edit-points'));
+        await tester.pump();
+        final before = points.storedNodes.first;
+        final steps = notes().stepsBack;
+        await drag(tester, [
+          Offset(before.x / 100, before.y / 100),
+          Offset(before.x / 100 + 40, before.y / 100 + 24),
+        ]);
+        expect(points.storedNodes.first.x, before.x + 4000);
+        expect(points.storedNodes.first.y, before.y + 2400);
+        expect(paper.selection.value.isEmpty, isTrue);
+        expect(notes().stepsBack, steps + 1);
+        final reopened = NoteDocument.fromJson(
+          paper.document.toJson(),
+          schema: paper.document.schema,
+        );
+        expect(reopened.toJson(), paper.document.toJson());
+        paper.undo();
+        expect(points.storedNodes.first.x, before.x);
+        expect(points.storedNodes.first.y, before.y);
+        await finish(tester);
+      });
+    }
 
     for (final kind in [
       PointerDeviceKind.mouse,
