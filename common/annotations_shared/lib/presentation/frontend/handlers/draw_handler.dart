@@ -507,7 +507,10 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
     if (isErasing) {
       _moveErase(p);
     } else if (_capture != null) {
-      _add(e, p);
+      // Flutter synthesizes a move to a differing release/proximity position
+      // before PointerUp. It is not a sampled pen contact. Real moves,
+      // including long diagonals and paper-edge points, remain untouched.
+      if (!e.synthesized) _add(e, p);
     } else if (_shapeStart != null) {
       _previewShape(p);
     }
