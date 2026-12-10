@@ -546,7 +546,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
           accountId: widget.ownerAccountId,
         );
         _busy = false;
-        _syncControllers();
+        _syncControllers(onlyPartId: passage.partId);
       });
       return true;
     } on Object {
@@ -577,7 +577,10 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
 
   Future<void> _acceptCorrection(TranscriptionPassage passage) async {
     if (_busy || !widget.isOwnerScopeCurrent()) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       await _workflow.acceptCorrection(
         noteId: widget.note.id,
@@ -604,7 +607,10 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
 
   Future<void> _keepInk(TranscriptionPassage passage) async {
     if (_busy || !widget.isOwnerScopeCurrent()) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       await _workflow.keepPassageAsInk(
         noteId: widget.note.id,
@@ -646,9 +652,10 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
         target,
         accountId: widget.ownerAccountId,
       );
-      _syncControllers();
     });
   }
+
+  bool _savingTyped = false;
 
   Future<void> _acceptTyped() async {
     final draft = _draft;
@@ -661,7 +668,11 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
         !widget.isOwnerScopeCurrent()) {
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _savingTyped = true;
+      _error = null;
+    });
     try {
       await _workflow.drafts.acceptToTypedNote(
         widget.note.id,
@@ -675,6 +686,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
       if (mounted && widget.isOwnerScopeCurrent()) {
         setState(() {
           _busy = false;
+          _savingTyped = false;
           _error = context.tr('transcriptionAcceptFailed');
         });
       }
@@ -708,10 +720,11 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
     }
   }
 
-  void _syncControllers() {
+  void _syncControllers({String? onlyPartId}) {
     final draft = _draft;
     if (draft == null) return;
     for (final passage in draft.passages) {
+      if (onlyPartId != null && passage.partId != onlyPartId) continue;
       final controller = _controllers.putIfAbsent(
         passage.partId,
         TextEditingController.new,
@@ -1275,14 +1288,6 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
           ),
           const SizedBox(height: 8),
         ],
-        Align(
-          alignment: Alignment.centerRight,
-          child: AppButton.primary(
-            key: const Key('transcription-accept-typed'),
-            label: context.tr('transcriptionAcceptTyped'),
-            onPressed: _busy || !ready ? null : _acceptTyped,
-          ),
-        ),
       ],
     );
     // A failed action and its retry stay in view while the passages scroll.
@@ -1291,6 +1296,36 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_busy)
+          Padding(
+            key: const Key('transcription-submitting'),
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    context.tr(
+                      _savingTyped
+                          ? 'transcriptionSavingTyped'
+                          : 'transcriptionSubmitting',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (ready)
+          Padding(
+            key: const Key('transcription-submitted'),
+            padding: const EdgeInsets.all(16),
+            child: Text(context.tr('transcriptionSubmitted')),
+          ),
         if (_error != null || pending)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -1315,6 +1350,18 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
             ),
           ),
         Expanded(child: list),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: AppButton.primary(
+              key: const Key('transcription-accept-typed'),
+              label: context.tr('transcriptionAcceptTyped'),
+              onPressed: _busy || !ready ? null : _acceptTyped,
+            ),
+          ),
+        ),
       ],
     );
   }
