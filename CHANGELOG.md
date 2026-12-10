@@ -1,3 +1,8 @@
+## 2.2.22
+
+- Handwriting review keeps the original model prediction apart from corrected text across repeated corrections, saved drafts and feedback retries. Confirmed corrections remain the training label. Older corrected drafts that lost their prediction show it as unavailable; their feedback uses an empty suggestion rather than inventing a prediction (#96).
+- Report and chart actions have distinct labels and icons. The report discovery screen uses the loaded preview's source and reporting period when available (#80, #91).
+
 ## 2.2.21
 
 - Add report opens a dedicated discovery screen on Linux and Android, with search, project and data tier filters, pagination, readable source selection, report information and a preview. The compact picker links to it.
