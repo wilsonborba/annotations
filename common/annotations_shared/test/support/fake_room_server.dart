@@ -86,6 +86,12 @@ final class FakeRoomServer {
     if (offline) throw http.ClientException('offline');
     if (!path.startsWith('/instant/$code')) return _err(404, 'not_found');
     final rest = path.substring('/instant/$code'.length);
+    final generation = req.headers['x-room-expires-at'];
+    if (generation != null &&
+        generation != '$expiresAt' &&
+        !(rest.isEmpty && req.method == 'PUT')) {
+      return _err(410, 'room_expired');
+    }
     if (expired) {
       // Only a new room can take an expired code; the old content is gone
       // (annotations#84).
