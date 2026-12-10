@@ -1861,7 +1861,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                     'workspace.note.content_jobs',
                                     AppButton(
                                       key: const Key('editor-content-jobs'),
-                                      label: context.tr('noteQuestionTitle'),
+                                      label: context.tr('noteQuestionOpen'),
+                                      accessibilityLabel: context.tr(
+                                        'noteQuestionTitle',
+                                      ),
                                       onPressed: _openContentJobs,
                                     ),
                                   ),
