@@ -24,13 +24,13 @@ const strings = <String, List<String>>{
     "ข้อความที่ตรวจทานใช้ต่างภาษาได้ ภาษาที่โมเดลใช้ยังคงเดิม การเปลี่ยนภาษาเป้าหมายจะล้างคำแปลเดิม คุณต้องป้อนคำแปลเอง",
   ],
   "transcriptionLanguagesAll": [
-    "Languages for all",
+    "All languages",
     "Idiomas de todos",
     "ภาษาของทุกรายการ",
   ],
   "transcriptionLanguagesSelected": [
-    "Languages for selected",
-    "Idiomas dos selecionados",
+    "Selected languages",
+    "Idiomas da seleção",
     "ภาษาของรายการที่เลือก",
   ],
   "transcriptionTranslationText": [
@@ -75,6 +75,7 @@ const strings = <String, List<String>>{
   'visitorSort': ["Sort by entry", "Ordenar por entrada", "เรียงตามเวลาเข้า"],
   'visitorNewest': ["Newest first", "Mais recentes", "ใหม่ที่สุดก่อน"],
   'visitorOldest': ["Oldest first", "Mais antigos", "เก่าที่สุดก่อน"],
+  'reportsViewerTitle': ['Report', 'Relatório', 'รายงาน'],
   'reportsMagnify': ['Enlarge report', 'Ampliar relatório', 'ขยายรายงาน'],
   'reportsContentSmaller': [
     'Reduce report content',
@@ -161,8 +162,8 @@ const strings = <String, List<String>>{
   ],
   'issueMissingFont': ['Font unavailable', 'Fonte indisponível', 'ไม่มีฟอนต์'],
   'continuePlaceholders': [
-    'Continue with marked placeholders',
-    'Continuar com marcadores',
+    'Use placeholders',
+    'Usar marcadores',
     'ทำต่อโดยใช้ตัวแทนที่ทำเครื่องหมายไว้',
   ],
   'privateWarning': [
@@ -171,10 +172,11 @@ const strings = <String, List<String>>{
     'การส่งออกนี้มีเนื้อหาส่วนตัว เช่น แผนภูมิส่วนตัว แชร์ไฟล์อย่างระมัดระวัง',
   ],
   'exportSavePdf': ['Save PDF', 'Salvar PDF', 'บันทึก PDF'],
-  'exportSaveZip': [
-    'Save ZIP with files',
-    'Salvar ZIP com arquivos',
-    'บันทึก ZIP พร้อมไฟล์',
+  'exportSaveZip': ['Save ZIP', 'Salvar ZIP', 'บันทึก ZIP พร้อมไฟล์'],
+  'exportZipHint': [
+    'Save the PDF and referenced files in one ZIP archive.',
+    'Salvar o PDF e os arquivos referenciados em um ZIP.',
+    'บันทึก PDF และไฟล์อ้างอิงใน ZIP เดียว',
   ],
   'exportBoth': ['Both', 'Ambos', 'ทั้งสองแบบ'],
   'exportOriginal': ['Original', 'Original', 'ต้นฉบับ'],
@@ -309,29 +311,21 @@ const strings = <String, List<String>>{
     'สร้างบันทึกการเรียน',
   ],
   'contentJobSelectFiles': ['Choose files', 'Escolher arquivos', 'เลือกไฟล์'],
-  'contentJobStart': [
-    'Start extraction',
-    'Iniciar extração',
-    'เริ่มดึงเนื้อหา',
-  ],
-  'contentJobContinueUpload': [
-    'Continue upload',
-    'Continuar envio',
-    'อัปโหลดต่อ',
-  ],
+  'contentJobStart': ['Start', 'Iniciar', 'เริ่มดึงเนื้อหา'],
+  'contentJobContinueUpload': ['Retry upload', 'Repetir envio', 'อัปโหลดต่อ'],
   'contentJobStarting': ['Starting…', 'Iniciando…', 'กำลังเริ่ม…'],
   'contentJobStartFailed': [
     'The job could not be started. Your selected files are still here.',
     'Não foi possível iniciar. Os arquivos selecionados continuam aqui.',
     'เริ่มงานไม่สำเร็จ ไฟล์ที่เลือกยังอยู่',
   ],
-  'contentJobResume': ['Resume job', 'Retomar tarefa', 'ทำงานต่อ'],
+  'contentJobResume': ['Resume', 'Retomar', 'ทำงานต่อ'],
   'contentJobResumeFailed': [
     'The job could not be resumed. Try again.',
     'Não foi possível retomar a tarefa. Tente novamente.',
     'ทำงานต่อไม่สำเร็จ ลองอีกครั้ง',
   ],
-  'contentJobCancel': ['Cancel job', 'Cancelar tarefa', 'ยกเลิกงาน'],
+  'contentJobCancel': ['Cancel', 'Cancelar', 'ยกเลิกงาน'],
   'contentJobCancelling': ['Cancelling…', 'Cancelando…', 'กำลังยกเลิก…'],
   'contentJobCancelFailed': [
     'The job could not be cancelled. You can try again.',
@@ -354,18 +348,14 @@ const strings = <String, List<String>>{
     'Resultado pronto para revisão',
     'ผลลัพธ์พร้อมตรวจทาน',
   ],
-  'contentJobStatus': ['Job status', 'Status da tarefa', 'สถานะงาน'],
+  'contentJobStatus': ['Status', 'Status', 'สถานะงาน'],
   'contentJobResultTitle': [
     'Review the result',
     'Revise o resultado',
     'ตรวจทานผลลัพธ์',
   ],
-  'contentJobInsert': [
-    'Insert into note',
-    'Inserir na anotação',
-    'แทรกในบันทึก',
-  ],
-  'contentJobDiscard': ['Discard result', 'Descartar resultado', 'ทิ้งผลลัพธ์'],
+  'contentJobInsert': ['Insert', 'Inserir', 'แทรกในบันทึก'],
+  'contentJobDiscard': ['Discard', 'Descartar', 'ทิ้งผลลัพธ์'],
   'contentJobAlreadyInserted': [
     'This result was already inserted into the note.',
     'Este resultado já foi inserido na anotação.',
@@ -526,8 +516,8 @@ const strings = <String, List<String>>{
     'บันทึกโน้ตแบบพิมพ์แล้ว',
   ],
   'transcriptionAcceptTyped': [
-    'Accept as Typed note',
-    'Aceitar como anotação digitada',
+    'Save Typed',
+    'Salvar digitada',
     'ยอมรับเป็นโน้ตแบบพิมพ์',
   ],
   'transcriptionCancel': ['Cancel', 'Cancelar', 'ยกเลิก'],
@@ -1145,8 +1135,8 @@ const strings = <String, List<String>>{
   ],
   'reportsAdd': ['Add chart', 'Adicionar gráfico', 'เพิ่มแผนภูมิ'],
   'reportsCreateFromTable': [
-    'Create chart from table',
-    'Criar gráfico da tabela',
+    'Create chart',
+    'Criar gráfico',
     'สร้างแผนภูมิจากตาราง',
   ],
   'chartInsert': ['Insert chart', 'Inserir gráfico', 'แทรกกราฟ'],
@@ -1160,21 +1150,13 @@ const strings = <String, List<String>>{
     'Revise o gráfico salvo e insira nesta anotação.',
     'ตรวจสอบกราฟที่บันทึก แล้วแทรกลงในบันทึกนี้',
   ],
-  'chartImportTable': [
-    'Import CSV or Excel',
-    'Importar CSV ou Excel',
-    'นำเข้า CSV หรือ Excel',
-  ],
+  'chartImportTable': ['Import', 'Importar', 'นำเข้า CSV หรือ Excel'],
   'chartImportFailed': [
     'This table could not be imported. Check its headers, rows and supported file format.',
     'Não foi possível importar a tabela. Verifique os cabeçalhos, linhas e o formato do arquivo.',
     'นำเข้าตารางไม่ได้ ตรวจสอบหัวตาราง แถว และรูปแบบไฟล์ที่รองรับ',
   ],
-  'chartFullEditor': [
-    'Open full chart editor',
-    'Abrir editor completo de gráficos',
-    'เปิดตัวแก้ไขกราฟแบบเต็ม',
-  ],
+  'chartFullEditor': ['Open editor', 'Abrir editor', 'เปิดตัวแก้ไขกราฟแบบเต็ม'],
   'tableSaving': ['Saving table…', 'Salvando tabela…', 'กำลังบันทึกตาราง…'],
   'tableSaveFailed': [
     'The table could not be saved. Your draft is retained; retry.',
@@ -1188,7 +1170,7 @@ const strings = <String, List<String>>{
   ],
   'tablePlacementRejected': [
     'The expanded table would overlap another block. Keep editing, or place this table below existing content. Your draft is retained.',
-    'A tabela não cabe aqui. Mova os blocos próximos e tente novamente; seu rascunho foi mantido.',
+    'A tabela ampliada sobreporia outro bloco. Continue editando ou mova esta tabela abaixo do conteúdo existente. Seu rascunho foi mantido.',
     'ตารางไม่พอดีกับพื้นที่นี้ ย้ายบล็อกใกล้เคียงแล้วลองอีกครั้ง ร่างของคุณยังอยู่',
   ],
   'tableInvalidNumber': [
@@ -1214,16 +1196,22 @@ const strings = <String, List<String>>{
   'noteOriginalView': ['Original', 'Original', 'ต้นฉบับ'],
   'noteTypedView': ['Typed', 'Digitada', 'ฉบับพิมพ์'],
   'noteQuestionTitle': [
-    'Ask Cortex about this note',
-    'Perguntar ao Cortex sobre esta nota',
+    'Ask Cortex',
+    'Perguntar ao Cortex',
     'ถาม Cortex เกี่ยวกับโน้ตนี้',
   ],
   'noteQuestion': ['Your question', 'Sua pergunta', 'คำถามของคุณ'],
-  'noteQuestionSend': [
-    'Send temporary note context',
-    'Enviar contexto temporário da nota',
-    'ส่งบริบทโน้ตชั่วคราว',
+  'noteQuestionAnswerDraft': [
+    'Answer draft',
+    'Rascunho da resposta',
+    'ร่างคำตอบ',
   ],
+  'chartImportFormats': [
+    'Import CSV or Excel',
+    'Importar CSV ou Excel',
+    'นำเข้า CSV หรือ Excel',
+  ],
+  'noteQuestionSend': ['Ask', 'Perguntar', 'ส่งบริบทโน้ตชั่วคราว'],
   'noteQuestionScope': [
     'Only this view is included as a PDF snapshot. Choose additional resources below. The answer is kept as a private draft for review.',
     'Somente esta visualização é incluída como PDF. Escolha recursos adicionais abaixo. A resposta fica como rascunho privado para revisão.',
@@ -1240,23 +1228,15 @@ const strings = <String, List<String>>{
     'ไม่สามารถเตรียมมุมมองที่เลือกได้ครบถ้วน ตรวจสอบไฟล์หรือการ์ดที่ไม่พร้อมแล้วลองใหม่ ยังไม่ได้ส่งข้อมูล',
   ],
   'tableCellValue': ['Cell value', 'Valor da célula', 'ค่าเซลล์'],
-  'tableStructure': ['Rows and columns', 'Linhas e colunas', 'แถวและคอลัมน์'],
-  'tablePlaceAtEnd': [
-    'Place below existing content',
-    'Posicionar abaixo do conteúdo existente',
-    'วางใต้เนื้อหาที่มีอยู่',
-  ],
+  'tableStructure': ['Structure', 'Estrutura', 'แถวและคอลัมน์'],
+  'tablePlaceAtEnd': ['Move below', 'Mover abaixo', 'วางใต้เนื้อหาที่มีอยู่'],
   'tableInsert': ["Insert table", "Inserir tabela", "แทรกตาราง"],
   'tableEditor': ["Spreadsheet", "Planilha", "สเปรดชีต"],
   'tableInsertRow': ["Insert row", "Inserir linha", "แทรกแถว"],
   'tableDeleteRow': ["Delete row", "Excluir linha", "ลบแถว"],
   'tableInsertColumn': ["Insert column", "Inserir coluna", "แทรกคอลัมน์"],
   'tableDeleteColumn': ["Delete column", "Excluir coluna", "ลบคอลัมน์"],
-  'tableUseSelection': [
-    "Use selected range",
-    "Usar intervalo selecionado",
-    "ใช้ช่วงที่เลือก",
-  ],
+  'tableUseSelection': ["Use selection", "Usar seleção", "ใช้ช่วงที่เลือก"],
   'tableDataType': ["Data type", "Tipo de dado", "ชนิดข้อมูล"],
   'chartSelectSheet': [
     "Choose worksheet",
