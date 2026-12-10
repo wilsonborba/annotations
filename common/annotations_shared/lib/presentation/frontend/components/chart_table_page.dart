@@ -91,6 +91,19 @@ class _ChartTablePageState extends State<ChartTablePage> {
   );
   final horizontal = ScrollController(), vertical = ScrollController();
   final nodes = <String, FocusNode>{};
+  final cellControllers = <String, TextEditingController>{};
+  TextEditingController valueController(int r, int c) =>
+      cellControllers.putIfAbsent(
+        '$r:$c',
+        () => TextEditingController(text: draft.cells[r][c]),
+      );
+  void resetCellControllers() {
+    for (final controller in cellControllers.values) {
+      controller.dispose();
+    }
+    cellControllers.clear();
+  }
+
   int selectedRow = 0, selectedColumn = 0, endRow = 0, endColumn = 0;
   int gridRevision = 0;
   bool useSelection = false, importing = false, saving = false;
@@ -160,6 +173,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
         endRow = selectedRow;
         endColumn = selectedColumn;
         selection = _SelectionScope.cell;
+        resetCellControllers();
         gridRevision++;
         error = null;
       });
@@ -240,6 +254,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
         selectedRow = endRow = 0;
         selectedColumn = endColumn = 0;
         selection = _SelectionScope.cell;
+        resetCellControllers();
         gridRevision++;
         error = null;
       });
@@ -290,6 +305,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
   @override
   void dispose() {
     widget.ownerScopeRevision?.removeListener(scopeChanged);
+    resetCellControllers();
     title.dispose();
     horizontal.dispose();
     vertical.dispose();
@@ -414,7 +430,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
   Widget _toolbar(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       decoration: BoxDecoration(
         color: colors.surface,
         border: Border(bottom: BorderSide(color: colors.outlineVariant)),
@@ -422,31 +438,9 @@ class _ChartTablePageState extends State<ChartTablePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: title,
-                  decoration: InputDecoration(
-                    labelText: context.tr('title'),
-                    isDense: true,
-                    border: const UnderlineInputBorder(),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 20),
-              AppButton.subtle(
-                key: const Key('table-import'),
-                label: context.tr('chartImportTable'),
-                icon: AppIcons.upload,
-                onPressed: importing ? null : importFile,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: 4,
+            runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TextButton(
@@ -522,14 +516,6 @@ class _ChartTablePageState extends State<ChartTablePage> {
                   selected: useSelection,
                   onSelected: (v) => setState(() => useSelection = v),
                 ),
-            ],
-          ),
-          const Divider(height: 20),
-          Wrap(
-            spacing: 4,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
               if (widget.standalone) ...[
                 IconButton(
                   key: const Key('table-bold'),
@@ -567,11 +553,16 @@ class _ChartTablePageState extends State<ChartTablePage> {
                   IconButton(
                     key: Key('table-color-$color'),
                     tooltip: '${context.tr('textColor')} $color',
-                    icon: AppIcon(
-                      AppIcons.color,
-                      color: Color(
-                        int.parse(color.substring(1, 7), radix: 16) |
-                            0xff000000,
+                    icon: Container(
+                      width: 18,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: Color(
+                          int.parse(color.substring(1, 7), radix: 16) |
+                              0xff000000,
+                        ),
+                        borderRadius: BorderRadius.circular(3),
+                        border: Border.all(color: colors.onSurface, width: 1.5),
                       ),
                     ),
                     onPressed: () => setState(
@@ -582,6 +573,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
               SizedBox(
                 width: 190,
                 child: DropdownButtonFormField<ChartColumnType>(
+                  isExpanded: true,
                   key: ValueKey(
                     'chart-column-type-$selectionLabel-$selectedType',
                   ),
@@ -611,10 +603,42 @@ class _ChartTablePageState extends State<ChartTablePage> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Text(
-            '${draft.cells.length} × ${draft.headers.length} · ${context.tr('chartTableKeyboard')}',
-            style: Theme.of(context).textTheme.bodySmall,
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              SizedBox(
+                width: 64,
+                child: Text(
+                  selectionLabel,
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ),
+              Expanded(
+                child: TextField(
+                  key: const Key('table-cell-value'),
+                  controller: valueController(selectedRow, selectedColumn),
+                  decoration: InputDecoration(
+                    labelText: context.tr('tableCellValue'),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                  ),
+                  onChanged: (value) =>
+                      draft.cells[selectedRow][selectedColumn] = value,
+                ),
+              ),
+              Tooltip(
+                message: context.tr('chartTableKeyboard'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    '${draft.cells.length} × ${draft.headers.length}',
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -633,12 +657,41 @@ class _ChartTablePageState extends State<ChartTablePage> {
               child: Scaffold(
                 appBar: AppBar(
                   automaticallyImplyLeading: false,
-                  title: Text(
-                    context.tr(
-                      widget.standalone ? 'tableEditor' : 'chartTableEditor',
-                    ),
+                  title: Row(
+                    children: [
+                      if (MediaQuery.sizeOf(context).width >= 1000) ...[
+                        Text(
+                          context.tr(
+                            widget.standalone
+                                ? 'tableEditor'
+                                : 'chartTableEditor',
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                      ],
+                      Expanded(
+                        child: TextField(
+                          key: const Key('table-title'),
+                          controller: title,
+                          decoration: InputDecoration(
+                            hintText: context.tr('title'),
+                            isDense: true,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   actions: [
+                    AppButton.subtle(
+                      key: const Key('table-import'),
+                      iconOnly: MediaQuery.sizeOf(context).width < 1050,
+                      label: context.tr('chartImportTable'),
+                      icon: AppIcons.upload,
+                      onPressed: importing ? null : importFile,
+                    ),
                     TextButton(
                       onPressed: saving
                           ? null
@@ -818,15 +871,17 @@ class _ChartTablePageState extends State<ChartTablePage> {
                                                 child: TextFormField(
                                                   key: Key('chart-cell-$r-$c'),
                                                   focusNode: node(r, c),
-                                                  initialValue:
-                                                      draft.cells[r][c],
+                                                  controller: valueController(
+                                                    r,
+                                                    c,
+                                                  ),
                                                   decoration: InputDecoration(
                                                     isDense: true,
                                                     filled: true,
                                                     fillColor: selected(r, c)
                                                         ? Theme.of(context)
                                                               .colorScheme
-                                                              .secondaryContainer
+                                                              .surfaceContainerHigh
                                                         : Theme.of(
                                                             context,
                                                           ).colorScheme.surface,
@@ -835,17 +890,22 @@ class _ChartTablePageState extends State<ChartTablePage> {
                                                           horizontal: 12,
                                                           vertical: 14,
                                                         ),
-                                                    enabledBorder:
-                                                        OutlineInputBorder(
-                                                          borderRadius:
-                                                              BorderRadius.zero,
-                                                          borderSide: BorderSide(
-                                                            color: Theme.of(context)
-                                                                .colorScheme
-                                                                .outlineVariant,
-                                                            width: .5,
-                                                          ),
-                                                        ),
+                                                    enabledBorder: OutlineInputBorder(
+                                                      borderRadius:
+                                                          BorderRadius.zero,
+                                                      borderSide: BorderSide(
+                                                        color: selected(r, c)
+                                                            ? const Color(
+                                                                0xff6eff00,
+                                                              )
+                                                            : Theme.of(context)
+                                                                  .colorScheme
+                                                                  .outlineVariant,
+                                                        width: selected(r, c)
+                                                            ? 1.5
+                                                            : .5,
+                                                      ),
+                                                    ),
                                                     focusedBorder:
                                                         const OutlineInputBorder(
                                                           borderRadius:
@@ -897,10 +957,6 @@ class _ChartTablePageState extends State<ChartTablePage> {
                                                                 ) |
                                                                 0xff000000,
                                                           )
-                                                        : selected(r, c)
-                                                        ? Theme.of(context)
-                                                              .colorScheme
-                                                              .onSecondaryContainer
                                                         : null,
                                                   ),
                                                   onTap: () => cell(r, c),
