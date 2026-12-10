@@ -1,3 +1,7 @@
+## 2.2.20
+
+- Embedded report cards show the dataset title and its period, using the report period when needed. Large live tables and horizontal bar charts open quickly with a bounded preview and access to the full report.
+
 ## [2.2.19] - 2026-12-10
 
 ### 🐛 Bug Fixes
