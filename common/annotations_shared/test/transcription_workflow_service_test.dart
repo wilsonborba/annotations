@@ -498,6 +498,130 @@ void main() {
   );
 
   test(
+    'lost accepted receipt reuses the frozen event and edited labels remain distinct',
+    () async {
+      final committed = <String, Map<String, dynamic>>{};
+      final deliveries = <Map<String, dynamic>>[];
+      var loseAcceptedReceipt = true;
+      final client = MockClient((request) async {
+        final event = Map<String, dynamic>.from(
+          ((jsonDecode(request.body) as Map)['events'] as List).single as Map,
+        );
+        deliveries.add(event);
+        final id = event['event_id'] as String;
+        if (committed.containsKey(id)) {
+          expect(event, committed[id]);
+        } else {
+          committed[id] = event;
+        }
+        if (event['stage'] == 'accepted' && loseAcceptedReceipt) {
+          throw http.ClientException('response lost after durable commit');
+        }
+        return http.Response(
+          jsonEncode({
+            'run_id': 'run-1',
+            'events': [
+              {'event_id': id},
+            ],
+          }),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      var workflow = _workflow(
+        client: client,
+        directory: directory,
+        sessionProvider: () async => _session(),
+      );
+      final stroke = handwriting(1);
+      final id = stroke['id'] as String;
+      workflow.drafts.saveDraft(
+        noteId: 'lost-receipt',
+        accountId: 'owner-a',
+        runId: 'run-1',
+        downloadId: 'download-1',
+        modelVersion: 'v1',
+        platform: 'linux',
+        language: 'en',
+        schemaVersion: 1,
+        sourceRevision: 1,
+        sourceHash: 'a' * 64,
+        selectedSourceItemIds: [id],
+        selectedInkDocument: {
+          'items': [stroke],
+        },
+        passages: [
+          TranscriptionPassage(
+            partId: id,
+            sourceItemIds: [id],
+            sourceHash: 'ink',
+            x: 1,
+            y: 1,
+            kind: TranscriptionPassageKind.text,
+            text: 'helo',
+          ),
+        ],
+      );
+      await workflow.correctPassage(
+        noteId: 'lost-receipt',
+        partId: id,
+        correctedText: 'hello',
+      );
+      await expectLater(
+        workflow.acceptCorrection(noteId: 'lost-receipt', partId: id),
+        throwsA(anything),
+      );
+      final firstAccepted = deliveries.last;
+      // Reopen the durable draft and repeat the same UI correction + acceptance.
+      workflow = _workflow(
+        client: client,
+        directory: directory,
+        sessionProvider: () async => _session(),
+      );
+      await workflow.correctPassage(
+        noteId: 'lost-receipt',
+        partId: id,
+        correctedText: 'hello',
+      );
+      await expectLater(
+        workflow.acceptCorrection(noteId: 'lost-receipt', partId: id),
+        throwsA(anything),
+      );
+      expect(deliveries.last, firstAccepted);
+      expect(
+        committed.values.where((e) => e['stage'] == 'accepted'),
+        hasLength(1),
+      );
+      // A genuinely edited label is a new decision, never overwritten by the old ack.
+      await workflow.correctPassage(
+        noteId: 'lost-receipt',
+        partId: id,
+        correctedText: 'hello world',
+      );
+      await expectLater(
+        workflow.acceptCorrection(noteId: 'lost-receipt', partId: id),
+        throwsA(anything),
+      );
+      final editedAccepted = deliveries.last;
+      expect(editedAccepted['event_id'], isNot(firstAccepted['event_id']));
+      expect(editedAccepted['suggestion'], 'helo');
+      loseAcceptedReceipt = false;
+      await workflow.retryPendingFeedback();
+      final saved = workflow.drafts.reopenDraft(
+        'lost-receipt',
+        accountId: 'owner-a',
+      )!;
+      expect(saved.pendingFeedbackEvents, isEmpty);
+      expect(saved.passages.single.text, 'hello world');
+      expect(saved.passages.single.feedbackAccepted, isTrue);
+      expect(
+        committed.values.where((e) => e['stage'] == 'accepted'),
+        hasLength(2),
+      );
+    },
+  );
+
+  test(
     'a legacy corrected draft does not mislabel a human edit as a model prediction',
     () {
       final old = TranscriptionPassage.fromJson({

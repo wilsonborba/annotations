@@ -328,6 +328,16 @@ const strings = <String, List<String>>{
     'Tentar enviar o feedback salvo',
     'ลองส่งผลตอบรับที่บันทึกไว้อีกครั้ง',
   ],
+  'transcriptionSubmitting': [
+    'Submitting your review… Keep this page open until the receipt arrives.',
+    'Enviando sua revisão… Aguarde a confirmação nesta página.',
+    'กำลังส่งผลตรวจทาน… โปรดรอการยืนยันในหน้านี้',
+  ],
+  'transcriptionSubmitted': [
+    'Review received. You can now save the Typed note. Training approval is a separate review.',
+    'Revisão recebida. Agora salve a anotação digitada. A aprovação para treinamento é uma revisão separada.',
+    'ได้รับผลตรวจทานแล้ว บันทึกโน้ตแบบพิมพ์ได้ การอนุมัติสำหรับฝึกโมเดลเป็นอีกขั้นตอนหนึ่ง',
+  ],
   'transcriptionAcceptFailed': [
     'The Typed note could not be saved. The Original is unchanged.',
     'Não foi possível salvar a anotação digitada. A Original não foi alterada.',

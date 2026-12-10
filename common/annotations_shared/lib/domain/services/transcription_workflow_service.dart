@@ -368,6 +368,17 @@ final class TranscriptionWorkflowService {
       throw const TranscriptionWorkflowUnavailableException();
     }
     final before = passage.single;
+    if (before.userCorrected &&
+        !before.keepAsInk &&
+        before.text == correctedText &&
+        !prior.pendingFeedbackEvents.any(
+          (event) =>
+              event['segment_id'] == partId &&
+              event['stage'] == 'intermediate' &&
+              event['correction'] == correctedText,
+        )) {
+      return prior;
+    }
     final event = _feedbackEvent(
       draft: prior,
       passage: before,
@@ -397,8 +408,8 @@ final class TranscriptionWorkflowService {
     );
   }
 
-  /// Explicitly accepts a reviewed correction. Repeated calls make fresh
-  /// event ids; the server's idempotency is preserved for each frozen event.
+  /// Explicitly accepts a reviewed correction. A retry of an unchanged decision
+  /// reuses its durable event, including when the server's receipt was lost.
   Future<TranscriptionDraft> acceptCorrection({
     required String noteId,
     required String partId,
@@ -609,8 +620,7 @@ final class TranscriptionWorkflowService {
     if (strokes.isEmpty) {
       throw const TranscriptionWorkflowUnavailableException();
     }
-    return {
-      'event_id': _newEventId(),
+    final intent = <String, Object?>{
       'segment_id': passage.partId,
       'source_item_ids': sourceIds,
       'strokes': strokes,
@@ -620,6 +630,16 @@ final class TranscriptionWorkflowService {
       'language': draft.language!,
       'model_version': draft.modelVersion!,
     };
+    for (final pending in draft.pendingFeedbackEvents) {
+      if (pending.length == intent.length + 1 &&
+          intent.entries.every(
+            (entry) =>
+                jsonEncode(pending[entry.key]) == jsonEncode(entry.value),
+          )) {
+        return Map<String, Object?>.from(pending);
+      }
+    }
+    return {'event_id': _newEventId(), ...intent};
   }
 
   Future<TranscriptionSession> _requireSession() async {
