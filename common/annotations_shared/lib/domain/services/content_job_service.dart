@@ -98,7 +98,12 @@ final class ContentJobRef {
     this.selectedFiles = const [],
     this.errorCode,
     this.errorMessage,
+    this.requestTextHash,
+    this.requestText,
   });
+
+  final String? requestTextHash;
+  final String? requestText;
 
   ContentJobRef copyWith({
     String? jobId,
@@ -110,6 +115,8 @@ final class ContentJobRef {
     String? errorCode,
     String? errorMessage,
     bool clearError = false,
+    String? requestTextHash,
+    String? requestText,
   }) => ContentJobRef(
     noteId: noteId,
     clientJobId: clientJobId,
@@ -121,6 +128,8 @@ final class ContentJobRef {
     selectedFiles: selectedFiles ?? this.selectedFiles,
     errorCode: clearError ? null : errorCode ?? this.errorCode,
     errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
+    requestTextHash: requestTextHash ?? this.requestTextHash,
+    requestText: requestText ?? this.requestText,
   );
 
   Map<String, Object?> toJson() => {
@@ -134,6 +143,8 @@ final class ContentJobRef {
     'selected_files': [for (final file in selectedFiles) file.toJson()],
     'error_code': errorCode,
     'error_message': errorMessage,
+    if (requestTextHash != null) 'request_text_hash': requestTextHash,
+    if (requestText != null) 'request_text': requestText,
   };
 
   factory ContentJobRef.fromJson(Map<String, dynamic> j) => ContentJobRef(
@@ -155,6 +166,8 @@ final class ContentJobRef {
         .toList(),
     errorCode: j['error_code'] as String?,
     errorMessage: j['error_message'] as String?,
+    requestTextHash: j['request_text_hash'] as String?,
+    requestText: j['request_text'] as String?,
   );
 }
 
@@ -238,7 +251,14 @@ final class FileContentJobPersistence implements ContentJobPersistence {
 
   void _write(Map<String, dynamic> data) {
     file.parent.createSync(recursive: true);
-    file.writeAsStringSync(jsonEncode(data));
+    final unix = Platform.isLinux || Platform.isAndroid || Platform.isMacOS;
+    final pending = File('${file.path}.pending');
+    pending.createSync();
+    if (unix && Process.runSync('chmod', ['600', pending.path]).exitCode != 0) {
+      throw StateError('Cannot protect private job storage');
+    }
+    pending.writeAsStringSync(jsonEncode(data), flush: true);
+    pending.renameSync(file.path);
   }
 
   @override
@@ -518,10 +538,66 @@ class ContentJobService {
   bool _isCurrentEpoch(String key, int epoch) => _operationEpochs[key] == epoch;
 
   /// Starts a content job only on explicit request when [enabled] is true.
+  /// A private stable snapshot allows the same interrupted explicit upload to
+  /// resume after restart without regenerating different PDF bytes.
+  Future<ContentJobSelectedFile> prepareNoteSnapshot({
+    required String noteId,
+    required int revision,
+    required Future<List<int>> Function() buildPdf,
+  }) async {
+    final session = await _verifiedSession();
+    session.requireCurrent();
+    final saved = persistence;
+    List<int> bytes;
+    if (saved is FileContentJobPersistence) {
+      final identity = sha256
+          .convert(
+            utf8.encode(jsonEncode([session.accountId, noteId, revision])),
+          )
+          .toString();
+      final directory = Directory('${saved.file.parent.path}/snapshots');
+      await directory.create(recursive: true);
+      final file = File('${directory.path}/$identity.pdf');
+      final previous = await persistence.loadRef(session.accountId, noteId);
+      session.requireCurrent();
+      final resuming =
+          previous != null &&
+          !_isBackendTerminal(previous.status) &&
+          previous.status != 'result_inserted' &&
+          previous.status != 'result_discarded';
+      // A new explicit question gets a fresh view of live cards. Only the
+      // same interrupted request reuses its frozen snapshot bytes.
+      if (!resuming && await file.exists()) await file.delete();
+      if (await file.exists()) {
+        bytes = await file.readAsBytes();
+      } else {
+        bytes = await buildPdf();
+        session.requireCurrent();
+        final temporary = File('${file.path}.pending');
+        await temporary.writeAsBytes(bytes, flush: true);
+        await temporary.rename(file.path);
+        if (Platform.isLinux || Platform.isAndroid || Platform.isMacOS) {
+          await Process.run('chmod', ['700', directory.path]);
+          await Process.run('chmod', ['600', file.path]);
+        }
+      }
+    } else {
+      bytes = await buildPdf();
+    }
+    session.requireCurrent();
+    return ContentJobSelectedFile(
+      filename: 'Note revision $revision.pdf',
+      contentType: 'application/pdf',
+      bytes: bytes,
+      size: bytes.length,
+    );
+  }
+
   Future<ContentJobRef> startExplicitJob({
     required String noteId,
     required ContentJobKind kind,
     required List<ContentJobSelectedFile> selectedFiles,
+    String requestText = '',
   }) async {
     if (!enabled) {
       throw StateError('Cortex content jobs are disabled by default.');
@@ -529,9 +605,13 @@ class ContentJobService {
     final session = await _verifiedSession();
     session.requireCurrent();
     _advanceEpoch(_ownerNoteKey(session, noteId));
-    if (selectedFiles.isEmpty) {
-      throw ArgumentError('At least one selected file is required.');
+    if (selectedFiles.isEmpty && requestText.trim().isEmpty) {
+      throw ArgumentError('Choose note context or at least one selected file.');
     }
+    if (utf8.encode(requestText).length > 100000) {
+      throw ArgumentError('The selected note context is too large.');
+    }
+    final textHash = sha256.convert(utf8.encode(requestText)).toString();
     if (selectedFiles.length > maxSelectedFiles) {
       throw ArgumentError('Select no more than $maxSelectedFiles files.');
     }
@@ -557,7 +637,23 @@ class ContentJobService {
         'This job already exists. Resume it before starting another.',
       );
     }
-    if (existing != null && existing.selectedFiles.isEmpty) {
+    if (existing != null &&
+        existing.requestTextHash != null &&
+        existing.requestTextHash != textHash) {
+      throw StateError(
+        'This interrupted request belongs to a different question or note revision. Resume its original request.',
+      );
+    }
+    if (existing != null &&
+        existing.requestTextHash == null &&
+        requestText.isNotEmpty) {
+      throw StateError(
+        'The saved upload cannot be reused for a different note request.',
+      );
+    }
+    if (existing != null &&
+        existing.selectedFiles.isEmpty &&
+        existing.requestTextHash == null) {
       throw StateError(
         'This interrupted upload has no saved file identity and cannot be resumed safely.',
       );
@@ -595,6 +691,8 @@ class ContentJobService {
           uploadedFileIds: const [],
           kind: kind,
           selectedFiles: selectedIdentities,
+          requestTextHash: textHash,
+          requestText: requestText,
         );
     session.requireCurrent();
     await persistence.saveRef(session.accountId, ref);
@@ -664,6 +762,7 @@ class ContentJobService {
       body: {
         'client_job_id': clientJobId,
         'kind': kind.code,
+        if (requestText.isNotEmpty) 'text': requestText,
         'file_ids': uploadedIds,
       },
     );
