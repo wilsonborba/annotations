@@ -900,6 +900,26 @@ const strings = <String, List<String>>{
     'Suas anotações, só leitura no navegador. Edite no app.',
     'บันทึกของคุณ อ่านได้อย่างเดียวในเบราว์เซอร์ แก้ไขในแอป',
   ],
+  'noteHistoryCreated': ['Created', 'Criação', 'สร้าง'],
+  'noteHistoryEdited': ['Content edited', 'Conteúdo editado', 'แก้ไขเนื้อหา'],
+  'noteHistoryUnavailable': ['Unavailable', 'Indisponível', 'ไม่มีข้อมูล'],
+  'noteHistoryCloud': ['Cloud copy', 'Cópia na nuvem', 'สำเนาบนคลาวด์'],
+  'noteHistoryReceived': ['First received', 'Primeiro envio', 'รับครั้งแรก'],
+  'noteHistorySaved': [
+    'Last saved to cloud',
+    'Último envio à nuvem',
+    'บันทึกบนคลาวด์ล่าสุด',
+  ],
+  'noteHistoryRevision': [
+    'Revision {revision}',
+    'Revisão {revision}',
+    'รุ่น {revision}',
+  ],
+  'noteHistoryHelp': [
+    'Creation and content edits use saved device records. Missing history stays unavailable. Cloud times show receipt; other devices may have unsynced changes. Times use this device’s timezone.',
+    'Criação e edição usam registros salvos no dispositivo. O histórico ausente fica indisponível. Os horários da nuvem indicam o recebimento; outros dispositivos podem ter alterações não sincronizadas. Os horários usam o fuso deste dispositivo.',
+    'การสร้างและแก้ไขใช้ข้อมูลที่บันทึกไว้บนอุปกรณ์ ประวัติที่ไม่มีจะแสดงว่าไม่มีข้อมูล เวลาบนคลาวด์คือเวลารับข้อมูล อุปกรณ์อื่นอาจมีการเปลี่ยนแปลงที่ยังไม่ซิงก์ เวลาใช้เขตเวลาของอุปกรณ์นี้',
+  ],
   'myNotesEmpty': [
     'No synced notes yet. Sync a note from the app to see it here.',
     'Nenhuma anotação sincronizada ainda. Sincronize pelo app para ver aqui.',
@@ -1195,12 +1215,23 @@ const strings = <String, List<String>>{
   ],
   'noteOriginalView': ['Original', 'Original', 'ต้นฉบับ'],
   'noteTypedView': ['Typed', 'Digitada', 'ฉบับพิมพ์'],
+  'noteQuestionOpen': ['Ask', 'Perguntar', 'ถาม'],
   'noteQuestionTitle': [
     'Ask Cortex',
     'Perguntar ao Cortex',
     'ถาม Cortex เกี่ยวกับโน้ตนี้',
   ],
   'noteQuestion': ['Your question', 'Sua pergunta', 'คำถามของคุณ'],
+  'contentJobCleanupRetry': [
+    'Retry cleanup',
+    'Repetir limpeza',
+    'ลองล้างอีกครั้ง',
+  ],
+  'contentJobCleanupPending': [
+    'Your answer is saved. Temporary input cleanup could not be confirmed. Retry cleanup before another question; original files and the note are preserved.',
+    'Sua resposta está salva. Não foi possível confirmar a remoção das cópias temporárias. Repita a limpeza antes de outra pergunta; os arquivos originais e a nota são preservados.',
+    'บันทึกคำตอบแล้ว แต่ยังยืนยันการลบสำเนาชั่วคราวไม่ได้ ลองล้างอีกครั้งก่อนถามใหม่ ไฟล์ต้นฉบับและโน้ตยังคงอยู่',
+  ],
   'noteQuestionAnswerDraft': [
     'Answer draft',
     'Rascunho da resposta',
