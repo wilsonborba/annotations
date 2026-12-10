@@ -1086,15 +1086,11 @@ const strings = <String, List<String>>{
   ],
   'chartNewTable': ['New table', 'Nova tabela', 'ตารางใหม่'],
   'chartEditTable': ['Edit table', 'Editar tabela', 'แก้ไขตาราง'],
-  'reportsCreateTitle': [
-    'Create a Reports chart',
-    'Criar um gráfico no Reports',
-    'สร้างแผนภูมิใน Reports',
-  ],
+  'reportsCreateTitle': ['Create a chart', 'Criar um gráfico', 'สร้างแผนภูมิ'],
   'reportsCreatePersonalNotice': [
-    'The selected table will be sent to your personal Reports space. The note stays unchanged.',
-    'A tabela selecionada será enviada ao seu espaço pessoal do Reports. A anotação não será alterada.',
-    'ตารางที่เลือกจะถูกส่งไปยังพื้นที่ Reports ส่วนตัวของคุณ โดยบันทึกจะไม่เปลี่ยนแปลง',
+    'Your chart is personal. Review its preview before inserting it into this note.',
+    'Seu gráfico é pessoal. Confira a prévia antes de inseri-lo nesta anotação.',
+    'แผนภูมิเป็นส่วนตัว ตรวจสอบตัวอย่างก่อนแทรกลงในบันทึกนี้',
   ],
   'reportsCreateSourceTable': [
     'Table in this note',

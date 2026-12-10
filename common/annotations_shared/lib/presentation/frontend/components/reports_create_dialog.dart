@@ -465,10 +465,11 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                 ),
               Text(context.tr('reportsCreatePersonalNotice')),
               const SizedBox(height: 6),
-              Text(
-                '${context.tr('reportsProjectsTitle')}: ${widget.projectName}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              if (widget.projectName.isNotEmpty)
+                Text(
+                  '${context.tr('reportsProjectsTitle')}: ${widget.projectName}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               const SizedBox(height: 12),
               TextField(
                 key: const Key('reports-create-title'),
