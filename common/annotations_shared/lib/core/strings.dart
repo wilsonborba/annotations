@@ -60,10 +60,11 @@ const strings = <String, List<String>>{
     "ประวัติผู้เข้าชม",
   ],
   'visitorEvidenceNote': [
-    "Only existing records linked to this room are shown. Private room codes are normally removed from analytics, so visits may be unavailable. Entry means first recorded activity; departure and total viewing time are not recorded. Times use your device timezone.",
-    "Somente registros existentes vinculados a esta sala. Códigos privados normalmente são removidos das análises; visitas podem estar indisponíveis. Entrada é a primeira atividade registrada; saída e duração total não são registradas. Horários no fuso do dispositivo.",
-    "แสดงเฉพาะข้อมูลเดิมที่เชื่อมโยงกับห้องนี้ โดยปกติระบบจะลบรหัสห้องส่วนตัวออกจากข้อมูลวิเคราะห์ จึงอาจไม่มีข้อมูลผู้เข้าชม เวลาเข้าเป็นกิจกรรมแรกที่บันทึก ไม่มีการบันทึกเวลาออกและเวลาชมทั้งหมด เวลาใช้เขตเวลาของอุปกรณ์",
+    "Only collected activity linked to this room appears. Delivery can be delayed or unavailable; closing the browser can lose pending records. IP is the observed network address, not a verified identity; internal connector addresses are unavailable. Entry means first recorded activity; departure and total viewing time are not recorded. Times use your device timezone.",
+    "Apenas atividades coletadas e vinculadas a esta sala aparecem. O envio pode atrasar ou falhar; fechar o navegador pode perder registros pendentes. IP é o endereço observado da rede, não uma identidade verificada; endereços internos ficam indisponíveis. Entrada é a primeira atividade registrada; saída e duração total não são registradas. Horários no fuso do dispositivo.",
+    "แสดงเฉพาะกิจกรรมที่เก็บและเชื่อมโยงกับห้องนี้ การส่งอาจล่าช้าหรือไม่มีข้อมูล การปิดเบราว์เซอร์อาจทำให้ข้อมูลที่รอส่งสูญหาย IP เป็นที่อยู่เครือข่ายที่สังเกตได้ ไม่ใช่ตัวตนที่ยืนยันแล้ว และไม่แสดงที่อยู่ภายในของตัวเชื่อมต่อ เวลาเข้าเป็นกิจกรรมแรกที่บันทึก ไม่มีการบันทึกเวลาออกและเวลาชมทั้งหมด เวลาใช้เขตเวลาของอุปกรณ์",
   ],
+  'visitorIpUnavailable': ['Unavailable', 'Indisponível', 'ไม่มีข้อมูล'],
   'visitorEmpty': [
     "No room-linked visitor records are available.",
     "Nenhum registro de visitante vinculado à sala está disponível.",
