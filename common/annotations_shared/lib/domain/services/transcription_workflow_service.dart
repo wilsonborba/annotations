@@ -630,6 +630,13 @@ final class TranscriptionWorkflowService {
       'stage': stage,
       'language': draft.language!,
       'model_version': draft.modelVersion!,
+      if (passage.recognitionLanguage != null ||
+          passage.translationLanguage != null) ...{
+        'recognition_language': passage.recognitionLanguage ?? draft.language!,
+        if (passage.translationLanguage != null)
+          'translation_language': passage.translationLanguage,
+        if (passage.translation != null) 'translation': passage.translation,
+      },
     });
     for (final pending in draft.pendingFeedbackEvents) {
       final wirePending = transcriptionFeedbackWireEvent(pending);

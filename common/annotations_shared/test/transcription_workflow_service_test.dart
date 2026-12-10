@@ -729,6 +729,159 @@ void main() {
   );
 
   test(
+    'mixed review languages and translation survive reload and lost receipts without stale acceptance',
+    () async {
+      var lose = true;
+      final received = <Map<String, dynamic>>[];
+      final client = MockClient((request) async {
+        final body = jsonDecode(request.body) as Map;
+        expect(body['schema_version'], 2);
+        final event = Map<String, dynamic>.from(
+          (body['events'] as List).single as Map,
+        );
+        received.add(event);
+        if (event['stage'] == 'accepted' && lose)
+          throw http.ClientException('lost response after commit');
+        return http.Response(
+          jsonEncode({
+            'run_id': 'run-1',
+            'events': [
+              {'event_id': event['event_id']},
+            ],
+          }),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      var workflow = _workflow(
+        client: client,
+        directory: directory,
+        sessionProvider: () async => _session(),
+      );
+      final strokes = [handwriting(1), handwriting(2)];
+      final ids = strokes.map((s) => s['id'] as String).toList();
+      workflow.drafts.saveDraft(
+        noteId: 'mixed',
+        accountId: 'owner-a',
+        runId: 'run-1',
+        downloadId: 'download-1',
+        modelVersion: 'v1',
+        platform: 'linux',
+        language: 'en',
+        schemaVersion: 1,
+        sourceRevision: 1,
+        sourceHash: 'a' * 64,
+        selectedSourceItemIds: ids,
+        selectedInkDocument: {'items': strokes},
+        passages: [
+          for (final id in ids)
+            TranscriptionPassage(
+              partId: id,
+              sourceItemIds: [id],
+              sourceHash: 'ink',
+              x: 1,
+              y: 1,
+              kind: TranscriptionPassageKind.text,
+              text: 'original prediction',
+            ),
+        ],
+      );
+      workflow.drafts.configurePassages(
+        'mixed',
+        ids.toSet(),
+        accountId: 'owner-a',
+        recognitionLanguage: 'th',
+      );
+      workflow.drafts.configurePassages(
+        'mixed',
+        {ids.first},
+        accountId: 'owner-a',
+        recognitionLanguage: 'pt-BR',
+        translationLanguage: 'en',
+        translation: 'Hello',
+      );
+      await workflow.correctPassage(
+        noteId: 'mixed',
+        partId: ids.first,
+        correctedText: 'Olá',
+      );
+      await expectLater(
+        workflow.acceptCorrection(noteId: 'mixed', partId: ids.first),
+        throwsA(anything),
+      );
+      final frozen = received.last;
+      expect(frozen['language'], 'en');
+      expect(frozen['recognition_language'], 'pt-BR');
+      expect(frozen['translation_language'], 'en');
+      expect(frozen['translation'], 'Hello');
+      expect(frozen['suggestion'], 'original prediction');
+      expect(frozen['strokes'], isNotEmpty);
+      workflow = _workflow(
+        client: client,
+        directory: directory,
+        sessionProvider: () async => _session(),
+      );
+      final reopened = workflow.drafts.reopenDraft(
+        'mixed',
+        accountId: 'owner-a',
+      )!;
+      expect(reopened.passages.last.recognitionLanguage, 'th');
+      expect(reopened.passages.first.translation, 'Hello');
+      workflow.drafts.configurePassages(
+        'mixed',
+        {ids.first},
+        accountId: 'owner-a',
+        recognitionLanguage: 'th',
+      );
+      lose = false;
+      await workflow.retryPendingFeedback();
+      expect(received.last, frozen);
+      expect(
+        workflow.drafts
+            .reopenDraft('mixed', accountId: 'owner-a')!
+            .passages
+            .first
+            .feedbackAccepted,
+        isFalse,
+        reason:
+            'A receipt for the previous reviewed language cannot confirm a newer label',
+      );
+      await workflow.acceptCorrection(noteId: 'mixed', partId: ids.first);
+      expect(received.last['event_id'], isNot(frozen['event_id']));
+      expect(received.last['recognition_language'], 'th');
+      expect(received.last['translation'], 'Hello');
+      expect(received.last['suggestion'], 'original prediction');
+      workflow.drafts.configurePassages(
+        'mixed',
+        {ids.first},
+        accountId: 'owner-a',
+        translationLanguage: 'pt-BR',
+      );
+      final changed = workflow.drafts
+          .reopenDraft('mixed', accountId: 'owner-a')!
+          .passages
+          .first;
+      expect(changed.translation, '');
+      expect(changed.feedbackAccepted, isFalse);
+      workflow.drafts.configurePassages(
+        'mixed',
+        ids.toSet(),
+        accountId: 'owner-a',
+        clearTranslation: true,
+      );
+      expect(
+        workflow.drafts
+            .reopenDraft('mixed', accountId: 'owner-a')!
+            .passages
+            .every(
+              (p) => p.translationLanguage == null && p.translation == null,
+            ),
+        isTrue,
+      );
+    },
+  );
+
+  test(
     'a legacy corrected draft does not mislabel a human edit as a model prediction',
     () {
       final old = TranscriptionPassage.fromJson({
