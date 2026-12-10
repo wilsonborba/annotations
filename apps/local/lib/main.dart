@@ -4,6 +4,8 @@ import 'package:annotations_shared/core/features.dart';
 import 'package:annotations_shared/core/settings.dart';
 import 'package:annotations_shared/domain/services/annotations_service.dart';
 import 'package:annotations_shared/domain/services/local_note_store.dart';
+import 'package:annotations_shared/domain/services/account_service.dart'
+    show AccountStatus;
 import 'package:annotations_shared/domain/services/local_workspace.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/transcription_access.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/content_job_access.dart';
@@ -15,6 +17,11 @@ Future<void> main() async {
   final features = await AppFeatures.start();
   final workspace = await openDeviceWorkspace(features.profile);
   final installed = openInstalledAccount(features.profile);
+  if (workspace.store case final ProvenanceContextStore store) {
+    store.provenanceActor = () => installed.status == AccountStatus.signedIn
+        ? installed.userUuidId
+        : null;
+  }
   // Notes saved by earlier builds are bound to the integer gateway id; the
   // account check moves them to the user UUID (`x-uuid`).
   if (workspace.store case final AccountRebindStore store) {

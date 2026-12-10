@@ -27,6 +27,7 @@ import 'package:sqlite3/sqlite3.dart';
 import '../../core/local_store_settings.dart';
 import '../../domain/models/local_note.dart';
 import '../../domain/models/note_document.dart';
+import '../../domain/models/note_provenance.dart';
 import '../../domain/services/local_note_store.dart';
 
 /// Schema steps, applied in order. Step n moves `user_version` from n - 1 to
@@ -120,6 +121,8 @@ const _schemaSteps = [
     PRIMARY KEY (account_id, server_note_id)
   ) STRICT;
   ''',
+  // New captures only: historical origin/platform is deliberately not backfilled.
+  'ALTER TABLE notes ADD COLUMN provenance TEXT;',
 ];
 
 /// A stable 64-bit hash of an item body, to find changed items: FNV-1a and
@@ -141,12 +144,18 @@ const _partialFolder = '.partial';
 final class SqliteNoteStore
     implements
         DeletableLocalNoteStore,
+        ProvenanceContextStore,
         AtomicTypedNoteStore,
         StudySourceMetadataStore,
         ServerFileStore,
         AccountRebindStore,
         RemovedCloudNoteStore {
-  SqliteNoteStore._(this._db, this._files);
+  SqliteNoteStore._(this._db, this._files, this._platform, this._clock);
+  final String _platform;
+  final DateTime Function() _clock;
+  String? Function() _actor = () => null;
+  @override
+  set provenanceActor(String? Function() provider) => _actor = provider;
 
   final Database _db;
   final Directory _files;
@@ -157,6 +166,8 @@ final class SqliteNoteStore
   static Future<SqliteNoteStore> open(
     String folder, {
     LocalStoreSettings settings = const LocalStoreSettings(),
+    String? platform,
+    DateTime Function()? clock,
   }) async {
     final files = Directory('$folder/${settings.attachmentFolder}');
     await Directory('${files.path}/$_partialFolder').create(recursive: true);
@@ -167,7 +178,12 @@ final class SqliteNoteStore
         ..execute('PRAGMA synchronous = FULL')
         ..execute('PRAGMA foreign_keys = ON');
       _migrate(db);
-      final store = SqliteNoteStore._(db, files);
+      final store = SqliteNoteStore._(
+        db,
+        files,
+        platform ?? Platform.operatingSystem,
+        clock ?? DateTime.now,
+      );
       await store._recover();
       return store;
     } on Object {
@@ -261,6 +277,9 @@ final class SqliteNoteStore
   ) {
     return LocalNote(
       id: id,
+      provenance: row['provenance'] == null
+          ? null
+          : NoteProvenance.fromJson(jsonDecode(row['provenance'] as String)),
       schema: schema,
       document: document,
       title: row['title'] as String?,
@@ -434,7 +453,7 @@ final class SqliteNoteStore
       items = null;
     }
     final files = referencedFiles(draft.document);
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = _clock().millisecondsSinceEpoch;
     _transaction(_db, () {
       if (expectedTypedSourceNoteId != null) {
         final sourceRows = _db.select(
@@ -480,6 +499,11 @@ final class SqliteNoteStore
           throw LocalStoreException('missing_attachment', id);
         }
       }
+      final previous = _db.select(
+        'SELECT document, provenance FROM notes WHERE id = ?',
+        [draft.id],
+      );
+      final before = previous.isEmpty ? null : previous.first;
       _db.execute(
         '''
         INSERT INTO notes (id, family, schema_version, document, title,
@@ -537,7 +561,47 @@ final class SqliteNoteStore
           LocalSyncState.changed.code,
         ],
       );
-      if (items != null) _saveItems(draft.id, items);
+      final changedItems = items == null ? 0 : _saveItems(draft.id, items);
+      var contentChanged =
+          before == null || before['document'] != body || changedItems > 0;
+      // Moving an older inline-items row into item storage is not an edit.
+      if (before != null && items != null) {
+        final oldBody =
+            jsonDecode(before['document'] as String) as Map<String, dynamic>;
+        final inline = oldBody.remove('items');
+        if (inline is List) {
+          contentChanged =
+              jsonEncode(oldBody) != body ||
+              inline.length != items.length ||
+              List.generate(
+                items.length,
+                (i) => jsonEncode(inline[i]) != items[i].$2,
+              ).any((changed) => changed);
+        }
+      }
+      NoteProvenance? provenance;
+      if (draft.imported) {
+        provenance = draft.provenance;
+      } else {
+        final old = before?['provenance'] == null
+            ? null
+            : NoteProvenance.fromJson(
+                jsonDecode(before!['provenance'] as String),
+              );
+        final event = NoteActivity(
+          at: DateTime.fromMillisecondsSinceEpoch(now, isUtc: true),
+          platform: _platform,
+          actorId: _actor(),
+        );
+        provenance = NoteProvenance(
+          origin: before == null ? event : old?.origin,
+          lastContentEdit: contentChanged ? event : old?.lastContentEdit,
+        );
+      }
+      _db.execute('UPDATE notes SET provenance = ? WHERE id = ?', [
+        provenance == null ? null : jsonEncode(provenance.toJson()),
+        draft.id,
+      ]);
       _db.execute('DELETE FROM note_attachments WHERE note_id = ?', [draft.id]);
       for (final id in files) {
         _db.execute(
@@ -555,7 +619,7 @@ final class SqliteNoteStore
   /// Writes the item rows that differ from the stored ones: new or changed
   /// bodies, moved positions and removed items. Unchanged items are not
   /// written.
-  void _saveItems(String noteId, List<(String, String, int)> items) {
+  int _saveItems(String noteId, List<(String, String, int)> items) {
     final stored = <String, (int, int)>{
       for (final row in _db.select(
         'SELECT item_id, position, hash FROM note_items WHERE note_id = ?',
@@ -596,6 +660,7 @@ final class SqliteNoteStore
       written++;
     }
     lastSavedItems = written;
+    return written;
   }
 
   @override
