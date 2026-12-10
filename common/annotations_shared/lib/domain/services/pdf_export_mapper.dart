@@ -2457,12 +2457,13 @@ class PdfExportMapper {
 
     if (kind == 'task_card' && options.audience == PdfAudience.personal) {
       final task = taskSummaries['${item['task_id'] ?? ''}'];
-      if (task != null)
+      if (task != null) {
         return pw.FittedBox(
           fit: pw.BoxFit.scaleDown,
           alignment: pw.Alignment.topLeft,
           child: pw.SizedBox(width: width, child: _taskPdfBlock(task)),
         );
+      }
     }
     if (kind == 'task') {
       if (options.audience == PdfAudience.public) {
@@ -2827,13 +2828,14 @@ class PdfExportMapper {
     }
     if (kind == 'task_card' && options.audience == PdfAudience.personal) {
       final task = taskSummaries['${b['task_id'] ?? ''}'];
-      if (task != null)
+      if (task != null) {
         return [
           pw.Padding(
             padding: const pw.EdgeInsets.symmetric(vertical: 10),
             child: _taskPdfBlock(task),
           ),
         ];
+      }
     }
     if (_isSummaryKind(kind) || _isReferenceCardKind(kind)) {
       return [
