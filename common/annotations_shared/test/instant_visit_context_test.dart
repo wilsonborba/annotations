@@ -19,6 +19,98 @@ Map<String, dynamic> batch(
 }) => {'session_id': session, 'events': events};
 void main() {
   test(
+    '429 retains the same queued event and private link until normal retry',
+    () async {
+      var now = DateTime.utc(2026, 12, 11);
+      final requests = <http.Request>[];
+      final transport = InstantTrailTransport(
+        eventsUri: Uri.parse('https://api.example/events'),
+        errorsUri: Uri.parse('https://api.example/errors'),
+        now: () => now,
+        client: MockClient((request) async {
+          requests.add(request);
+          return requests.length == 1
+              ? http.Response('{}', 429, headers: {'retry-after': '5'})
+              : http.Response('{}', 202);
+        }),
+      );
+      final tracker = createTracker(
+        transport: transport,
+        autoFlush: false,
+        now: () => now,
+      );
+      tracker.view('/v1/instant/throttled-room');
+      instantVisitContext.loaded(
+        'throttled-room',
+        'opaque-throttled-generation',
+      );
+      await tracker.flush();
+      expect(requests, hasLength(1));
+      now = now.add(const Duration(seconds: 2));
+      await tracker.flush();
+      expect(
+        requests,
+        hasLength(1),
+        reason: 'Retry-After prevents an early HTTP retry',
+      );
+      now = now.add(const Duration(seconds: 4));
+      await tracker.flush();
+      expect(requests, hasLength(2));
+      expect(requests[1].body, requests[0].body);
+      expect(
+        requests[1].headers['x-instant-entries'],
+        requests[0].headers['x-instant-entries'],
+      );
+      expect(
+        requests[1].headers['x-instant-entries'],
+        contains('opaque-throttled-generation'),
+      );
+      expect(requests[1].body, isNot(contains('throttled-room')));
+      await tracker.flush();
+      expect(
+        requests,
+        hasLength(2),
+        reason: 'Only accepted delivery drains the queue',
+      );
+      tracker.dispose();
+      transport.close();
+    },
+  );
+
+  test('HTTP-date Retry-After covers existing error and event sends', () async {
+    var now = DateTime.utc(2026, 12, 11);
+    var calls = 0;
+    final transport = InstantTrailTransport(
+      eventsUri: Uri.parse('https://api.example/events'),
+      errorsUri: Uri.parse('https://api.example/errors'),
+      now: () => now,
+      client: MockClient((request) async {
+        calls++;
+        return calls == 1
+            ? http.Response(
+                '{}',
+                503,
+                headers: {'retry-after': 'Fri, 11 Dec 2026 00:01:00 GMT'},
+              )
+            : http.Response('{}', 202);
+      }),
+    );
+    expect(await transport.sendErrors({'errors': []}), TrailSendResult.retry);
+    expect(
+      await transport.sendEvents(batch([event(90)])),
+      TrailSendResult.retry,
+    );
+    expect(calls, 1);
+    now = now.add(const Duration(minutes: 1));
+    expect(
+      await transport.sendEvents(batch([event(90)])),
+      TrailSendResult.sent,
+    );
+    expect(calls, 2);
+    transport.close();
+  });
+
+  test(
     'actual tracker observer template cannot cancel a pending concrete room view',
     () async {
       var linked = false;
