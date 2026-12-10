@@ -158,10 +158,14 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
             scope.account?.userUuidId ?? scope.installed?.userUuidId ?? '';
         final authorized = signedIn && owner == widget.owner;
         return Dialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1160, maxHeight: 720),
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -184,160 +188,179 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
                   if (!authorized)
                     Text(context.tr('signIn'))
                   else ...[
-                    Text(
-                      context.tr('visitorEvidenceNote'),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    if (_incomplete) Text(context.tr('visitorIncomplete')),
-                    const SizedBox(height: 20),
-                    Wrap(
-                      spacing: 20,
-                      runSpacing: 12,
-                      children: [
-                        SizedBox(
-                          width: 220,
-                          child: DropdownButtonFormField<String>(
-                            isExpanded: true,
-                            initialValue: _account,
-                            decoration: InputDecoration(
-                              labelText: context.tr('account'),
-                            ),
-                            items: [
-                              for (final pair in [
-                                ('all', 'visitorAll'),
-                                ('signed_in', 'visitorSignedIn'),
-                                ('anonymous', 'visitorAnonymous'),
-                              ])
-                                DropdownMenuItem(
-                                  value: pair.$1,
-                                  child: Text(context.tr(pair.$2)),
-                                ),
-                            ],
-                            onChanged: _loading
-                                ? null
-                                : (v) {
-                                    _account = v!;
-                                    _page = 1;
-                                    _load();
-                                  },
-                          ),
-                        ),
-                        SizedBox(
-                          width: 220,
-                          child: DropdownButtonFormField<String>(
-                            isExpanded: true,
-                            initialValue: _sort,
-                            decoration: InputDecoration(
-                              labelText: context.tr('visitorSort'),
-                            ),
-                            items: [
-                              for (final pair in [
-                                ('newest', 'visitorNewest'),
-                                ('oldest', 'visitorOldest'),
-                              ])
-                                DropdownMenuItem(
-                                  value: pair.$1,
-                                  child: Text(context.tr(pair.$2)),
-                                ),
-                            ],
-                            onChanged: _loading
-                                ? null
-                                : (v) {
-                                    _sort = v!;
-                                    _page = 1;
-                                    _load();
-                                  },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
                     Expanded(
-                      child: _loading
-                          ? const Center(child: CircularProgressIndicator())
-                          : _failed
-                          ? Center(
-                              child: TextButton(
-                                onPressed: _load,
-                                child: Text(context.tr('retry')),
-                              ),
-                            )
-                          : _rows.isEmpty
-                          ? Center(
-                              child: Text(
-                                context.tr('visitorEmpty'),
-                                textAlign: TextAlign.center,
-                              ),
-                            )
-                          : SingleChildScrollView(
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: DataTable(
-                                  horizontalMargin: 8,
-                                  columnSpacing: 24,
-                                  dividerThickness: .3,
-                                  columns: [
-                                    for (final key in [
-                                      'visitorIp',
-                                      'visitorEntry',
-                                      'visitorLastObserved',
-                                      'visitorDeparture',
-                                      'visitorDuration',
-                                      'account',
-                                      'visitorLocale',
-                                    ])
-                                      DataColumn(label: Text(context.tr(key))),
-                                  ],
-                                  rows: [
-                                    for (final row in _rows)
-                                      DataRow(
-                                        cells: [
-                                          DataCell(
-                                            SelectableText(
-                                              row['ip'] is String &&
-                                                      (row['ip'] as String)
-                                                          .isNotEmpty
-                                                  ? row['ip'] as String
-                                                  : context.tr(
-                                                      'visitorIpUnavailable',
-                                                    ),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              context.tr('visitorEvidenceNote'),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            if (_incomplete)
+                              Text(context.tr('visitorIncomplete')),
+                            const SizedBox(height: 20),
+                            Wrap(
+                              spacing: 20,
+                              runSpacing: 12,
+                              children: [
+                                SizedBox(
+                                  width: 220,
+                                  child: DropdownButtonFormField<String>(
+                                    isExpanded: true,
+                                    initialValue: _account,
+                                    decoration: InputDecoration(
+                                      labelText: context.tr('account'),
+                                    ),
+                                    items: [
+                                      for (final pair in [
+                                        ('all', 'visitorAll'),
+                                        ('signed_in', 'visitorSignedIn'),
+                                        ('anonymous', 'visitorAnonymous'),
+                                      ])
+                                        DropdownMenuItem(
+                                          value: pair.$1,
+                                          child: Text(context.tr(pair.$2)),
+                                        ),
+                                    ],
+                                    onChanged: _loading
+                                        ? null
+                                        : (v) {
+                                            _account = v!;
+                                            _page = 1;
+                                            _load();
+                                          },
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 220,
+                                  child: DropdownButtonFormField<String>(
+                                    isExpanded: true,
+                                    initialValue: _sort,
+                                    decoration: InputDecoration(
+                                      labelText: context.tr('visitorSort'),
+                                    ),
+                                    items: [
+                                      for (final pair in [
+                                        ('newest', 'visitorNewest'),
+                                        ('oldest', 'visitorOldest'),
+                                      ])
+                                        DropdownMenuItem(
+                                          value: pair.$1,
+                                          child: Text(context.tr(pair.$2)),
+                                        ),
+                                    ],
+                                    onChanged: _loading
+                                        ? null
+                                        : (v) {
+                                            _sort = v!;
+                                            _page = 1;
+                                            _load();
+                                          },
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 20),
+                            _loading
+                                ? const Center(
+                                    child: CircularProgressIndicator(),
+                                  )
+                                : _failed
+                                ? Center(
+                                    child: TextButton(
+                                      onPressed: _load,
+                                      child: Text(context.tr('retry')),
+                                    ),
+                                  )
+                                : _rows.isEmpty
+                                ? Center(
+                                    child: Text(
+                                      context.tr('visitorEmpty'),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  )
+                                : SingleChildScrollView(
+                                    child: SingleChildScrollView(
+                                      scrollDirection: Axis.horizontal,
+                                      child: DataTable(
+                                        horizontalMargin: 8,
+                                        columnSpacing: 24,
+                                        dividerThickness: .3,
+                                        columns: [
+                                          for (final key in [
+                                            'visitorIp',
+                                            'visitorEntry',
+                                            'visitorLastObserved',
+                                            'visitorDeparture',
+                                            'visitorDuration',
+                                            'account',
+                                            'visitorLocale',
+                                          ])
+                                            DataColumn(
+                                              label: Text(context.tr(key)),
                                             ),
-                                          ),
-                                          DataCell(
-                                            Text(_time(row['entered_at'])),
-                                          ),
-                                          DataCell(
-                                            Text(
-                                              _time(row['last_observed_at']),
-                                            ),
-                                          ),
-                                          const DataCell(Text('—')),
-                                          const DataCell(Text('—')),
-                                          DataCell(
-                                            Text(
-                                              row['masked_email'] as String? ??
-                                                  context.tr(
-                                                    row['signed_in'] == true
-                                                        ? 'visitorSignedIn'
-                                                        : 'visitorAnonymous',
+                                        ],
+                                        rows: [
+                                          for (final row in _rows)
+                                            DataRow(
+                                              cells: [
+                                                DataCell(
+                                                  SelectableText(
+                                                    row['ip'] is String &&
+                                                            (row['ip']
+                                                                    as String)
+                                                                .isNotEmpty
+                                                        ? row['ip'] as String
+                                                        : context.tr(
+                                                            'visitorIpUnavailable',
+                                                          ),
                                                   ),
+                                                ),
+                                                DataCell(
+                                                  Text(
+                                                    _time(row['entered_at']),
+                                                  ),
+                                                ),
+                                                DataCell(
+                                                  Text(
+                                                    _time(
+                                                      row['last_observed_at'],
+                                                    ),
+                                                  ),
+                                                ),
+                                                const DataCell(Text('—')),
+                                                const DataCell(Text('—')),
+                                                DataCell(
+                                                  Text(
+                                                    row['masked_email']
+                                                            as String? ??
+                                                        context.tr(
+                                                          row['signed_in'] ==
+                                                                  true
+                                                              ? 'visitorSignedIn'
+                                                              : 'visitorAnonymous',
+                                                        ),
+                                                  ),
+                                                ),
+                                                DataCell(
+                                                  Text(
+                                                    (row['locale'] as String?)
+                                                                ?.isNotEmpty ==
+                                                            true
+                                                        ? '${row['locale']}'
+                                                        : '—',
+                                                  ),
+                                                ),
+                                              ],
                                             ),
-                                          ),
-                                          DataCell(
-                                            Text(
-                                              (row['locale'] as String?)
-                                                          ?.isNotEmpty ==
-                                                      true
-                                                  ? '${row['locale']}'
-                                                  : '—',
-                                            ),
-                                          ),
                                         ],
                                       ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                                    ),
+                                  ),
+                          ],
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -353,7 +376,13 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
                               : null,
                           icon: const Icon(Icons.chevron_left),
                         ),
-                        Text(context.tr('visitorPage', {'page': '$_page'})),
+                        Expanded(
+                          child: Text(
+                            context.tr('visitorPage', {'page': '$_page'}),
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                          ),
+                        ),
                         IconButton(
                           tooltip: context.tr('visitorNext'),
                           onPressed: _more && !_loading

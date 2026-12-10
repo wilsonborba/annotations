@@ -104,6 +104,14 @@ void main() {
       expect(find.text('Unavailable'), findsOneWidget);
       expect(find.text('null'), findsNothing);
       expect(find.textContaining('Delivery can be delayed'), findsOneWidget);
+      tester.view.physicalSize = const Size(320, 720);
+      preferences.locale = 'pt-BR';
+      await pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Indisponível'), findsOneWidget);
+      tester.view.physicalSize = const Size(1400, 900);
+      preferences.locale = 'en';
+      await pump();
       expect(
         find.textContaining(
           'departure and total viewing time are not recorded',
