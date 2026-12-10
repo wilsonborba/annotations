@@ -291,6 +291,25 @@ void main() {
       await tester.pump();
     }
 
+    testWidgets(
+      'Draw Select exposes Group and Ungroup directly for multi-selection',
+      (tester) async {
+        await pump(tester);
+        await toDraw(tester);
+        draw.selectTool(DrawTool.select);
+        paper.select(ObjectSelection(['ink1', 'ink2']));
+        await tester.pump();
+        expect(byKey('selection-group'), findsOneWidget);
+        await tester.tap(byKey('selection-group'));
+        await tester.pump();
+        expect(byKey('selection-ungroup'), findsOneWidget);
+        await tester.tap(byKey('selection-ungroup'));
+        await tester.pump();
+        expect(paper.selection.value.ids, containsAll(['ink1', 'ink2']));
+        await finish(tester);
+      },
+    );
+
     testWidgets('editing starts in Type mode with the switch visible', (
       tester,
     ) async {
