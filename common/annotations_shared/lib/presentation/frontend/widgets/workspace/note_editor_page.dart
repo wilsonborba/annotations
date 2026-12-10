@@ -29,6 +29,7 @@ import '../../../../domain/services/prepared_certification_service.dart';
 import '../../../../domain/services/quiz_card_service.dart';
 import '../../../../domain/services/reports_embed_source.dart';
 import '../../../../domain/services/reports_chart_data.dart';
+import '../../../../domain/services/chart_table_draft.dart';
 import '../../../../domain/services/reports_xlsx_data.dart';
 import '../../../../domain/services/task_card_service.dart';
 import '../../components/controls.dart';
@@ -491,9 +492,19 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final document = handler.document;
     if (document is! PaperDocument) return const [];
     final tables = <ReportsChartSourceTable>[];
+    final tableLabel = context.tr('tableEditor');
     final seen = <String>{};
     for (final item in document.itemsJson) {
       final kind = item['kind'];
+      if (kind == 'table' && document.schema.version == 2) {
+        final name = '${item['title'] ?? ''}'.trim();
+        tables.add(
+          ChartTableDraft.fromItem(
+            item,
+          ).editableSource(name.isEmpty ? tableLabel : name),
+        );
+        continue;
+      }
       if (kind != 'csv_table' && kind != 'file_card') continue;
       final fileId = item['file_id'];
       if (fileId is! String || !seen.add(fileId)) continue;

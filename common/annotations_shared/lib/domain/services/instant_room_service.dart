@@ -112,6 +112,24 @@ class InstantRoomService {
 
   InstantRoomService(this.api);
 
+  /// Binds every operation to this room generation, independently of device clock.
+  Map<String, String> get generationHeaders => {
+    if (expiresAt != null)
+      'x-room-expires-at': '${expiresAt!.millisecondsSinceEpoch ~/ 1000}',
+  };
+
+  Future<Map<String, dynamic>> _request(
+    String path, {
+    String method = 'GET',
+    Map<String, dynamic>? body,
+    Map<String, String>? headers,
+  }) => api.request(
+    path,
+    method: method,
+    body: body,
+    headers: {...?headers, ...generationHeaders},
+  );
+
   /// Encodes integer coordinate/dimension fields as true integers so web Dart
   /// never sends fractional floats where the server expects integers (#20/#43).
   static Map<String, Object?> normalizeIntegerFields(
@@ -134,7 +152,8 @@ class InstantRoomService {
     Map<String, Object?>? document,
   }) async {
     state = InstantSharingState.connecting;
-    final resp = await api.request(
+    expiresAt = null; // Explicit creation starts a new generation.
+    final resp = await _request(
       '/instant/$code',
       method: 'PUT',
       body: {
@@ -158,7 +177,7 @@ class InstantRoomService {
     final code = codeOf(codeOrLink);
     state = InstantSharingState.connecting;
     try {
-      final resp = await api.request('/instant/$code', method: 'GET');
+      final resp = await _request('/instant/$code', method: 'GET');
       _applyRoomState(resp);
       state = InstantSharingState.shared;
     } on ApiError catch (err) {
@@ -190,15 +209,26 @@ class InstantRoomService {
     if (resp['revision'] is num) {
       revision = (resp['revision'] as num).toInt();
     }
+    DateTime? incomingExpiry;
     final rawExp = resp['expires_at'];
     if (rawExp is num) {
-      expiresAt = DateTime.fromMillisecondsSinceEpoch(
+      incomingExpiry = DateTime.fromMillisecondsSinceEpoch(
         rawExp.toInt() * 1000,
         isUtc: true,
       );
     } else if (rawExp is String) {
-      expiresAt = DateTime.tryParse(rawExp);
+      incomingExpiry = DateTime.tryParse(rawExp);
     }
+    if (expiresAt != null &&
+        incomingExpiry != null &&
+        !expiresAt!.isAtSameMomentAs(incomingExpiry)) {
+      expire();
+      throw ApiError(
+        410,
+        'room_expired: A replacement room has a new lifetime',
+      );
+    }
+    expiresAt = incomingExpiry ?? expiresAt;
     final doc = resp['document'];
     if (doc is Map && doc['page'] is Map) {
       page = Map<String, Object?>.from(doc['page'] as Map);
@@ -281,7 +311,7 @@ class InstantRoomService {
 
     state = InstantSharingState.sharing;
     try {
-      final resp = await api.request(
+      final resp = await _request(
         isNew ? '/instant/$roomCode/items' : '/instant/$roomCode/items/$id',
         method: isNew ? 'POST' : 'PUT',
         body: {'expected_revision': expectedRev, 'item': item},
@@ -347,7 +377,7 @@ class InstantRoomService {
     final code = roomCode;
     if (code == null || state == InstantSharingState.expired) return;
     try {
-      final response = await api.request('/instant/$code', method: 'GET');
+      final response = await _request('/instant/$code', method: 'GET');
       if (state == InstantSharingState.expired) return;
       _applyRoomState(response);
       state = InstantSharingState.shared;
@@ -416,7 +446,7 @@ class InstantRoomService {
     }
     state = InstantSharingState.sharing;
     try {
-      final response = await api.request(
+      final response = await _request(
         '/instant/$code$path',
         method: method,
         body: body,
@@ -482,16 +512,22 @@ class InstantRoomService {
 
     final resolvedChecksum =
         checksum ?? sha256.convert(bytes ?? const <int>[]).toString();
-    final staged = await api.request(
-      '/instant/$roomCode/files',
-      method: 'POST',
-      body: {
-        'filename': name,
-        'content_type': contentType,
-        'size': sizeBytes,
-        'checksum': resolvedChecksum,
-      },
-    );
+    final Map<String, dynamic> staged;
+    try {
+      staged = await _request(
+        '/instant/$roomCode/files',
+        method: 'POST',
+        body: {
+          'filename': name,
+          'content_type': contentType,
+          'size': sizeBytes,
+          'checksum': resolvedChecksum,
+        },
+      );
+    } on ApiError catch (error) {
+      if (error.status == 410) expire();
+      rethrow;
+    }
     if (!canEdit) {
       throw StateError('Cannot upload while room is $state');
     }
@@ -514,7 +550,8 @@ class InstantRoomService {
         maxTotalBytes: allowance.maxTotalBytes,
       );
       return uploaded;
-    } catch (_) {
+    } catch (error) {
+      if (error is ApiError && error.status == 410) expire();
       // Never leave a failed upload looking ready.
       if (state != InstantSharingState.expired) {
         files.add(

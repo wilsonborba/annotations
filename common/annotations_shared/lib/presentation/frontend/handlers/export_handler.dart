@@ -199,6 +199,7 @@ class ExportHandler extends ChangeNotifier {
   bool _invalidated = false;
   bool _placeholders = false;
   static pw.Font? _bundledLatin;
+  static pw.Font? _bundledBold, _bundledItalic, _bundledBoldItalic;
   static pw.Font? _bundledThai;
   static Future<void>? _fontLoad;
 
@@ -290,6 +291,9 @@ class ExportHandler extends ChangeNotifier {
     }
 
     _bundledLatin = await load('UbuntuSans-Variable.ttf');
+    _bundledBold = await load('UbuntuSans-PDF-Bold.ttf');
+    _bundledItalic = await load('UbuntuSans-PDF-Italic.ttf');
+    _bundledBoldItalic = await load('UbuntuSans-PDF-BoldItalic.ttf');
     _bundledThai = await load('IBMPlexSansThai-Regular.ttf');
   }
 
@@ -605,6 +609,9 @@ class ExportHandler extends ChangeNotifier {
         csvTables: csvTables,
         pdfPreviews: pdfPreviews,
         baseFont: _bundledLatin,
+        boldFont: _bundledBold,
+        italicFont: _bundledItalic,
+        boldItalicFont: _bundledBoldItalic,
         thaiFont: _bundledThai,
       );
       if (_disposed || _invalidated || seq != _buildSeq) return;

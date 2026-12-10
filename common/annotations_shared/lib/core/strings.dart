@@ -1,6 +1,41 @@
 import 'landing_strings.dart';
 
 const strings = <String, List<String>>{
+  'visitorHistory': [
+    "Visitor history",
+    "Histórico de visitantes",
+    "ประวัติผู้เข้าชม",
+  ],
+  'visitorEvidenceNote': [
+    "Only existing records linked to this room are shown. Private room codes are normally removed from analytics, so visits may be unavailable. Entry means first recorded activity; departure and total viewing time are not recorded. Times use your device timezone.",
+    "Somente registros existentes vinculados a esta sala. Códigos privados normalmente são removidos das análises; visitas podem estar indisponíveis. Entrada é a primeira atividade registrada; saída e duração total não são registradas. Horários no fuso do dispositivo.",
+    "แสดงเฉพาะข้อมูลเดิมที่เชื่อมโยงกับห้องนี้ โดยปกติระบบจะลบรหัสห้องส่วนตัวออกจากข้อมูลวิเคราะห์ จึงอาจไม่มีข้อมูลผู้เข้าชม เวลาเข้าเป็นกิจกรรมแรกที่บันทึก ไม่มีการบันทึกเวลาออกและเวลาชมทั้งหมด เวลาใช้เขตเวลาของอุปกรณ์",
+  ],
+  'visitorEmpty': [
+    "No room-linked visitor records are available.",
+    "Nenhum registro de visitante vinculado à sala está disponível.",
+    "ไม่มีข้อมูลผู้เข้าชมที่เชื่อมโยงกับห้อง",
+  ],
+  'visitorAll': ["All accounts", "Todas as contas", "บัญชีทั้งหมด"],
+  'visitorSignedIn': ["Signed in", "Autenticado", "เข้าสู่ระบบแล้ว"],
+  'visitorAnonymous': ["Anonymous", "Anônimo", "ไม่ระบุตัวตน"],
+  'visitorSort': ["Sort by entry", "Ordenar por entrada", "เรียงตามเวลาเข้า"],
+  'visitorNewest': ["Newest first", "Mais recentes", "ใหม่ที่สุดก่อน"],
+  'visitorOldest': ["Oldest first", "Mais antigos", "เก่าที่สุดก่อน"],
+  'visitorIp': ["IP address", "Endereço IP", "ที่อยู่ IP"],
+  'visitorEntry': ["First activity", "Primeira atividade", "กิจกรรมแรก"],
+  'visitorLastObserved': ["Last activity", "Última atividade", "กิจกรรมล่าสุด"],
+  'visitorDeparture': ["Departure", "Saída", "เวลาออก"],
+  'visitorDuration': [
+    "Viewing minutes",
+    "Minutos de visualização",
+    "นาทีที่เข้าชม",
+  ],
+  'visitorLocale': ["Language", "Idioma", "ภาษา"],
+  'visitorPrevious': ["Previous page", "Página anterior", "หน้าก่อนหน้า"],
+  'visitorNext': ["Next page", "Próxima página", "หน้าถัดไป"],
+  'visitorPage': ["Page {page}", "Página {page}", "หน้า {page}"],
+
   // Account (annotations#38, H6 section 3 point 2).
   'signIn': ['Sign in', 'Entrar', 'เข้าสู่ระบบ'],
   'myNotes': ['My notes', 'Minhas anotações', 'บันทึกของฉัน'],
@@ -1065,6 +1100,39 @@ const strings = <String, List<String>>{
     'Open full chart editor',
     'Abrir editor completo de gráficos',
     'เปิดตัวแก้ไขกราฟแบบเต็ม',
+  ],
+  'tableSaving': ['Saving table…', 'Salvando tabela…', 'กำลังบันทึกตาราง…'],
+  'tableSaveFailed': [
+    'The table could not be saved. Your draft is retained; retry.',
+    'Não foi possível salvar a tabela. Seu rascunho foi mantido; tente novamente.',
+    'บันทึกตารางไม่สำเร็จ ร่างของคุณยังอยู่ โปรดลองอีกครั้ง',
+  ],
+  'tableScopeExpired': [
+    'This note is no longer editable.',
+    'Esta nota não está mais disponível para edição.',
+    'ไม่สามารถแก้ไขโน้ตนี้ได้แล้ว',
+  ],
+  'tablePlacementRejected': [
+    'The table does not fit here. Move nearby blocks and retry; your draft is retained.',
+    'A tabela não cabe aqui. Mova os blocos próximos e tente novamente; seu rascunho foi mantido.',
+    'ตารางไม่พอดีกับพื้นที่นี้ ย้ายบล็อกใกล้เคียงแล้วลองอีกครั้ง ร่างของคุณยังอยู่',
+  ],
+  'tableInsert': ["Insert table", "Inserir tabela", "แทรกตาราง"],
+  'tableEditor': ["Spreadsheet", "Planilha", "สเปรดชีต"],
+  'tableInsertRow': ["Insert row", "Inserir linha", "แทรกแถว"],
+  'tableDeleteRow': ["Delete row", "Excluir linha", "ลบแถว"],
+  'tableInsertColumn': ["Insert column", "Inserir coluna", "แทรกคอลัมน์"],
+  'tableDeleteColumn': ["Delete column", "Excluir coluna", "ลบคอลัมน์"],
+  'tableUseSelection': [
+    "Use selected range",
+    "Usar intervalo selecionado",
+    "ใช้ช่วงที่เลือก",
+  ],
+  'tableDataType': ["Data type", "Tipo de dado", "ชนิดข้อมูล"],
+  'chartSelectSheet': [
+    "Choose worksheet",
+    "Selecionar planilha",
+    "เลือกแผ่นงาน",
   ],
   'chartTableEditor': [
     'Chart source table',
