@@ -199,9 +199,15 @@ class WorkspaceHandler extends ChangeNotifier {
   }
 
   /// Sends the note to the private cloud (explicit, never automatic).
-  Future<void> syncNote(LocalNote note) => _cloud(note.id, () {
+  Future<void> syncNote(LocalNote note) => _cloud(note.id, () async {
     _requireLiveAccount();
-    return sync!.syncNote(note, accountId: account!.userUuidId);
+    final owner = account!.localOwnerId;
+    final target = await workspace.syncTarget(note, owner);
+    _requireLiveAccount();
+    if (owner != account!.localOwnerId || target == null) {
+      throw StateError('Note is not available to this account');
+    }
+    await sync!.syncNote(target, accountId: account!.userUuidId);
   });
 
   /// Restricted embeds that need the warning before publication.
