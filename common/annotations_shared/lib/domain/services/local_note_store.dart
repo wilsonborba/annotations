@@ -178,3 +178,8 @@ abstract interface class AccountRebindStore {
 abstract interface class StudySourceMetadataStore {
   Future<void> setStudySourceRelationAttached(String id, bool attached);
 }
+
+/// Supplies only the current authenticated local account to provenance capture.
+abstract interface class ProvenanceContextStore {
+  set provenanceActor(String? Function() provider);
+}
