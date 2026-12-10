@@ -18,6 +18,69 @@ import 'package:annotations_shared/presentation/frontend/components/controls.dar
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
 
 void main() {
+  testWidgets(
+    'owner change removes only its question route and preserves a newer page',
+    (tester) async {
+      final revision = ValueNotifier(1);
+      addTearDown(revision.dispose);
+      final service = ContentJobService(
+        api: ApiAdapter(
+          client: MockClient((_) async => http.Response('{}', 200)),
+        ),
+        persistence: InMemoryContentJobPersistence(),
+      );
+      await tester.pumpWidget(
+        AppScope(
+          preferences: Preferences(),
+          service: fixtureService(),
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ContentJobReviewPage(
+                        noteId: 'note',
+                        service: service,
+                        isOwnerScopeCurrent: () => revision.value == 1,
+                        ownerScopeRevision: revision,
+                        expectedOwnerScopeRevision: 1,
+                        insertText: (_, _) async => false,
+                      ),
+                    ),
+                  ),
+                  child: const Text('Owner home'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Owner home'));
+      await tester.pumpAndSettle();
+      final navigator = Navigator.of(
+        tester.element(find.byType(ContentJobReviewPage)),
+      );
+      final newer = navigator.push<void>(
+        MaterialPageRoute(
+          builder: (_) => const Scaffold(body: Text('Newer page')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      revision.value = 2;
+      await tester.pumpAndSettle();
+      expect(find.text('Newer page'), findsOneWidget);
+      expect(
+        find.byType(ContentJobReviewPage, skipOffstage: false),
+        findsNothing,
+      );
+      navigator.pop();
+      await newer;
+      await tester.pumpAndSettle();
+      expect(find.text('Owner home'), findsOneWidget);
+    },
+  );
+
   testWidgets('short Ask label keeps the full accessible action name', (
     tester,
   ) async {
@@ -378,6 +441,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('content-job-resume')), findsOneWidget);
     expect(find.byKey(const Key('content-job-cancel')), findsOneWidget);
+    expect(find.text('Status: running'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('content-job-resume')));
     await tester.pumpAndSettle();
