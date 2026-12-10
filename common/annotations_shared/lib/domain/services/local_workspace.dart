@@ -124,15 +124,71 @@ class LocalWorkspace {
     String? tag,
   }) async {
     final all = await store.notes();
+    final visible = all
+        .where(
+          (note) =>
+              note.accountId == null ||
+              (accountId != null && note.accountId == accountId),
+        )
+        .toList();
+    final originals = {
+      for (final note in visible)
+        if (note.schema.family == DocumentFamily.original) note.id: note,
+    };
+    // The store deliberately retains both physical representations for sync.
+    // Only an explicit lineage link to an accessible Original collapses a row;
+    // titles, generated IDs and unrelated Typed notes never establish identity.
     return [
-      for (final note in all)
-        if ((note.accountId == null ||
-                (accountId != null && note.accountId == accountId)) &&
-            (projectId == null ||
-                catalog.projectForNote(note.id) == projectId) &&
-            (tag == null || catalog.tagsForNote(note.id).contains(tag)))
-          note,
+      for (final note in visible)
+        if (!(note.schema.family == DocumentFamily.typed &&
+            originals.containsKey(note.transcriptionSourceNoteId) &&
+            (originals[note.transcriptionSourceNoteId]!.accountId == null ||
+                originals[note.transcriptionSourceNoteId]!.accountId ==
+                    note.accountId)))
+          if ((note.accountId == null ||
+                  (accountId != null && note.accountId == accountId)) &&
+              (projectId == null ||
+                  catalog.projectForNote(note.id) == projectId) &&
+              (tag == null || catalog.tagsForNote(note.id).contains(tag)))
+            note,
     ];
+  }
+
+  /// Accessible representations of one explicitly linked logical note. An
+  /// orphan Typed record stays available; it is never guessed or discarded.
+  Future<({LocalNote? original, LocalNote? typed})> representations(
+    LocalNote note,
+    String? accountId,
+  ) async {
+    if (note.accountId != null && note.accountId != accountId) {
+      return (original: null, typed: null);
+    }
+    final original = note.schema.family == DocumentFamily.original
+        ? note
+        : note.transcriptionSourceNoteId == null
+        ? null
+        : await loadNoteForAccount(note.transcriptionSourceNoteId!, accountId);
+    if (original == null ||
+        original.schema.family != DocumentFamily.original ||
+        (original.accountId != null && original.accountId != note.accountId)) {
+      return (
+        original: null,
+        typed: note.schema.family == DocumentFamily.typed ? note : null,
+      );
+    }
+    final candidates = await store.notes();
+    final typed = candidates
+        .where(
+          (candidate) =>
+              candidate.schema.family == DocumentFamily.typed &&
+              candidate.transcriptionSourceNoteId == original.id &&
+              (candidate.accountId == null ||
+                  candidate.accountId == accountId) &&
+              (original.accountId == null ||
+                  candidate.accountId == original.accountId),
+        )
+        .firstOrNull;
+    return (original: original, typed: typed);
   }
 
   /// Loads a note only when it belongs to the active account or is still a
