@@ -52,10 +52,11 @@ Future<void> screenshot(WidgetTester tester, String name) async {
   if (output == null) return;
   await tester.runAsync(() async {
     await Directory(output).create(recursive: true);
-    final focused = await Process.run('xdotool', ['getwindowfocus']);
-    final result = await Process.run('import', [
-      '-window',
-      '${focused.stdout}'.trim(),
+    // Xvfb has no window manager: focus may be PointerRoot after a menu.
+    // Capture its isolated framebuffer without ImageMagick's window picker.
+    final result = await Process.run('python3', [
+      '-c',
+      'from PIL import ImageGrab; import os,sys; ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).crop((0,0,1200,900)).save(sys.argv[1])',
       '$output/$name.png',
     ]);
     expectSync(result.exitCode, 0);
