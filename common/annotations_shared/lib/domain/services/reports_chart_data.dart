@@ -13,6 +13,7 @@ final class ReportsChartSourceTable {
     required this.columns,
     required this.rows,
     String? selectionId,
+    this.editorCells,
   }) : selectionId = selectionId ?? fileId;
 
   final String fileId;
@@ -23,6 +24,9 @@ final class ReportsChartSourceTable {
   final String name;
   final List<ReportsChartSourceColumn> columns;
   final List<Map<String, Object?>> rows;
+
+  /// Unsaved editor text only. Never serialized into a Reports/note payload.
+  final List<List<String>>? editorCells;
 
   static ReportsChartSourceTable parse({
     required String fileId,
@@ -118,10 +122,17 @@ final class ReportsChartSourceTable {
 }
 
 final class ReportsChartSourceColumn {
-  const ReportsChartSourceColumn({required this.name, required this.type});
+  const ReportsChartSourceColumn({
+    required this.name,
+    required this.type,
+    this.editorType,
+  });
 
   final String name;
   final String type;
+
+  /// Optional draft input semantics; backend field type remains [type].
+  final String? editorType;
 }
 
 /// Applies the NotesAPI/Reports bounded parsed-payload limits before a request
