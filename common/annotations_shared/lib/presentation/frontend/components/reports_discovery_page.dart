@@ -79,6 +79,8 @@ class _ReportsDiscoveryPageState extends State<ReportsDiscoveryPage> {
 
   bool get _current => widget.isOwnerScopeCurrent?.call() ?? true;
   DatasetDescriptor? get _descriptor => _view?.dataset(_dataset ?? '');
+  DatasetDescriptor? get _effectiveDescriptor =>
+      _preview?.descriptor ?? _descriptor;
   ReportsCardReference? get _reference {
     final selected = _selected;
     final dataset = _dataset;
@@ -268,7 +270,7 @@ class _ReportsDiscoveryPageState extends State<ReportsDiscoveryPage> {
 
   Future<void> _choosePeriod() async {
     final filters =
-        _descriptor?.filters.where((f) => f.type == 'date').toList() ??
+        _effectiveDescriptor?.filters.where((f) => f.type == 'date').toList() ??
         const <FilterInfo>[];
     if (filters.isEmpty || _saving) return;
     final filter =
@@ -640,22 +642,28 @@ class _ReportsDiscoveryPageState extends State<ReportsDiscoveryPage> {
           ? const Center(child: CircularProgressIndicator())
           : const SizedBox.shrink();
     }
-    final descriptor = _preview?.descriptor ?? _descriptor;
+    final descriptor = _effectiveDescriptor;
     final dates =
         descriptor?.filters.where((filter) => filter.type == 'date').toList() ??
         const <FilterInfo>[];
     final meta = descriptor?.meta;
+    String firstDate(Iterable<String?> values) => values
+        .whereType<String>()
+        .map((value) => value.trim())
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
     final period = _period == null
         ? [
-            meta?.periodStart ??
-                _preview?.reportView?.period?.start ??
-                view.period?.start ??
-                '',
-            meta?.periodEnd ??
-                _preview?.reportView?.period?.end ??
-                view.period?.end ??
-                '',
-          ].where((s) => s.isNotEmpty).toSet().join(' – ')
+            firstDate([
+              meta?.periodStart,
+              _preview?.reportView?.period?.start,
+              view.period?.start,
+            ]),
+            firstDate([
+              meta?.periodEnd,
+              _preview?.reportView?.period?.end,
+              view.period?.end,
+            ]),
+          ].where((value) => value.isNotEmpty).toSet().join(' – ')
         : '${_period!.from} – ${_period!.to}';
     return ListView(
       key: const Key('reports-discovery-details'),
