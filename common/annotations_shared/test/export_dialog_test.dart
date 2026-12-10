@@ -19,6 +19,8 @@ import 'package:annotations_shared/domain/services/quiz_card_service.dart';
 import 'package:annotations_shared/domain/services/task_card_service.dart';
 import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/presentation/frontend/components/controls.dart';
+import 'package:annotations_shared/presentation/frontend/components/reports_embed_card.dart';
+import 'package:flutter/rendering.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/export_handler.dart';
@@ -195,6 +197,9 @@ class _MissingFileStore implements LocalNoteStore {
   Future<Uint8List?> readAttachment(String id) async => null;
 
   @override
+  Future<LocalAttachment?> attachment(String id) async => null;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -226,6 +231,106 @@ void main() {
   late Directory cache;
   late Directory root;
   late SqliteNoteStore store;
+
+  testWidgets(
+    'PDF chart capture preserves the actual card geometry at wide and tall sizes',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 900);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      Future<(int, int, int, int)> orangeBox(ui.Image image) async {
+        final bytes = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        var left = image.width, top = image.height, right = -1, bottom = -1;
+        for (var y = 0; y < image.height; y++) {
+          for (var x = 0; x < image.width; x++) {
+            final at = (y * image.width + x) * 4;
+            if ((bytes.getUint8(at) - 235).abs() < 8 &&
+                (bytes.getUint8(at + 1) - 104).abs() < 8 &&
+                (bytes.getUint8(at + 2) - 52).abs() < 8) {
+              if (x < left) left = x;
+              if (x > right) right = x;
+              if (y < top) top = y;
+              if (y > bottom) bottom = y;
+            }
+          }
+        }
+        expect(right, greaterThan(left));
+        return (left, top, right, bottom);
+      }
+
+      for (final size in [const Size(800, 400), const Size(400, 600)]) {
+        final key = GlobalKey();
+        final data = _chartData();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: appTheme(Brightness.dark),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: MediaQuery(
+                  data: MediaQueryData(
+                    size: size,
+                    disableAnimations: true,
+                    textScaler: TextScaler.noScaling,
+                  ),
+                  child: RepaintBoundary(
+                    key: key,
+                    child: SizedBox(
+                      width: size.width,
+                      height: size.height,
+                      child: ReportsEmbedCard(
+                        data: data,
+                        loading: false,
+                        snapshot: false,
+                        language: 'en',
+                        onOpen: () {},
+                        onRefresh: () {},
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump(const Duration(seconds: 1));
+        final boundary =
+            key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+        final screen = await tester.runAsync(
+          () => boundary.toImage(pixelRatio: 1.25),
+        );
+        final captured = captureReportsPdfChart(
+          key.currentContext!,
+          data,
+          size: size,
+        );
+        await tester.pump();
+        final png = await tester.runAsync(() => captured);
+        await tester.runAsync(() async {
+          final codec = await ui.instantiateImageCodec(png!);
+          final frame = await codec.getNextFrame();
+          expect(
+            (frame.image.width, frame.image.height),
+            ((size.width * 1.25).round(), (size.height * 1.25).round()),
+          );
+          final actual = await orangeBox(screen!);
+          final exported = await orangeBox(frame.image);
+          expect(
+            exported,
+            actual,
+            reason:
+                'Ink coordinates must address the same chart bars in the PDF',
+          );
+          screen.dispose();
+          frame.image.dispose();
+          codec.dispose();
+        });
+      }
+    },
+  );
 
   setUpAll(() async {
     await _loadReportsCaptureFonts();
@@ -334,12 +439,22 @@ void main() {
           note: note,
           store: _MissingFileStore(),
           loadReportsEmbed: (_) async => data,
-          renderReportsChart: (loaded, {required partial}) async {
-            renderAttempts++;
-            final png = await captureReportsPdfChart(context, loaded);
-            returnedPngs++;
-            return png;
-          },
+          renderReportsChart:
+              (
+                loaded, {
+                required partial,
+                required snapshot,
+                required size,
+              }) async {
+                renderAttempts++;
+                final png = await captureReportsPdfChart(
+                  context,
+                  loaded,
+                  size: size,
+                );
+                returnedPngs++;
+                return png;
+              },
         );
         addTearDown(handler.dispose);
 
@@ -531,10 +646,11 @@ void main() {
           pairedNote: typedNote,
           store: _MissingFileStore(),
           loadReportsEmbed: (_) async => selectedData,
-          renderReportsChart: (_, {required partial}) async {
-            expect(partial, isTrue);
-            return selectedPng;
-          },
+          renderReportsChart:
+              (_, {required partial, required snapshot, required size}) async {
+                expect(partial, isTrue);
+                return selectedPng;
+              },
           renderPages: (bytes, max) async {
             previewInputs.add(Uint8List.fromList(bytes));
             return renderPdfPages(bytes, max);
@@ -916,10 +1032,11 @@ void main() {
           loads++;
           throw StateError('public source access is forbidden');
         },
-        renderReportsChart: (_, {required partial}) async {
-          captures++;
-          return Uint8List.fromList([1, 2, 3]);
-        },
+        renderReportsChart:
+            (_, {required partial, required snapshot, required size}) async {
+              captures++;
+              return Uint8List.fromList([1, 2, 3]);
+            },
         renderPages: (_, _) async => [await _solidImage()],
       );
 
@@ -1032,10 +1149,11 @@ void main() {
             }
             return reportData;
           },
-          renderReportsChart: (_, {required partial}) async {
-            partialFlags.add(partial);
-            return png;
-          },
+          renderReportsChart:
+              (_, {required partial, required snapshot, required size}) async {
+                partialFlags.add(partial);
+                return png;
+              },
           renderPages: (bytes, _) async {
             previewInput = Uint8List.fromList(bytes);
             return [await _solidImage()];
@@ -2069,6 +2187,8 @@ final class _TitleSpy extends PdfExportMapper {
     Map<String, Uint8List> pdfPreviews = const {},
     pw.Font? baseFont,
     pw.Font? boldFont,
+    pw.Font? italicFont,
+    pw.Font? boldItalicFont,
     pw.Font? thaiFont,
     Uint8List? regularFontBytes,
     Uint8List? boldFontBytes,
@@ -2091,6 +2211,8 @@ final class _TitleSpy extends PdfExportMapper {
       pdfPreviews: pdfPreviews,
       baseFont: baseFont,
       boldFont: boldFont,
+      italicFont: italicFont,
+      boldItalicFont: boldItalicFont,
       thaiFont: thaiFont,
       regularFontBytes: regularFontBytes,
       boldFontBytes: boldFontBytes,
