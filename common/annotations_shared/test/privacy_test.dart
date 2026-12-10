@@ -174,8 +174,13 @@ void main() {
     // The user sees the short error with its reference and Retry.
     expect(find.byKey(const Key('error-reference')), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
+    // Leaving a failed room releases the existing pending view without a
+    // room association; its sensitive route must remain redacted.
+    tracker.view('/v1/instant');
     await drain(tracker);
-    final views = gateway.events.where((e) => e['event_type'] == 'view');
+    final views = gateway.events.where(
+      (e) => e['event_type'] == 'view' && e['route'] == '/v1/instant/:code',
+    );
     expect(views, isNotEmpty);
     expect(
       views.every(
