@@ -1,3 +1,10 @@
+## 2.2.24
+
+- Focus fills the screen with the canvas and groups Exit Focus and Lock on the left. Lock keeps the current writing configuration and blocks navigation, including keyboard and system back. Editing toolbar and corner controls are included by default, with an input settings option (#97, #98).
+- The floating lock can move only in normal, unlocked mode. Its location survives reopening and is restored after Focus (#99).
+- Pen and shape buttons show their remembered ink color (#94).
+- Linux updates show downloaded bytes, percentage when the size is known, and verification, extraction, installation and restart stages. Invalid size or checksum stops installation (#95).
+
 ## 2.2.23
 
 - Report period selection uses the loaded dataset metadata, including date filters supplied by the preview. Empty dataset dates fall back to the report period (#80).

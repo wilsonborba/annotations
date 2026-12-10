@@ -27,6 +27,10 @@ class Preferences extends ChangeNotifier {
 
   /// Where the editor toolbar sits (B7 rule 7), kept on this device.
   ToolbarPlacement toolbar = const ToolbarPlacement();
+
+  /// Normal-mode lock position, as a fraction of the available canvas bounds.
+  Offset? pageLockPosition;
+  bool lockEditingControls = true;
   Preferences({PreferencesAdapter? storage})
     : storage = storage ?? PreferencesAdapter();
   Future<void> load() async {
@@ -41,6 +45,23 @@ class Preferences extends ChangeNotifier {
     spaceLimitMessage = await storage.read('spaceLimitMessage') != 'off';
     fingerDrawing = await storage.read('fingerDrawing') == 'on';
     fingerNavigation = await storage.read('fingerNavigation') != 'off';
+    lockEditingControls = await storage.read('lockEditingControls') != 'off';
+    final lockPosition = await storage.read('pageLockPosition');
+    if (lockPosition != null) {
+      try {
+        final value = jsonDecode(lockPosition);
+        if (value is List &&
+            value.length == 2 &&
+            value.every((v) => v is num && v.isFinite && v >= 0 && v <= 1)) {
+          pageLockPosition = Offset(
+            (value[0] as num).toDouble(),
+            (value[1] as num).toDouble(),
+          );
+        }
+      } on FormatException {
+        pageLockPosition = null;
+      }
+    }
     final toolbarValue = await storage.read('toolbar');
     if (toolbarValue != null) {
       try {
@@ -88,6 +109,17 @@ class Preferences extends ChangeNotifier {
     fingerNavigation = on;
     notifyListeners();
     await storage.write('fingerNavigation', on ? 'on' : 'off');
+  }
+
+  Future<void> savePageLockPosition(Offset value) async {
+    pageLockPosition = value;
+    await storage.write('pageLockPosition', jsonEncode([value.dx, value.dy]));
+  }
+
+  Future<void> setLockEditingControls(bool value) async {
+    lockEditingControls = value;
+    notifyListeners();
+    await storage.write('lockEditingControls', value ? 'on' : 'off');
   }
 
   Future<void> saveToolbar(ToolbarPlacement value) async {
