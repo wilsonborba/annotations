@@ -15,7 +15,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:reports_view/reports_view.dart' show ChartFrame;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'attachment_fixtures.dart';
@@ -324,7 +323,7 @@ void main() {
   testWidgets('an edit or a scroll keeps the built chart; new data '
       'builds it again (annotations#79)', (tester) async {
     final live = await _open(tester, items: [_report]);
-    final chart = find.byType(ChartFrame);
+    final chart = find.byKey(const Key('reports-chart-body'));
     final built = tester.widget(chart);
     live.edit({
       'op': 'add',

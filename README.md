@@ -85,6 +85,10 @@ The server enforces 50,000,000 bytes per file and per active uploader IP. Pollin
 keeps two browsers updated. Errors, stale edits and expiry remain visible. Files
 are downloaded through expiry-checked service URLs, not permanent storage links.
 
+### Embedded report cards
+
+A report card shows the selected dataset title and its reporting period. When the dataset has no period, the card uses the period from the report. The source appears when Reports supplies one. A live card shows the time of its last refresh. Large live tables and horizontal bar charts show a bounded preview when the full report can be opened. Snapshots and offline cards keep the loaded data available inside the note.
+
 ## Cloudflare Pages
 
 Run `./scripts/deploy_cloudflare.sh`. It runs a standalone Cloudflare Pages API uploader
