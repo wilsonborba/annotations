@@ -293,7 +293,15 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
                                       DataRow(
                                         cells: [
                                           DataCell(
-                                            SelectableText('${row['ip']}'),
+                                            SelectableText(
+                                              row['ip'] is String &&
+                                                      (row['ip'] as String)
+                                                          .isNotEmpty
+                                                  ? row['ip'] as String
+                                                  : context.tr(
+                                                      'visitorIpUnavailable',
+                                                    ),
+                                            ),
                                           ),
                                           DataCell(
                                             Text(_time(row['entered_at'])),

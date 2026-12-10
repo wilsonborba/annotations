@@ -106,6 +106,66 @@ class _ChartTablePageState extends State<ChartTablePage> {
 
   int selectedRow = 0, selectedColumn = 0, endRow = 0, endColumn = 0;
   int gridRevision = 0;
+  List<double> columnWidths = [];
+  double columnLeft(int c) =>
+      52 + columnWidths.take(c).fold<double>(0, (a, b) => a + b);
+  double measuredWidth(String value) {
+    final text = value.runes.take(160).toList();
+    final painter = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCodes(text),
+        style: Theme.of(
+          context,
+        ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = (painter.width + 32).clamp(160.0, 360.0);
+    painter.dispose();
+    return width;
+  }
+
+  void fitColumns() {
+    // One bounded pass on load/import/structure, never once per painted row.
+    columnWidths = [
+      for (var c = 0; c < draft.headers.length; c++)
+        measuredWidth(draft.headers[c]),
+    ];
+    for (final row in draft.cells.take(200)) {
+      for (var c = 0; c < draft.headers.length; c++) {
+        widenColumn(c, row[c]);
+      }
+    }
+    if (draft.cells.length > 200) {
+      for (var c = 0; c < draft.headers.length; c++) {
+        widenColumn(c, draft.cells.last[c]);
+      }
+    }
+  }
+
+  void widenColumn(int c, String value) {
+    final width = measuredWidth(value);
+    if (width > columnWidths[c]) columnWidths[c] = width;
+  }
+
+  TextStyle cellStyle(int r, int c) {
+    final style = draft.styleAt(r, c);
+    final color = style['color'];
+    return (Theme.of(context).textTheme.bodyLarge ?? const TextStyle())
+        .copyWith(
+          fontWeight: style['bold'] == true
+              ? FontWeight.bold
+              : FontWeight.normal,
+          fontStyle: style['italic'] == true
+              ? FontStyle.italic
+              : FontStyle.normal,
+          color: color is String
+              ? Color(int.parse(color.substring(1, 7), radix: 16) | 0xff000000)
+              : null,
+        );
+  }
+
   bool useSelection = false, importing = false, saving = false;
   late final tableItemId =
       widget.initialItem?['id'] as String? ??
@@ -174,6 +234,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
         endColumn = selectedColumn;
         selection = _SelectionScope.cell;
         resetCellControllers();
+        fitColumns();
         gridRevision++;
         error = null;
       });
@@ -255,6 +316,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
         selectedColumn = endColumn = 0;
         selection = _SelectionScope.cell;
         resetCellControllers();
+        fitColumns();
         gridRevision++;
         error = null;
       });
@@ -281,6 +343,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     ownedRoute ??= ModalRoute.of(context);
+    fitColumns();
   }
 
   void scopeChanged() {
@@ -317,7 +380,10 @@ class _ChartTablePageState extends State<ChartTablePage> {
 
   FocusNode node(int row, int column) => nodes.putIfAbsent(
     '$row:$column',
-    () => FocusNode(debugLabel: 'cell-$row-$column'),
+    () => FocusNode(debugLabel: 'cell-$row-$column')
+      ..addListener(() {
+        if (mounted) setState(() {});
+      }),
   );
   void move(int row, int column) {
     final r = row.clamp(0, draft.cells.length - 1);
@@ -335,9 +401,9 @@ class _ChartTablePageState extends State<ChartTablePage> {
       }
     }
     if (horizontal.hasClients) {
-      final offset = 52 + c * 160.0;
+      final offset = columnLeft(c);
       if (offset < horizontal.offset ||
-          offset + 160 >
+          offset + columnWidths[c] >
               horizontal.offset + horizontal.position.viewportDimension) {
         horizontal.jumpTo(
           offset.clamp(0.0, horizontal.position.maxScrollExtent),
@@ -709,7 +775,9 @@ class _ChartTablePageState extends State<ChartTablePage> {
                           saving
                               ? 'tableSaving'
                               : widget.standalone
-                              ? 'tableInsert'
+                              ? (widget.initialItem == null
+                                    ? 'tableInsert'
+                                    : 'save')
                               : 'chartUseTable',
                         ),
                       ),
@@ -739,7 +807,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
                                 decoration: BoxDecoration(
                                   color: Theme.of(
                                     context,
-                                  ).colorScheme.errorContainer,
+                                  ).colorScheme.surfaceContainerHigh,
                                   border: Border.all(
                                     color: Theme.of(context).colorScheme.error,
                                   ),
@@ -754,7 +822,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
                                       style: TextStyle(
                                         color: Theme.of(
                                           context,
-                                        ).colorScheme.onErrorContainer,
+                                        ).colorScheme.onSurface,
                                       ),
                                     ),
                                     if (error ==
@@ -764,6 +832,11 @@ class _ChartTablePageState extends State<ChartTablePage> {
                                         widget.saveStandaloneAtEnd != null)
                                       TextButton(
                                         key: const Key('table-place-at-end'),
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: Theme.of(
+                                            context,
+                                          ).colorScheme.onSurface,
+                                        ),
                                         onPressed: () => save(placeAtEnd: true),
                                         child: Text(
                                           context.tr('tablePlaceAtEnd'),
@@ -784,7 +857,9 @@ class _ChartTablePageState extends State<ChartTablePage> {
                           scrollDirection: Axis.horizontal,
                           child: SizedBox(
                             key: ValueKey('table-grid-$gridRevision'),
-                            width: 52 + 160.0 * draft.headers.length,
+                            width:
+                                52 +
+                                columnWidths.fold<double>(0, (a, b) => a + b),
                             child: Column(
                               children: [
                                 Row(
@@ -796,7 +871,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
                                       c++
                                     )
                                       SizedBox(
-                                        width: 160,
+                                        width: columnWidths[c],
                                         child: Column(
                                           children: [
                                             TextButton(
@@ -831,7 +906,10 @@ class _ChartTablePageState extends State<ChartTablePage> {
                                                 ),
                                               ),
                                               onChanged: (value) =>
-                                                  draft.headers[c] = value,
+                                                  setState(() {
+                                                    draft.headers[c] = value;
+                                                    widenColumn(c, value);
+                                                  }),
                                             ),
                                           ],
                                         ),
@@ -867,104 +945,132 @@ class _ChartTablePageState extends State<ChartTablePage> {
                                             c++
                                           )
                                             SizedBox(
-                                              width: 160,
+                                              width: columnWidths[c],
                                               child: Focus(
                                                 onKeyEvent: (_, event) =>
                                                     key(r, c, event),
-                                                child: TextFormField(
-                                                  key: Key('chart-cell-$r-$c'),
-                                                  focusNode: node(r, c),
-                                                  controller: valueController(
-                                                    r,
-                                                    c,
-                                                  ),
-                                                  decoration: InputDecoration(
-                                                    isDense: true,
-                                                    filled: true,
-                                                    fillColor: selected(r, c)
-                                                        ? Theme.of(context)
-                                                              .colorScheme
-                                                              .surfaceContainerHigh
-                                                        : Theme.of(
-                                                            context,
-                                                          ).colorScheme.surface,
-                                                    contentPadding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 12,
-                                                          vertical: 14,
-                                                        ),
-                                                    enabledBorder: OutlineInputBorder(
-                                                      borderRadius:
-                                                          BorderRadius.zero,
-                                                      borderSide: BorderSide(
-                                                        color: selected(r, c)
-                                                            ? const Color(
-                                                                0xff6eff00,
-                                                              )
+                                                child: Stack(
+                                                  children: [
+                                                    TextFormField(
+                                                      key: Key(
+                                                        'chart-cell-$r-$c',
+                                                      ),
+                                                      focusNode: node(r, c),
+                                                      controller:
+                                                          valueController(r, c),
+                                                      decoration: InputDecoration(
+                                                        isDense: true,
+                                                        filled: true,
+                                                        fillColor:
+                                                            selected(r, c)
+                                                            ? Theme.of(context)
+                                                                  .colorScheme
+                                                                  .surfaceContainerHigh
                                                             : Theme.of(context)
                                                                   .colorScheme
-                                                                  .outlineVariant,
-                                                        width: selected(r, c)
-                                                            ? 1.5
-                                                            : .5,
-                                                      ),
-                                                    ),
-                                                    focusedBorder:
-                                                        const OutlineInputBorder(
+                                                                  .surface,
+                                                        contentPadding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 12,
+                                                              vertical: 14,
+                                                            ),
+                                                        enabledBorder: OutlineInputBorder(
                                                           borderRadius:
                                                               BorderRadius.zero,
-                                                          borderSide:
-                                                              BorderSide(
-                                                                color: Color(
-                                                                  0xff428600,
-                                                                ),
-                                                                width: 2,
-                                                              ),
+                                                          borderSide: BorderSide(
+                                                            color:
+                                                                selected(r, c)
+                                                                ? const Color(
+                                                                    0xff6eff00,
+                                                                  )
+                                                                : Theme.of(
+                                                                        context,
+                                                                      )
+                                                                      .colorScheme
+                                                                      .outlineVariant,
+                                                            width:
+                                                                selected(r, c)
+                                                                ? 1.5
+                                                                : .5,
+                                                          ),
                                                         ),
-                                                  ),
-                                                  style: TextStyle(
-                                                    fontWeight:
-                                                        draft.styleAt(
-                                                              r,
+                                                        focusedBorder:
+                                                            const OutlineInputBorder(
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .zero,
+                                                              borderSide:
+                                                                  BorderSide(
+                                                                    color: Color(
+                                                                      0xff428600,
+                                                                    ),
+                                                                    width: 2,
+                                                                  ),
+                                                            ),
+                                                      ),
+                                                      style: cellStyle(r, c)
+                                                          .copyWith(
+                                                            color:
+                                                                node(
+                                                                  r,
+                                                                  c,
+                                                                ).hasFocus
+                                                                ? cellStyle(
+                                                                    r,
+                                                                    c,
+                                                                  ).color
+                                                                : Colors
+                                                                      .transparent,
+                                                          ),
+                                                      onTap: () => cell(r, c),
+                                                      onChanged: (value) =>
+                                                          setState(() {
+                                                            draft.cells[r][c] =
+                                                                value;
+                                                            widenColumn(
                                                               c,
-                                                            )['bold'] ==
-                                                            true
-                                                        ? FontWeight.bold
-                                                        : FontWeight.normal,
-                                                    fontStyle:
-                                                        draft.styleAt(
-                                                              r,
-                                                              c,
-                                                            )['italic'] ==
-                                                            true
-                                                        ? FontStyle.italic
-                                                        : FontStyle.normal,
-                                                    color:
-                                                        draft.styleAt(
-                                                              r,
-                                                              c,
-                                                            )['color']
-                                                            is String
-                                                        ? Color(
-                                                            int.parse(
-                                                                  (draft.styleAt(
-                                                                            r,
-                                                                            c,
-                                                                          )['color']
-                                                                          as String)
-                                                                      .substring(
-                                                                        1,
-                                                                        7,
+                                                              value,
+                                                            );
+                                                          }),
+                                                    ),
+                                                    if (!node(r, c).hasFocus)
+                                                      Positioned.fill(
+                                                        child: ExcludeSemantics(
+                                                          child: IgnorePointer(
+                                                            child: Padding(
+                                                              padding:
+                                                                  const EdgeInsets.symmetric(
+                                                                    horizontal:
+                                                                        12,
+                                                                  ),
+                                                              child: Align(
+                                                                alignment:
+                                                                    AlignmentDirectional
+                                                                        .centerStart,
+                                                                child: Text(
+                                                                  draft
+                                                                      .cells[r][c],
+                                                                  key: Key(
+                                                                    'chart-cell-display-$r-$c',
+                                                                  ),
+                                                                  style:
+                                                                      cellStyle(
+                                                                        r,
+                                                                        c,
                                                                       ),
-                                                                  radix: 16,
-                                                                ) |
-                                                                0xff000000,
-                                                          )
-                                                        : null,
-                                                  ),
-                                                  onTap: () => cell(r, c),
-                                                  onChanged: (value) =>
-                                                      draft.cells[r][c] = value,
+                                                                  maxLines: 1,
+                                                                  softWrap:
+                                                                      false,
+                                                                  overflow:
+                                                                      TextOverflow
+                                                                          .ellipsis,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                  ],
                                                 ),
                                               ),
                                             ),
