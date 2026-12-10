@@ -656,6 +656,8 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
     });
   }
 
+  bool _savingTyped = false;
+
   Future<void> _acceptTyped() async {
     final draft = _draft;
     if (draft == null ||
@@ -667,7 +669,11 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
         !widget.isOwnerScopeCurrent()) {
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _savingTyped = true;
+      _error = null;
+    });
     try {
       await _workflow.drafts.acceptToTypedNote(
         widget.note.id,
@@ -681,6 +687,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
       if (mounted && widget.isOwnerScopeCurrent()) {
         setState(() {
           _busy = false;
+          _savingTyped = false;
           _error = context.tr('transcriptionAcceptFailed');
         });
       }
@@ -1309,11 +1316,19 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
                 const SizedBox(width: 12),
-                Expanded(child: Text(context.tr('transcriptionSubmitting'))),
+                Expanded(
+                  child: Text(
+                    context.tr(
+                      _savingTyped
+                          ? 'transcriptionSavingTyped'
+                          : 'transcriptionSubmitting',
+                    ),
+                  ),
+                ),
               ],
             ),
-          )
-        else if (ready)
+          ),
+        if (ready)
           Padding(
             key: const Key('transcription-submitted'),
             padding: const EdgeInsets.all(16),

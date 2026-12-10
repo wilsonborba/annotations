@@ -333,6 +333,11 @@ const strings = <String, List<String>>{
     'Enviando sua revisão… Aguarde a confirmação nesta página.',
     'กำลังส่งผลตรวจทาน… โปรดรอการยืนยันในหน้านี้',
   ],
+  'transcriptionSavingTyped': [
+    'Saving the Typed note… Your review has already been received.',
+    'Salvando a anotação digitada… Sua revisão já foi recebida.',
+    'กำลังบันทึกโน้ตแบบพิมพ์… ได้รับผลตรวจทานแล้ว',
+  ],
   'transcriptionSubmitted': [
     'Review received. You can now save the Typed note. Training approval is a separate review.',
     'Revisão recebida. Agora salve a anotação digitada. A aprovação para treinamento é uma revisão separada.',
