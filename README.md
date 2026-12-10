@@ -112,3 +112,16 @@ Form callbacks record submits. No control layout or authentication flow changes.
 Instant Share capability values and room path tokens are excluded on the device.
 Existing consent remains in place. Tests inject fake transports and disable periodic
 network delivery. The API adapter also reports handled service failures.
+
+Installed apps open **Add report** in a dedicated discovery screen. Search and
+pagination use the Reports session API; project and data tier are its supported
+catalog filters. Source choices and available date filters come from the selected
+report's readable dataset descriptors. The compact report picker remains available
+and links to the full screen.
+
+A custom reporting period is inserted as a snapshot: the Reports service captures
+only the filtered rows and preserves the selected dates in the snapshot's existing
+metadata. The screen identifies that it will not refresh. Live insertion uses all
+available dates. No new fields are added to published note schema v1. A future
+filtered Live format requires a new immutable schema version and mixed-client
+validation.
