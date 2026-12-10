@@ -353,6 +353,26 @@ const strings = <String, List<String>>{
     'Precisa de revisão',
     'ต้องตรวจทาน',
   ],
+  'transcriptionPrediction': [
+    'Model prediction',
+    'Previsão do modelo',
+    'ข้อความที่โมเดลอ่านได้',
+  ],
+  'transcriptionPredictionUnavailable': [
+    'The original prediction was not retained by this older draft.',
+    'A previsão original não foi preservada por este rascunho antigo.',
+    'ฉบับร่างเก่านี้ไม่ได้เก็บข้อความต้นฉบับที่โมเดลอ่านได้',
+  ],
+  'transcriptionRecognitionLanguage': [
+    'Recognition language: {language}',
+    'Idioma de reconhecimento: {language}',
+    'ภาษาที่ใช้ในการรู้จำ: {language}',
+  ],
+  'transcriptionCorrectedText': [
+    'Corrected text',
+    'Texto corrigido',
+    'ข้อความที่แก้ไข',
+  ],
   'transcriptionResult': [
     'Recognized text',
     'Texto reconhecido',
