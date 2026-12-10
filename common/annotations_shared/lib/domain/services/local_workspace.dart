@@ -196,8 +196,9 @@ class LocalWorkspace {
   /// only when necessary and attaches Typed to the same server note identity.
   Future<LocalNote?> syncTarget(LocalNote row, String? accountId) async {
     final source = await loadNoteForAccount(row.id, accountId);
-    if (source == null || source.schema.family != DocumentFamily.original)
+    if (source == null || source.schema.family != DocumentFamily.original) {
       return source;
+    }
     final children = (await physicalNotes(accountId: accountId))
         .where(
           (candidate) =>
