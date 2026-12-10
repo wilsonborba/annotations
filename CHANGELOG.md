@@ -1,3 +1,9 @@
+## 2.4.2
+
+- Compact the spreadsheet toolbar, expose the full selected value, preserve selected text formatting and make every color swatch visible in dark mode.
+- Expose Group/Ungroup directly in Draw Select as well as Type mode.
+- Privately associate existing current-generation Instant view events for creator-only visitor history; no new tracking events or visitor identifiers.
+
 ## 2.4.1
 
 - Fix direct point dragging in Draw Select; label Group visibly and keep synthetic release positions out of freehand samples.
