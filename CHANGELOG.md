@@ -1,3 +1,9 @@
+## 2.6.4 — installed apps
+
+- Keep visitor history usable at 320dp in Portuguese with a scrolling body, fixed accessible Close/pager controls and a flexible page counter. Browser already carries this repair in2.6.3.
+- Show private Q&A job status once, preserve Resume guidance and record only safe stream failure categories/status codes. Account changes remove only the expired private job route.
+- Retain regression coverage for repeated chart/task page pinches and real line-chart content.
+
 ## 2.5.1
 
 - Generate a validated temporary note PDF without requiring UI preview pages, fixing real installed Ask Cortex submission. Preserve TXT/CSV resource MIME and expose them in the native picker.
