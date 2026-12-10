@@ -107,6 +107,142 @@ void main() {
     await root.delete(recursive: true);
   });
 
+  test(
+    'linked transcription is one visible note while both sync records survive',
+    () async {
+      final originalSchema = DocumentSchema('note-original', 1);
+      final original = await store.save(
+        LocalNoteDraft(
+          id: 'drawing',
+          schema: originalSchema,
+          document: NoteDocument.fromJson({
+            'page': {
+              'width': 1000,
+              'background': {'kind': 'blank'},
+            },
+            'items': [],
+          }, schema: originalSchema),
+          accountId: 'owner',
+          title: 'Practice',
+        ),
+      );
+      final typedSchema = DocumentSchema('note-typed', 1);
+      Future<void> typed(String id, String source, String owner) async {
+        await store.save(
+          LocalNoteDraft(
+            id: id,
+            schema: typedSchema,
+            document: NoteDocument.fromJson({
+              'blocks': [],
+            }, schema: typedSchema),
+            accountId: owner,
+            title: 'Practice',
+            transcriptionSourceNoteId: source,
+          ),
+        );
+      }
+
+      await typed('accepted', original.id, 'owner');
+      await typed('orphan', 'missing-source', 'owner');
+      await typed('same-title', 'different-source', 'owner');
+      await typed('different-owner', original.id, 'other');
+      final ws = workspace();
+      expect(
+        (await ws.notes(accountId: 'owner')).map((n) => n.id),
+        unorderedEquals(['drawing', 'orphan', 'same-title']),
+      );
+      expect(
+        (await store.notes()).map((n) => n.id),
+        containsAll([
+          'drawing',
+          'accepted',
+          'orphan',
+          'same-title',
+          'different-owner',
+        ]),
+      );
+      final linked = await ws.representations(original, 'owner');
+      expect(linked.original?.id, 'drawing');
+      expect(linked.typed?.id, 'accepted');
+      final child = (await store.load('accepted'))!;
+      expect(
+        (await ws.representations(child, 'owner')).original?.id,
+        'drawing',
+      );
+      final orphan = (await store.load('orphan'))!;
+      expect((await ws.representations(orphan, 'owner')).original, isNull);
+      expect((await ws.representations(orphan, 'owner')).typed?.id, 'orphan');
+      expect((await ws.notes(accountId: 'other')).map((n) => n.id), [
+        'different-owner',
+      ]);
+      ws.catalog.createLocalProject('p', 'Practice');
+      ws.catalog.assignNoteToProject('drawing', 'p');
+      expect(
+        (await ws.notes(accountId: 'owner', projectId: 'p')).map((n) => n.id),
+        ['drawing'],
+      );
+    },
+  );
+
+  testWidgets(
+    'one row opens linked Original and Typed with explicit switches',
+    (tester) async {
+      final schema = DocumentSchema('note-original', 1);
+      await store.save(
+        LocalNoteDraft(
+          id: 'linked-original',
+          schema: schema,
+          document: NoteDocument.fromJson({
+            'page': {
+              'width': 1000,
+              'background': {'kind': 'blank'},
+            },
+            'items': [],
+          }, schema: schema),
+          title: 'One logical note',
+        ),
+      );
+      final typedSchema = DocumentSchema('note-typed', 1);
+      await store.save(
+        LocalNoteDraft(
+          id: 'linked-typed',
+          schema: typedSchema,
+          document: NoteDocument.fromJson({
+            'blocks': [
+              {
+                'id': 'p',
+                'kind': 'paragraph',
+                'spans': [
+                  {'text': 'Formal transcript remains editable'},
+                ],
+              },
+            ],
+          }, schema: typedSchema),
+          title: 'One logical note',
+          transcriptionSourceNoteId: 'linked-original',
+        ),
+      );
+      final ws = workspace();
+      await openApp(tester, ws, location: '/v1/write/linked-original');
+      expect(find.byKey(const Key('editor-view-original')), findsOneWidget);
+      expect(find.byKey(const Key('editor-view-typed')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('editor-view-typed')));
+      await settle(tester);
+      expect(location(tester), '/v1/write/linked-typed');
+      expect(ws.isOpen('linked-original'), isFalse);
+      expect(ws.isOpen('linked-typed'), isTrue);
+      await tester.tap(find.byKey(const Key('editor-view-original')));
+      await settle(tester);
+      expect(location(tester), '/v1/write/linked-original');
+      expect(ws.isOpen('linked-original'), isTrue);
+      expect(ws.isOpen('linked-typed'), isFalse);
+      await tester.tap(find.byKey(const Key('editor-back')));
+      await settle(tester);
+      expect(find.text('One logical note'), findsOneWidget);
+      expect(await store.load('linked-typed'), isNotNull);
+    },
+  );
+
   test('workspace and deep-link reads are isolated by account', () async {
     await savedFor('a', 'Account A', 'account-a');
     await savedFor('b', 'Account B', 'account-b');
