@@ -384,14 +384,26 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (!current()) return;
     try {
       final language = AppScope.of(dialogContext).preferences.locale;
-      final project = await showReportsProjectPicker(
-        dialogContext,
-        source: source,
-        language: language,
-        isOwnerScopeCurrent: current,
-        ownerScopeRevision: _reportsOwnerScopeRevision,
-        expectedOwnerScopeRevision: generation,
+      final noteReports = NoteReportsService(
+        api: ApiAdapter(client: SessionClient(installed, installed.client)),
+        session: session,
       );
+      final destination = await noteReports.destination();
+      if (!current() || !dialogContext.mounted) return;
+      final project = destination.canChooseProject
+          ? await showReportsProjectPicker(
+              dialogContext,
+              source: source,
+              language: language,
+              isOwnerScopeCurrent: current,
+              ownerScopeRevision: _reportsOwnerScopeRevision,
+              expectedOwnerScopeRevision: generation,
+            )
+          : ReportsProjectChoice(
+              slug: destination.project,
+              name: destination.name,
+              reportCount: 0,
+            );
       if (!current() || project == null || !dialogContext.mounted) return;
       final templates = await source.templatesForProject(
         project.slug,
@@ -420,7 +432,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
 
       final reference = await showReportsCreateDialog(
         dialogContext,
-        projectName: project.name,
+        projectName: destination.canChooseProject ? project.name : '',
         templates: templates,
         tables: tables,
         create: create,
