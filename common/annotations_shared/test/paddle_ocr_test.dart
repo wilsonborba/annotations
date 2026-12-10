@@ -62,7 +62,7 @@ void main() {
           'y': 100,
           'width': 100,
           'height': 80,
-          'file': 'f1',
+          'file_id': 'f1',
         },
         {
           'id': 's2',
@@ -83,6 +83,7 @@ void main() {
       expect(passages[1].partId, 'img1');
       expect(passages[1].kind, TranscriptionPassageKind.image);
       expect(passages[1].feedbackAccepted, isTrue);
+      expect(passages[1].preservedData?['typed_blocks'], [{'id': 'blk_img1', 'kind': 'figure', 'file_id': 'f1'}]);
       expect(passages[2].partId, 's2');
       expect(passages[2].text, 'Line two');
     });
@@ -607,7 +608,8 @@ void main() {
       }
 
       expect(find.byKey(const Key('transcription-draft-saved')), findsOneWidget);
-      expect(find.text('Recognized active note'), findsOneWidget);
+      expect(find.text('Recognized active note'), findsNWidgets(2),
+        reason: 'Model prediction and editable correction remain visible.');
     });
   });
 }
