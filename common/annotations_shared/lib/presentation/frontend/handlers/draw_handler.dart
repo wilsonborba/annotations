@@ -92,6 +92,7 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
   /// nothing starts recognition (B5). A stroke in progress is cancelled
   /// first, so no gesture is left open (B8).
   void setMode(SelectionTool value) {
+    if (paper.controlsLocked) return;
     if (!_allowDrawing && value == SelectionTool.draw) return;
     if (value == mode) return;
     cancel();
@@ -105,6 +106,7 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
   // Tools and settings ---------------------------------------------------
 
   void selectTool(DrawTool tool) {
+    if (paper.controlsLocked) return;
     if (tool == _tools.active) return;
     // Delete anything turns off when the user leaves the eraser (B2.6).
     if (tool != DrawTool.eraser) _dangerous = false;
@@ -114,6 +116,7 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
   }
 
   void selectShape(ShapeKind kind) {
+    if (paper.controlsLocked) return;
     _tools = _tools.withShapeKind(kind);
     preferences.saveDrawTools(_tools);
     notifyListeners();
@@ -130,6 +133,7 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
   /// Turns delete-anything on or off. Turning it on selects the eraser and
   /// shows the warning ([dangerWarning]).
   void setDangerous(bool on) {
+    if (paper.controlsLocked) return;
     _dangerous = on;
     dangerWarning = on;
     if (on && _tools.active != DrawTool.eraser) {
@@ -149,6 +153,7 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
 
   /// Sets the normal eraser mode or size; the device remembers them.
   void setEraser({EraserMode? mode, num? radius, bool done = true}) {
+    if (paper.controlsLocked) return;
     _tools = _tools.withEraser(
       _tools.eraser.copyWith(mode: mode, radius: radius),
     );
@@ -296,6 +301,7 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
   /// as one history step, and the tool keeps its settings. [done] false is a
   /// value that is still changing (a slider drag): it is shown, not applied.
   void change(InkStyleChange value, {bool done = true}) {
+    if (paper.controlsLocked) return;
     final ids = selectedInkIds;
     if (ids.isEmpty) {
       _pending = null;
