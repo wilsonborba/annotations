@@ -274,6 +274,7 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
         kind: _kind,
         selectedFiles: selected,
         requestText: request,
+        temporaryInputs: widget.noteContext != null,
       );
       if (!mounted || !widget.isOwnerScopeCurrent()) return;
       setState(() {
@@ -436,6 +437,29 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
     }
   }
 
+  Future<void> _retryInputCleanup() async {
+    if (_busy || !widget.isOwnerScopeCurrent()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.service.retryInputCleanup(widget.noteId);
+      final next = await widget.service.loadReviewState(widget.noteId);
+      if (!mounted || !widget.isOwnerScopeCurrent()) return;
+      setState(() {
+        _state = next;
+        _busy = false;
+      });
+    } on Object catch (error) {
+      if (!mounted || !widget.isOwnerScopeCurrent()) return;
+      setState(() {
+        _busy = false;
+        _error = _failureText(error, context.tr('contentJobCleanupPending'));
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_ownerExpired) {
@@ -560,6 +584,21 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
                 ..._fileSelectionControls(context),
               ] else
                 ..._fileSelectionControls(context),
+              if (ref?.inputCleanupPending == true) ...[
+                const SizedBox(height: 12),
+                Text(
+                  context.tr('contentJobCleanupPending'),
+                  key: const Key('content-job-cleanup-pending'),
+                ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton(
+                    key: const Key('content-job-cleanup-retry'),
+                    onPressed: _busy ? null : _retryInputCleanup,
+                    child: Text(context.tr('contentJobCleanupRetry')),
+                  ),
+                ),
+              ],
               if (_status != null && (ref != null || _busy))
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -655,7 +694,10 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
       context,
       FilledButton(
         key: const Key('content-job-start'),
-        onPressed: _busy || !_canStart ? null : _start,
+        onPressed:
+            _busy || !_canStart || _state.ref?.inputCleanupPending == true
+            ? null
+            : _start,
         child: Text(
           context.tr(
             _state.ref?.jobId == null && _state.ref != null

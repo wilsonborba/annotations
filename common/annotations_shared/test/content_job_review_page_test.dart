@@ -14,8 +14,32 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'fixtures.dart';
+import 'package:annotations_shared/presentation/frontend/components/controls.dart';
+import 'package:annotations_shared/presentation/frontend/components/theme.dart';
 
 void main() {
+  testWidgets('short Ask label keeps the full accessible action name', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appTheme(Brightness.light),
+        home: Scaffold(
+          body: AppButton(
+            label: 'Ask',
+            accessibilityLabel: 'Ask Cortex about this note',
+            onPressed: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Ask'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('Ask')).semanticsLabel,
+      'Ask Cortex about this note',
+    );
+  });
+
   for (final locale in ['en', 'pt-BR']) {
     testWidgets(
       'narrow $locale note question keeps consent, send and answer distinct',
@@ -31,8 +55,23 @@ void main() {
         final resourceBytes = utf8.encode('Synthetic selected resource');
         final client = MockClient((request) async {
           requests++;
+          if (request.method == 'DELETE' &&
+              request.url.path.endsWith('/inputs')) {
+            return http.Response(
+              jsonEncode({
+                'job_id': 'question-job',
+                'draft_preserved': true,
+                'original_assets_preserved': true,
+                'deleted_input_copies': 2,
+                'protected_originals_or_shared_inputs': 0,
+              }),
+              200,
+            );
+          }
           if (request.url.path == '/me/files') {
             final body = jsonDecode(request.body) as Map;
+            expect(body['purpose'], 'content_job');
+            expect(body['temporary'], isTrue);
             if (body['filename'] == resourceName) {
               expect(body['content_type'], resourceMime);
               return http.Response('{"file_id":"resource-file"}', 201);
@@ -167,6 +206,108 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'lost cleanup acknowledgement preserves the answer and retries only owned cleanup',
+    (tester) async {
+      var cleanups = 0;
+      final persistence = InMemoryContentJobPersistence();
+      await persistence.saveRef(
+        'owner-a',
+        const ContentJobRef(
+          noteId: 'local-question',
+          clientJobId: 'stable-request',
+          jobId: 'same-job',
+          status: 'completed',
+          uploadedFileIds: ['copy'],
+          temporaryInputs: true,
+        ),
+      );
+      await persistence.saveDraft(
+        'owner-a',
+        const ContentJobDraft(
+          noteId: 'local-question',
+          jobId: 'same-job',
+          extractedText: 'Private answer retained',
+        ),
+      );
+      final client = MockClient((request) async {
+        expect(request.method, 'DELETE');
+        expect(request.url.path, '/me/content_jobs/same-job/inputs');
+        if (++cleanups == 1)
+          throw http.ClientException('Reply lost after server cleanup');
+        return http.Response(
+          jsonEncode({
+            'job_id': 'same-job',
+            'draft_preserved': true,
+            'original_assets_preserved': true,
+            'deleted_input_copies': 0,
+            'protected_originals_or_shared_inputs': 0,
+          }),
+          200,
+        );
+      });
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: () async => TranscriptionSession(
+          accountId: 'owner-a',
+          readHeaders: const {},
+          mutationHeaders: const {},
+          isCurrent: () => true,
+        ),
+      );
+      final owner = ValueNotifier(1);
+      addTearDown(owner.dispose);
+      addTearDown(client.close);
+      await tester.pumpWidget(
+        AppScope(
+          preferences: Preferences(),
+          service: fixtureService(),
+          child: MaterialApp(
+            home: ContentJobReviewPage(
+              noteId: 'local-question',
+              service: service,
+              isOwnerScopeCurrent: () => true,
+              ownerScopeRevision: owner,
+              expectedOwnerScopeRevision: 1,
+              insertText: (_, _) async => false,
+              noteContext: const {'title': 'Local question'},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Private answer retained'), findsOneWidget);
+      expect(
+        find.byKey(const Key('content-job-cleanup-pending')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('content-job-cleanup-retry')));
+      await tester.pumpAndSettle();
+      expect(cleanups, 2);
+      expect(
+        find.byKey(const Key('content-job-cleanup-pending')),
+        findsNothing,
+      );
+      expect(find.text('Private answer retained'), findsOneWidget);
+      expect(
+        (await persistence.loadDraft(
+          'owner-a',
+          'local-question',
+        ))!.extractedText,
+        'Private answer retained',
+      );
+      expect(
+        (await persistence.loadRef(
+          'owner-a',
+          'local-question',
+        ))!.inputCleanupConfirmed,
+        isTrue,
+      );
+    },
+  );
 
   testWidgets('resume refreshes failed terminal status and error', (
     tester,
