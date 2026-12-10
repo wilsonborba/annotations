@@ -43,7 +43,7 @@ NoteDocument document(int version, List<Map<String, Object?>> items) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'inserting a live period upgrades atomically and undo restores legacy schema',
+    'inserting a live period upgrades atomically and undo retains its schema',
     () async {
       final root = await Directory.systemTemp.createTemp('filtered-insert-');
       final store = await SqliteNoteStore.open(root.path);
@@ -61,6 +61,7 @@ void main() {
       expect(paper.document.schema.version, 3);
       expect(const EditorRules().check(paper.document).accepted, isTrue);
       paper.undo();
+      expect(paper.document.schema.version, 3);
       expect((paper.document as PaperDocument).itemsJson, isEmpty);
       paper.redo();
       expect(paper.document.schema.version, 3);
