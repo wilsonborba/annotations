@@ -247,7 +247,7 @@ void main() {
   );
 
   testWidgets(
-    'preview-only date metadata enables selection and blank dates use the report period',
+    'custom period remains live and persists the validated query definition',
     (tester) async {
       final requests = <http.Request>[];
       ReportsEmbedReference? inserted;
@@ -284,19 +284,14 @@ void main() {
         tester
             .widget<ChoiceChip>(find.byKey(const Key('reports-discovery-live')))
             .onSelected,
-        isNull,
+        isNotNull,
       );
       await tester.tap(find.byKey(const Key('reports-discovery-confirm')));
       await frames(tester);
-      expect(inserted?.mode, 'snapshot');
-      expect(
-        requests
-            .where((request) => request.method == 'POST')
-            .single
-            .url
-            .queryParameters['f.date.to'],
-        '2026-04-10',
-      );
+      expect(inserted?.mode, 'live');
+      expect(inserted?.period?.from, '2026-04-05');
+      expect(inserted?.toDocumentFields()['period_to'], '2026-04-10');
+      expect(requests.where((request) => request.method == 'POST'), isEmpty);
     },
   );
 
