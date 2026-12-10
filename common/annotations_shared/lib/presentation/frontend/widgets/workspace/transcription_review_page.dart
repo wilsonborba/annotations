@@ -577,7 +577,10 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
 
   Future<void> _acceptCorrection(TranscriptionPassage passage) async {
     if (_busy || !widget.isOwnerScopeCurrent()) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       await _workflow.acceptCorrection(
         noteId: widget.note.id,
@@ -604,7 +607,10 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
 
   Future<void> _keepInk(TranscriptionPassage passage) async {
     if (_busy || !widget.isOwnerScopeCurrent()) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       await _workflow.keepPassageAsInk(
         noteId: widget.note.id,
@@ -1291,6 +1297,28 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_busy)
+          Padding(
+            key: const Key('transcription-submitting'),
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: Text(context.tr('transcriptionSubmitting'))),
+              ],
+            ),
+          )
+        else if (ready)
+          Padding(
+            key: const Key('transcription-submitted'),
+            padding: const EdgeInsets.all(16),
+            child: Text(context.tr('transcriptionSubmitted')),
+          ),
         if (_error != null || pending)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
