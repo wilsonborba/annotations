@@ -395,12 +395,13 @@ class _ChartTablePageState extends State<ChartTablePage> {
       }
       if (mounted) Navigator.of(context).pop(result);
     } on FormatException catch (failure) {
-      if (mounted)
+      if (mounted) {
         setState(
           () => error = context
               .tr(failure.message)
               .replaceAll('{cell}', '${failure.source ?? ''}'),
         );
+      }
     } on Object {
       if (mounted) {
         setState(() => error = context.tr('tableSaveFailed'));
