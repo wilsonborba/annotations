@@ -1,3 +1,10 @@
+##2.2.26 —2026-12-10
+
+- Keep committed Linux ink above live embedded cards and preserve drawing input across them.
+- Match handwriting feedback to the existing sample-column wire contract; retry older invalid envelopes with the same decision ID. Preserve adjacent edits and distinguish server receipt from the local Typed-note save.
+- Refine visual and typed/transcript PDFs, keep attachment previews together, resolve original filenames and disambiguate archive names. Retain note-v1 content contracts.
+- Validate real GTK keyboard review against the authenticated public backend and training intake using an isolated synthetic fixture; no training approval or training run.
+
 ## 2.2.25
 
 - Chart creation keeps the quick popup. Linux adds an explicit full editor with editable source cells, numbered rows, lettered columns, column types, scrolling and keyboard navigation. Draft percentages and dates retain their editing semantics when reopened (#78, #91).
