@@ -4,6 +4,7 @@ import 'dart:io';
 import '../models/local_note.dart';
 import '../models/note_document.dart';
 import 'local_note_store.dart';
+import 'original_item_to_typed.dart';
 
 enum TranscriptionPassageKind { text, inkFallback, table, image, card }
 
@@ -1038,7 +1039,7 @@ class TranscriptionDraftService {
   }) async {
     final draft = reopenDraft(noteId, accountId: accountId);
     if (draft == null) throw StateError('Missing draft for $noteId');
-    final typedDoc = acceptToTyped(noteId, accountId: accountId);
+    var typedDoc = acceptToTyped(noteId, accountId: accountId);
     final orig = await store.load(noteId);
     if (orig == null ||
         (accountId != null &&
@@ -1061,6 +1062,37 @@ class TranscriptionDraftService {
         orig.accountId != null &&
         orig.accountId != draft.accountId) {
       throw StateError('Original note is unavailable for this owner.');
+    }
+    // Recognition can target only selected ink. The formal view still keeps
+    // the note's remaining resources, without rerunning recognition
+    // or duplicating resources already represented by a reviewed passage.
+    if (orig.document is OriginalDocument) {
+      final represented = <String>{
+        for (final passage in draft.passages) ...[
+          passage.partId,
+          ...passage.sourceItemIds,
+        ],
+      };
+      final extras = <Map<String, Object?>>[];
+      for (final item in (orig.document as OriginalDocument).itemsJson) {
+        if (represented.contains(item['id']) ||
+            const {'stroke', 'shape', 'group', 'text'}.contains(item['kind'])) {
+          continue;
+        }
+        extras.addAll(originalItemToTyped(item));
+      }
+      if (extras.isNotEmpty) {
+        final payload = {
+          'blocks': [...(typedDoc.toJson()['blocks'] as List), ...extras],
+        };
+        typedDoc = NoteDocument.fromJson(
+          payload,
+          schema: DocumentSchema(
+            'note-typed',
+            requiredTypedSchemaVersion(payload),
+          ),
+        );
+      }
     }
     final typedId = typedNoteId ?? '${noteId}__typed';
     final targetOwnerId = orig.accountId ?? draft.accountId ?? accountId;

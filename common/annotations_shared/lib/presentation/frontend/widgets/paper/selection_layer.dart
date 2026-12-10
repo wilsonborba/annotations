@@ -248,7 +248,7 @@ List<Widget> selectionActions(
       onPressed: selection.duplicate,
     ),
     if (selection.canGroup)
-      AppIconButton(
+      AppButton(
         key: const Key('selection-group'),
         icon: AppIcons.group,
         label: context.tr('selectionGroup'),

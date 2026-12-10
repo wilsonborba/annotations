@@ -117,22 +117,109 @@ class LocalWorkspace {
     return id;
   }
 
-  /// The notes, newest change first, filtered by project and tag.
+  /// Every physical record remains available to sync and legacy organization.
+  Future<List<LocalNote>> physicalNotes({String? accountId}) async =>
+      (await store.notes())
+          .where(
+            (note) =>
+                note.accountId == null ||
+                (accountId != null && note.accountId == accountId),
+          )
+          .toList();
+
+  /// One row for an unambiguous linked pair, ordered by either view's latest
+  /// change. Legacy associations on either view continue to match filters.
   Future<List<LocalNote>> notes({
     String? accountId,
     String? projectId,
     String? tag,
   }) async {
-    final all = await store.notes();
-    return [
-      for (final note in all)
-        if ((note.accountId == null ||
-                (accountId != null && note.accountId == accountId)) &&
-            (projectId == null ||
-                catalog.projectForNote(note.id) == projectId) &&
-            (tag == null || catalog.tagsForNote(note.id).contains(tag)))
-          note,
-    ];
+    final visible = await physicalNotes(accountId: accountId);
+    final originals = {
+      for (final note in visible)
+        if (note.schema.family == DocumentFamily.original) note.id: note,
+    };
+    final children = <String, List<LocalNote>>{};
+    for (final note in visible) {
+      final parent = originals[note.transcriptionSourceNoteId];
+      if (note.schema.family == DocumentFamily.typed &&
+          !note.isConflictCopy &&
+          parent != null &&
+          (parent.accountId == null || parent.accountId == note.accountId)) {
+        (children[parent.id] ??= []).add(note);
+      }
+    }
+    final collapsed = {
+      for (final entries in children.entries)
+        if (entries.value.length == 1) entries.key: entries.value.single,
+    };
+    final hidden = collapsed.values.map((note) => note.id).toSet();
+    final result = <LocalNote>[];
+    for (final note in visible) {
+      if (hidden.contains(note.id)) continue;
+      final linked = collapsed[note.id];
+      final members = [note, ?linked];
+      if (projectId != null &&
+          !members.any(
+            (member) => catalog.projectForNote(member.id) == projectId,
+          )) {
+        continue;
+      }
+      if (tag != null &&
+          !members.any(
+            (member) => catalog.tagsForNote(member.id).contains(tag),
+          )) {
+        continue;
+      }
+      result.add(
+        linked != null && linked.updatedAt.isAfter(note.updatedAt)
+            ? note.withLatestChange(linked.updatedAt)
+            : note,
+      );
+    }
+    // Ambiguous multiple Typed/conflict records stay independently recoverable.
+    result.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return result;
+  }
+
+  /// Accessible representations of one explicitly linked logical note. An
+  /// orphan Typed record stays available; it is never guessed or discarded.
+  Future<({LocalNote? original, LocalNote? typed})> representations(
+    LocalNote note,
+    String? accountId,
+  ) async {
+    if (note.accountId != null && note.accountId != accountId) {
+      return (original: null, typed: null);
+    }
+    final original = note.schema.family == DocumentFamily.original
+        ? note
+        : note.transcriptionSourceNoteId == null
+        ? null
+        : await loadNoteForAccount(note.transcriptionSourceNoteId!, accountId);
+    if (original == null ||
+        original.schema.family != DocumentFamily.original ||
+        (original.accountId != null && original.accountId != note.accountId)) {
+      return (
+        original: null,
+        typed: note.schema.family == DocumentFamily.typed ? note : null,
+      );
+    }
+    final candidates = await store.notes();
+    final typed = note.schema.family == DocumentFamily.typed
+        ? note
+        : candidates
+              .where(
+                (candidate) =>
+                    candidate.schema.family == DocumentFamily.typed &&
+                    !candidate.isConflictCopy &&
+                    candidate.transcriptionSourceNoteId == original.id &&
+                    (candidate.accountId == null ||
+                        candidate.accountId == accountId) &&
+                    (original.accountId == null ||
+                        candidate.accountId == original.accountId),
+              )
+              .firstOrNull;
+    return (original: original, typed: typed);
   }
 
   /// Loads a note only when it belongs to the active account or is still a
