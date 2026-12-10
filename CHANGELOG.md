@@ -1,3 +1,8 @@
+## 2.2.27 — 2026-12-10
+
+- Ordinary users create personal charts in the dedicated Annotations destination automatically. Only administrators choose a destination. Backend role and ownership checks protect custom/system destinations and existing receipts.
+- Keep public report browsing unchanged. Full standalone spreadsheet and end-to-end multi-device ink acceptance remain tracked separately.
+
 ## 2.2.26 — 2026-12-10
 
 - Keep committed Linux ink above live embedded cards and preserve drawing input across them.
