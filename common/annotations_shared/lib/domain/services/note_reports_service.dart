@@ -12,6 +12,25 @@ final class NoteReportsService {
   final ApiAdapter api;
   final NativeSession session;
 
+  /// The trusted Notes backend supplies both the app destination and role.
+  Future<({String project, String name, bool canChooseProject})>
+  destination() async {
+    final response = await api.request(
+      '/me/reports/destination',
+      headers: session.authHeaders(),
+    );
+    final project = response['project'];
+    final name = response['name'];
+    final choose = response['can_choose_project'];
+    if (project != 'annotations' ||
+        name is! String ||
+        name.isEmpty ||
+        choose is! bool) {
+      throw const FormatException('Invalid annotation destination.');
+    }
+    return (project: project as String, name: name, canChooseProject: choose);
+  }
+
   Future<ReportsEmbedReference> createChart({
     required String serverNoteId,
     required String project,
