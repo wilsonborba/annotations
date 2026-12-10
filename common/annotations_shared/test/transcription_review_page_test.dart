@@ -393,8 +393,19 @@ void main() {
     final textField = find.byKey(const Key('transcription-text-s4'));
     final otherTextField = find.byKey(const Key('transcription-text-s5'));
     expect(textField, findsOneWidget);
+    final passageScroll = find.descendant(
+      of: find.byKey(const Key('transcription-review-passages')),
+      matching: find.byType(Scrollable),
+    ).first;
+    await tester.scrollUntilVisible(
+      otherTextField,
+      150,
+      scrollable: passageScroll,
+    );
     expect(otherTextField, findsOneWidget);
     await tester.enterText(otherTextField, 'unsaved second passage edit');
+    final secondController = tester.widget<TextField>(otherTextField).controller!;
+    await tester.scrollUntilVisible(textField, -150, scrollable: passageScroll);
     await tester.enterText(textField, 'corrected text kept for retry');
     await tester.pump();
     final accept = find.byKey(const Key('transcription-accept-text-s4'));
@@ -422,7 +433,7 @@ void main() {
       'corrected text kept for retry',
     );
     expect(
-      tester.widget<TextField>(otherTextField).controller!.text,
+      secondController.text,
       'unsaved second passage edit',
     );
     expect(
