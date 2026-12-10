@@ -1,0 +1,664 @@
+[
+  {
+    "template_id": "annotations-chart-vertical-bar",
+    "version": 1,
+    "kind": "chart",
+    "visual": "bar",
+    "title": {
+      "en": "Vertical bar",
+      "pt-BR": "Barras verticais",
+      "th": "กราฟแท่งแนวตั้ง"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "value",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "template_id": "annotations-chart-horizontal-bar",
+    "version": 1,
+    "kind": "chart",
+    "visual": "hbar",
+    "title": {
+      "en": "Horizontal bar",
+      "pt-BR": "Barras horizontais",
+      "th": "กราฟแท่งแนวนอน"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "value",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "template_id": "annotations-chart-grouped-bar",
+    "version": 1,
+    "kind": "chart",
+    "visual": "grouped_bar",
+    "title": {
+      "en": "Grouped bar",
+      "pt-BR": "Barras agrupadas",
+      "th": "กราฟแท่งแบบกลุ่ม"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "series_1",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      },
+      {
+        "slot_name": "series_2",
+        "role": "measure",
+        "is_required": false,
+        "min_count": 0,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      },
+      {
+        "slot_name": "series_3",
+        "role": "measure",
+        "is_required": false,
+        "min_count": 0,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      },
+      {
+        "slot_name": "series_4",
+        "role": "measure",
+        "is_required": false,
+        "min_count": 0,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "template_id": "annotations-chart-stacked-bar",
+    "version": 1,
+    "kind": "chart",
+    "visual": "stacked_bar",
+    "title": {
+      "en": "Stacked bar (category, series, value)",
+      "pt-BR": "Barras empilhadas (categoria, série, valor)",
+      "th": "กราฟแท่งซ้อน (หมวดหมู่ ชุดข้อมูล ค่า)"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "series",
+        "role": "series",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string"
+        ]
+      },
+      {
+        "slot_name": "value",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "template_id": "annotations-chart-line",
+    "version": 1,
+    "kind": "chart",
+    "visual": "line",
+    "title": {
+      "en": "Line",
+      "pt-BR": "Linha",
+      "th": "กราฟเส้น"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "value",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "template_id": "annotations-chart-multi-line",
+    "version": 1,
+    "kind": "chart",
+    "visual": "line",
+    "title": {
+      "en": "Multiple lines",
+      "pt-BR": "Múltiplas linhas",
+      "th": "กราฟเส้นหลายชุด"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "series_1",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      },
+      {
+        "slot_name": "series_2",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      },
+      {
+        "slot_name": "series_3",
+        "role": "measure",
+        "is_required": false,
+        "min_count": 0,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      },
+      {
+        "slot_name": "series_4",
+        "role": "measure",
+        "is_required": false,
+        "min_count": 0,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "template_id": "annotations-chart-area",
+    "version": 1,
+    "kind": "chart",
+    "visual": "area",
+    "title": {
+      "en": "Area",
+      "pt-BR": "Área",
+      "th": "กราฟพื้นที่"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "value",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "template_id": "annotations-chart-stacked-area",
+    "version": 1,
+    "kind": "chart",
+    "visual": "stacked_area",
+    "title": {
+      "en": "Stacked area",
+      "pt-BR": "Áreas empilhadas",
+      "th": "กราฟพื้นที่ซ้อน"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "series_1",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      },
+      {
+        "slot_name": "series_2",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      },
+      {
+        "slot_name": "series_3",
+        "role": "measure",
+        "is_required": false,
+        "min_count": 0,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      },
+      {
+        "slot_name": "series_4",
+        "role": "measure",
+        "is_required": false,
+        "min_count": 0,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "template_id": "annotations-chart-pie",
+    "version": 1,
+    "kind": "chart",
+    "visual": "pie",
+    "title": {
+      "en": "Pie",
+      "pt-BR": "Pizza",
+      "th": "กราฟวงกลม"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "value",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "template_id": "annotations-chart-doughnut",
+    "version": 1,
+    "kind": "chart",
+    "visual": "donut",
+    "title": {
+      "en": "Doughnut",
+      "pt-BR": "Rosca",
+      "th": "กราฟโดนัท"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "value",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "template_id": "annotations-chart-scatter",
+    "version": 1,
+    "kind": "chart",
+    "visual": "scatter",
+    "title": {
+      "en": "Scatter",
+      "pt-BR": "Dispersão",
+      "th": "กราฟกระจาย"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "x",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      },
+      {
+        "slot_name": "y",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "template_id": "annotations-chart-histogram",
+    "version": 1,
+    "kind": "chart",
+    "visual": "histogram",
+    "title": {
+      "en": "Histogram",
+      "pt-BR": "Histograma",
+      "th": "ฮิสโตแกรม"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "value",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  },
+  {
+    "template_id": "annotations-chart-combination",
+    "version": 1,
+    "kind": "chart",
+    "visual": "combo",
+    "title": {
+      "en": "Bar and line",
+      "pt-BR": "Barras e linha",
+      "th": "กราฟแท่งและเส้น"
+    },
+    "slots": [
+      {
+        "slot_name": "category",
+        "role": "dimension",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "string",
+          "integer",
+          "float",
+          "date",
+          "datetime"
+        ]
+      },
+      {
+        "slot_name": "bar_value",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      },
+      {
+        "slot_name": "line_value",
+        "role": "measure",
+        "is_required": true,
+        "min_count": 1,
+        "max_count": 1,
+        "accepted_types": [
+          "integer",
+          "float",
+          "percent"
+        ]
+      }
+    ],
+    "options": []
+  }
+]
