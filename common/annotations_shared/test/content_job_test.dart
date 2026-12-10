@@ -17,7 +17,7 @@ void main() {
     final api =
         ApiAdapter(client: MockClient((_) async => http.Response('{}', 200)))
           ..onError = (error, stack, operation) {
-            messages.add('$operation $error');
+            messages.add(operation);
           };
     final service = ContentJobService(
       api: api,
@@ -32,8 +32,8 @@ void main() {
       StackTrace.current,
     );
     expect(messages.length, 2);
-    expect(messages.first, contains('protocol'));
-    expect(messages.last, contains('HTTP 502'));
+    expect(messages.first, contains('failure=protocol'));
+    expect(messages.last, contains('status=502'));
     expect(messages.join(), isNot(contains('secret note')));
     expect(messages.join(), isNot(contains('private provider')));
     api.onError = (_, _, _) => throw StateError('diagnostic failed');

@@ -866,7 +866,7 @@ class ContentJobService {
           error is ApiError ? error.status : null,
         ),
         stack,
-        'GET /me/content_jobs/:job_id/events',
+        'GET /me/content_jobs/:job_id/events failure=$kind${error is ApiError && error.status >= 100 && error.status <= 599 ? ' status=${error.status}' : ''}',
       );
     } on Object {
       // A failed diagnostic must not change the private result/retry flow.
