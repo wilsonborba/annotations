@@ -13,6 +13,105 @@ import 'support/annotations_api_contract.dart';
 
 void main() {
   test(
+    'interrupted accepted SSE reads the same terminal job without another model start',
+    () async {
+      final persistence = InMemoryContentJobPersistence();
+      await persistence.saveRef(
+        'owner-a',
+        const ContentJobRef(
+          noteId: 'n1',
+          clientJobId: 'stable',
+          jobId: 'job-1',
+          status: 'running',
+          uploadedFileIds: [],
+          lastEventSeq: 1,
+        ),
+      );
+      final client = _GatedContentJobClient();
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: _provider(() => true),
+      );
+      final pending = service.resumeJob('n1');
+      await client.eventRequestStarted.future;
+      client.events.addError(
+        http.ClientException('Synthetic connection interrupted'),
+      );
+      expect((await pending)!.extractedText, 'Summary');
+      expect(client.draftReads, 1);
+      expect(client.writes, 0);
+      client.close();
+    },
+  );
+
+  test(
+    'account switch during failed SSE never fetches old-owner result',
+    () async {
+      var current = true;
+      final persistence = InMemoryContentJobPersistence();
+      await persistence.saveRef(
+        'owner-a',
+        const ContentJobRef(
+          noteId: 'n1',
+          clientJobId: 'stable',
+          jobId: 'job-1',
+          status: 'running',
+          uploadedFileIds: [],
+        ),
+      );
+      final client = _GatedContentJobClient();
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: _provider(() => current),
+      );
+      final pending = service.resumeJob('n1');
+      await client.eventRequestStarted.future;
+      current = false;
+      client.events.addError(
+        http.ClientException('Synthetic connection interrupted'),
+      );
+      await expectLater(
+        pending,
+        throwsA(isA<TranscriptionSessionChangedException>()),
+      );
+      expect(client.draftReads, 0);
+      expect(await persistence.loadDraft('owner-a', 'n1'), isNull);
+      client.close();
+    },
+  );
+
+  test(
+    'temporary input intent survives restart while legacy defaults stay unchanged',
+    () {
+      const ref = ContentJobRef(
+        noteId: 'n',
+        clientJobId: 'request',
+        status: 'reserving',
+        uploadedFileIds: [],
+        temporaryInputs: true,
+        inputCleanupPending: true,
+      );
+      final restored = ContentJobRef.fromJson(
+        Map<String, dynamic>.from(ref.toJson()),
+      );
+      expect(restored.temporaryInputs, isTrue);
+      expect(restored.inputCleanupPending, isTrue);
+      final legacy = ContentJobRef.fromJson({
+        'note_id': 'n',
+        'client_job_id': 'old',
+        'status': 'reserving',
+        'uploaded_file_ids': [],
+      });
+      expect(legacy.temporaryInputs, isFalse);
+      expect(legacy.inputCleanupConfirmed, isFalse);
+    },
+  );
+
+  test(
     'pending snapshot freezes bytes while a new question refreshes live content',
     () async {
       final dir = await Directory.systemTemp.createTemp(
@@ -1515,8 +1614,10 @@ final class _GatedContentJobClient extends http.BaseClient {
   http.BaseRequest? eventRequest;
   int draftReads = 0;
 
+  int writes = 0;
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (request.method != 'GET') writes++;
     if (request.url.path.endsWith('/events')) {
       eventRequest = request;
       eventRequestStarted.complete();
