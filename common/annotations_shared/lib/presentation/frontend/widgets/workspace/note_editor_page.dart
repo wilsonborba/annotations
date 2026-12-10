@@ -19,6 +19,8 @@ import '../../../../domain/models/reports_embed_data.dart';
 import '../../../../domain/services/certifications_browser_handoff.dart';
 import '../../../../domain/services/installed_account.dart';
 import '../../../../domain/services/local_note_store.dart';
+import '../../../../domain/services/content_job_service.dart';
+import '../../../../domain/services/pdf_export_mapper.dart' show PdfExportMode;
 import '../../../../domain/services/local_workspace.dart';
 import '../../../../domain/services/note_autosave.dart';
 import '../../../../domain/services/note_history.dart'
@@ -1179,7 +1181,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   }
 
   Future<void> _openContentJobs() async {
-    final access = widget.contentJobsForTesting;
+    final access =
+        widget.contentJobsForTesting ?? AppScope.of(context).contentJobsAccess;
     final handler = _handler;
     final note = _note;
     final installed = _installed;
@@ -1193,7 +1196,6 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         workspace == null ||
         installed == null ||
         session == null ||
-        note.document.schema.family != DocumentFamily.original ||
         !_hasTrustedOwnerSession()) {
       return;
     }
@@ -1208,11 +1210,120 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         _ownerMatchesInstalled(note, installed, session);
 
     if (!isCurrent()) return;
+    await handler.autosave.flush();
+    if (!isCurrent() || handler.saveState.value != SaveState.saved) return;
+    final snapshot = await workspace.loadNoteForAccount(
+      note.id,
+      installed.localOwnerId,
+    );
+    if (!isCurrent() || snapshot == null) return;
+    final resources = <ContentJobSelectedFile>[];
+    for (final id in referencedFiles(snapshot.document)) {
+      final file = await workspace.store.attachment(id);
+      if (!isCurrent()) return;
+      if (file == null) continue;
+      resources.add(
+        ContentJobSelectedFile(
+          filename: file.name,
+          contentType: file.type,
+          size: file.size,
+          readBytes: () async {
+            if (!isCurrent()) throw StateError('Note owner changed');
+            final bytes = await workspace.store.readAttachment(id);
+            if (!isCurrent() || bytes == null) {
+              throw StateError('Note resource unavailable');
+            }
+            return bytes;
+          },
+        ),
+      );
+    }
+    if (!mounted || !isCurrent()) return;
+    final snapshotUnavailable = context.tr('noteQuestionSnapshotUnavailable');
+    Future<ContentJobSelectedFile> prepareSnapshot() =>
+        access.service.prepareNoteSnapshot(
+          noteId: snapshot.id,
+          revision: snapshot.revision,
+          buildPdf: () async {
+            if (!isCurrent()) throw StateError('Note owner changed');
+            final reports = _reportsSourceFor(snapshot, installed);
+            final language = AppScope.of(context).preferences.locale;
+            final sessionApi = ApiAdapter(
+              client: SessionClient(installed, installed.client),
+            );
+            final tasks = TaskCardService(sessionApi);
+            final quizzes = QuizCardService(sessionApi);
+            final export = ExportHandler(
+              note: snapshot,
+              store: workspace.store,
+              renderPages: (_, _) async => [],
+              loadTaskSummary: (taskId) async {
+                if (!isCurrent()) return null;
+                final card = 'question-$taskId';
+                tasks.attachCard(card, taskId, isInstant: false);
+                await tasks.refreshTask(taskId);
+                return isCurrent() ? tasks.card(card)?.cached : null;
+              },
+              loadQuizSummary: (quizId) async {
+                if (!isCurrent()) return null;
+                final summary = await quizzes.readOwnerSummary(quizId);
+                return isCurrent() ? summary : null;
+              },
+              loadReportsEmbed: reports == null
+                  ? null
+                  : (item) => reports.loadDocument(
+                      item,
+                      trustedAccountId:
+                          snapshot.accountId ?? installed.localOwnerId,
+                      language: language,
+                    ),
+              renderReportsChart:
+                  (
+                    data, {
+                    required partial,
+                    required snapshot,
+                    required size,
+                  }) => captureReportsPdfChart(
+                    context,
+                    data,
+                    size: size,
+                    snapshot: snapshot,
+                    language: language,
+                  ),
+            );
+            try {
+              export.mode = snapshot.schema.family == DocumentFamily.typed
+                  ? PdfExportMode.typed
+                  : PdfExportMode.original;
+              await export.build();
+              if (!isCurrent() ||
+                  export.stage != ExportStage.ready ||
+                  export.output?.pdfs.length != 1) {
+                throw StateError(snapshotUnavailable);
+              }
+              return export.output!.pdfs.single.bytes;
+            } finally {
+              export.dispose();
+            }
+          },
+        );
+    if (!mounted || !isCurrent()) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => ContentJobReviewPage(
           noteId: note.id,
           service: access.service,
+          noteContext: {
+            'title': snapshot.title ?? context.tr('untitledNote'),
+            'representation': snapshot.schema.family == DocumentFamily.typed
+                ? 'Typed'
+                : 'Original',
+            'local_revision': snapshot.revision,
+            'note_id': snapshot.id,
+          },
+          prepareNoteSnapshot: prepareSnapshot,
+          noteResources: resources,
+          allowInsertion: snapshot.schema.family == DocumentFamily.original,
           isOwnerScopeCurrent: isCurrent,
           ownerScopeRevision: _reportsOwnerScopeRevision,
           expectedOwnerScopeRevision: generation,
@@ -1522,10 +1633,11 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         note?.document.schema.family == DocumentFamily.original &&
         _hasTrustedOwnerSession();
     final contentJobsVisible =
-        kDebugMode &&
         workspace != null &&
-        note?.document.schema.family == DocumentFamily.original &&
-        widget.contentJobsForTesting?.service.enabled == true &&
+        (widget.contentJobsForTesting ?? scope.contentJobsAccess)
+                ?.service
+                .enabled ==
+            true &&
         _hasTrustedOwnerSession();
     final reportsSource = note == null
         ? null
@@ -1565,7 +1677,11 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                               final useCompactActions =
                                   constraints.maxWidth < 480;
                               final useWrappedActions =
-                                  constraints.maxWidth < 720 ||
+                                  constraints.maxWidth <
+                                      ((contentJobsVisible ||
+                                              _typedRepresentation != null)
+                                          ? 1450
+                                          : 720) ||
                                   MediaQuery.textScalerOf(context).scale(14) >
                                       14.5;
                               final children = <Widget>[
@@ -1706,7 +1822,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                     children: [
                                       AppButton(
                                         key: const Key('editor-view-original'),
-                                        label: context.tr('quizOriginal'),
+                                        label: context.tr('noteOriginalView'),
                                         onPressed:
                                             _note?.id ==
                                                 _originalRepresentation!.id
@@ -1718,7 +1834,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                       const SizedBox(width: 4),
                                       AppButton(
                                         key: const Key('editor-view-typed'),
-                                        label: context.tr('quizTyped'),
+                                        label: context.tr('noteTypedView'),
                                         onPressed:
                                             _note?.id ==
                                                 _typedRepresentation!.id
@@ -1745,7 +1861,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                     'workspace.note.content_jobs',
                                     AppButton(
                                       key: const Key('editor-content-jobs'),
-                                      label: context.tr('contentJobTitle'),
+                                      label: context.tr('noteQuestionTitle'),
                                       onPressed: _openContentJobs,
                                     ),
                                   ),
