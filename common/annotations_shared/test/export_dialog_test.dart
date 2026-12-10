@@ -261,6 +261,29 @@ void main() {
         return (left, top, right, bottom);
       }
 
+      Future<int> actionGlyphPixels(ui.Image image, Size size) async {
+        final bytes = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        final scale = image.width / size.width;
+        var count = 0;
+        for (var y = (4 * scale).ceil(); y < (30 * scale).floor(); y++) {
+          for (
+            var x = ((size.width - 110) * scale).ceil();
+            x < ((size.width - 8) * scale).floor();
+            x++
+          ) {
+            final at = (y * image.width + x) * 4;
+            if (bytes.getUint8(at) < 170 &&
+                bytes.getUint8(at + 1) < 170 &&
+                bytes.getUint8(at + 2) < 170 &&
+                bytes.getUint8(at + 3) > 200)
+              count++;
+          }
+        }
+        return count;
+      }
+
       for (final size in [
         const Size(800, 400),
         const Size(400, 600),
@@ -321,7 +344,14 @@ void main() {
             (frame.image.width, frame.image.height),
             ((size.width * 1.25).round(), (size.height * 1.25).round()),
           );
-          final actual = await orangeBox(screen!);
+          expect(await actionGlyphPixels(screen!, size), greaterThan(0));
+          expect(
+            await actionGlyphPixels(frame.image, size),
+            0,
+            reason:
+                'Export keeps button slots but paints no inert action glyphs',
+          );
+          final actual = await orangeBox(screen);
           final exported = await orangeBox(frame.image);
           expect(
             exported,
