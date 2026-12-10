@@ -1,3 +1,8 @@
+## 2.6.7 — installed apps
+
+- Keep selected Link/File actions visible and clickable above neighboring live cards, preserving canvas ink and existing drawing, selection and lock behavior.
+- Include the selected-language visitor date formatting released in browser2.6.6.
+
 ## 2.6.6 — browser
 
 - Format Instant visitor dates in the selected English, Brazilian Portuguese or Thai language while preserving device timezone and the 24-hour clock.

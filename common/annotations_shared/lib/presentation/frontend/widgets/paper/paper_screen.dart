@@ -803,7 +803,6 @@ class _PaperScreenState extends State<PaperScreen> {
                 EraserLayer(draw: draw, view: view),
                 PointEditLayer(points: points, view: view),
               ],
-              SelectionLayer(selection: selection, view: view),
               AttachmentJobsLayer(attachments: attachments, view: view),
             ],
             if (widget.reportsSource != null ||
@@ -837,6 +836,10 @@ class _PaperScreenState extends State<PaperScreen> {
                       widget.handler.reportTaskCardMeasurement,
                 ),
               ),
+            // Floating selection actions must paint and receive presses above
+            // opaque live cards. Outside those controls the layer ignores input.
+            if (!widget.typedOnly)
+              SelectionLayer(selection: selection, view: view),
             if (widget.foreground != null) widget.foreground!(context, view),
           ],
         ),
