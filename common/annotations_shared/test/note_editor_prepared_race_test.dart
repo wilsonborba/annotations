@@ -679,6 +679,88 @@ Future<GoRouter> _mountHandwrittenStudyEditor(
 void main() {
   setUpAll(loadAppFonts);
 
+  testWidgets('locked editor blocks header, keyboard and system navigation; '
+      'Focus hides the header until explicitly unlocked', (tester) async {
+    final fixture = await _makeQuizReturnFixture(tester);
+    final router = GoRouter(
+      initialLocation: '/v1/write',
+      routes: [
+        GoRoute(
+          path: '/v1/write',
+          builder: (_, _) =>
+              const Scaffold(body: Text('Workspace destination')),
+          routes: [
+            GoRoute(
+              path: ':id',
+              builder: (_, state) =>
+                  NoteEditorPage(noteId: state.pathParameters['id']!),
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      AppScope(
+        preferences: fixture.preferences,
+        service: AnnotationsService(
+          api: ApiAdapter(
+            base: 'https://api.asodya.com/apps/annotations/v1',
+            client: fixture.apiClient,
+          ),
+        ),
+        workspace: fixture.workspace,
+        installed: fixture.account,
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump();
+    unawaited(router.push('/v1/write/note-return'));
+    await pumpEditorFrames(tester);
+    final paper = tester.widget<PaperScreen>(find.byType(PaperScreen));
+    final originalTitle = find.byKey(const Key('editor-note-title'));
+    expect(originalTitle, findsOneWidget);
+    await tester.tap(find.byKey(const Key('view-lock')));
+    await tester.pump();
+    expect(paper.handler.locked, isTrue);
+    await tester.tap(find.byKey(const Key('editor-back')), warnIfMissed: false);
+    await tester.tap(originalTitle, warnIfMissed: false);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(NoteEditorPage), findsOneWidget);
+    expect(router.canPop(), isTrue);
+    expect(
+      tester.widget<TextField>(originalTitle).focusNode?.hasFocus ?? false,
+      isFalse,
+    );
+    await tester.tap(find.byKey(const Key('view-lock')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('focus-start')));
+    await tester.pump();
+    expect(find.byKey(const Key('editor-back')), findsNothing);
+    expect(find.byKey(const Key('editor-note-title')), findsNothing);
+    await tester.tap(find.byKey(const Key('view-lock')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('toolbar-exit-focus')));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byKey(const Key('editor-back')), findsNothing);
+    expect(find.byType(NoteEditorPage), findsOneWidget);
+    expect(router.canPop(), isTrue);
+    await tester.tap(find.byKey(const Key('view-lock')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('toolbar-exit-focus')));
+    await tester.pump();
+    expect(find.byKey(const Key('editor-back')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Workspace destination'), findsOneWidget);
+  });
+
   testWidgets('a new full-writer Original shows its public Typed source', (
     tester,
   ) async {

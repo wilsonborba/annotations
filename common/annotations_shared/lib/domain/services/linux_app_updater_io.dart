@@ -44,9 +44,14 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
   }
 
   @override
-  Future<void> installAndRestart(PlatformRelease release) async {
+  Future<void> installAndRestart(
+    PlatformRelease release, {
+    LinuxUpdateProgressCallback? onProgress,
+  }) async {
     if (!Platform.isLinux) {
-      throw UnsupportedError('Linux in-app updates are only supported on Linux.');
+      throw UnsupportedError(
+        'Linux in-app updates are only supported on Linux.',
+      );
     }
     final downloadUrl = release.downloadUrl;
     final expectedSha = release.checksum?.trim().toLowerCase();
@@ -71,39 +76,26 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
         ? xdgBin
         : '$home/.local/bin';
 
-    final tempDir = await Directory.systemTemp.createTemp('annotations-update-');
+    final tempDir = await Directory.systemTemp.createTemp(
+      'annotations-update-',
+    );
     try {
       final archiveFile = File('${tempDir.path}/annotations-linux-x64.tar.gz');
       final client = http.Client();
       try {
-        final request = http.Request('GET', downloadUrl);
-        final response = await client
-            .send(request)
-            .timeout(const Duration(minutes: 5));
-        if (response.statusCode != 200) {
-          throw StateError('Download failed with HTTP ${response.statusCode}.');
-        }
-        final sink = archiveFile.openWrite();
-        try {
-          await for (final chunk in response.stream) {
-            sink.add(chunk);
-          }
-          await sink.flush();
-        } finally {
-          await sink.close();
-        }
+        await downloadLinuxReleaseArchive(
+          client: client,
+          url: downloadUrl,
+          target: archiveFile,
+          expectedSha256: expectedSha,
+          expectedBytes: release.sizeBytes,
+          onProgress: onProgress,
+        );
       } finally {
         client.close();
       }
 
-      final digest = sha256
-          .convert(await archiveFile.readAsBytes())
-          .toString()
-          .toLowerCase();
-      if (digest != expectedSha) {
-        throw StateError('Downloaded archive SHA-256 verification failed.');
-      }
-
+      onProgress?.call(const LinuxUpdateProgress(LinuxUpdateStage.extracting));
       final listResult = await Process.run('tar', ['-tvzf', archiveFile.path]);
       if (listResult.exitCode != 0) {
         throw StateError('Downloaded archive could not be inspected.');
@@ -114,7 +106,9 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
       for (final line in listing) {
         final kind = line[0];
         if (kind != '-' && kind != 'd') {
-          throw StateError('Links and special files are disallowed in archive.');
+          throw StateError(
+            'Links and special files are disallowed in archive.',
+          );
         }
         final parts = line.trim().split(RegExp(r'\s+'));
         final member = parts.isEmpty ? '' : parts.last;
@@ -157,6 +151,9 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
         }
         await File('$stagePath/.asodya-installed').writeAsString('in-app\n');
 
+        onProgress?.call(
+          const LinuxUpdateProgress(LinuxUpdateStage.installing),
+        );
         final currentDir = Directory(currentPath);
         final previousDir = Directory(previousPath);
         final hadCurrent = await currentDir.exists();
@@ -185,8 +182,9 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
       await Directory(binHome).create(recursive: true);
       final launcherFile = File('$binHome/annotations');
       if (!await launcherFile.exists() ||
-          (await launcherFile.readAsString())
-              .contains('ASODYA_ANNOTATIONS_USER_LAUNCHER')) {
+          (await launcherFile.readAsString()).contains(
+            'ASODYA_ANNOTATIONS_USER_LAUNCHER',
+          )) {
         await launcherFile.writeAsString(
           '#!/usr/bin/env bash\n'
           '# ASODYA_ANNOTATIONS_USER_LAUNCHER\n'
@@ -197,6 +195,7 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
         await Process.run('chmod', ['0755', launcherFile.path]);
       }
 
+      onProgress?.call(const LinuxUpdateProgress(LinuxUpdateStage.restarting));
       final launchExec = File('$currentPath/bundle/annotations_local').path;
       await Process.start(
         launchExec,
@@ -207,5 +206,73 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
     } finally {
       if (await tempDir.exists()) await tempDir.delete(recursive: true);
     }
+  }
+}
+
+/// Downloads and verifies the same archive that the updater installs. Progress
+/// comes from received bytes; later work is reported as named stages.
+Future<void> downloadLinuxReleaseArchive({
+  required http.Client client,
+  required Uri url,
+  required File target,
+  required String expectedSha256,
+  int? expectedBytes,
+  LinuxUpdateProgressCallback? onProgress,
+}) async {
+  final response = await client
+      .send(http.Request('GET', url))
+      .timeout(const Duration(minutes: 5));
+  if (response.statusCode != 200) {
+    throw StateError('Download failed with HTTP ${response.statusCode}.');
+  }
+  final total = expectedBytes ?? response.contentLength;
+  var received = 0;
+  var lastReport = DateTime.fromMillisecondsSinceEpoch(0);
+  onProgress?.call(
+    LinuxUpdateProgress(LinuxUpdateStage.downloading, totalBytes: total),
+  );
+  final sink = target.openWrite();
+  try {
+    await for (final chunk in response.stream.timeout(
+      const Duration(minutes: 5),
+    )) {
+      sink.add(chunk);
+      received += chunk.length;
+      if (expectedBytes != null && received > expectedBytes) {
+        throw StateError('Release archive exceeds its declared size.');
+      }
+      final now = DateTime.now();
+      if (now.difference(lastReport).inMilliseconds >= 125 ||
+          received == total) {
+        lastReport = now;
+        onProgress?.call(
+          LinuxUpdateProgress(
+            LinuxUpdateStage.downloading,
+            receivedBytes: received,
+            totalBytes: total,
+          ),
+        );
+      }
+    }
+    await sink.flush();
+  } finally {
+    await sink.close();
+  }
+  if (expectedBytes != null && received != expectedBytes) {
+    throw StateError('Release archive is incomplete.');
+  }
+  onProgress?.call(
+    LinuxUpdateProgress(
+      LinuxUpdateStage.downloading,
+      receivedBytes: received,
+      totalBytes: total,
+    ),
+  );
+  onProgress?.call(const LinuxUpdateProgress(LinuxUpdateStage.verifying));
+  final digest = (await sha256.bind(target.openRead()).first)
+      .toString()
+      .toLowerCase();
+  if (digest != expectedSha256.toLowerCase()) {
+    throw StateError('Downloaded archive SHA-256 verification failed.');
   }
 }
