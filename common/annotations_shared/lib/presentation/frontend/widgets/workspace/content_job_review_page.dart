@@ -477,7 +477,13 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
                   ),
                 ),
               if (draft != null && !draft.accepted) ...[
-                Text(context.tr('contentJobResultTitle')),
+                Text(
+                  context.tr(
+                    widget.noteContext == null
+                        ? 'contentJobResultTitle'
+                        : 'noteQuestionAnswerDraft',
+                  ),
+                ),
                 const SizedBox(height: 8),
                 SelectableText(
                   draft.extractedText,
