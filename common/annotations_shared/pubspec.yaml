@@ -48,6 +48,9 @@ flutter:
     - lib/presentation/frontend/assets/icons/NOTICE
     - lib/presentation/frontend/assets/fonts/UbuntuSans-LICENCE.txt
     - lib/presentation/frontend/assets/fonts/IBMPlexSansThai-LICENSE.txt
+    - lib/presentation/frontend/assets/fonts/UbuntuSans-PDF-Bold.ttf
+    - lib/presentation/frontend/assets/fonts/UbuntuSans-PDF-Italic.ttf
+    - lib/presentation/frontend/assets/fonts/UbuntuSans-PDF-BoldItalic.ttf
   fonts:
     - family: Ubuntu Sans
       fonts:

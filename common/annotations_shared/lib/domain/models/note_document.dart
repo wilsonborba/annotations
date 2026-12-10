@@ -80,7 +80,10 @@ sealed class NoteDocument extends DocumentValue {
     final object = _Object(_freeze(json), '');
     // Do not interpret a newer format using today's assumptions. Its complete
     // payload can be read and saved without losing unsupported content.
-    if (schema.version != 1 || schema.family == null) {
+    if (schema.family == null ||
+        !(schema.version == 1 ||
+            (schema.family == DocumentFamily.original &&
+                schema.version == 2))) {
       return OpaqueDocument._(object, schema);
     }
     return switch (schema.family!) {
@@ -100,7 +103,7 @@ sealed class PaperDocument extends NoteDocument {
     page = PageSettings._(_object.object('page'));
     items = _object.models(
       'items',
-      (o) => DocumentItem._decode(o, typed: false),
+      (o) => DocumentItem._decode(o, typed: false, version: schema.version),
     );
   }
   PaperDocument._with(super.object, super.schema, List<DocumentItem> items)
@@ -146,7 +149,13 @@ sealed class PaperDocument extends NoteDocument {
         models.add(known);
       } else {
         final f = frozen[i] = _freeze(item);
-        models.add(DocumentItem._decode(_Object(f, 'items[$i]'), typed: false));
+        models.add(
+          DocumentItem._decode(
+            _Object(f, 'items[$i]'),
+            typed: false,
+            version: schema.version,
+          ),
+        );
       }
     }
     final root = _Object(
