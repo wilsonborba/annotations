@@ -82,10 +82,14 @@ void main() {
         });
       }
       stage('window-ready');
-      tester.view.physicalSize = const Size(1200, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+      // Native frames must use the GTK surface's actual size (its title bar
+      // changes the content height). Fake view metrics are only for unit tests.
+      if (kDebugMode) {
+        tester.view.physicalSize = const Size(1200, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+      }
       final root = (await tester.runAsync(
         () => Directory.systemTemp.createTemp('annotations_native_table_'),
       ))!;
