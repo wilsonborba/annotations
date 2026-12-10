@@ -75,6 +75,7 @@ const strings = <String, List<String>>{
   'visitorSort': ["Sort by entry", "Ordenar por entrada", "เรียงตามเวลาเข้า"],
   'visitorNewest': ["Newest first", "Mais recentes", "ใหม่ที่สุดก่อน"],
   'visitorOldest': ["Oldest first", "Mais antigos", "เก่าที่สุดก่อน"],
+  'reportsViewerTitle': ['Report', 'Relatório', 'รายงาน'],
   'reportsMagnify': ['Enlarge report', 'Ampliar relatório', 'ขยายรายงาน'],
   'reportsContentSmaller': [
     'Reduce report content',

@@ -261,7 +261,11 @@ void main() {
         return (left, top, right, bottom);
       }
 
-      for (final size in [const Size(800, 400), const Size(400, 600)]) {
+      for (final size in [
+        const Size(800, 400),
+        const Size(400, 600),
+        const Size(260, 400),
+      ]) {
         final key = GlobalKey();
         final data = _chartData();
         await tester.pumpWidget(
@@ -288,6 +292,7 @@ void main() {
                         language: 'en',
                         onOpen: () {},
                         onRefresh: () {},
+                        onMagnify: () {},
                       ),
                     ),
                   ),
