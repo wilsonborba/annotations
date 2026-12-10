@@ -10,6 +10,8 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.6.0
+  # Retry-After HTTP-date parsing for the existing bounded telemetry queue.
+  http_parser: 4.1.2
   crypto: ^3.0.6
   # AES-128-CBC for the Fernet app context of the installed login (#38).
   pointycastle: 4.0.0
