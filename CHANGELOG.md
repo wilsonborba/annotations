@@ -1,3 +1,9 @@
+## 2.6.8 — Browser resource actions
+
+- The private browser reader lists original filenames and links with concise Download/Open controls in both Original and Typed views.
+- File identity becomes visible before a slow PDF preview; reading and opening preserve the note and owned source attachments.
+- Source includes the reviewed Retry/Cancel control stacking repair for the following native patch; installed channels remain 2.6.7 until that separate activation.
+
 ## 2.6.7 — installed apps
 
 - Keep selected Link/File actions visible and clickable above neighboring live cards, preserving canvas ink and existing drawing, selection and lock behavior.
