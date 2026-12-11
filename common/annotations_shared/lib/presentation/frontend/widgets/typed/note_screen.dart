@@ -162,6 +162,8 @@ class NoteReader extends StatefulWidget {
   /// Saves the changes of a task from its card dialog; null reads only.
   final UpdateOwnerTask? updateTaskCard;
   final Future<QuizSummary?> Function(String quizId)? loadQuizCard;
+  final Future<void> Function(String itemId)? onOpenCard;
+  final bool shrinkWrap;
   const NoteReader({
     super.key,
     required this.handler,
@@ -172,6 +174,8 @@ class NoteReader extends StatefulWidget {
     this.loadTaskCard,
     this.updateTaskCard,
     this.loadQuizCard,
+    this.onOpenCard,
+    this.shrinkWrap = false,
   });
 
   @override
@@ -212,7 +216,12 @@ class _NoteReaderState extends State<NoteReader> {
           return;
         }
         if (it['restricted'] == true) return;
-        openCard(context, cards, it['id'] as String);
+        final id = it['id'] as String;
+        if (widget.onOpenCard != null) {
+          widget.onOpenCard!(id);
+        } else {
+          openCard(context, cards, id);
+        }
         return;
       }
     }
@@ -235,6 +244,7 @@ class _NoteReaderState extends State<NoteReader> {
         updateTaskCard: widget.updateTaskCard,
         loadQuizCard: widget.loadQuizCard,
         onOpenQuiz: _openQuiz,
+        shrinkWrap: widget.shrinkWrap,
       );
     }
     final c = context.colors;
@@ -701,6 +711,7 @@ class TypedNoteReader extends StatelessWidget {
   final UpdateOwnerTask? updateTaskCard;
   final Future<QuizSummary?> Function(String quizId)? loadQuizCard;
   final ValueChanged<String>? onOpenQuiz;
+  final bool shrinkWrap;
   const TypedNoteReader({
     super.key,
     required this.document,
@@ -716,6 +727,7 @@ class TypedNoteReader extends StatelessWidget {
     this.updateTaskCard,
     this.loadQuizCard,
     this.onOpenQuiz,
+    this.shrinkWrap = false,
   });
 
   @override
@@ -899,7 +911,12 @@ class TypedNoteReader extends StatelessWidget {
     return ColoredBox(
       key: const Key('typed-reader'),
       color: c.page,
-      child: ListView(padding: const EdgeInsets.all(16), children: children),
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        shrinkWrap: shrinkWrap,
+        physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+        children: children,
+      ),
     );
   }
 
