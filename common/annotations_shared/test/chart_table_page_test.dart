@@ -160,9 +160,7 @@ void main() {
       await tester.tap(find.text('Quick chart'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.byKey(const Key('reports-create-new-table')), findsNothing);
-      await tester.tap(find.byKey(const Key('reports-create-full-editor')));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reports-create-new-table')), findsOneWidget);
       await tester.tap(find.byKey(const Key('reports-create-new-table')));
       await tester.pumpAndSettle();
       expect(find.byType(ChartTablePage), findsOneWidget);
