@@ -440,8 +440,12 @@ class AttachmentHandler extends ChangeNotifier {
 
   Map<String, Object?>? _json(String id) {
     final d = paper.document;
-    if (d is! PaperDocument) return null;
-    for (final it in d.itemsJson) {
+    final items = d is PaperDocument
+        ? d.itemsJson
+        : d is TypedDocument
+        ? d.blocks.map((block) => block.toJson())
+        : const <Map<String, Object?>>[];
+    for (final it in items) {
       if (it['id'] == id) return it;
     }
     return null;
