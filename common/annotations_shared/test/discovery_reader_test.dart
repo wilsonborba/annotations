@@ -299,4 +299,42 @@ void main() {
       ]);
     },
   );
+
+  test(
+    'ReaderNoteView preserves schemaVersion per representation for v2 tables and restricted embeds',
+    () {
+      final view = ReaderNoteView.fromJson({
+        'note_id': 'n-v2',
+        'title': 'Table and Report',
+        'views': ['original'],
+        'default_view': 'original',
+        'representations': [
+          {
+            'representation': 'original',
+            'schema_version': 2,
+            'document': {
+              'page': {
+                'width': 1000,
+                'background': {'kind': 'blank'},
+              },
+              'items': [
+                {
+                  'id': '72a53cf121753109a0901381044e08f6',
+                  'kind': 'reports_embed',
+                  'restricted': true,
+                  'x': 0,
+                  'y': 640,
+                  'width': 360,
+                  'height': 224,
+                },
+              ],
+            },
+          },
+        ],
+      });
+      expect(view.activeSchemaVersion, 2);
+      expect(view.embeds, hasLength(1));
+      expect(view.embeds.first.restricted, isTrue);
+    },
+  );
 }

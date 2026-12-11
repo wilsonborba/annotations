@@ -616,7 +616,7 @@ class _ReaderPageState extends State<ReaderPage> {
     if (doc != null) {
       final schema = DocumentSchema(
         note.activeView == NoteViewMode.typed ? 'note-typed' : 'note-original',
-        1,
+        note.activeSchemaVersion,
       );
       _paper = PaperHandler(
         noteId: note.noteId,
