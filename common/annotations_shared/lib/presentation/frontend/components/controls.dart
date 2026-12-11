@@ -76,6 +76,7 @@ class _FocusableState extends State<_Focusable> {
 /// A button with a text label and an optional leading icon.
 class AppButton extends StatelessWidget {
   final String label;
+  final String? accessibilityLabel;
   final VoidCallback? onPressed;
   final AppButtonKind kind;
   final AppIconData? icon;
@@ -90,6 +91,7 @@ class AppButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.accessibilityLabel,
     this.kind = AppButtonKind.secondary,
     this.icon,
     this.trailingIcon,
@@ -100,6 +102,7 @@ class AppButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.accessibilityLabel,
     this.icon,
     this.trailingIcon,
     this.iconOnly = false,
@@ -109,6 +112,7 @@ class AppButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.accessibilityLabel,
     this.icon,
     this.trailingIcon,
     this.iconOnly = false,
@@ -118,6 +122,7 @@ class AppButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.accessibilityLabel,
     this.icon,
     this.trailingIcon,
     this.iconOnly = false,
@@ -127,10 +132,14 @@ class AppButton extends StatelessWidget {
   Widget build(BuildContext context) {
     if (iconOnly) {
       assert(icon != null, 'An icon-only action needs an icon.');
-      return AppIconButton(icon: icon!, label: label, onPressed: onPressed);
+      return AppIconButton(
+        icon: icon!,
+        label: accessibilityLabel ?? label,
+        onPressed: onPressed,
+      );
     }
     final theme = Theme.of(context);
-    return _Focusable(
+    final button = _Focusable(
       child: TextButton(
         style: appButtonStyle(context.colors, theme.textTheme, kind),
         onPressed: onPressed,
@@ -141,7 +150,7 @@ class AppButton extends StatelessWidget {
               AppIcon(icon!, size: 18),
               const SizedBox(width: 8),
             ],
-            Flexible(child: Text(label)),
+            Flexible(child: Text(label, semanticsLabel: accessibilityLabel)),
             if (trailingIcon != null) ...[
               const SizedBox(width: 8),
               AppIcon(trailingIcon!, size: 18),
@@ -150,6 +159,9 @@ class AppButton extends StatelessWidget {
         ),
       ),
     );
+    return accessibilityLabel == null
+        ? button
+        : AppTooltip(message: accessibilityLabel!, child: button);
   }
 }
 

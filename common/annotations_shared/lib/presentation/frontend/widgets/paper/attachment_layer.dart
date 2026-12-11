@@ -4,6 +4,9 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import '../../../../domain/models/note_document.dart';
+import '../../components/standalone_table_editor.dart';
 
 import '../../../../domain/services/card_content.dart'
     show normalizeWebLinkInput;
@@ -54,7 +57,7 @@ class AddMenu extends StatelessWidget {
       if (onAddReport != null)
         AppMenuEntry(
           key: const Key('add-reports-embed'),
-          label: context.tr('reportsAdd'),
+          label: context.tr('reportsAddReport'),
           icon: AppIcons.paper,
           onSelected: onAddReport!,
         ),
@@ -65,11 +68,21 @@ class AddMenu extends StatelessWidget {
           icon: AppIcons.checkmarkCircle,
           onSelected: onAddTaskCard!,
         ),
+      if (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.linux &&
+          attachments.paper.hasHistory &&
+          attachments.paper.document is OriginalDocument)
+        AppMenuEntry(
+          key: const Key('create-standalone-table'),
+          label: context.tr('tableInsert'),
+          icon: AppIcons.table,
+          onSelected: () => editStandaloneTable(context, attachments.paper),
+        ),
       if (onCreateReport != null)
         AppMenuEntry(
           key: const Key('create-reports-chart'),
           label: context.tr('reportsCreateFromTable'),
-          icon: AppIcons.path,
+          icon: AppIcons.table,
           onSelected: onCreateReport!,
         ),
     ],

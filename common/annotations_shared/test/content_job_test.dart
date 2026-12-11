@@ -12,6 +12,265 @@ import 'package:http/testing.dart';
 import 'support/annotations_api_contract.dart';
 
 void main() {
+  test('progress diagnostics omit private exception and source text', () {
+    final messages = <String>[];
+    final api =
+        ApiAdapter(client: MockClient((_) async => http.Response('{}', 200)))
+          ..onError = (error, stack, operation) {
+            messages.add(operation);
+          };
+    final service = ContentJobService(
+      api: api,
+      persistence: InMemoryContentJobPersistence(),
+    );
+    service.reportProgressFailure(
+      const FormatException('secret note payload'),
+      StackTrace.current,
+    );
+    service.reportProgressFailure(
+      ApiError(502, 'private provider response'),
+      StackTrace.current,
+    );
+    expect(messages.length, 2);
+    expect(messages.first, contains('failure=protocol'));
+    expect(messages.last, contains('status=502'));
+    expect(messages.join(), isNot(contains('secret note')));
+    expect(messages.join(), isNot(contains('private provider')));
+    api.onError = (_, _, _) => throw StateError('diagnostic failed');
+    expect(
+      () => service.reportProgressFailure(
+        StateError('private'),
+        StackTrace.current,
+      ),
+      returnsNormally,
+    );
+  });
+
+  test(
+    'interrupted accepted SSE reads the same terminal job without another model start',
+    () async {
+      final persistence = InMemoryContentJobPersistence();
+      await persistence.saveRef(
+        'owner-a',
+        const ContentJobRef(
+          noteId: 'n1',
+          clientJobId: 'stable',
+          jobId: 'job-1',
+          status: 'running',
+          uploadedFileIds: [],
+          lastEventSeq: 1,
+        ),
+      );
+      final client = _GatedContentJobClient();
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: _provider(() => true),
+      );
+      final pending = service.resumeJob('n1');
+      await client.eventRequestStarted.future;
+      client.events.addError(
+        http.ClientException('Synthetic connection interrupted'),
+      );
+      expect((await pending)!.extractedText, 'Summary');
+      expect(client.draftReads, 1);
+      expect(client.writes, 0);
+      client.close();
+    },
+  );
+
+  test(
+    'account switch during failed SSE never fetches old-owner result',
+    () async {
+      var current = true;
+      final persistence = InMemoryContentJobPersistence();
+      await persistence.saveRef(
+        'owner-a',
+        const ContentJobRef(
+          noteId: 'n1',
+          clientJobId: 'stable',
+          jobId: 'job-1',
+          status: 'running',
+          uploadedFileIds: [],
+        ),
+      );
+      final client = _GatedContentJobClient();
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: _provider(() => current),
+      );
+      final pending = service.resumeJob('n1');
+      await client.eventRequestStarted.future;
+      current = false;
+      client.events.addError(
+        http.ClientException('Synthetic connection interrupted'),
+      );
+      await expectLater(
+        pending,
+        throwsA(isA<TranscriptionSessionChangedException>()),
+      );
+      expect(client.draftReads, 0);
+      expect(await persistence.loadDraft('owner-a', 'n1'), isNull);
+      client.close();
+    },
+  );
+
+  test(
+    'temporary input intent survives restart while legacy defaults stay unchanged',
+    () {
+      const ref = ContentJobRef(
+        noteId: 'n',
+        clientJobId: 'request',
+        status: 'reserving',
+        uploadedFileIds: [],
+        temporaryInputs: true,
+        inputCleanupPending: true,
+      );
+      final restored = ContentJobRef.fromJson(
+        Map<String, dynamic>.from(ref.toJson()),
+      );
+      expect(restored.temporaryInputs, isTrue);
+      expect(restored.inputCleanupPending, isTrue);
+      final legacy = ContentJobRef.fromJson({
+        'note_id': 'n',
+        'client_job_id': 'old',
+        'status': 'reserving',
+        'uploaded_file_ids': [],
+      });
+      expect(legacy.temporaryInputs, isFalse);
+      expect(legacy.inputCleanupConfirmed, isFalse);
+    },
+  );
+
+  test(
+    'pending snapshot freezes bytes while a new question refreshes live content',
+    () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'private_question_snapshot_',
+      );
+      final persistence = FileContentJobPersistence(
+        File('${dir.path}/jobs.json'),
+      );
+      final service = ContentJobService(
+        api: ApiAdapter(
+          client: MockClient((_) async => http.Response('{}', 500)),
+          base: 'https://api.test',
+        ),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: _provider(() => true),
+      );
+      var builds = 0;
+      Future<List<int>> build() async => [37, 80, 68, 70, ++builds];
+      final first = await service.prepareNoteSnapshot(
+        noteId: 'local',
+        revision: 7,
+        buildPdf: build,
+      );
+      await persistence.saveRef(
+        'owner-a',
+        const ContentJobRef(
+          noteId: 'local',
+          clientJobId: 'pending',
+          status: 'reserving',
+          uploadedFileIds: [],
+          requestTextHash: 'frozen',
+        ),
+      );
+      final retry = await service.prepareNoteSnapshot(
+        noteId: 'local',
+        revision: 7,
+        buildPdf: build,
+      );
+      expect(await retry.loadBytes(), await first.loadBytes());
+      expect(builds, 1);
+      await persistence.saveRef(
+        'owner-a',
+        const ContentJobRef(
+          noteId: 'local',
+          clientJobId: 'pending',
+          status: 'completed',
+          uploadedFileIds: [],
+        ),
+      );
+      final fresh = await service.prepareNoteSnapshot(
+        noteId: 'local',
+        revision: 7,
+        buildPdf: build,
+      );
+      expect(await fresh.loadBytes(), isNot(await first.loadBytes()));
+      expect(builds, 2);
+      if (Platform.isLinux)
+        expect((await persistence.file.stat()).mode & 0x1ff, 0x180);
+      await dir.delete(recursive: true);
+    },
+  );
+
+  test(
+    'temporary note question retry freezes text identity without syncing the note',
+    () async {
+      final persistence = InMemoryContentJobPersistence();
+      final bodies = <Map<String, dynamic>>[];
+      final client = MockClient((request) async {
+        expect(request.url.path, '/me/content_jobs');
+        expect(request.method, 'POST');
+        bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+        if (bodies.length == 1) return http.Response('lost reply', 503);
+        return http.Response(
+          jsonEncode({
+            'job_id': 'same-job',
+            'status': 'queued',
+            'last_event_seq': 1,
+          }),
+          201,
+        );
+      });
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: _provider(() => true),
+      );
+      const text =
+          'OWNER_QUESTION: "What is the total?"\nSOURCE_IDENTITY_DATA: {"local_revision":3}';
+      await expectLater(
+        service.startExplicitJob(
+          noteId: 'local-only',
+          kind: ContentJobKind.extraction,
+          selectedFiles: [],
+          requestText: text,
+        ),
+        throwsA(isA<ApiError>()),
+      );
+      final first = (await persistence.loadRef('owner-a', 'local-only'))!;
+      expect(first.requestText, text);
+      await expectLater(
+        service.startExplicitJob(
+          noteId: 'local-only',
+          kind: ContentJobKind.extraction,
+          selectedFiles: [],
+          requestText: 'Different question',
+        ),
+        throwsStateError,
+      );
+      final result = await service.startExplicitJob(
+        noteId: 'local-only',
+        kind: ContentJobKind.extraction,
+        selectedFiles: [],
+        requestText: text,
+      );
+      expect(result.jobId, 'same-job');
+      expect(bodies.length, 2);
+      expect(bodies[0], bodies[1]);
+      expect(bodies.first['text'], text);
+      expect(bodies.every((b) => !b.containsKey('source_note_id')), isTrue);
+      client.close();
+    },
+  );
+
   test(
     'all terminal statuses expose their saved draft and error projection',
     () async {
@@ -1389,8 +1648,10 @@ final class _GatedContentJobClient extends http.BaseClient {
   http.BaseRequest? eventRequest;
   int draftReads = 0;
 
+  int writes = 0;
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (request.method != 'GET') writes++;
     if (request.url.path.endsWith('/events')) {
       eventRequest = request;
       eventRequestStarted.complete();

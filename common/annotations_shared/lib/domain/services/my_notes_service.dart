@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../../core/settings.dart';
 import '../models/local_note.dart';
+import '../models/note_provenance.dart';
 import 'read_only_store.dart';
 
 /// One of the signed-in user's notes in the read-only browser list.
@@ -14,6 +15,9 @@ class MyNoteSummary {
     required this.title,
     required this.updatedAt,
     required this.published,
+    this.createdAt,
+    this.revision,
+    this.provenance,
   });
 
   factory MyNoteSummary.fromJson(Map<String, dynamic> json) => MyNoteSummary(
@@ -23,6 +27,13 @@ class MyNoteSummary {
       ((json['updated_at'] as num?) ?? 0).toInt() * 1000,
     ),
     published: json['published'] != null && json['published'] != false,
+    createdAt: json['created_at'] is num && (json['created_at'] as num) > 0
+        ? DateTime.fromMillisecondsSinceEpoch(
+            (json['created_at'] as num).toInt() * 1000,
+          )
+        : null,
+    revision: (json['revision'] as num?)?.toInt(),
+    provenance: NoteProvenance.fromJson(json['provenance']),
   );
 
   final String id;
@@ -31,6 +42,11 @@ class MyNoteSummary {
   final String title;
   final DateTime updatedAt;
   final bool published;
+
+  /// First server receipt, distinct from device-recorded creation.
+  final DateTime? createdAt;
+  final int? revision;
+  final NoteProvenance? provenance;
 }
 
 /// One representation of an own note: `original` or `typed`, with its
