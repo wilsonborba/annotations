@@ -1,4 +1,5 @@
 import 'transcription_draft_service.dart';
+import 'original_item_to_typed.dart';
 
 /// Maps recognized `note-typed` block output onto ordered review passages
 /// while preserving structured items and keeping item provenance traceable.
@@ -96,7 +97,7 @@ TranscriptionPassage _preservedOrTextPassage(Map<String, dynamic> item) {
         kind: TranscriptionPassageKind.table,
         text: '',
         feedbackAccepted: true,
-        preservedData: Map<String, Object?>.from(item),
+        preservedData: {...item, 'typed_blocks': originalItemToTyped(item)},
       );
     case 'image':
       return TranscriptionPassage(
@@ -108,7 +109,7 @@ TranscriptionPassage _preservedOrTextPassage(Map<String, dynamic> item) {
         kind: TranscriptionPassageKind.image,
         text: '',
         feedbackAccepted: true,
-        preservedData: Map<String, Object?>.from(item),
+        preservedData: {...item, 'typed_blocks': originalItemToTyped(item)},
       );
     default:
       return TranscriptionPassage(
@@ -120,7 +121,7 @@ TranscriptionPassage _preservedOrTextPassage(Map<String, dynamic> item) {
         kind: TranscriptionPassageKind.card,
         text: '',
         feedbackAccepted: true,
-        preservedData: Map<String, Object?>.from(item),
+        preservedData: {...item, 'typed_blocks': originalItemToTyped(item)},
       );
   }
 }

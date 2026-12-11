@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 
 import '../../../../core/platform_profile.dart';
 import '../../../../domain/services/object_selection.dart' show SelectionTool;
+import '../../../../domain/services/draw_tools.dart' show DrawTool;
 import '../../components/task_dialog.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
@@ -68,6 +70,7 @@ class PaperScreen extends StatefulWidget {
   /// Focus started or ended (B8): the host hides its own navigation while
   /// Focus is on.
   final ValueChanged<bool>? onFocusChanged;
+  final ValueChanged<bool>? onLockChanged;
 
   /// Files and links (annotations#34); made when null.
   final AttachmentHandler? attachments;
@@ -137,6 +140,7 @@ class PaperScreen extends StatefulWidget {
     this.points,
     this.selection,
     this.onFocusChanged,
+    this.onLockChanged,
     this.attachments,
     this.linkPreview,
     this.reportsSource,
@@ -174,20 +178,41 @@ class _PaperScreenState extends State<PaperScreen> {
   EdgeInsets _measuredToolbarInsets = EdgeInsets.zero;
   bool? _statusOptionsExpanded;
 
-  /// Focus (B8): the tools, Type and Draw, the lock and Exit Focus stay;
-  /// the status panel goes. Content, selection, mode, view and history stay,
-  /// and Focus does not lock the view. It ends with the editor.
+  /// Focus leaves only the canvas, Exit Focus and the movable page lock.
+  /// It keeps the current tool and does not activate lock automatically.
   bool _focus = false;
+  Offset? _lockFraction;
+  bool _lastLocked = false;
+  bool _lastControlsLocked = false;
 
   @override
   void initState() {
     super.initState();
     widget.handler.editingEnabled = !widget.readOnly;
+    _lastLocked = widget.handler.locked;
+    _lastControlsLocked = widget.handler.controlsLocked;
+    widget.handler.addListener(_lockChanged);
+  }
+
+  void _lockChanged() {
+    final locked = widget.handler.locked;
+    final controls = widget.handler.controlsLocked;
+    if (locked == _lastLocked && controls == _lastControlsLocked) return;
+    _lastLocked = locked;
+    _lastControlsLocked = controls;
+    if (mounted) setState(() {});
+    widget.onLockChanged?.call(locked);
   }
 
   @override
   void didUpdateWidget(PaperScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.handler != widget.handler) {
+      oldWidget.handler.removeListener(_lockChanged);
+      widget.handler.addListener(_lockChanged);
+      _lastLocked = widget.handler.locked;
+      _lastControlsLocked = widget.handler.controlsLocked;
+    }
     widget.handler.editingEnabled = !widget.readOnly;
     draw.allowDrawing = widget.allowHandwriting;
     if (!oldWidget.readOnly && widget.readOnly) {
@@ -196,8 +221,18 @@ class _PaperScreenState extends State<PaperScreen> {
     }
   }
 
+  EdgeInsets _normalInsetsBeforeFocus = EdgeInsets.zero;
+
   void _setFocus(bool on) {
-    if (on == _focus) return;
+    if (on == _focus || widget.handler.locked) return;
+    // Hiding chrome changes the viewport, but must not translate the note as
+    // if the user had moved the toolbar. layoutView preserves its center.
+    final view = widget.handler.view.value;
+    if (on) _normalInsetsBeforeFocus = widget.handler.toolbarInsets;
+    widget.handler.toolbarInsets = on
+        ? EdgeInsets.zero
+        : _normalInsetsBeforeFocus;
+    if (view != null) widget.handler.view.value = view;
     setState(() => _focus = on);
     widget.onFocusChanged?.call(on);
   }
@@ -347,7 +382,7 @@ class _PaperScreenState extends State<PaperScreen> {
         key: const Key('toolbar-place'),
         alignment: align,
         child: IgnorePointer(
-          ignoring: widget.readOnly,
+          ignoring: widget.readOnly || widget.handler.controlsLocked,
           child: NotificationListener<SizeChangedLayoutNotification>(
             onNotification: (_) {
               _scheduleToolbarMeasurement();
@@ -375,6 +410,7 @@ class _PaperScreenState extends State<PaperScreen> {
     super.didChangeDependencies();
     final preferences = AppScope.of(context).preferences;
     widget.handler.fingerNavigation = preferences.fingerNavigation;
+    widget.handler.lockEditingControls = preferences.lockEditingControls;
     if (widget.text == null && _own == null) {
       _own = TextHandler(paper: widget.handler, preferences: preferences);
     }
@@ -409,6 +445,7 @@ class _PaperScreenState extends State<PaperScreen> {
 
   @override
   void dispose() {
+    widget.handler.removeListener(_lockChanged);
     _ownSelection?.dispose();
     _ownAttachments?.dispose();
     _ownPoints?.dispose();
@@ -421,16 +458,133 @@ class _PaperScreenState extends State<PaperScreen> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final shortestSide = MediaQuery.sizeOf(context).shortestSide;
-      if (widget.compactMobileOptions &&
+      final compact =
+          widget.compactMobileOptions &&
           (constraints.maxWidth < narrowToolbarExtent ||
-              shortestSide < narrowToolbarExtent)) {
-        return _buildCompactMobileScreen(context);
-      }
-      final compactFullWriter = _isCompactFullWriter(
-        context,
-        constraints.maxWidth,
+              shortestSide < narrowToolbarExtent);
+      if (_focus) widget.handler.toolbarInsets = EdgeInsets.zero;
+      final surface = _focus
+          ? _paperSurface(context)
+          : compact
+          ? _buildCompactMobileScreen(context)
+          : _buildPaperScreen(
+              context,
+              _isCompactFullWriter(context, constraints.maxWidth),
+            );
+      final size = constraints.biggest;
+      final insets = compact ? EdgeInsets.zero : _measuredToolbarInsets;
+      final maxX = (size.width - _lockSide).clamp(0.0, double.infinity);
+      final maxY = (size.height - _lockSide).clamp(0.0, double.infinity);
+      final saved =
+          _lockFraction ?? AppScope.of(context).preferences.pageLockPosition;
+      final at = saved == null
+          ? Offset(
+              _margin + insets.left,
+              size.height - _margin - _lockSide - insets.bottom,
+            )
+          : Offset(saved.dx * maxX, saved.dy * maxY);
+      final x = at.dx.clamp(0.0, maxX), y = at.dy.clamp(0.0, maxY);
+      final canMove = !widget.handler.locked && !_focus;
+      final lock = SizedBox(
+        width: _lockSide,
+        height: _lockSide,
+        child: ViewLockButton(handler: widget.handler),
       );
-      return _buildPaperScreen(context, compactFullWriter);
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          surface,
+          if (_focus)
+            Positioned(
+              left: _margin,
+              bottom: _margin,
+              child: Material(
+                color: context.colors.surface,
+                borderRadius: BorderRadius.circular(appPanelRadius),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppIconButton(
+                      key: const Key('toolbar-exit-focus'),
+                      icon: AppIcons.collapse,
+                      label: context.tr('exitFocus'),
+                      onPressed: widget.handler.locked
+                          ? null
+                          : () => _setFocus(false),
+                    ),
+                    const SizedBox(width: 4),
+                    lock,
+                  ],
+                ),
+              ),
+            )
+          else
+            Positioned(
+              key: const Key('floating-view-lock'),
+              left: x,
+              top: y,
+              child: GestureDetector(
+                supportedDevices: const {
+                  PointerDeviceKind.mouse,
+                  PointerDeviceKind.touch,
+                  PointerDeviceKind.trackpad,
+                },
+                onPanStart: canMove
+                    ? (_) {
+                        if (widget.handler.activeInk.value != null) return;
+                        _lockFraction = Offset(
+                          maxX == 0 ? 0 : x / maxX,
+                          maxY == 0 ? 0 : y / maxY,
+                        );
+                      }
+                    : null,
+                onPanUpdate: canMove
+                    ? (event) {
+                        if (widget.handler.locked ||
+                            _focus ||
+                            widget.handler.activeInk.value != null) {
+                          return;
+                        }
+                        setState(() {
+                          final old =
+                              _lockFraction ??
+                              Offset(
+                                maxX == 0 ? 0 : x / maxX,
+                                maxY == 0 ? 0 : y / maxY,
+                              );
+                          final nextX = (old.dx * maxX + event.delta.dx).clamp(
+                            0.0,
+                            maxX,
+                          );
+                          final nextY = (old.dy * maxY + event.delta.dy).clamp(
+                            0.0,
+                            maxY,
+                          );
+                          _lockFraction = Offset(
+                            maxX == 0 ? 0 : nextX / maxX,
+                            maxY == 0 ? 0 : nextY / maxY,
+                          );
+                        });
+                      }
+                    : null,
+                onPanEnd: canMove
+                    ? (_) {
+                        final value = _lockFraction;
+                        if (value != null) {
+                          AppScope.of(
+                            context,
+                          ).preferences.savePageLockPosition(value);
+                        }
+                      }
+                    : null,
+                child: Semantics(
+                  hint: canMove ? context.tr('moveLockHint') : null,
+                  child: lock,
+                ),
+              ),
+            ),
+        ],
+      );
     },
   );
 
@@ -483,103 +637,105 @@ class _PaperScreenState extends State<PaperScreen> {
           ),
           child: ListenableBuilder(
             listenable: Listenable.merge([draw, widget.handler]),
-            builder: (context, _) => Row(
-              children: [
-                if (!widget.typedOnly && widget.allowHandwriting)
-                  AppIconButton(
-                    key: const Key('mobile-mode-toggle'),
-                    icon: draw.isDrawMode ? AppIcons.type : AppIcons.roundPen,
-                    label: context.tr(
-                      draw.isDrawMode ? 'modeType' : 'modeDraw',
-                    ),
-                    selected: draw.isDrawMode,
-                    onPressed: widget.readOnly
-                        ? null
-                        : () => draw.setMode(
-                            draw.isDrawMode
-                                ? SelectionTool.type
-                                : SelectionTool.draw,
-                          ),
-                  ),
-                if (!widget.typedOnly &&
-                    widget.allowHandwriting &&
-                    draw.isDrawMode)
-                  DrawToolButton(draw: draw, tool: draw.tools.active),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        key: const Key('paper-status'),
-                        child:
-                            widget.status ??
-                            SaveStateIndicator(
-                              state: widget.handler.saveState,
-                              onRetry: widget.handler.retrySave,
+            builder: (context, _) => IgnorePointer(
+              ignoring: widget.handler.controlsLocked,
+              child: Row(
+                children: [
+                  if (!widget.typedOnly && widget.allowHandwriting)
+                    AppIconButton(
+                      key: const Key('mobile-mode-toggle'),
+                      icon: draw.isDrawMode ? AppIcons.type : AppIcons.roundPen,
+                      label: context.tr(
+                        draw.isDrawMode ? 'modeType' : 'modeDraw',
+                      ),
+                      selected: draw.isDrawMode,
+                      onPressed: widget.readOnly
+                          ? null
+                          : () => draw.setMode(
+                              draw.isDrawMode
+                                  ? SelectionTool.type
+                                  : SelectionTool.draw,
                             ),
+                    ),
+                  if (!widget.typedOnly &&
+                      widget.allowHandwriting &&
+                      draw.isDrawMode)
+                    DrawToolButton(draw: draw, tool: draw.tools.active),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          key: const Key('paper-status'),
+                          child:
+                              widget.status ??
+                              SaveStateIndicator(
+                                state: widget.handler.saveState,
+                                onRetry: widget.handler.retrySave,
+                              ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                if (_focus)
+                  if (_focus)
+                    AppIconButton(
+                      key: const Key('toolbar-exit-focus'),
+                      icon: AppIcons.collapse,
+                      label: context.tr('exitFocus'),
+                      onPressed: () => _setFocus(false),
+                    ),
+                  if (!widget.typedOnly &&
+                      !widget.readOnly &&
+                      (widget.onAddReport != null ||
+                          widget.onAddTaskCard != null ||
+                          widget.onCreateReport != null))
+                    AddMenu(
+                      attachments: attachments,
+                      onAddReport: widget.onAddReport == null
+                          ? null
+                          : () => widget.onAddReport!(
+                              context,
+                              widget.handler,
+                              attachments,
+                            ),
+                      onAddTaskCard: widget.onAddTaskCard == null
+                          ? null
+                          : () => widget.onAddTaskCard!(
+                              context,
+                              widget.handler,
+                              attachments,
+                            ),
+                      onCreateReport: widget.onCreateReport == null
+                          ? null
+                          : () => widget.onCreateReport!(
+                              context,
+                              widget.handler,
+                              attachments,
+                            ),
+                    ),
+                  if (!widget.typedOnly)
+                    AppIconButton(
+                      key: const Key('mobile-attach-file'),
+                      icon: AppIcons.upload,
+                      label: context.tr('addFile'),
+                      onPressed: widget.readOnly
+                          ? null
+                          : () => attachments.pick(),
+                    ),
+                  const SizedBox(width: 4),
+                  // The same icon as the toolbar position menu on larger
+                  // screens (annotations#70).
                   AppIconButton(
-                    key: const Key('toolbar-exit-focus'),
-                    icon: AppIcons.collapse,
-                    label: context.tr('exitFocus'),
-                    onPressed: () => _setFocus(false),
+                    key: const Key('mobile-options-screen'),
+                    icon: AppIcons.position,
+                    label: context.tr('toolbarAndPageOptions'),
+                    onPressed: () => _openMobileOptions(context),
                   ),
-                if (!widget.typedOnly &&
-                    !widget.readOnly &&
-                    (widget.onAddReport != null ||
-                        widget.onAddTaskCard != null ||
-                        widget.onCreateReport != null))
-                  AddMenu(
-                    attachments: attachments,
-                    onAddReport: widget.onAddReport == null
-                        ? null
-                        : () => widget.onAddReport!(
-                            context,
-                            widget.handler,
-                            attachments,
-                          ),
-                    onAddTaskCard: widget.onAddTaskCard == null
-                        ? null
-                        : () => widget.onAddTaskCard!(
-                            context,
-                            widget.handler,
-                            attachments,
-                          ),
-                    onCreateReport: widget.onCreateReport == null
-                        ? null
-                        : () => widget.onCreateReport!(
-                            context,
-                            widget.handler,
-                            attachments,
-                          ),
-                  ),
-                if (!widget.typedOnly)
-                  AppIconButton(
-                    key: const Key('mobile-attach-file'),
-                    icon: AppIcons.upload,
-                    label: context.tr('addFile'),
-                    onPressed: widget.readOnly
-                        ? null
-                        : () => attachments.pick(),
-                  ),
-                ViewLockButton(handler: widget.handler),
-                const SizedBox(width: 4),
-                // The same icon as the toolbar position menu on larger
-                // screens (annotations#70).
-                AppIconButton(
-                  key: const Key('mobile-options-screen'),
-                  icon: AppIcons.position,
-                  label: context.tr('toolbarAndPageOptions'),
-                  onPressed: () => _openMobileOptions(context),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -647,26 +803,46 @@ class _PaperScreenState extends State<PaperScreen> {
                 EraserLayer(draw: draw, view: view),
                 PointEditLayer(points: points, view: view),
               ],
-              SelectionLayer(selection: selection, view: view),
-              AttachmentJobsLayer(attachments: attachments, view: view),
             ],
             if (widget.reportsSource != null ||
                 widget.loadTaskCard != null ||
                 widget.loadQuizCard != null ||
                 widget.publicProjection)
-              NoteEmbeddedCardsLayer(
-                document: widget.handler.document,
-                view: view,
-                reportsSource: widget.reportsSource,
-                trustedAccountId: widget.trustedReportsAccountId,
-                publicProjection: widget.publicProjection,
-                language: widget.reportsLanguage,
-                loadTask: widget.loadTaskCard,
-                updateTask: widget.updateTaskCard,
-                loadQuiz: widget.loadQuizCard,
-                onTaskCardMeasurementChanged:
-                    widget.handler.reportTaskCardMeasurement,
+              ListenableBuilder(
+                listenable: Listenable.merge([draw, points, widget.handler]),
+                builder: (context, child) => IgnorePointer(
+                  // Draw Select routes page gestures to object selection;
+                  // explicit controls still own their presses. Ink, erasing
+                  // and point editing continue through the card surface.
+                  ignoring:
+                      widget.handler.locked ||
+                      points.active ||
+                      (widget.handler.tool == SelectionTool.draw &&
+                          draw.tools.active != DrawTool.select),
+                  child: child,
+                ),
+                child: NoteEmbeddedCardsLayer(
+                  document: widget.handler.document,
+                  view: view,
+                  reportsSource: widget.reportsSource,
+                  trustedAccountId: widget.trustedReportsAccountId,
+                  publicProjection: widget.publicProjection,
+                  language: widget.reportsLanguage,
+                  loadTask: widget.loadTaskCard,
+                  updateTask: widget.updateTaskCard,
+                  loadQuiz: widget.loadQuizCard,
+                  onTaskCardMeasurementChanged:
+                      widget.handler.reportTaskCardMeasurement,
+                ),
               ),
+            // Floating selection actions must paint and receive presses above
+            // opaque live cards. Outside those controls the layer ignores input.
+            if (!widget.typedOnly)
+              SelectionLayer(selection: selection, view: view),
+            // Failed-copy Retry/Cancel remain reachable above selected-card
+            // actions and live card surfaces while an import is pending.
+            if (!widget.typedOnly)
+              AttachmentJobsLayer(attachments: attachments, view: view),
             if (widget.foreground != null) widget.foreground!(context, view),
           ],
         ),
@@ -719,24 +895,25 @@ class _PaperScreenState extends State<PaperScreen> {
             bottom: bottomClearance,
             child: Align(
               alignment: Alignment.bottomRight,
-              child: PaperStatusPanel(
-                handler: widget.handler,
-                onFocus: () => _setFocus(true),
-                status: widget.status,
-                background: !widget.typedOnly && !widget.readOnly,
-                compact: compactFullWriter,
-                expanded: _statusOptionsExpanded ?? !compactFullWriter,
-                onExpandedChanged: (expanded) => setState(() {
-                  _statusOptionsExpanded = expanded;
-                }),
+              child: IgnorePointer(
+                ignoring: widget.handler.controlsLocked,
+                child: Opacity(
+                  opacity: widget.handler.controlsLocked ? 0.45 : 1,
+                  child: PaperStatusPanel(
+                    handler: widget.handler,
+                    onFocus: () => _setFocus(true),
+                    status: widget.status,
+                    background: !widget.typedOnly && !widget.readOnly,
+                    compact: compactFullWriter,
+                    expanded: _statusOptionsExpanded ?? !compactFullWriter,
+                    onExpandedChanged: (expanded) => setState(() {
+                      _statusOptionsExpanded = expanded;
+                    }),
+                  ),
+                ),
               ),
             ),
           ),
-        Positioned(
-          left: leftClearance,
-          bottom: bottomClearance,
-          child: ViewLockButton(handler: widget.handler),
-        ),
         Positioned(
           left: 0,
           right: 0,
@@ -800,7 +977,7 @@ class PaperStatusPanel extends StatelessWidget {
           AppButton(
             key: const Key('focus-start'),
             label: context.tr('focus'),
-            onPressed: onFocus,
+            onPressed: handler.locked ? null : onFocus,
           ),
         ]);
       }
@@ -844,7 +1021,7 @@ class PaperStatusPanel extends StatelessWidget {
           AppButton(
             key: const Key('focus-start'),
             label: context.tr('focus'),
-            onPressed: onFocus,
+            onPressed: handler.locked ? null : onFocus,
           ),
         );
       }
@@ -925,8 +1102,18 @@ class FingerSettingsButton extends StatelessWidget {
       builder: (context, _) => AppMenuButton(
         key: const Key('finger-settings'),
         icon: AppIcons.hand,
-        label: context.tr('fingerSettings'),
+        label: context.tr('inputAndLockSettings'),
         entries: [
+          AppMenuEntry(
+            key: const Key('lock-editing-controls'),
+            label: context.tr('lockEditingControls'),
+            checked: preferences.lockEditingControls,
+            onSelected: () {
+              final value = !preferences.lockEditingControls;
+              handler.lockEditingControls = value;
+              preferences.setLockEditingControls(value);
+            },
+          ),
           AppMenuEntry(
             key: const Key('finger-navigation'),
             label: context.tr('fingerNavigation'),

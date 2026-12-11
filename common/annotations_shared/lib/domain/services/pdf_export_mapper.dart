@@ -30,6 +30,27 @@ String _reportImageKey(Map<String, dynamic> item) => jsonEncode([
   item['dataset_id'] ?? '',
   item['mode'] ?? '',
   item['snapshot_id'] ?? '',
+  item['width'] ?? 'typed',
+  item['height'] ?? 'typed',
+  if (item.containsKey('period_field')) ...[
+    item['period_field'],
+    item['period_from'],
+    item['period_to'],
+  ],
+]);
+
+String _legacyReportImageKey(Map<String, dynamic> item) => jsonEncode([
+  item['report_id'] ?? '',
+  item['project_slug'] ?? '',
+  item['report_slug'] ?? '',
+  item['dataset_id'] ?? '',
+  item['mode'] ?? '',
+  item['snapshot_id'] ?? '',
+  if (item.containsKey('period_field')) ...[
+    item['period_field'],
+    item['period_from'],
+    item['period_to'],
+  ],
 ]);
 
 String _quizReferenceId(Map<String, dynamic> item) {
@@ -45,6 +66,7 @@ final class PdfExportOptions {
   final PdfAudience audience;
   final bool continueWithPlaceholders;
   final String? publicBaseUrl;
+  final Map<String, String> attachmentNames;
 
   const PdfExportOptions({
     this.mode = PdfExportMode.original,
@@ -53,6 +75,7 @@ final class PdfExportOptions {
     this.audience = PdfAudience.personal,
     this.continueWithPlaceholders = false,
     this.publicBaseUrl,
+    this.attachmentNames = const {},
   });
 
   PdfPageFormat get pageFormat {
@@ -146,6 +169,10 @@ final class ThaiShapingEvidence {
 /// Never starts transcription, never mutates the note, and never renders from screenshots.
 class PdfExportMapper {
   static const double marginPt = 36.0;
+  static const double typedLeftPt = 85.04;
+  static const double typedTopPt = 85.04;
+  static const double typedRightPt = 56.69;
+  static const double typedBottomPt = 56.69;
 
   /// The editor's text size in page units (`annotationsTextStyle`).
   static const double editorTextSize = 16;
@@ -292,8 +319,12 @@ class PdfExportMapper {
         if (kind == 'reports_embed') {
           final refId = '${node['report_id'] ?? ''}';
           final cardKey = _reportImageKey(Map<String, dynamic>.from(node));
+          final legacyKey = _legacyReportImageKey(
+            Map<String, dynamic>.from(node),
+          );
           if (failedChartIds.contains(refId) ||
-              failedChartIds.contains(cardKey)) {
+              failedChartIds.contains(cardKey) ||
+              failedChartIds.contains(legacyKey)) {
             issues.add(
               PdfPreflightIssue(
                 kind: 'failed_chart',
@@ -303,7 +334,8 @@ class PdfExportMapper {
             );
           }
           if (partialChartIds.contains(refId) ||
-              partialChartIds.contains(cardKey)) {
+              partialChartIds.contains(cardKey) ||
+              partialChartIds.contains(legacyKey)) {
             issues.add(
               PdfPreflightIssue(
                 kind: 'partial_chart',
@@ -402,6 +434,7 @@ class PdfExportMapper {
   };
 
   static const _paperKinds = <String>{
+    'table',
     'text',
     'image',
     'group',
@@ -812,6 +845,8 @@ class PdfExportMapper {
     Map<String, Uint8List> pdfPreviews = const {},
     pw.Font? baseFont,
     pw.Font? boldFont,
+    pw.Font? italicFont,
+    pw.Font? boldItalicFont,
     pw.Font? thaiFont,
     Uint8List? regularFontBytes,
     Uint8List? boldFontBytes,
@@ -854,12 +889,20 @@ class PdfExportMapper {
         selectedTyped.blocks.any((block) => block is HandwritingBlock);
     final hasCsvOrPdfReferences = _hasReferenceKind(
       [selectedOriginal, selectedTyped],
-      const {'csv_table', 'pdf_preview'},
+      const {'csv_table', 'pdf_preview', 'table'},
     );
     final renderableAttachments = Map<String, Uint8List>.from(attachments)
       ..removeWhere((id, _) => invalidImageFileIds.contains(id));
     // Krilla's flow blocks have no raster-image or handwriting payload. Use
     // the existing image-capable PDF path when those items are present.
+    bool hasItalic(Object? value) {
+      if (value is Map) {
+        return value['italic'] == true || value.values.any(hasItalic);
+      }
+      if (value is List) return value.any(hasItalic);
+      return false;
+    }
+
     final useKrilla =
         krillaReady &&
         resolvedRegular != null &&
@@ -867,7 +910,14 @@ class PdfExportMapper {
         !hasAvailableInlineImages &&
         !_hasOversizedOriginalUnit(selectedOriginal, options, title) &&
         !hasCsvOrPdfReferences &&
-        !hasTypedHandwriting;
+        !hasTypedHandwriting &&
+        !hasItalic(selectedOriginal?.toJson()) &&
+        !hasItalic(selectedTyped?.toJson()) &&
+        taskSummaries.isEmpty &&
+        !_hasReferenceKind(
+          [selectedOriginal, selectedTyped],
+          const {'file_card'},
+        );
     final pre = preflight(
       original: original,
       typed: typed,
@@ -901,11 +951,27 @@ class PdfExportMapper {
       final safeId = entry.key.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
       final extension = entry.value == 'csv_table' ? 'csv' : 'pdf';
       final stem = 'source-$safeId';
-      var filename = '$stem.$extension';
+      final originalName = options.attachmentNames[entry.key]
+          ?.split(RegExp(r'[/\\]'))
+          .last
+          .replaceAll(RegExp(r'[\x00-\x1F]'), '')
+          .trim();
+      final baseName =
+          originalName != null &&
+              originalName.isNotEmpty &&
+              originalName != '.' &&
+              originalName != '..'
+          ? originalName
+          : '$stem.$extension';
+      var filename = baseName;
+      final dot = baseName.lastIndexOf('.');
+      final nameStem = dot > 0 ? baseName.substring(0, dot) : baseName;
+      final nameExtension = dot > 0 ? baseName.substring(dot) : '';
       var suffix = 2;
-      while (companions.any((companion) => companion.filename == filename)) {
-        filename = '$stem-$suffix.$extension';
-        suffix++;
+      while (companions.any((companion) => companion.filename == filename) ||
+          filename == '$slug-original.pdf' ||
+          filename == '$slug-typed.pdf') {
+        filename = '$nameStem (${suffix++})$nameExtension';
       }
       companions.add(PdfCompanionFile(filename: filename, bytes: bytes));
     }
@@ -939,6 +1005,8 @@ class PdfExportMapper {
               companions: companions,
               baseFont: baseFont,
               boldFont: boldFont,
+              italicFont: italicFont,
+              boldItalicFont: boldItalicFont,
               thaiFont: thaiFont,
             );
       pdfs.add(PdfNamedFile(filename: '$slug-original.pdf', bytes: bytes));
@@ -970,6 +1038,8 @@ class PdfExportMapper {
               pdfPreviews: pdfPreviews,
               baseFont: baseFont,
               boldFont: boldFont,
+              italicFont: italicFont,
+              boldItalicFont: boldItalicFont,
               thaiFont: thaiFont,
             );
       pdfs.add(PdfNamedFile(filename: '$slug-typed.pdf', bytes: bytes));
@@ -1074,7 +1144,10 @@ class PdfExportMapper {
         kind == 'csv_table' ||
         kind == 'pdf_preview' ||
         kind == 'file') {
-      final name = '${item['name'] ?? ''}'.trim();
+      final name =
+          (options.attachmentNames['${item['file_id'] ?? ''}'] ??
+                  '${item['name'] ?? item['filename'] ?? ''}')
+              .trim();
       final fileId = '${item['file_id'] ?? ''}'.trim();
       final label = kind == 'csv_table'
           ? 'CSV file'
@@ -1388,13 +1461,13 @@ class PdfExportMapper {
               ...itemSpans,
             ],
             baseSize: 11,
-            scale: 11.0 / editorTextSize,
+            scale: 12.0 / editorTextSize,
           );
           blocksOut.add({
             'kind': 'list_item',
             'text': '$marker${itemSpans.map(_spanText).join()}',
-            'font_size': 11.0,
-            'line_height': 16.5,
+            'font_size': 12.0,
+            'line_height': 18.0,
             'space_after': 2.0,
             'spans': outputSpans,
           });
@@ -1419,13 +1492,13 @@ class PdfExportMapper {
           blocksOut.add({
             'kind': 'table_row',
             'text': rowSpans.map(_spanText).join(),
-            'font_size': 11.0,
-            'line_height': 16.5,
+            'font_size': 12.0,
+            'line_height': 18.0,
             'space_after': 3.0,
             'spans': nativeSpans(
               rowSpans,
               baseSize: 11,
-              scale: 11.0 / editorTextSize,
+              scale: 12.0 / editorTextSize,
               bold: isHeader,
             ),
           });
@@ -1449,13 +1522,13 @@ class PdfExportMapper {
           blocksOut.add({
             'kind': 'figure_caption',
             'text': captionSpans.map(_spanText).join(),
-            'font_size': 11.0,
-            'line_height': 16.5,
+            'font_size': 12.0,
+            'line_height': 18.0,
             'space_after': 6.0,
             'spans': nativeSpans(
               captionSpans,
               baseSize: 11,
-              scale: 11.0 / editorTextSize,
+              scale: 12.0 / editorTextSize,
             ),
           });
         }
@@ -1522,13 +1595,13 @@ class PdfExportMapper {
         blocksOut.add({
           'kind': kind,
           'text': text,
-          'font_size': 11.0,
-          'line_height': 16.5,
+          'font_size': 12.0,
+          'line_height': 18.0,
           'space_after': 6.0,
           'spans': nativeSpans(
             spans,
-            baseSize: 11.0,
-            scale: 11.0 / editorTextSize,
+            baseSize: 12.0,
+            scale: 12.0 / editorTextSize,
           ),
         });
       }
@@ -1538,7 +1611,11 @@ class PdfExportMapper {
       'title': title,
       'paper_width': format.width,
       'paper_height': format.height,
-      'margin': marginPt,
+      'margin': typedRightPt,
+      'margin_left': typedLeftPt,
+      'margin_top': typedTopPt,
+      'margin_right': typedRightPt,
+      'margin_bottom': typedBottomPt,
       'mode': 'flow',
       'blocks': blocksOut,
     });
@@ -1583,6 +1660,8 @@ class PdfExportMapper {
   pw.ThemeData? _theme(
     pw.Font? baseFont,
     pw.Font? boldFont,
+    pw.Font? italicFont,
+    pw.Font? boldItalicFont,
     pw.Font? thaiFont,
   ) {
     if (baseFont == null && thaiFont == null) return null;
@@ -1590,6 +1669,9 @@ class PdfExportMapper {
     return pw.ThemeData.withFont(
       base: baseFont ?? thaiFont,
       bold: boldFont ?? baseFont ?? thaiFont,
+      italic: italicFont ?? baseFont ?? thaiFont,
+      boldItalic:
+          boldItalicFont ?? italicFont ?? boldFont ?? baseFont ?? thaiFont,
       fontFallback: fallbacks,
     );
   }
@@ -1608,11 +1690,13 @@ class PdfExportMapper {
     Map<String, Uint8List> pdfPreviews = const {},
     pw.Font? baseFont,
     pw.Font? boldFont,
+    pw.Font? italicFont,
+    pw.Font? boldItalicFont,
     pw.Font? thaiFont,
   }) async {
     final doc = pw.Document(
       title: title,
-      theme: _theme(baseFont, boldFont, thaiFont),
+      theme: _theme(baseFont, boldFont, italicFont, boldItalicFont, thaiFont),
     );
     final format = options.pageFormat;
     final printableW = format.width - marginPt * 2;
@@ -1676,7 +1760,16 @@ class PdfExportMapper {
                 pw.Expanded(
                   child: pw.Stack(
                     children: [
-                      for (final it in pageItems)
+                      for (final it in [
+                        ...pageItems.where(
+                          (it) =>
+                              it['kind'] != 'stroke' && it['kind'] != 'shape',
+                        ),
+                        ...pageItems.where(
+                          (it) =>
+                              it['kind'] == 'stroke' || it['kind'] == 'shape',
+                        ),
+                      ])
                         if (it['kind'] == 'stroke' || it['kind'] == 'shape')
                           _originalInkWidget(
                             it,
@@ -1985,7 +2078,14 @@ class PdfExportMapper {
         height: height,
         child: pw.Stack(
           children: [
-            for (final item in items)
+            for (final item in [
+              ...items.where(
+                (it) => it['kind'] != 'stroke' && it['kind'] != 'shape',
+              ),
+              ...items.where(
+                (it) => it['kind'] == 'stroke' || it['kind'] == 'shape',
+              ),
+            ])
               if (item['kind'] == 'stroke' || item['kind'] == 'shape')
                 _originalInkWidget(
                   item,
@@ -2219,10 +2319,14 @@ class PdfExportMapper {
       child: pw.Container(
         width: w,
         height: h,
-        padding: const pw.EdgeInsets.all(4),
-        decoration: pw.BoxDecoration(
-          border: pw.Border.all(color: PdfColors.grey400),
-        ),
+        padding: kind == 'table'
+            ? pw.EdgeInsets.zero
+            : const pw.EdgeInsets.all(4),
+        decoration: kind == 'table'
+            ? null
+            : pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.grey300, width: 0.4),
+              ),
         child: _renderItemBody(
           item,
           kind: kind,
@@ -2287,6 +2391,53 @@ class PdfExportMapper {
     Map<String, List<List<String>>> csvTables = const {},
     Map<String, Uint8List> pdfPreviews = const {},
   }) {
+    if (kind == 'table') {
+      final columns = (item['columns'] as List? ?? const []).cast<Map>();
+      final rows = (item['rows'] as List? ?? const []).cast<Map>();
+      final header = item['header'] == true;
+      final rowHeight = height / (rows.length + (header ? 1 : 0));
+      final cellWidth = width / columns.length;
+      pw.Widget cell(List<dynamic> spans, {bool bold = false}) => pw.SizedBox(
+        width: cellWidth,
+        height: rowHeight,
+        child: pw.Padding(
+          padding: const pw.EdgeInsets.all(3),
+          child: pw.ClipRect(
+            child: _typedRichText(
+              spans,
+              fontSize: math.min(14, rowHeight * .45),
+              bold: bold,
+            ),
+          ),
+        ),
+      );
+      return pw.Table(
+        border: pw.TableBorder.all(color: PdfColors.grey500, width: .4),
+        columnWidths: {
+          for (var c = 0; c < columns.length; c++)
+            c: pw.FixedColumnWidth(cellWidth),
+        },
+        children: [
+          if (header)
+            pw.TableRow(
+              decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+              children: [
+                for (final column in columns)
+                  cell([
+                    {'text': '${column['name']}'},
+                  ], bold: true),
+              ],
+            ),
+          for (final row in rows)
+            pw.TableRow(
+              children: [
+                for (final value in (row['cells'] as List).cast<Map>())
+                  cell(value['spans'] as List),
+              ],
+            ),
+        ],
+      );
+    }
     if (kind == 'csv_table') {
       final rows = csvTables['${item['file_id'] ?? ''}'];
       if (rows == null) {
@@ -2385,6 +2536,37 @@ class PdfExportMapper {
       );
     }
 
+    if (kind == 'file_card') {
+      final fileId = '${item['file_id'] ?? ''}';
+      final name =
+          options.attachmentNames[fileId] ?? '${item['name'] ?? 'Attachment'}';
+      final preview = pdfPreviews[fileId];
+      final bytes = attachments[fileId];
+      Uint8List? image = preview;
+      if (image == null && bytes != null) {
+        try {
+          if (img.decodeImage(bytes) != null) image = bytes;
+        } on Object {
+          /* Keep a named file card. */
+        }
+      }
+      return pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            name,
+            style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+          ),
+          if (image != null) ...[
+            pw.SizedBox(height: 5),
+            pw.Expanded(
+              child: pw.Image(pw.MemoryImage(image), fit: pw.BoxFit.contain),
+            ),
+          ],
+        ],
+      );
+    }
+
     if (kind == 'pdf_preview') {
       final preview = pdfPreviews['${item['file_id'] ?? ''}'];
       if (preview == null) {
@@ -2396,10 +2578,21 @@ class PdfExportMapper {
       return pw.Container(
         width: width,
         height: height,
-        decoration: pw.BoxDecoration(
-          border: pw.Border.all(color: PdfColors.grey500, width: 0.5),
+        padding: const pw.EdgeInsets.all(6),
+        child: pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Text(
+              options.attachmentNames['${item['file_id'] ?? ''}'] ??
+                  '${item['name'] ?? item['filename'] ?? 'PDF attachment'}',
+              style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold),
+            ),
+            pw.SizedBox(height: 6),
+            pw.Expanded(
+              child: pw.Image(pw.MemoryImage(preview), fit: pw.BoxFit.contain),
+            ),
+          ],
         ),
-        child: pw.Image(pw.MemoryImage(preview), fit: pw.BoxFit.contain),
       );
     }
 
@@ -2410,9 +2603,14 @@ class PdfExportMapper {
           style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
         );
       }
-      final image = reportImages[_reportImageKey(item)];
+      final image =
+          reportImages[_reportImageKey(item)] ??
+          reportImages[_legacyReportImageKey(item)];
       if (image != null) {
-        return pw.Image(pw.MemoryImage(image), fit: pw.BoxFit.contain);
+        return pw.Image(
+          pw.MemoryImage(image),
+          fit: item.containsKey('width') ? pw.BoxFit.fill : pw.BoxFit.contain,
+        );
       }
       return pw.Text(
         'Report snapshot unavailable (marked placeholder)',
@@ -2420,6 +2618,16 @@ class PdfExportMapper {
       );
     }
 
+    if (kind == 'task_card' && options.audience == PdfAudience.personal) {
+      final task = taskSummaries['${item['task_id'] ?? ''}'];
+      if (task != null) {
+        return pw.FittedBox(
+          fit: pw.BoxFit.scaleDown,
+          alignment: pw.Alignment.topLeft,
+          child: pw.SizedBox(width: width, child: _taskPdfBlock(task)),
+        );
+      }
+    }
     if (kind == 'task') {
       if (options.audience == PdfAudience.public) {
         return pw.Text(
@@ -2442,7 +2650,26 @@ class PdfExportMapper {
     if (kind == 'image' || kind == 'figure') {
       final bytes = attachments['${item['file_id'] ?? ''}'];
       if (bytes != null) {
-        return pw.Image(pw.MemoryImage(bytes), fit: pw.BoxFit.contain);
+        final label =
+            (options.attachmentNames['${item['file_id'] ?? ''}'] ??
+                    '${item['name'] ?? item['filename'] ?? ''}')
+                .trim();
+        return pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Expanded(
+              child: pw.Image(pw.MemoryImage(bytes), fit: pw.BoxFit.contain),
+            ),
+            if (label.isNotEmpty)
+              pw.Text(
+                label,
+                style: const pw.TextStyle(
+                  fontSize: 8,
+                  color: PdfColors.grey700,
+                ),
+              ),
+          ],
+        );
       }
       return pw.Text(
         'Image unavailable (marked placeholder)',
@@ -2535,15 +2762,17 @@ class PdfExportMapper {
     Map<String, Uint8List> pdfPreviews = const {},
     pw.Font? baseFont,
     pw.Font? boldFont,
+    pw.Font? italicFont,
+    pw.Font? boldItalicFont,
     pw.Font? thaiFont,
   }) async {
     final doc = pw.Document(
       title: title,
-      theme: _theme(baseFont, boldFont, thaiFont),
+      theme: _theme(baseFont, boldFont, italicFont, boldItalicFont, thaiFont),
     );
     final format = options.pageFormat;
-    final printableW = format.width - marginPt * 2;
-    final printableH = format.height - marginPt * 2;
+    final printableW = format.width - typedLeftPt - typedRightPt;
+    final printableH = format.height - typedTopPt - typedBottomPt;
     final blocks = ((document.toJson()['blocks'] as List?) ?? const [])
         .map((e) => Map<String, dynamic>.from(e as Map))
         .toList();
@@ -2557,7 +2786,19 @@ class PdfExportMapper {
       doc.addPage(
         pw.MultiPage(
           pageFormat: format,
-          margin: const pw.EdgeInsets.all(marginPt),
+          margin: const pw.EdgeInsets.fromLTRB(
+            typedLeftPt,
+            typedTopPt,
+            typedRightPt,
+            typedBottomPt,
+          ),
+          footer: (context) => pw.Align(
+            alignment: pw.Alignment.centerRight,
+            child: pw.Text(
+              '${context.pageNumber}',
+              style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey600),
+            ),
+          ),
           build: (_) => [
             if (firstOutput)
               pw.Header(
@@ -2598,7 +2839,7 @@ class PdfExportMapper {
       final titleHeight = firstOutput && title.isNotEmpty
           ? _titleReservePt(title).clamp(28.0, printableH / 2).toDouble()
           : 0.0;
-      final previewHeight = math.max(1.0, printableH - titleHeight);
+      final previewHeight = math.max(1.0, printableH - titleHeight - 1.0);
       final preview = _buildOversizedPage(
         block,
         document: document,
@@ -2618,7 +2859,12 @@ class PdfExportMapper {
       doc.addPage(
         pw.Page(
           pageFormat: format,
-          margin: const pw.EdgeInsets.all(marginPt),
+          margin: const pw.EdgeInsets.fromLTRB(
+            typedLeftPt,
+            typedTopPt,
+            typedRightPt,
+            typedBottomPt,
+          ),
           build: (_) => pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.stretch,
             children: [
@@ -2649,7 +2895,12 @@ class PdfExportMapper {
       doc.addPage(
         pw.Page(
           pageFormat: format,
-          margin: const pw.EdgeInsets.all(marginPt),
+          margin: const pw.EdgeInsets.fromLTRB(
+            typedLeftPt,
+            typedTopPt,
+            typedRightPt,
+            typedBottomPt,
+          ),
           build: (_) => pw.Header(
             level: 0,
             child: pw.Text(
@@ -2712,33 +2963,50 @@ class PdfExportMapper {
         ),
       ];
     }
-    if (kind == 'reports_embed' ||
+    if (kind == 'file_card' ||
+        kind == 'reports_embed' ||
         kind == 'website_card' ||
         kind == 'youtube_card' ||
         kind == 'csv_table' ||
         kind == 'pdf_preview') {
+      final previewHeight = kind == 'pdf_preview' || kind == 'file_card'
+          ? 170.0
+          : 220.0;
       return [
-        pw.Padding(
-          padding: const pw.EdgeInsets.symmetric(vertical: 4),
-          child: pw.SizedBox(
-            width: 400,
-            height: 320,
-            child: _renderItemBody(
-              b,
-              kind: kind,
-              options: options,
+        pw.Inseparable(
+          child: pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 4),
+            child: pw.SizedBox(
               width: 400,
-              height: 320,
-              reportImages: reportImages,
-              attachments: attachments,
-              taskSummaries: taskSummaries,
-              quizSummaries: quizSummaries,
-              csvTables: csvTables,
-              pdfPreviews: pdfPreviews,
+              height: previewHeight,
+              child: _renderItemBody(
+                b,
+                kind: kind,
+                options: options,
+                width: 400,
+                height: previewHeight,
+                reportImages: reportImages,
+                attachments: attachments,
+                taskSummaries: taskSummaries,
+                quizSummaries: quizSummaries,
+                csvTables: csvTables,
+                pdfPreviews: pdfPreviews,
+              ),
             ),
           ),
         ),
       ];
+    }
+    if (kind == 'task_card' && options.audience == PdfAudience.personal) {
+      final task = taskSummaries['${b['task_id'] ?? ''}'];
+      if (task != null) {
+        return [
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 10),
+            child: _taskPdfBlock(task),
+          ),
+        ];
+      }
     }
     if (_isSummaryKind(kind) || _isReferenceCardKind(kind)) {
       return [
@@ -2825,7 +3093,13 @@ class PdfExportMapper {
       ];
     }
     if (kind == 'figure') {
-      final caption = (b['caption'] as List?) ?? const [];
+      final storedCaption = (b['caption'] as List?) ?? const [];
+      final filename = options.attachmentNames['${b['file_id'] ?? ''}'];
+      final caption = storedCaption.isNotEmpty
+          ? storedCaption
+          : [
+              if (filename != null) {'text': filename},
+            ];
       final image = attachments['${b['file_id'] ?? ''}'];
       final captionWidget = caption.isEmpty
           ? null
@@ -2858,7 +3132,7 @@ class PdfExportMapper {
               if (image != null)
                 pw.SizedBox(
                   width: 400,
-                  height: 300,
+                  height: 170,
                   child: pw.Image(
                     pw.MemoryImage(image),
                     fit: pw.BoxFit.contain,
@@ -2895,6 +3169,17 @@ class PdfExportMapper {
       return [_typedHandwritingWidget(b, typedItems)];
     }
     if (kind == 'task_card' || kind == 'quiz_card') {
+      final task = taskSummaries['${b['task_id'] ?? ''}'];
+      if (kind == 'task_card' &&
+          options.audience == PdfAudience.personal &&
+          task != null) {
+        return [
+          pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 10),
+            child: _taskPdfBlock(task),
+          ),
+        ];
+      }
       return [
         pw.Text(
           _itemTextSummary(
@@ -2916,8 +3201,63 @@ class PdfExportMapper {
         ),
       ];
     }
-    return [pw.Paragraph(text: text, style: const pw.TextStyle(fontSize: 11))];
+    return [
+      pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 10),
+        child: pw.RichText(
+          textAlign: pw.TextAlign.justify,
+          text: pw.TextSpan(
+            style: const pw.TextStyle(fontSize: 12, lineSpacing: 5),
+            children: spans.isEmpty
+                ? [pw.TextSpan(text: text)]
+                : _typedTextSpans(spans, fontSize: 12),
+          ),
+        ),
+      ),
+    ];
   }
+
+  pw.Widget _taskPdfBlock(TaskSummary task) => pw.Container(
+    padding: const pw.EdgeInsets.all(10),
+    decoration: pw.BoxDecoration(
+      color: PdfColors.grey100,
+      border: pw.Border(
+        left: pw.BorderSide(color: PdfColors.blueGrey600, width: 3),
+      ),
+    ),
+    child: pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      children: [
+        pw.Text(
+          'TASK  /  ${task.completed ? 'Completed' : 'Open'}',
+          style: pw.TextStyle(
+            fontSize: 8,
+            color: PdfColors.blueGrey700,
+            fontWeight: pw.FontWeight.bold,
+          ),
+        ),
+        pw.SizedBox(height: 5),
+        pw.Text(
+          task.title,
+          style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+        ),
+        if (task.dueDate?.trim().isNotEmpty == true) ...[
+          pw.SizedBox(height: 4),
+          pw.Text(
+            'Due: ${task.dueDate}',
+            style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+          ),
+        ],
+        if (task.description?.trim().isNotEmpty == true) ...[
+          pw.SizedBox(height: 6),
+          pw.Text(
+            task.description!,
+            style: const pw.TextStyle(fontSize: 10, lineSpacing: 3),
+          ),
+        ],
+      ],
+    ),
+  );
 
   pw.Widget _typedHandwritingWidget(
     Map<String, dynamic> json,

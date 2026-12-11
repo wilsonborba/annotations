@@ -7,6 +7,7 @@ import '../../../domain/services/preferences.dart';
 import '../../../domain/services/annotations_service.dart';
 import '../../../core/strings.dart';
 import '../widgets/workspace/transcription_review_page.dart';
+import '../widgets/workspace/content_job_review_page.dart';
 
 class AppScope extends InheritedWidget {
   final Preferences preferences;
@@ -27,6 +28,7 @@ class AppScope extends InheritedWidget {
 
   /// Production handwriting transcription workflow access when enabled.
   final TranscriptionReviewAccess? transcriptionAccess;
+  final ContentJobReviewAccess? contentJobsAccess;
   const AppScope({
     super.key,
     required this.preferences,
@@ -36,6 +38,7 @@ class AppScope extends InheritedWidget {
     this.workspace,
     this.installed,
     this.transcriptionAccess,
+    this.contentJobsAccess,
     required super.child,
   });
   static AppScope of(BuildContext context) =>

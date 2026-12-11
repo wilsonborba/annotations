@@ -64,6 +64,7 @@ class AnnotationsApiContract {
         'metadata',
         'representations',
         'project_ids',
+        'provenance',
       }, '');
       if (unknown != null) return unknown;
       final cid = b['client_note_id'];
@@ -132,6 +133,7 @@ class AnnotationsApiContract {
         'schema_version',
         'document',
         'transcription_run_id',
+        'provenance',
       }, '');
       if (unknown != null) return unknown;
       final rep = b['representation'];
@@ -179,7 +181,12 @@ class AnnotationsApiContract {
           'Replace the typed representation with PUT',
         );
       }
-      final unknown = _unknownField(b, const {'original', 'metadata'}, '');
+      final unknown = _unknownField(b, const {
+        'original',
+        'metadata',
+        'schema_version',
+        'provenance',
+      }, '');
       if (unknown != null) return unknown;
       if (b['metadata'] != null) {
         final metaCheck = _validateMetadata(b['metadata']);

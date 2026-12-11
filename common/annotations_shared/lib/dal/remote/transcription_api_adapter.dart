@@ -544,15 +544,16 @@ final class TranscriptionApiAdapter {
   Future<Set<String>> submitFeedback(
     TranscriptionSession session,
     String runId,
-    List<Map<String, Object?>> events,
-  ) async {
+    List<Map<String, Object?>> events, {
+    int schemaVersion = 1,
+  }) async {
     _requireVisible(runId, 'run id');
     if (events.isEmpty) return const {};
     session.requireCurrent();
     final result = await api.request(
       '/me/transcriptions/${Uri.encodeComponent(runId)}/feedback',
       method: 'POST',
-      body: {'schema_version': 1, 'events': events},
+      body: {'schema_version': schemaVersion, 'events': events},
       headers: session.headers(mutation: true),
     );
     final returnedEvents = result['events'];

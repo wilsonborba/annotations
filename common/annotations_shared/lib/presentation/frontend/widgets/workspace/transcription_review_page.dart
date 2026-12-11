@@ -88,9 +88,12 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
   /// The selected top-level units.
   final Set<String> _selected = {};
   final Map<String, TextEditingController> _controllers = {};
+  final Map<String, TextEditingController> _translationControllers = {};
+  final Set<String> _reviewSelected = {};
   _Step _step = _Step.select;
   ModelListing? _listing;
   String? _modelVersion;
+  String? _runLanguage;
   bool _modelsLoading = false;
   String? _modelsError;
 
@@ -272,6 +275,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
   }
 
   String get _language {
+    if (_runLanguage != null) return _runLanguage!;
     final locale = AppScope.of(context).preferences.locale;
     return switch (locale) {
       'pt' || 'pt_BR' || 'pt-BR' => 'pt-BR',
@@ -527,6 +531,139 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
 
   // Review ----------------------------------------------------------------
 
+  bool _canReviewLanguage(TranscriptionPassage p) =>
+      !p.keepAsInk &&
+      (p.kind == TranscriptionPassageKind.text ||
+          p.kind == TranscriptionPassageKind.inkFallback);
+
+  static const _reviewLanguages = {
+    'en': 'English',
+    'pt-BR': 'Português (Brasil)',
+    'th': 'ไทย',
+  };
+
+  void _setReviewMetadata(
+    Set<String> ids, {
+    String? recognitionLanguage,
+    String? translationLanguage,
+    String? translation,
+    bool clearTranslation = false,
+  }) {
+    if (_busy || _sourceChanged || !widget.isOwnerScopeCurrent()) return;
+    try {
+      final previousTargets = {
+        for (final p in _draft!.passages) p.partId: p.translationLanguage,
+      };
+      final updated = _workflow.drafts.configurePassages(
+        widget.note.id,
+        ids,
+        accountId: widget.ownerAccountId,
+        recognitionLanguage: recognitionLanguage,
+        translationLanguage: translationLanguage,
+        translation: translation,
+        clearTranslation: clearTranslation,
+      );
+      setState(() {
+        _draft = updated;
+        _error = null;
+        for (final p in updated.passages.where((p) => ids.contains(p.partId))) {
+          final controller = _translationControllers[p.partId];
+          if (controller != null &&
+              (translation != null ||
+                  clearTranslation ||
+                  previousTargets[p.partId] != p.translationLanguage) &&
+              controller.text != (p.translation ?? '')) {
+            controller.text = p.translation ?? '';
+          }
+        }
+      });
+    } on Object {
+      setState(() => _error = context.tr('transcriptionReviewSaveFailed'));
+    }
+  }
+
+  Future<void> _configureLanguages(Set<String> ids) async {
+    if (ids.isEmpty || _busy || _sourceChanged) return;
+    var recognition = 'unchanged', translation = 'unchanged';
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (dialog, update) => AlertDialog(
+          title: Text(context.tr('transcriptionLanguages')),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(context.tr('transcriptionReviewLanguageNote')),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  key: const Key('transcription-bulk-recognition'),
+                  initialValue: recognition,
+                  decoration: InputDecoration(
+                    labelText: context.tr('transcriptionLabelLanguage'),
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'unchanged',
+                      child: Text(context.tr('keepCurrent')),
+                    ),
+                    for (final e in _reviewLanguages.entries)
+                      DropdownMenuItem(value: e.key, child: Text(e.value)),
+                  ],
+                  onChanged: (v) => update(() => recognition = v!),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  key: const Key('transcription-bulk-translation'),
+                  initialValue: translation,
+                  decoration: InputDecoration(
+                    labelText: context.tr('transcriptionTranslationLanguage'),
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'unchanged',
+                      child: Text(context.tr('keepCurrent')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'none',
+                      child: Text(context.tr('transcriptionNoTranslation')),
+                    ),
+                    for (final e in _reviewLanguages.entries)
+                      DropdownMenuItem(value: e.key, child: Text(e.value)),
+                  ],
+                  onChanged: (v) => update(() => translation = v!),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(context.tr('cancel')),
+            ),
+            TextButton(
+              key: const Key('transcription-apply-languages'),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(context.tr('apply')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || result != true || !widget.isOwnerScopeCurrent()) return;
+    _setReviewMetadata(
+      ids,
+      recognitionLanguage: recognition == 'unchanged' ? null : recognition,
+      translationLanguage: translation == 'unchanged' || translation == 'none'
+          ? null
+          : translation,
+      clearTranslation: translation == 'none',
+    );
+  }
+
   Future<bool> _correct(TranscriptionPassage passage) async {
     if (_busy || !widget.isOwnerScopeCurrent()) return false;
     setState(() {
@@ -546,7 +683,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
           accountId: widget.ownerAccountId,
         );
         _busy = false;
-        _syncControllers();
+        _syncControllers(onlyPartId: passage.partId);
       });
       return true;
     } on Object {
@@ -562,6 +699,16 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
   }
 
   Future<void> _acceptText(TranscriptionPassage passage) async {
+    if (passage.translationLanguage != null) {
+      _setReviewMetadata(
+        {passage.partId},
+        translation:
+            _translationControllers[passage.partId]?.text ??
+            passage.translation ??
+            '',
+      );
+      if (_error != null) return;
+    }
     if (!await _correct(passage)) return;
     if (!mounted || !widget.isOwnerScopeCurrent()) return;
     final current = _workflow.drafts.reopenDraft(
@@ -577,7 +724,10 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
 
   Future<void> _acceptCorrection(TranscriptionPassage passage) async {
     if (_busy || !widget.isOwnerScopeCurrent()) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       await _workflow.acceptCorrection(
         noteId: widget.note.id,
@@ -604,7 +754,10 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
 
   Future<void> _keepInk(TranscriptionPassage passage) async {
     if (_busy || !widget.isOwnerScopeCurrent()) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       await _workflow.keepPassageAsInk(
         noteId: widget.note.id,
@@ -646,9 +799,10 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
         target,
         accountId: widget.ownerAccountId,
       );
-      _syncControllers();
     });
   }
+
+  bool _savingTyped = false;
 
   Future<void> _acceptTyped() async {
     final draft = _draft;
@@ -661,7 +815,11 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
         !widget.isOwnerScopeCurrent()) {
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _savingTyped = true;
+      _error = null;
+    });
     try {
       await _workflow.drafts.acceptToTypedNote(
         widget.note.id,
@@ -675,6 +833,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
       if (mounted && widget.isOwnerScopeCurrent()) {
         setState(() {
           _busy = false;
+          _savingTyped = false;
           _error = context.tr('transcriptionAcceptFailed');
         });
       }
@@ -708,15 +867,20 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
     }
   }
 
-  void _syncControllers() {
+  void _syncControllers({String? onlyPartId}) {
     final draft = _draft;
     if (draft == null) return;
     for (final passage in draft.passages) {
+      if (onlyPartId != null && passage.partId != onlyPartId) continue;
       final controller = _controllers.putIfAbsent(
         passage.partId,
         TextEditingController.new,
       );
       if (controller.text != passage.text) controller.text = passage.text;
+      _translationControllers.putIfAbsent(
+        passage.partId,
+        () => TextEditingController(text: passage.translation ?? ''),
+      );
     }
   }
 
@@ -740,7 +904,10 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
 
   @override
   void dispose() {
-    for (final controller in _controllers.values) {
+    for (final controller in [
+      ..._controllers.values,
+      ..._translationControllers.values,
+    ]) {
       controller.dispose();
     }
     super.dispose();
@@ -952,6 +1119,34 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
                     .replaceAll('{n}', '$_selectedParts')
                     .replaceAll('{total}', '${_parts.length}'),
               ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: 360,
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey('transcription-run-language-$_language'),
+                  initialValue: _language,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: context.tr('transcriptionRunLanguage'),
+                  ),
+                  items: [
+                    for (final e in _reviewLanguages.entries)
+                      DropdownMenuItem(value: e.key, child: Text(e.value)),
+                  ],
+                  onChanged: _busy || _modelsLoading || _savedDraft != null
+                      ? null
+                      : (value) {
+                          if (value == null || value == _language) return;
+                          setState(() {
+                            _runLanguage = value;
+                            _listing = null;
+                            _modelVersion = null;
+                            _modelsError = null;
+                          });
+                          _loadModels();
+                        },
+                ),
+              ),
               const SizedBox(height: 8),
               _modelLine(context),
             ],
@@ -1019,6 +1214,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
       return SizedBox(
         width: 320,
         child: DropdownButtonFormField<String>(
+          isExpanded: true,
           key: const Key('transcription-model'),
           initialValue: _modelVersion,
           decoration: InputDecoration(
@@ -1249,6 +1445,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
         draft.passages.isNotEmpty &&
         draft.passages.every((p) => p.feedbackAccepted);
     final list = ListView(
+      key: const Key('transcription-review-passages'),
       padding: const EdgeInsets.all(16),
       children: [
         if (_sourceChanged || draft.needsReview)
@@ -1263,6 +1460,32 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
           context.tr('transcriptionReviewSaved'),
           key: const Key('transcription-draft-saved'),
         ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            AppButton(
+              key: const Key('transcription-language-selected'),
+              label: context.tr('transcriptionLanguagesSelected'),
+              onPressed: _busy || _sourceChanged || _reviewSelected.isEmpty
+                  ? null
+                  : () => _configureLanguages({..._reviewSelected}),
+            ),
+            AppButton(
+              key: const Key('transcription-language-all'),
+              label: context.tr('transcriptionLanguagesAll'),
+              onPressed: _busy || _sourceChanged
+                  ? null
+                  : () => _configureLanguages(
+                      draft.passages
+                          .where(_canReviewLanguage)
+                          .map((p) => p.partId)
+                          .toSet(),
+                    ),
+            ),
+          ],
+        ),
         for (var i = 0; i < draft.passages.length; i++)
           _passageCard(context, draft, i),
         const SizedBox(height: 16),
@@ -1274,14 +1497,6 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
           ),
           const SizedBox(height: 8),
         ],
-        Align(
-          alignment: Alignment.centerRight,
-          child: AppButton.primary(
-            key: const Key('transcription-accept-typed'),
-            label: context.tr('transcriptionAcceptTyped'),
-            onPressed: _busy || !ready ? null : _acceptTyped,
-          ),
-        ),
       ],
     );
     // A failed action and its retry stay in view while the passages scroll.
@@ -1290,6 +1505,36 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_busy)
+          Padding(
+            key: const Key('transcription-submitting'),
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    context.tr(
+                      _savingTyped
+                          ? 'transcriptionSavingTyped'
+                          : 'transcriptionSubmitting',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (ready)
+          Padding(
+            key: const Key('transcription-submitted'),
+            padding: const EdgeInsets.all(16),
+            child: Text(context.tr('transcriptionSubmitted')),
+          ),
         if (_error != null || pending)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -1314,6 +1559,18 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
             ),
           ),
         Expanded(child: list),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: AppButton.primary(
+              key: const Key('transcription-accept-typed'),
+              label: context.tr('transcriptionAcceptTyped'),
+              onPressed: _busy || !ready ? null : _acceptTyped,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -1350,6 +1607,18 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
           children: [
             Row(
               children: [
+                if (_canReviewLanguage(passage))
+                  Checkbox(
+                    key: Key('transcription-review-select-${passage.partId}'),
+                    value: _reviewSelected.contains(passage.partId),
+                    onChanged: _busy || _sourceChanged
+                        ? null
+                        : (value) => setState(() {
+                            value == true
+                                ? _reviewSelected.add(passage.partId)
+                                : _reviewSelected.remove(passage.partId);
+                          }),
+                  ),
                 Expanded(
                   child: Semantics(
                     button: true,
@@ -1429,6 +1698,106 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
               )
             else ...[
               const SizedBox(height: 8),
+              Text(
+                context.tr('transcriptionPrediction'),
+                style: TextStyle(color: c.textSecondary),
+              ),
+              const SizedBox(height: 4),
+              SelectableText(
+                passage.modelPrediction ??
+                    context.tr('transcriptionPredictionUnavailable'),
+                key: Key('transcription-prediction-${passage.partId}'),
+              ),
+              if (draft.language != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    context.tr('transcriptionRecognitionLanguage', {
+                      'language': draft.language!,
+                    }),
+                    style: TextStyle(color: c.textSecondary),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                key: ValueKey(
+                  'transcription-label-language-${passage.partId}-${passage.recognitionLanguage ?? draft.language}',
+                ),
+                initialValue:
+                    passage.recognitionLanguage ?? draft.language ?? 'en',
+                decoration: InputDecoration(
+                  labelText: context.tr('transcriptionLabelLanguage'),
+                ),
+                items: [
+                  for (final e in {
+                    ..._reviewLanguages,
+                    if (passage.recognitionLanguage != null)
+                      passage.recognitionLanguage!:
+                          _reviewLanguages[passage.recognitionLanguage] ??
+                          passage.recognitionLanguage!,
+                    if (draft.language != null)
+                      draft.language!:
+                          _reviewLanguages[draft.language] ?? draft.language!,
+                  }.entries)
+                    DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: _busy || _sourceChanged
+                    ? null
+                    : (value) => _setReviewMetadata({
+                        passage.partId,
+                      }, recognitionLanguage: value),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                key: ValueKey(
+                  'transcription-translation-language-${passage.partId}-${passage.translationLanguage}',
+                ),
+                initialValue: passage.translationLanguage ?? 'none',
+                decoration: InputDecoration(
+                  labelText: context.tr('transcriptionTranslationLanguage'),
+                ),
+                items: [
+                  DropdownMenuItem(
+                    value: 'none',
+                    child: Text(context.tr('transcriptionNoTranslation')),
+                  ),
+                  for (final e in {
+                    ..._reviewLanguages,
+                    if (passage.translationLanguage != null)
+                      passage.translationLanguage!:
+                          _reviewLanguages[passage.translationLanguage] ??
+                          passage.translationLanguage!,
+                  }.entries)
+                    DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: _busy || _sourceChanged
+                    ? null
+                    : (value) => _setReviewMetadata(
+                        {passage.partId},
+                        translationLanguage: value == 'none' ? null : value,
+                        clearTranslation: value == 'none',
+                      ),
+              ),
+              if (passage.translationLanguage != null) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  key: Key('transcription-translation-${passage.partId}'),
+                  controller: _translationControllers.putIfAbsent(
+                    passage.partId,
+                    () =>
+                        TextEditingController(text: passage.translation ?? ''),
+                  ),
+                  enabled: !_busy && !accepted && !_sourceChanged,
+                  minLines: 1,
+                  maxLines: 4,
+                  decoration: InputDecoration(
+                    labelText: context.tr('transcriptionTranslationText'),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
               TextField(
                 key: Key('transcription-text-${passage.partId}'),
                 controller: controller,
@@ -1437,7 +1806,7 @@ class _TranscriptionReviewPageState extends State<TranscriptionReviewPage> {
                 maxLines: 5,
                 onTap: show,
                 decoration: InputDecoration(
-                  labelText: context.tr('transcriptionResult'),
+                  labelText: context.tr('transcriptionCorrectedText'),
                 ),
               ),
               const SizedBox(height: 8),

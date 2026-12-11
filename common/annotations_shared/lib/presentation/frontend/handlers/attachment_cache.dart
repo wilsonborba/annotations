@@ -117,6 +117,12 @@ class AttachmentCache extends ChangeNotifier {
       try {
         final info = await store.attachment(fileId);
         _info[fileId] = info;
+        // File identity and its action are ready before a slow PDF preview.
+        // Never make the original name wait for PDFium's bounded timeout.
+        if (!_disposed) {
+          _version++;
+          notifyListeners();
+        }
         final bytes = info == null ? null : await store.readAttachment(fileId);
         if (bytes != null && info != null) {
           final kind = cardKindFor(info.type);

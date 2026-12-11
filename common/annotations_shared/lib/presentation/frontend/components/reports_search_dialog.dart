@@ -9,6 +9,7 @@ import '../../../domain/models/reports_card_reference.dart';
 import '../../../domain/models/reports_embed_data.dart';
 import '../../../domain/services/reports_embed_source.dart';
 import 'scope.dart';
+import 'reports_discovery_page.dart';
 
 enum _EmbedMode { live, snapshot }
 
@@ -91,21 +92,21 @@ class _ReportsProjectPickerDialogState
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 480),
           child: widget.projects.isEmpty
-            ? Text(dialogContext.tr('reportsProjectsEmpty'))
-            : ListView.builder(
-                shrinkWrap: true,
-                itemCount: widget.projects.length,
-                itemBuilder: (context, index) {
-                  final project = widget.projects[index];
-                  return ListTile(
-                    key: Key('reports-project-${project.slug}'),
-                    title: Text(project.name),
-                    onTap: widget.isOwnerScopeCurrent?.call() == false
-                        ? null
-                        : () => Navigator.of(dialogContext).pop(project),
-                  );
-                },
-              ),
+              ? Text(dialogContext.tr('reportsProjectsEmpty'))
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: widget.projects.length,
+                  itemBuilder: (context, index) {
+                    final project = widget.projects[index];
+                    return ListTile(
+                      key: Key('reports-project-${project.slug}'),
+                      title: Text(project.name),
+                      onTap: widget.isOwnerScopeCurrent?.call() == false
+                          ? null
+                          : () => Navigator.of(dialogContext).pop(project),
+                    );
+                  },
+                ),
         ),
       ),
       actions: [
@@ -455,11 +456,33 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
                     ],
                   ),
                 ),
-          ],
-        ),
+            ],
+          ),
         ),
       ),
       actions: [
+        TextButton.icon(
+          key: const Key('reports-open-discovery'),
+          onPressed: _saving
+              ? null
+              : () async {
+                  final result = await showReportsDiscoveryScreen(
+                    context,
+                    source: widget.source,
+                    language: widget.language,
+                    initialProject: widget.project,
+                    isOwnerScopeCurrent: widget.isOwnerScopeCurrent,
+                    ownerScopeRevision: widget.ownerScopeRevision,
+                    expectedOwnerScopeRevision:
+                        widget.expectedOwnerScopeRevision,
+                  );
+                  if (result != null && context.mounted && mounted && _ownerScopeIsCurrent) {
+                    Navigator.of(context).pop(result);
+                  }
+                },
+          icon: const Icon(Icons.open_in_full),
+          label: Text(t('reportsBrowseAll')),
+        ),
         TextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
           child: Text(t('cancel')),
@@ -467,7 +490,7 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
         FilledButton(
           key: const Key('reports-add-embed'),
           onPressed: _saving || _dataset == null || _mode == null ? null : _add,
-          child: Text(_saving ? t('reportsSaving') : t('reportsAdd')),
+          child: Text(_saving ? t('reportsSaving') : t('reportsAddReport')),
         ),
       ],
     );

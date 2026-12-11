@@ -9,6 +9,8 @@ import 'package:annotations_shared/presentation/frontend/handlers/attachment_han
 import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/rendering.dart';
+import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -179,6 +181,53 @@ void main() {
     expect(natural, isNotNull);
     expect(natural!, lessThan(150));
   });
+
+  testWidgets(
+    'task wrapping and measurements stay in page units through zoom and Open hit testing',
+    (tester) async {
+      final (paper, _) = await _open(
+        tester,
+        _note([_task('wrapped', 40, 40, height: 112)]),
+        task: _wrapping,
+      );
+      final card = find.byKey(const Key('embedded-task-card-wrapped'));
+      final logical = tester.renderObject<RenderBox>(card).size;
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.text(_wrapping.description!),
+      );
+      final textSize = paragraph.size;
+      final natural = paper.taskCardHeightAtWidth('wrapped', 360, 1)!;
+      final document = jsonEncode(paper.document.toJson());
+      for (final zoom in [.5, 1.0, 2.0, 1.0]) {
+        paper.zoomTo(zoom, focal: Offset.zero);
+        await tester.pump();
+        await tester.pump();
+        final box = tester.renderObject<RenderBox>(card);
+        expect(box.size, logical);
+        expect(paragraph.size, textSize);
+        expect(
+          paper.taskCardHeightAtWidth('wrapped', 360, zoom),
+          closeTo(natural, .01),
+        );
+        final screen = MatrixUtils.transformRect(
+          box.getTransformTo(null),
+          Offset.zero & box.size,
+        );
+        expect(screen.width, closeTo(360 * zoom, .01));
+        expect(screen.height, closeTo(logical.height * zoom, .01));
+        expect(jsonEncode(paper.document.toJson()), document);
+        await tester.tap(find.byKey(const Key('task-card-open')));
+        await tester.pumpAndSettle();
+        expect(find.text('Close'), findsWidgets);
+        await tester.tap(find.text('Close').last);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.byKey(const Key('task-card-open')));
+      await tester.pumpAndSettle();
+      expect(find.text(_wrapping.title), findsWidgets);
+      expect(find.text('Close'), findsWidgets);
+    },
+  );
 
   group('a task card that wraps past its stored frame', () {
     late PaperHandler paper;

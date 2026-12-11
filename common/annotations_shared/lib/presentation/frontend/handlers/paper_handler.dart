@@ -49,7 +49,7 @@ final class HistoryNotice {
   final int back, forward;
 }
 
-typedef TaskCardDryHeightAtScreenWidth = double? Function(double screenWidth);
+typedef TaskCardDryHeightAtPageWidth = double? Function(double pageWidth);
 
 /// Whether [a] and [b] share grid cells, as the editor rules compare
 /// collision units: each rectangle widened outward to whole cells, and
@@ -68,19 +68,19 @@ typedef TaskCardMeasurementChanged =
       Object owner,
       double width,
       double? height,
-      TaskCardDryHeightAtScreenWidth? dryHeightAtScreenWidth,
+      TaskCardDryHeightAtPageWidth? dryHeightAtPageWidth,
     );
 
 final class _TaskCardWidthMeasurement {
   const _TaskCardWidthMeasurement({
     required this.owner,
     required this.width,
-    required this.dryHeightAtScreenWidth,
+    required this.dryHeightAtPageWidth,
   });
 
   final Object owner;
   final double width;
-  final TaskCardDryHeightAtScreenWidth dryHeightAtScreenWidth;
+  final TaskCardDryHeightAtPageWidth dryHeightAtPageWidth;
 }
 
 /// What the viewport shows: [scroll] is the page point at the top left of
@@ -205,6 +205,15 @@ class PaperHandler extends ChangeNotifier {
   /// they are for every input kind; writing and editing go on. It starts
   /// unlocked and ends with the editor.
   bool get locked => _locked;
+  bool _lockEditingControls = true;
+  bool get lockEditingControls => _lockEditingControls;
+  set lockEditingControls(bool value) {
+    if (_lockEditingControls == value) return;
+    _lockEditingControls = value;
+    notifyListeners();
+  }
+
+  bool get controlsLocked => locked && lockEditingControls;
   bool _locked = false;
   set locked(bool value) {
     if (value == _locked) return;
@@ -256,7 +265,7 @@ class PaperHandler extends ChangeNotifier {
   /// Type mode; the draw handler switches it.
   SelectionTool get tool => _tool;
   set tool(SelectionTool value) {
-    if (value == _tool) return;
+    if (controlsLocked || value == _tool) return;
     _tool = value;
     hover.value = null;
     notifyListeners();
@@ -285,6 +294,8 @@ class PaperHandler extends ChangeNotifier {
   final _taskCardWidthMeasurements = <String, _TaskCardWidthMeasurement>{};
   bool _taskCardMeasurementNotificationPending = false;
   bool _disposed = false;
+  bool get isDisposed => _disposed;
+  final lifetimeRevision = ValueNotifier<int>(0);
 
   /// Records the natural, current layout of an owner task card in page units.
   /// Task details stay remote; only transient geometry is retained here so
@@ -294,9 +305,9 @@ class PaperHandler extends ChangeNotifier {
     Object owner,
     double width,
     double? height,
-    TaskCardDryHeightAtScreenWidth? dryHeightAtScreenWidth,
+    TaskCardDryHeightAtPageWidth? dryHeightAtPageWidth,
   ) {
-    if (height == null || dryHeightAtScreenWidth == null) {
+    if (height == null || dryHeightAtPageWidth == null) {
       _unregisterTaskCardMeasurement(id, owner);
       return;
     }
@@ -318,7 +329,7 @@ class PaperHandler extends ChangeNotifier {
     _taskCardWidthMeasurements[id] = _TaskCardWidthMeasurement(
       owner: owner,
       width: width,
-      dryHeightAtScreenWidth: dryHeightAtScreenWidth,
+      dryHeightAtPageWidth: dryHeightAtPageWidth,
     );
     if (changed) _notifyTaskCardMeasurementChanged();
   }
@@ -369,11 +380,11 @@ class PaperHandler extends ChangeNotifier {
       return null;
     }
     try {
-      final screenHeight = measurement.dryHeightAtScreenWidth(pageWidth * zoom);
-      if (screenHeight == null || !screenHeight.isFinite || screenHeight <= 0) {
+      final pageHeight = measurement.dryHeightAtPageWidth(pageWidth);
+      if (pageHeight == null || !pageHeight.isFinite || pageHeight <= 0) {
         return null;
       }
-      final height = screenHeight / zoom;
+      final height = pageHeight;
       return height.isFinite && height > 0 ? height : null;
     } on FlutterError {
       return null;
@@ -592,6 +603,110 @@ class PaperHandler extends ChangeNotifier {
       HistoryCommand(CommandKind.paste),
       (rules, current) => rules.check(current, {'op': 'add', 'item': item}),
     ).accepted;
+  }
+
+  /// Persist one standalone table; repeated local-save retries replace its stable ID.
+  Future<void> saveStandaloneTable(
+    Map<String, Object?> proposed, {
+    bool placeAtEnd = false,
+  }) async {
+    if (_disposed ||
+        !editingEnabled ||
+        session is! NotesEditor ||
+        document is! OriginalDocument) {
+      throw const FormatException('tableScopeExpired');
+    }
+    final paper = document as OriginalDocument;
+    final id = proposed['id'];
+    final existing = paper.itemsJson
+        .where((item) => item['id'] == id)
+        .firstOrNull;
+    final obstacles = <Rect>[
+      for (final unit in layout?.units ?? <String>[])
+        if (unit != id)
+          if (layout!.rectOf(unit) case final rect?)
+            Rect.fromLTRB(
+              rect.left.toDouble(),
+              rect.top.toDouble(),
+              rect.right.toDouble(),
+              rect.bottom.toDouble(),
+            ),
+      ...placementObstacles(),
+    ];
+    final width =
+        existing?['width'] as num? ??
+        EditorGrid.floor(math.min(800, paper.page.width));
+    final height = EditorGrid.ceil(proposed['height'] as num);
+    final x = existing?['x'] as num? ?? 0;
+    var y =
+        existing?['y'] as num? ??
+        EditorGrid.ceil(math.max(0, view.value?.visiblePage.top ?? 0));
+    if (placeAtEnd) {
+      y = EditorGrid.ceil(
+        obstacles.fold<double>(
+              0,
+              (bottom, rect) => math.max(bottom, rect.bottom),
+            ) +
+            24,
+      );
+    }
+    if (existing == null || placeAtEnd) {
+      // Find a free position from the visible page downwards. Paper grows
+      // with content; a large import does not have to fit in the viewport.
+      // Existing content, including ink and wrapped cards, never moves.
+      for (var attempt = 0; attempt <= obstacles.length; attempt++) {
+        final area = Rect.fromLTWH(
+          x.toDouble(),
+          y.toDouble(),
+          width.toDouble(),
+          height.toDouble(),
+        );
+        final overlaps = obstacles
+            .where((rect) => overlapsCells(area, rect))
+            .toList();
+        if (overlaps.isEmpty) break;
+        y = EditorGrid.ceil(
+          overlaps.fold<double>(
+                y.toDouble(),
+                (bottom, rect) => math.max(bottom, rect.bottom),
+              ) +
+              24,
+        );
+      }
+    }
+    final item = <String, Object?>{
+      ...proposed,
+      'x': x,
+      'y': y,
+      'width': width,
+      'height': height,
+    };
+    final decision = apply(HistoryCommand(CommandKind.paste), (rules, current) {
+      final upgraded = current.schema.version >= 2
+          ? current
+          : NoteDocument.fromJson(
+              current.toJson(),
+              schema: DocumentSchema('note-original', 2),
+            );
+      return rules.check(
+        upgraded,
+        existing == null
+            ? {'op': 'add', 'item': item}
+            : {'op': 'replace', 'item': item},
+      );
+    });
+    if (!decision.accepted) {
+      throw FormatException(
+        decision.error?.rule == EditorRule.documentSchema
+            ? 'tableInvalidData'
+            : 'tablePlacementRejected',
+        '${decision.error?.rule}/${decision.error?.code}',
+      );
+    }
+    await autosave.flush();
+    if (_disposed || autosave.state.value != SaveState.saved) {
+      throw const FormatException('tableSaveFailed');
+    }
   }
 
   String? _editingText;
@@ -842,6 +957,8 @@ class PaperHandler extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    lifetimeRevision.value++;
+    lifetimeRevision.dispose();
     _taskCardWidthMeasurements.clear();
     _measuredTaskCardHeights.clear();
     view.dispose();

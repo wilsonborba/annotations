@@ -1,3 +1,127 @@
+## 2.6.10: Chart presentation options
+
+- Add chart presentation settings for axis titles, legend visibility, persistent value labels, value format, decimal places, and series theme colors through immutable v2 chart templates.
+- Keep published v1 chart contracts immutable and preserve source rows, data types, and legacy chart bindings.
+- Update reports_view to v0.3.3 to render configured chart presentation options cleanly across wide and 320dp layouts.
+
+## 2.6.9 — Installed copy-job controls
+
+- Retry and Cancel stay clickable above selected-card controls when a file import fails.
+- Preserve note contents, the selected resource and normal drawing while the transient copy job is handled.
+- Linux and Android patch; browser remains 2.6.8.
+
+## 2.6.8 — Browser resource actions
+
+- The private browser reader lists original filenames and links with concise Download/Open controls in both Original and Typed views.
+- File identity becomes visible before a slow PDF preview; reading and opening preserve the note and owned source attachments.
+- Source includes the reviewed Retry/Cancel control stacking repair for the following native patch; installed channels remain 2.6.7 until that separate activation.
+
+## 2.6.7 — installed apps
+
+- Keep selected Link/File actions visible and clickable above neighboring live cards, preserving canvas ink and existing drawing, selection and lock behavior.
+- Include the selected-language visitor date formatting released in browser2.6.6.
+
+## 2.6.6 — browser
+
+- Format Instant visitor dates in the selected English, Brazilian Portuguese or Thai language while preserving device timezone and the 24-hour clock.
+
+## 2.6.5 — installed apps
+
+- Let explicit embedded Task, report and quiz controls work in Draw Select. Keep pen, eraser, shapes and active point editing on the canvas surface.
+- Suppress embedded navigation whenever the page is locked, including when the optional toolbar-lock preference is off.
+
+## 2.6.4 — installed apps
+
+- Keep visitor history usable at 320dp in Portuguese with a scrolling body, fixed accessible Close/pager controls and a flexible page counter. Browser already carries this repair in2.6.3.
+- Show private Q&A job status once, preserve Resume guidance and record only safe stream failure categories/status codes. Account changes remove only the expired private job route.
+- Retain regression coverage for repeated chart/task page pinches and real line-chart content.
+
+## 2.5.1
+
+- Generate a validated temporary note PDF without requiring UI preview pages, fixing real installed Ask Cortex submission. Preserve TXT/CSV resource MIME and expose them in the native picker.
+- Shorten action labels, retain privacy/recovery guidance beside controls, and make report magnifier controls fit narrow English/Portuguese screens.
+- Hide inert report controls during PDF capture while preserving the exact chart/header geometry and ink alignment.
+
+## 2.5.0
+
+- Ask Cortex about an installed owner note through explicit temporary PDF-view/context consent and selected resources, with durable same-job retries and a private answer draft. This does not sync, publish or add the source to Cortex memory.
+- Sync a pending linked Typed representation through its one logical workspace row, preserving the Original and same cloud note identity; label Original/Typed views accurately.
+- Preserve report/task logical layout under page zoom, expose separate bounded report-content magnification, and retain pending ordinary Instant views across redacted route tracking.
+
+## 2.4.2
+
+- Compact the spreadsheet toolbar, expose the full selected value, preserve selected text formatting and make every color swatch visible in dark mode.
+- Expose Group/Ungroup directly in Draw Select as well as Type mode.
+- Privately associate existing current-generation Instant view events for creator-only visitor history; no new tracking events or visitor identifiers.
+
+## 2.4.1
+
+- Fix direct point dragging in Draw Select; label Group visibly and keep synthetic release positions out of freehand samples.
+- Present explicitly linked Original/Typed representations as one logical workspace note, with view switching, legacy organization and recoverable alternate records preserved. Keep image/file resources in accepted formal output.
+- Refine Linux spreadsheet hierarchy/grid, find free insertion space, offer explicit recovery for overlapping expansion, and identify invalid cells without losing the draft.
+
+## 2.4.0 — 2026-12-10
+
+- Preserve live report date filters through opt-in Original3 and Typed2 formats, existing Reports queries, sync, reopen and PDF. Retain immutable older schemas/defaults and prevent old-client content downgrade.
+- Add explicit recognition run language plus per-segment, selected and all review languages, independent manual translation targets/text, and durable opt-in feedback2 metadata with unchanged model/run provenance and retry IDs. No automatic translation or model training is claimed.
+- Capture report cards for PDF at their actual saved geometry using the same preview renderer; preserve chart and ink alignment, private export notices, and period/size image identity.
+- Reject percentage suffixes in number-typed chart cells while percentage types retain0.25 semantics for25%.
+
+## 2.3.1 — 2026-12-10
+
+- Keep local recognition output on the registered Typed-v1 contract independently of an Original-v2 table note used as input. Registration retains the actual Original version; existing v1 inputs and durable result retry remain compatible. Validate both input versions and structured Typed output.
+
+## 2.3.0 — 2026-12-10
+
+- Linux adds a normal-menu standalone spreadsheet, cell/row/column selection and types, insert/delete operations, CSV/Excel import, and cell/row/column bold, italic and text color. Reopen preserves styles and percentage/date semantics; saved tables can feed chart creation. Keep the quick chart popup and its explicit full editor, chart preview/insert, and Android file-based flow.
+- Persist standalone tables in opt-in note-original v2; v1 remains immutable/default, and the API rejects old-client downgrades. Add canvas/browser rendering, PDF tables and actual PDF bold/italic font faces. Failed local saves retain the grid and stable table identity for retry.
+- Authenticated Instant managers can inspect existing visitor history; anonymous rooms cannot be claimed. Show unavailable departure/duration explicitly instead of inventing data. Pin room operations/files/polling to their original lifetime so a replaced room is not silently adopted.
+- Native GTK keyboard, type/format/structure changes, SQLite save/reopen and visual capture passed; production schema/readback and released-artifact evidence are recorded in the acceptance tracker. Recognition/translation language controls and wider original workflow acceptance remain separate work.
+
+## 2.2.27 — 2026-12-10
+
+- Ordinary users create personal charts in the dedicated Annotations destination automatically. Only administrators choose a destination. Backend role and ownership checks protect custom/system destinations and existing receipts.
+- Keep public report browsing unchanged. Full standalone spreadsheet and end-to-end multi-device ink acceptance remain tracked separately.
+
+## 2.2.26 — 2026-12-10
+
+- Keep committed Linux ink above live embedded cards and preserve drawing input across them.
+- Match handwriting feedback to the existing sample-column wire contract; retry older invalid envelopes with the same decision ID. Preserve adjacent edits and distinguish server receipt from the local Typed-note save.
+- Refine visual and typed/transcript PDFs, keep attachment previews together, resolve original filenames and disambiguate archive names. Retain note-v1 content contracts.
+- Validate real GTK keyboard review against the authenticated public backend and training intake using an isolated synthetic fixture; no training approval or training run.
+
+## 2.2.25
+
+- Chart creation keeps the quick popup. Linux adds an explicit full editor with editable source cells, numbered rows, lettered columns, column types, scrolling and keyboard navigation. Draft percentages and dates retain their editing semantics when reopened (#78, #91).
+- Android and Linux can import CSV/Excel directly in chart creation. Android keeps the quick flow and has no manual grid controls (#93).
+- Preview the saved chart before inserting it; a failed preview retries the original chart without creating another one. Thirteen immutable Reports templates cover fundamental bar, line, area, pie, doughnut, scatter, histogram and combination charts (#92).
+- The Reports engine now applies the chosen chart template and recovers valid pre-upgrade chart bindings. Persisted note v1 stays unchanged. Standalone formatted tables, row/cell formatting and advanced chart controls remain separate work.
+
+## 2.2.24
+
+- Focus fills the screen with the canvas and groups Exit Focus and Lock on the left. Lock keeps the current writing configuration and blocks navigation, including keyboard and system back. Editing toolbar and corner controls are included by default, with an input settings option (#97, #98).
+- The floating lock can move only in normal, unlocked mode. Its location survives reopening and is restored after Focus (#99).
+- Pen and shape buttons show their remembered ink color (#94).
+- Linux updates show downloaded bytes, percentage when the size is known, and verification, extraction, installation and restart stages. Invalid size or checksum stops installation (#95).
+
+## 2.2.23
+
+- Report period selection uses the loaded dataset metadata, including date filters supplied by the preview. Empty dataset dates fall back to the report period (#80).
+
+## 2.2.22
+
+- Handwriting review keeps the original model prediction apart from corrected text across repeated corrections, saved drafts and feedback retries. Confirmed corrections remain the training label. Older corrected drafts that lost their prediction show it as unavailable; their feedback uses an empty suggestion rather than inventing a prediction (#96).
+- Report and chart actions have distinct labels and icons. The report discovery screen uses the loaded preview's source and reporting period when available (#80, #91).
+
+## 2.2.21
+
+- Add report opens a dedicated discovery screen on Linux and Android, with search, project and data tier filters, pagination, readable source selection, report information and a preview. The compact picker links to it.
+- A custom period uses an explicitly identified snapshot that keeps the selected values and does not refresh. Live insertion uses all available dates. Existing note schema v1 remains unchanged (#80).
+
+## 2.2.20
+
+- Embedded report cards show the dataset title and its period, using the report period when needed. Large live tables and horizontal bar charts open quickly with a bounded preview and access to the full report.
+
 ## [2.2.19] - 2026-12-10
 
 ### 🐛 Bug Fixes
