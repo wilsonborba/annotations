@@ -86,6 +86,9 @@ final class ContentJobRef {
   final List<ContentJobFileIdentity> selectedFiles;
   final String? errorCode;
   final String? errorMessage;
+  final bool temporaryInputs;
+  final bool inputCleanupPending;
+  final bool inputCleanupConfirmed;
 
   const ContentJobRef({
     required this.noteId,
@@ -98,7 +101,15 @@ final class ContentJobRef {
     this.selectedFiles = const [],
     this.errorCode,
     this.errorMessage,
+    this.requestTextHash,
+    this.requestText,
+    this.temporaryInputs = false,
+    this.inputCleanupPending = false,
+    this.inputCleanupConfirmed = false,
   });
+
+  final String? requestTextHash;
+  final String? requestText;
 
   ContentJobRef copyWith({
     String? jobId,
@@ -110,6 +121,11 @@ final class ContentJobRef {
     String? errorCode,
     String? errorMessage,
     bool clearError = false,
+    String? requestTextHash,
+    String? requestText,
+    bool? temporaryInputs,
+    bool? inputCleanupPending,
+    bool? inputCleanupConfirmed,
   }) => ContentJobRef(
     noteId: noteId,
     clientJobId: clientJobId,
@@ -121,6 +137,11 @@ final class ContentJobRef {
     selectedFiles: selectedFiles ?? this.selectedFiles,
     errorCode: clearError ? null : errorCode ?? this.errorCode,
     errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
+    requestTextHash: requestTextHash ?? this.requestTextHash,
+    requestText: requestText ?? this.requestText,
+    temporaryInputs: temporaryInputs ?? this.temporaryInputs,
+    inputCleanupPending: inputCleanupPending ?? this.inputCleanupPending,
+    inputCleanupConfirmed: inputCleanupConfirmed ?? this.inputCleanupConfirmed,
   );
 
   Map<String, Object?> toJson() => {
@@ -134,6 +155,11 @@ final class ContentJobRef {
     'selected_files': [for (final file in selectedFiles) file.toJson()],
     'error_code': errorCode,
     'error_message': errorMessage,
+    'temporary_inputs': temporaryInputs,
+    'input_cleanup_pending': inputCleanupPending,
+    'input_cleanup_confirmed': inputCleanupConfirmed,
+    if (requestTextHash != null) 'request_text_hash': requestTextHash,
+    if (requestText != null) 'request_text': requestText,
   };
 
   factory ContentJobRef.fromJson(Map<String, dynamic> j) => ContentJobRef(
@@ -155,6 +181,11 @@ final class ContentJobRef {
         .toList(),
     errorCode: j['error_code'] as String?,
     errorMessage: j['error_message'] as String?,
+    requestTextHash: j['request_text_hash'] as String?,
+    requestText: j['request_text'] as String?,
+    temporaryInputs: j['temporary_inputs'] == true,
+    inputCleanupPending: j['input_cleanup_pending'] == true,
+    inputCleanupConfirmed: j['input_cleanup_confirmed'] == true,
   );
 }
 
@@ -238,7 +269,14 @@ final class FileContentJobPersistence implements ContentJobPersistence {
 
   void _write(Map<String, dynamic> data) {
     file.parent.createSync(recursive: true);
-    file.writeAsStringSync(jsonEncode(data));
+    final unix = Platform.isLinux || Platform.isAndroid || Platform.isMacOS;
+    final pending = File('${file.path}.pending');
+    pending.createSync();
+    if (unix && Process.runSync('chmod', ['600', pending.path]).exitCode != 0) {
+      throw StateError('Cannot protect private job storage');
+    }
+    pending.writeAsStringSync(jsonEncode(data), flush: true);
+    pending.renameSync(file.path);
   }
 
   @override
@@ -518,10 +556,67 @@ class ContentJobService {
   bool _isCurrentEpoch(String key, int epoch) => _operationEpochs[key] == epoch;
 
   /// Starts a content job only on explicit request when [enabled] is true.
+  /// A private stable snapshot allows the same interrupted explicit upload to
+  /// resume after restart without regenerating different PDF bytes.
+  Future<ContentJobSelectedFile> prepareNoteSnapshot({
+    required String noteId,
+    required int revision,
+    required Future<List<int>> Function() buildPdf,
+  }) async {
+    final session = await _verifiedSession();
+    session.requireCurrent();
+    final saved = persistence;
+    List<int> bytes;
+    if (saved is FileContentJobPersistence) {
+      final identity = sha256
+          .convert(
+            utf8.encode(jsonEncode([session.accountId, noteId, revision])),
+          )
+          .toString();
+      final directory = Directory('${saved.file.parent.path}/snapshots');
+      await directory.create(recursive: true);
+      final file = File('${directory.path}/$identity.pdf');
+      final previous = await persistence.loadRef(session.accountId, noteId);
+      session.requireCurrent();
+      final resuming =
+          previous != null &&
+          !_isBackendTerminal(previous.status) &&
+          previous.status != 'result_inserted' &&
+          previous.status != 'result_discarded';
+      // A new explicit question gets a fresh view of live cards. Only the
+      // same interrupted request reuses its frozen snapshot bytes.
+      if (!resuming && await file.exists()) await file.delete();
+      if (await file.exists()) {
+        bytes = await file.readAsBytes();
+      } else {
+        bytes = await buildPdf();
+        session.requireCurrent();
+        final temporary = File('${file.path}.pending');
+        await temporary.writeAsBytes(bytes, flush: true);
+        await temporary.rename(file.path);
+        if (Platform.isLinux || Platform.isAndroid || Platform.isMacOS) {
+          await Process.run('chmod', ['700', directory.path]);
+          await Process.run('chmod', ['600', file.path]);
+        }
+      }
+    } else {
+      bytes = await buildPdf();
+    }
+    session.requireCurrent();
+    return ContentJobSelectedFile(
+      filename: 'Note revision $revision.pdf',
+      contentType: 'application/pdf',
+      bytes: bytes,
+      size: bytes.length,
+    );
+  }
+
   Future<ContentJobRef> startExplicitJob({
     required String noteId,
     required ContentJobKind kind,
     required List<ContentJobSelectedFile> selectedFiles,
+    String requestText = '',
+    bool temporaryInputs = false,
   }) async {
     if (!enabled) {
       throw StateError('Cortex content jobs are disabled by default.');
@@ -529,9 +624,13 @@ class ContentJobService {
     final session = await _verifiedSession();
     session.requireCurrent();
     _advanceEpoch(_ownerNoteKey(session, noteId));
-    if (selectedFiles.isEmpty) {
-      throw ArgumentError('At least one selected file is required.');
+    if (selectedFiles.isEmpty && requestText.trim().isEmpty) {
+      throw ArgumentError('Choose note context or at least one selected file.');
     }
+    if (utf8.encode(requestText).length > 100000) {
+      throw ArgumentError('The selected note context is too large.');
+    }
+    final textHash = sha256.convert(utf8.encode(requestText)).toString();
     if (selectedFiles.length > maxSelectedFiles) {
       throw ArgumentError('Select no more than $maxSelectedFiles files.');
     }
@@ -557,7 +656,23 @@ class ContentJobService {
         'This job already exists. Resume it before starting another.',
       );
     }
-    if (existing != null && existing.selectedFiles.isEmpty) {
+    if (existing != null &&
+        existing.requestTextHash != null &&
+        existing.requestTextHash != textHash) {
+      throw StateError(
+        'This interrupted request belongs to a different question or note revision. Resume its original request.',
+      );
+    }
+    if (existing != null &&
+        existing.requestTextHash == null &&
+        requestText.isNotEmpty) {
+      throw StateError(
+        'The saved upload cannot be reused for a different note request.',
+      );
+    }
+    if (existing != null &&
+        existing.selectedFiles.isEmpty &&
+        existing.requestTextHash == null) {
       throw StateError(
         'This interrupted upload has no saved file identity and cannot be resumed safely.',
       );
@@ -595,6 +710,9 @@ class ContentJobService {
           uploadedFileIds: const [],
           kind: kind,
           selectedFiles: selectedIdentities,
+          requestTextHash: textHash,
+          requestText: requestText,
+          temporaryInputs: temporaryInputs,
         );
     session.requireCurrent();
     await persistence.saveRef(session.accountId, ref);
@@ -621,6 +739,7 @@ class ContentJobService {
         headers: session.headers(mutation: true),
         body: {
           'purpose': 'content_job',
+          if (ref.temporaryInputs) 'temporary': true,
           'filename': file.filename,
           'content_type': file.contentType,
           'size': bytes.length,
@@ -664,6 +783,7 @@ class ContentJobService {
       body: {
         'client_job_id': clientJobId,
         'kind': kind.code,
+        if (requestText.isNotEmpty) 'text': requestText,
         'file_ids': uploadedIds,
       },
     );
@@ -722,6 +842,35 @@ class ContentJobService {
     }
     flush();
     return frames;
+  }
+
+  /// Report only a bounded failure category, never event/source bodies or
+  /// exception text that could include note data. Diagnostics cannot affect
+  /// owner fences or start another execution.
+  void reportProgressFailure(Object error, StackTrace stack) {
+    final kind = error is ApiError
+        ? 'http'
+        : error is FormatException
+        ? 'protocol'
+        : error is TranscriptionSessionChangedException
+        ? 'session_changed'
+        : error is http.ClientException ||
+              error is HttpException ||
+              error is SocketException
+        ? 'transport'
+        : 'unknown';
+    try {
+      api.onError?.call(
+        _ContentJobProgressFailure(
+          kind,
+          error is ApiError ? error.status : null,
+        ),
+        stack,
+        'GET /me/content_jobs/:job_id/events failure=$kind${error is ApiError && error.status >= 100 && error.status <= 599 ? ' status=${error.status}' : ''}',
+      );
+    } on Object {
+      // A failed diagnostic must not change the private result/retry flow.
+    }
   }
 
   /// Resumes SSE events from `GET /me/content_jobs/{id}/events?after=<seq>` with
@@ -799,19 +948,51 @@ class ContentJobService {
       nextSeq = (decoded['last_event_seq'] as num?)?.toInt() ?? nextSeq;
       status = '${decoded['status'] ?? status}';
     } else {
-      await for (final frame in _parseContentJobSse(response.stream)) {
-        if (!_isCurrentEpoch(key, epoch)) break;
-        session.requireCurrent();
-        if (frame.seq <= nextSeq) continue;
-        nextSeq = frame.seq;
-        status = frame.status;
-        await persistence.saveRef(
-          session.accountId,
+      try {
+        await for (final frame in _parseContentJobSse(response.stream)) {
+          if (!_isCurrentEpoch(key, epoch)) break;
+          session.requireCurrent();
+          if (frame.seq <= nextSeq) continue;
+          nextSeq = frame.seq;
+          status = frame.status;
+          await persistence.saveRef(
+            session.accountId,
+            ref.copyWith(lastEventSeq: nextSeq, status: status),
+          );
+          session.requireCurrent();
+          if (!_isCurrentEpoch(key, epoch)) break;
+          onProgress?.call(frame.seq, frame.status);
+        }
+      } on http.ClientException catch (error, stack) {
+        return _recoverKnownTransportFailure(
+          session,
+          noteId,
           ref.copyWith(lastEventSeq: nextSeq, status: status),
+          key: key,
+          epoch: epoch,
+          error: error,
+          stack: stack,
         );
-        session.requireCurrent();
-        if (!_isCurrentEpoch(key, epoch)) break;
-        onProgress?.call(frame.seq, frame.status);
+      } on HttpException catch (error, stack) {
+        return _recoverKnownTransportFailure(
+          session,
+          noteId,
+          ref.copyWith(lastEventSeq: nextSeq, status: status),
+          key: key,
+          epoch: epoch,
+          error: error,
+          stack: stack,
+        );
+      } on SocketException catch (error, stack) {
+        return _recoverKnownTransportFailure(
+          session,
+          noteId,
+          ref.copyWith(lastEventSeq: nextSeq, status: status),
+          key: key,
+          epoch: epoch,
+          error: error,
+          stack: stack,
+        );
       }
     }
 
@@ -834,6 +1015,37 @@ class ContentJobService {
       );
     }
     return null;
+  }
+
+  Future<ContentJobDraft?> _recoverKnownTransportFailure(
+    TranscriptionSession session,
+    String noteId,
+    ContentJobRef ref, {
+    required String key,
+    required int epoch,
+    required Object error,
+    required StackTrace stack,
+  }) async {
+    session.requireCurrent();
+    if (!_isCurrentEpoch(key, epoch)) return null;
+    // Read only the already accepted durable job; never POST/reexecute a model.
+    final job = await api.request(
+      '/me/content_jobs/${ref.jobId}',
+      headers: session.headers(mutation: false),
+    );
+    session.requireCurrent();
+    if (!_isCurrentEpoch(key, epoch)) return null;
+    if (job['job_id'] == ref.jobId && _isBackendTerminal('${job['status']}')) {
+      return _persistTerminalProjection(
+        session,
+        noteId,
+        ref,
+        job,
+        key: key,
+        epoch: epoch,
+      );
+    }
+    Error.throwWithStackTrace(error, stack);
   }
 
   Future<ContentJobDraft?> _fetchTerminalResult(
@@ -916,7 +1128,74 @@ class ContentJobService {
     );
     session.requireCurrent();
     if (!_isCurrentEpoch(key, epoch) || !saved) return null;
+    if (_hasTemporaryInputIntent(ref)) {
+      await _cleanupInputs(session, noteId, nextRef, key: key, epoch: epoch);
+    }
     return draft;
+  }
+
+  bool _hasTemporaryInputIntent(ContentJobRef ref) =>
+      ref.temporaryInputs ||
+      (ref.requestText?.startsWith(
+            'Answer the owner question using only the supplied note snapshot and explicitly selected resources.',
+          ) ??
+          false); // Unambiguous legacy2.5 Q&A request, not a title inference.
+
+  Future<void> _cleanupInputs(
+    TranscriptionSession session,
+    String noteId,
+    ContentJobRef ref, {
+    required String key,
+    required int epoch,
+  }) async {
+    var pending = false;
+    try {
+      session.requireCurrent();
+      final receipt = await api.request(
+        '/me/content_jobs/${ref.jobId}/inputs',
+        method: 'DELETE',
+        headers: session.headers(mutation: true),
+      );
+      if (receipt['job_id'] != ref.jobId ||
+          receipt['draft_preserved'] != true ||
+          receipt['original_assets_preserved'] != true ||
+          receipt['deleted_input_copies'] is! num ||
+          receipt['protected_originals_or_shared_inputs'] is! num) {
+        throw const FormatException('Invalid temporary input cleanup receipt.');
+      }
+      session.requireCurrent();
+    } on TranscriptionSessionChangedException {
+      rethrow;
+    } on Object {
+      pending =
+          true; // Keep the private answer; retry never starts another model.
+    }
+    session.requireCurrent();
+    if (!_isCurrentEpoch(key, epoch)) return;
+    final current = await persistence.loadRef(session.accountId, noteId);
+    session.requireCurrent();
+    if (!_isCurrentEpoch(key, epoch) || current?.jobId != ref.jobId) return;
+    await persistence.saveRef(
+      session.accountId,
+      current!.copyWith(
+        inputCleanupPending: pending,
+        inputCleanupConfirmed: !pending,
+      ),
+    );
+  }
+
+  Future<void> retryInputCleanup(String noteId) async {
+    final session = await _verifiedSession();
+    final key = _ownerNoteKey(session, noteId);
+    final epoch = _advanceEpoch(key);
+    final ref = await persistence.loadRef(session.accountId, noteId);
+    session.requireCurrent();
+    if (!_isCurrentEpoch(key, epoch) ||
+        ref?.jobId == null ||
+        !_hasTemporaryInputIntent(ref!)) {
+      return;
+    }
+    await _cleanupInputs(session, noteId, ref, key: key, epoch: epoch);
   }
 
   /// Cancels only this owner's active job. The server returns its durable
@@ -968,8 +1247,21 @@ class ContentJobService {
   Future<ContentJobReviewState> loadReviewState(String noteId) async {
     if (!enabled) return const ContentJobReviewState();
     final session = await _verifiedSession();
-    final ref = await persistence.loadRef(session.accountId, noteId);
+    var ref = await persistence.loadRef(session.accountId, noteId);
     session.requireCurrent();
+    if (ref?.jobId != null &&
+        _hasTemporaryInputIntent(ref!) &&
+        !ref.inputCleanupPending &&
+        !ref.inputCleanupConfirmed &&
+        (_isBackendTerminal(ref.status) ||
+            ref.status == 'result_inserted' ||
+            ref.status == 'result_discarded')) {
+      final key = _ownerNoteKey(session, noteId);
+      final epoch = _advanceEpoch(key);
+      await _cleanupInputs(session, noteId, ref, key: key, epoch: epoch);
+      ref = await persistence.loadRef(session.accountId, noteId);
+      session.requireCurrent();
+    }
     final draft = await persistence.loadDraft(session.accountId, noteId);
     session.requireCurrent();
     return ContentJobReviewState(
@@ -1091,4 +1383,13 @@ Stream<({int seq, String status})> _parseContentJobSse(
   }
   final finalFrame = flush();
   if (finalFrame != null) yield finalFrame;
+}
+
+final class _ContentJobProgressFailure implements Exception {
+  const _ContentJobProgressFailure(this.kind, this.status);
+  final String kind;
+  final int? status;
+  @override
+  String toString() =>
+      'Content job progress failure: $kind${status == null ? '' : ' (HTTP $status)'}';
 }

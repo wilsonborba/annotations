@@ -4,6 +4,7 @@
 library;
 
 import 'note_document.dart';
+import 'note_provenance.dart';
 
 /// The public typed note a local handwritten study was started from. This
 /// reference is note metadata, not part of the paper/document content.
@@ -102,6 +103,8 @@ final class LocalNoteDraft {
     this.transcriptionSourceLocalRevision,
     this.isConflictCopy = false,
     this.studySource,
+    this.provenance,
+    this.imported = false,
   });
 
   final String id;
@@ -128,6 +131,10 @@ final class LocalNoteDraft {
 
   /// Optional published Typed source for a newly created handwritten study.
   final StudySourceReference? studySource;
+
+  /// Preserved source history for cloud/backup imports, never a local edit.
+  final NoteProvenance? provenance;
+  final bool imported;
 }
 
 /// A saved note: the last complete state in the store.
@@ -154,7 +161,10 @@ final class LocalNote {
     this.transcriptionSourceLocalRevision,
     this.studySource,
     this.isConflictCopy = false,
+    this.provenance,
   });
+
+  final NoteProvenance? provenance;
 
   final String id;
   final DocumentSchema schema;
@@ -201,6 +211,32 @@ final class LocalNote {
 
   /// True when this is an owner-bound local copy of a server conflict.
   final bool isConflictCopy;
+
+  /// List projection only; storage revision and source identity are unchanged.
+  LocalNote withLatestChange(DateTime latest, {LocalSyncState? state}) =>
+      LocalNote(
+        id: id,
+        schema: schema,
+        document: document,
+        title: title,
+        revision: revision,
+        createdAt: createdAt,
+        updatedAt: latest,
+        syncState: state ?? syncState,
+        accountId: accountId,
+        serverNoteId: serverNoteId,
+        serverRevision: serverRevision,
+        serverOriginalRevisionId: serverOriginalRevisionId,
+        serverTypedRevisionId: serverTypedRevisionId,
+        preparedStudyId: preparedStudyId,
+        transcriptionSourceNoteId: transcriptionSourceNoteId,
+        transcriptionRunId: transcriptionRunId,
+        transcriptionSourceRevisionId: transcriptionSourceRevisionId,
+        transcriptionSourceHash: transcriptionSourceHash,
+        transcriptionSourceLocalRevision: transcriptionSourceLocalRevision,
+        studySource: studySource,
+        isConflictCopy: isConflictCopy,
+      );
 }
 
 /// A managed copy of an attachment in the app support folder. The note uses

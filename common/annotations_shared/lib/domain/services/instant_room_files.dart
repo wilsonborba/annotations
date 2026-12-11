@@ -66,6 +66,7 @@ final class RoomFiles implements EditorFiles {
                   '${room.api.base}/instant/${room.roomCode}/files/$id/content',
                 ),
               )
+              ..headers.addAll(room.generationHeaders)
               ..headers['content-type'] = type
               ..bodyBytes = bytes;
         final resp = await http.Response.fromStream(
@@ -122,6 +123,7 @@ final class RoomFiles implements EditorFiles {
     if (code == null) return null;
     final resp = await room.api.client.get(
       Uri.parse('${room.api.base}/instant/$code/files/$id'),
+      headers: room.generationHeaders,
     );
     if (resp.statusCode == 410) {
       room.expire();

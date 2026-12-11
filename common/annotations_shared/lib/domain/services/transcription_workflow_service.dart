@@ -6,6 +6,7 @@ import '../models/transcription_session.dart';
 import 'model_download_service.dart';
 import 'transcription_draft_service.dart';
 import 'transcription_run_service.dart';
+import 'transcription_feedback_codec.dart';
 
 /// Converts the accepted runtime result document into reviewable passages.
 /// The concrete model owns this mapping; the coordinator does not guess a
@@ -368,6 +369,17 @@ final class TranscriptionWorkflowService {
       throw const TranscriptionWorkflowUnavailableException();
     }
     final before = passage.single;
+    if (before.userCorrected &&
+        !before.keepAsInk &&
+        before.text == correctedText &&
+        !prior.pendingFeedbackEvents.any(
+          (event) =>
+              event['segment_id'] == partId &&
+              event['stage'] == 'intermediate' &&
+              event['correction'] == correctedText,
+        )) {
+      return prior;
+    }
     final event = _feedbackEvent(
       draft: prior,
       passage: before,
@@ -397,8 +409,8 @@ final class TranscriptionWorkflowService {
     );
   }
 
-  /// Explicitly accepts a reviewed correction. Repeated calls make fresh
-  /// event ids; the server's idempotency is preserved for each frozen event.
+  /// Explicitly accepts a reviewed correction. A retry of an unchanged decision
+  /// reuses its durable event, including when the server's receipt was lost.
   Future<TranscriptionDraft> acceptCorrection({
     required String noteId,
     required String partId,
@@ -609,17 +621,34 @@ final class TranscriptionWorkflowService {
     if (strokes.isEmpty) {
       throw const TranscriptionWorkflowUnavailableException();
     }
-    return {
-      'event_id': _newEventId(),
+    final intent = transcriptionFeedbackWireEvent(<String, Object?>{
       'segment_id': passage.partId,
       'source_item_ids': sourceIds,
       'strokes': strokes,
-      'suggestion': passage.text,
+      'suggestion': passage.modelPrediction ?? '',
       'correction': correction,
       'stage': stage,
       'language': draft.language!,
       'model_version': draft.modelVersion!,
-    };
+      if (passage.recognitionLanguage != null ||
+          passage.translationLanguage != null) ...{
+        'recognition_language': passage.recognitionLanguage ?? draft.language!,
+        if (passage.translationLanguage != null)
+          'translation_language': passage.translationLanguage,
+        if (passage.translation != null) 'translation': passage.translation,
+      },
+    });
+    for (final pending in draft.pendingFeedbackEvents) {
+      final wirePending = transcriptionFeedbackWireEvent(pending);
+      if (wirePending.length == intent.length + 1 &&
+          intent.entries.every(
+            (entry) =>
+                jsonEncode(wirePending[entry.key]) == jsonEncode(entry.value),
+          )) {
+        return Map<String, Object?>.from(pending);
+      }
+    }
+    return {'event_id': _newEventId(), ...intent};
   }
 
   Future<TranscriptionSession> _requireSession() async {

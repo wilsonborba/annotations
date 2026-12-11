@@ -67,12 +67,17 @@ Never _fail(String code, String path) =>
 /// [DocumentFormatException] with the backend code and path.
 _Ctx _checkDocument(DocumentSchema schema, Object? body, NoteLimits limits) {
   final family = schema.family;
-  if (family == null || schema.version != 1) {
+  if (family == null ||
+      !(schema.version == 1 ||
+          (family == DocumentFamily.original &&
+              schema.version >= 2 &&
+              schema.version <= 3) ||
+          (family == DocumentFamily.typed && schema.version == 2))) {
     _fail('unsupported_schema_version', '');
   }
   final bytes = _byteLength(body);
   if (bytes > limits.maxDocumentBytes) _fail('document_too_large', '');
-  final ctx = _Ctx(family, limits)..bytes = bytes;
+  final ctx = _Ctx(family, limits, version: schema.version)..bytes = bytes;
   final root = _Obj(body, '');
   if (family == DocumentFamily.typed) {
     root.allow(['blocks']);
@@ -125,7 +130,8 @@ final class _Area {
 }
 
 final class _Ctx {
-  _Ctx(this.family, this.limits);
+  _Ctx(this.family, this.limits, {this.version = 1});
+  final int version;
   final DocumentFamily family;
   final NoteLimits limits;
   final ids = <String, String>{};
@@ -153,10 +159,81 @@ final class _Ctx {
     if (!_token(item.str(key), 64)) _fail('invalid_reference', item.at(key));
   }
 
+  void paperTable(_Obj item) {
+    item.allow([..._geometry, 'title', 'header', 'columns', 'rows']);
+    _optText(item, 'title');
+    item.boolean('header');
+    final columns = item.arr('columns');
+    if (columns.isEmpty || columns.length > 52) {
+      _fail('invalid_count', item.at('columns'));
+    }
+    final names = <String>{};
+    const types = ['text', 'number', 'date', 'percentage'];
+    for (var c = 0; c < columns.length; c++) {
+      final column = _Obj(columns[c], '${item.at('columns')}[$c]');
+      column.allow(['name', 'type']);
+      final name = column.str('name');
+      _plainText(name, column.at('name'));
+      if (name.trim().isEmpty || !names.add(name.trim())) {
+        _fail('invalid_text', column.at('name'));
+      }
+      column.variant('type', types);
+    }
+    final rows = item.arr('rows');
+    if (rows.isEmpty || rows.length > 1000) {
+      _fail('invalid_count', item.at('rows'));
+    }
+    for (var r = 0; r < rows.length; r++) {
+      final row = _Obj(rows[r], '${item.at('rows')}[$r]');
+      row.allow(['cells']);
+      final cells = row.arr('cells');
+      if (cells.length != columns.length) {
+        _fail('invalid_count', row.at('cells'));
+      }
+      for (var c = 0; c < cells.length; c++) {
+        final cell = _Obj(cells[c], '${row.at('cells')}[$c]');
+        cell.allow(['type', 'spans']);
+        final type = cell.variant('type', types);
+        _spans(cell, 'spans');
+        if (cell.arr('spans').length != 1) {
+          _fail('invalid_count', cell.at('spans'));
+        }
+        final text = cell
+            .arr('spans')
+            .cast<Map>()
+            .map((s) => s['text'] as String)
+            .join()
+            .trim();
+        if (text.isEmpty) continue;
+        if (type == 'number' || type == 'percentage') {
+          final raw = type == 'percentage'
+              ? text.replaceFirst(RegExp(r'%$'), '').trim()
+              : text;
+          final number = double.tryParse(raw);
+          if (number == null || !number.isFinite) {
+            _fail('invalid_type', cell.at('spans'));
+          }
+        } else if (type == 'date') {
+          final date = DateTime.tryParse(text);
+          if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text) ||
+              date == null ||
+              date.toIso8601String().substring(0, 10) != text) {
+            _fail('invalid_type', cell.at('spans'));
+          }
+        }
+      }
+    }
+  }
+
   void paperItem(Object? value, String path, _Area area) {
     final item = _Obj(value, path);
     final kind = item.str('kind');
-    if (!_originalKinds.contains(kind)) _fail('unknown_kind', item.at('kind'));
+    if (!_originalKinds.contains(kind) &&
+        !(family == DocumentFamily.original &&
+            version >= 2 &&
+            kind == 'table')) {
+      _fail('unknown_kind', item.at('kind'));
+    }
     if (family == DocumentFamily.instant && !_instantKinds.contains(kind)) {
       _fail('kind_not_allowed', item.at('kind'));
     }
@@ -197,6 +274,10 @@ final class _Ctx {
     if (kind == 'image') {
       item.allow([..._geometry, 'file_id']);
       return file(item, 'file_id');
+    }
+    if (kind == 'table') {
+      paperTable(item);
+      return;
     }
     card(item, kind, _geometry);
   }
@@ -276,7 +357,38 @@ final class _Ctx {
             _fail('out_of_range', item.at('captured_at'));
           }
         } else {
-          item.allow([...base, 'report_id', ...tupleKeys, 'mode', 'source']);
+          final supportsPeriod =
+              (family == DocumentFamily.original && version >= 3) ||
+              (family == DocumentFamily.typed && version >= 2);
+          item.allow([
+            ...base,
+            'report_id',
+            ...tupleKeys,
+            'mode',
+            'source',
+            if (supportsPeriod) ...['period_field', 'period_from', 'period_to'],
+          ]);
+          if ([
+            'period_field',
+            'period_from',
+            'period_to',
+          ].any((k) => item.opt(k) != null)) {
+            if (tupleFields != 3) _fail('missing_field', item.at('dataset_id'));
+            final field = item.str('period_field');
+            final from = item.str('period_from');
+            final to = item.str('period_to');
+            if (!RegExp(r'^[A-Za-z_][A-Za-z0-9_.-]{0,79}$').hasMatch(field)) {
+              _fail('invalid_reference', item.at('period_field'));
+            }
+            bool validDate(String value) =>
+                RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value) &&
+                DateTime.tryParse(value)?.toIso8601String().startsWith(value) ==
+                    true;
+            if (!validDate(from)) _fail('invalid_type', item.at('period_from'));
+            if (!validDate(to) || from.compareTo(to) > 0) {
+              _fail('invalid_type', item.at('period_to'));
+            }
+          }
         }
       case 'task_card':
         item.allow([...base, 'task_id']);

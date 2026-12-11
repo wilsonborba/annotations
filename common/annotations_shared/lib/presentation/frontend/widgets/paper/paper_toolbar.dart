@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import '../../../../domain/models/note_document.dart';
+import '../../components/standalone_table_editor.dart';
 
 import '../../../../domain/models/toolbar_placement.dart';
 import '../../../../domain/services/draw_tools.dart';
@@ -387,6 +390,31 @@ class _PaperToolbarState extends State<PaperToolbar> {
           ),
         );
       }
+      if (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.linux &&
+          !drawMode) {
+        final ids = paper.selection.value.ids;
+        final document = paper.document;
+        final tables = document is PaperDocument
+            ? document.items.whereType<PaperTableItem>().where(
+                (item) => ids.length == 1 && ids.single == item.id,
+              )
+            : const <PaperTableItem>[];
+        if (tables.isNotEmpty) {
+          children.add(
+            IconButton(
+              key: const Key('edit-standalone-table'),
+              tooltip: context.tr('tableEditor'),
+              icon: const AppIcon(AppIcons.table),
+              onPressed: () => editStandaloneTable(
+                context,
+                paper,
+                item: tables.first.toJson(),
+              ),
+            ),
+          );
+        }
+      }
       if (drawMode && points.active) {
         children.addAll([
           _divider(c),
@@ -401,10 +429,27 @@ class _PaperToolbarState extends State<PaperToolbar> {
             (compact ? 104 : 190) +
             _gap * (history.isEmpty ? 2 : 3) +
             (points.selectedTarget != null ? _slot : 0) +
+            ((widget.selection?.canGroup == true ||
+                    widget.selection?.canUngroup == true)
+                ? 112
+                : 0) +
             8;
         final (shown, rest) = _fit(widget.extent - fixed - _slot);
         children.addAll([
           _divider(c),
+          if (widget.selection case final selection? when selection.canGroup)
+            AppButton(
+              key: const Key('selection-group'),
+              icon: AppIcons.group,
+              label: context.tr('selectionGroup'),
+              onPressed: selection.group,
+            ),
+          if (widget.selection case final selection? when selection.canUngroup)
+            AppButton(
+              key: const Key('selection-ungroup'),
+              label: context.tr('selectionUngroup'),
+              onPressed: selection.ungroup,
+            ),
           DrawToolbar(draw: draw, axis: _axis, bare: true, tools: shown),
           if (rest.isNotEmpty) _more(context, rest),
           if (points.selectedTarget case final id?)

@@ -410,6 +410,23 @@ final class ReportsEmbedSource {
     return report;
   }
 
+  /// Preview through the same authenticated rendering path as an inserted card.
+  Future<ReportsEmbedData> previewReport(
+    ReportsCardReference reference, {
+    String language = 'en',
+  }) async {
+    final session = await _viewerSession();
+    final live = await _liveData(session, reference, language);
+    await _assertSameViewer(session);
+    return _toEmbedData(
+      reference,
+      'live',
+      live.payload,
+      ReportsEmbedState.readable,
+      language: language,
+    );
+  }
+
   Future<ReportsEmbedData> loadDocument(
     Map<String, dynamic> item, {
     String? trustedAccountId,
@@ -445,10 +462,24 @@ final class ReportsEmbedSource {
         datasetId is! String) {
       return _state(ReportsEmbedState.unavailable, null);
     }
+    final periodKeys = ['period_field', 'period_from', 'period_to'];
+    final hasPeriod = periodKeys.any((key) => item[key] != null);
+    final period = hasPeriod
+        ? ReportsPeriodSelection.fromFields(
+            item['period_field'],
+            item['period_from'],
+            item['period_to'],
+          )
+        : null;
+    if ((hasPeriod && period == null) ||
+        (mode != 'live' && periodKeys.any(item.containsKey))) {
+      return _state(ReportsEmbedState.unavailable, null);
+    }
     reference = ReportsCardReference.fromFields(
       project: projectSlug,
       report: reportSlug,
       dataset: datasetId,
+      period: period,
     );
     if (reference == null || rawReference is! String) {
       return _state(ReportsEmbedState.unavailable, reference);
@@ -603,10 +634,7 @@ final class ReportsEmbedSource {
     ReportsCardReference reference, {
     required String language,
   }) async {
-    final payload = await _publicShowcasePayload(
-      reference,
-      language: language,
-    );
+    final payload = await _publicShowcasePayload(reference, language: language);
     return _toEmbedData(
       reference,
       'live',
@@ -663,13 +691,11 @@ final class ReportsEmbedSource {
       'report': showcaseJson['report'],
       'title': showcaseJson['title'],
       'description': showcaseJson['description'],
+      'period': showcaseJson['period'],
       'datasets': descriptors,
     };
     if (page.visual == null) {
-      return {
-        'report_view': reportViewPayload,
-        'dataset_page': cardJson,
-      };
+      return {'report_view': reportViewPayload, 'dataset_page': cardJson};
     }
     final template = await _publishedTemplateForPage(
       page,
@@ -677,10 +703,7 @@ final class ReportsEmbedSource {
       language: language,
     );
     if (template == null) {
-      return {
-        'report_view': reportViewPayload,
-        'dataset_page': cardJson,
-      };
+      return {'report_view': reportViewPayload, 'dataset_page': cardJson};
     }
     final binding = page.visual!;
     return {
@@ -757,7 +780,8 @@ final class ReportsEmbedSource {
     if (descriptor == null || !descriptor.canView) {
       throw const ReportsAccessException();
     }
-
+    // The dataset endpoint validates filters against its current definition.
+    // A summary descriptor can omit filter details that the data page provides.
     final pageJson = await api.datasetPageJson(
       session,
       reference,
@@ -826,11 +850,13 @@ final class ReportsEmbedSource {
     }
     final matches = entries
         .whereType<Map>()
-        .where((entry) =>
-            entry['template_id'] == binding.template &&
-            entry['version'] is num &&
-            (entry['version'] as num) % 1 == 0 &&
-            (entry['version'] as num).toInt() == binding.version)
+        .where(
+          (entry) =>
+              entry['template_id'] == binding.template &&
+              entry['version'] is num &&
+              (entry['version'] as num) % 1 == 0 &&
+              (entry['version'] as num).toInt() == binding.version,
+        )
         .toList(growable: false);
     if (matches.length != 1) return null;
     try {
