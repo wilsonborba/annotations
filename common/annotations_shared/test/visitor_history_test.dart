@@ -24,6 +24,12 @@ void main() {
       var permitted = false;
       final client = MockClient((r) async {
         if (r.url.path == '/user/info/v1/') {
+          if (cookie == null) {
+            return http.Response(
+              jsonEncode({'detail': 'Authentication required'}),
+              403,
+            );
+          }
           return http.Response(
             jsonEncode({
               'data': {'uuid_id': 'manager', 'email': 'owner@example.com'},

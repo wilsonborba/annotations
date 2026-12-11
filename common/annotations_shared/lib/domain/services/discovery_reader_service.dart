@@ -130,6 +130,7 @@ final class ReaderNoteView {
   final bool canSwitchView;
   final bool isTypedStale;
   final Map<NoteViewMode, Map<String, dynamic>> documentsByView;
+  final Map<NoteViewMode, int> schemaVersionsByView;
   final List<ReaderEmbed> embeds;
   final Map<String, dynamic> raw;
 
@@ -142,11 +143,13 @@ final class ReaderNoteView {
     required this.canSwitchView,
     required this.isTypedStale,
     this.documentsByView = const {},
+    this.schemaVersionsByView = const {},
     required this.embeds,
     required this.raw,
   });
 
   Map<String, dynamic>? get activeDocument => documentsByView[activeView];
+  int get activeSchemaVersion => schemaVersionsByView[activeView] ?? 1;
 
   static NoteViewMode selectView({
     required NoteViewMode mainView,
@@ -206,12 +209,17 @@ final class ReaderNoteView {
             .toList() ??
         const <Map<String, dynamic>>[];
     final docs = <NoteViewMode, Map<String, dynamic>>{};
+    final schemaVersions = <NoteViewMode, int>{};
     for (final rep in reps) {
       final mode = '${rep['representation'] ?? ''}' == 'typed'
           ? NoteViewMode.typed
           : NoteViewMode.original;
       if (rep['document'] is Map) {
         docs[mode] = Map<String, dynamic>.from(rep['document'] as Map);
+      }
+      final version = (rep['schema_version'] as num?)?.toInt();
+      if (version != null && version > 0) {
+        schemaVersions[mode] = version;
       }
     }
 
@@ -256,6 +264,7 @@ final class ReaderNoteView {
           (j['typed_stale'] as bool?) ??
           false,
       documentsByView: docs,
+      schemaVersionsByView: schemaVersions,
       embeds: embeds,
       raw: j,
     );
@@ -397,11 +406,21 @@ class DiscoveryFeedController {
 Map<String, dynamic> readablePublicDocument(Map<String, dynamic> document) {
   Object? fix(Object? item) {
     if (item is! Map || item['restricted'] != true) return item;
+    final kind = item['kind'];
     return {
       ...item,
-      if (item['kind'] == 'reports_embed') ...{
+      if (kind == 'reports_embed') ...{
+        'report_id': item['report_id'] ?? '',
         'mode': item['mode'] ?? 'live',
         'source': item['source'] ?? 'reports',
+      },
+      if (kind == 'task_card') ...{
+        'task_id': item['task_id'] ?? '',
+      },
+      if (kind == 'quiz_card' &&
+          item['study_id'] == null &&
+          item['quiz_id'] == null) ...{
+        'quiz_id': '',
       },
     };
   }

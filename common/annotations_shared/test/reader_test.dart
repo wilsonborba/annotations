@@ -1087,4 +1087,48 @@ void main() {
     expect(items[1]['mode'], 'live');
     expect(items[1]['source'], 'reports');
   });
+
+  test(
+    'readablePublicDocument accepts publication.rs restricted reports_embed without report_id',
+    () {
+      final raw = {
+        'page': {
+          'width': 1000,
+          'background': {'kind': 'ruled', 'spacing': 32, 'visibility': 0.5},
+        },
+        'items': [
+          {
+            'id': '72a53cf121753109a0901381044e08f6',
+            'kind': 'reports_embed',
+            'restricted': true,
+            'x': 0,
+            'y': 640,
+            'width': 360,
+            'height': 224.0,
+          },
+          {
+            'id': 'tk-restricted',
+            'kind': 'task_card',
+            'restricted': true,
+            'x': 32,
+            'y': 400,
+            'width': 360,
+            'height': 160,
+          },
+        ],
+      };
+      final readable = readablePublicDocument(raw);
+      final doc = NoteDocument.fromJson(
+        readable,
+        schema: DocumentSchema('note-original', 1),
+      );
+      final items = (doc.toJson()['items'] as List).cast<Map>();
+      expect(items, hasLength(2));
+      expect(items[0]['restricted'], isTrue);
+      expect(items[0]['report_id'], '');
+      expect(items[0]['mode'], 'live');
+      expect(items[0]['source'], 'reports');
+      expect(items[1]['task_id'], '');
+    },
+  );
 }
