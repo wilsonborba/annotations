@@ -1962,9 +1962,11 @@ void main() {
         );
         await _pumpUntil(
           tester,
-          () => find.byKey(const Key('editor-export')).evaluate().isNotEmpty,
+          () => find.byKey(const Key('editor-more')).evaluate().isNotEmpty,
         );
 
+        await tester.tap(find.byKey(const Key('editor-more')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('editor-export')));
         await _pumpUntil(
           tester,

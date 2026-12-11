@@ -19,6 +19,8 @@ ICONS = {
     "AlertDiamond": "alertDiamond",
     "AlertTriangle": "alertTriangle",
     "Brush": "brushPen",
+    "ChartBarVert": "chartBar",
+    "ChartTrend": "chartTrend",
     "Chat": "chat",
     "CheckmarkCircle": "checkmarkCircle",
     "ChevronDown": "chevronDown",
@@ -56,6 +58,7 @@ ICONS = {
     "Maximize": "expand",
     "MenuHamburger": "menu",
     "Minimize": "collapse",
+    "More": "more",
     "Move": "move",
     "OpenIn": "openIn",
     "Path": "path",
@@ -67,6 +70,7 @@ ICONS = {
     "Search": "search",
     "Select": "select",
     "Shapes": "shapes",
+    "Table": "table",
     "Text": "type",
     "TextBold": "bold",
     "TextHighlight": "highlighter",
@@ -87,14 +91,38 @@ SVG = "{http://www.w3.org/2000/svg}"
 ALLOWED = set("MmLlHhVvCcSsZz")
 
 
+def _circle_path(cx: float, cy: float, r: float) -> str:
+    k = 0.55228475 * r
+    return (
+        f"M{cx - r:g},{cy:g}"
+        f"C{cx - r:g},{cy - k:g},{cx - k:g},{cy - r:g},{cx:g},{cy - r:g}"
+        f"C{cx + k:g},{cy - r:g},{cx + r:g},{cy - k:g},{cx + r:g},{cy:g}"
+        f"C{cx + r:g},{cy + k:g},{cx + k:g},{cy + r:g},{cx:g},{cy + r:g}"
+        f"C{cx - k:g},{cy + r:g},{cx - r:g},{cy + k:g},{cx - r:g},{cy:g}Z"
+    )
+
+
 def paths(file: Path) -> list[str]:
     root = ElementTree.parse(file).getroot()
     if root.get("viewBox") not in (None, "0 0 20 20"):
         sys.exit(f"{file.name}: unexpected viewBox")
     result = []
+    seen_circles: set[tuple[int, int]] = set()
+    if file.name == "S2_Icon_More_20_N.svg":
+        seen_circles.add((10, 10))
     for element in root.iter():
         tag = element.tag.replace(SVG, "")
         if tag == "svg":
+            continue
+        if tag == "circle" and not element.get("transform"):
+            cx = float(element.get("cx", "0"))
+            cy = float(element.get("cy", "0"))
+            r = float(element.get("r", "0"))
+            key = (round(cx), round(cy))
+            if key in seen_circles:
+                continue
+            seen_circles.add(key)
+            result.append(_circle_path(cx, cy, r))
             continue
         if tag != "path" or element.get("transform") or element.get("fill-rule"):
             sys.exit(f"{file.name}: unsupported element or attribute")

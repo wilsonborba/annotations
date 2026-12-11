@@ -888,6 +888,12 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(colors);
         await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.byType(DropdownMenuItem<String>).last,
+          48,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.byType(DropdownMenuItem<String>).last);
         await tester.pumpAndSettle();
         expect(
@@ -914,6 +920,124 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'desktop >= 840px renders two-column Chart Studio with visual chart tiles and live preview',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 850);
+      addTearDown(tester.view.reset);
+
+      final table = ReportsChartSourceTable.parse(
+        fileId: 'csv-studio',
+        name: 'sales.csv',
+        bytes: Uint8List.fromList(utf8.encode('month,sales\nJan,10\nFeb,20\n')),
+      );
+      ReportsTemplateChoice makeTemplate(String id, String visual, String title) =>
+          ReportsTemplateChoice.fromJson({
+            'template_id': id,
+            'version': 2,
+            'kind': 'chart',
+            'visual': visual,
+            'title': title,
+            'slots': [
+              {
+                'slot_name': 'category',
+                'role': 'dimension',
+                'is_required': true,
+                'min_count': 1,
+                'max_count': 1,
+                'accepted_types': ['string'],
+              },
+              {
+                'slot_name': 'value',
+                'role': 'measure',
+                'is_required': true,
+                'min_count': 1,
+                'max_count': 1,
+                'accepted_types': ['integer', 'float'],
+              },
+            ],
+            'options': const [],
+          });
+      final templates = [
+        makeTemplate('t-bar', 'bar', 'Vertical bar'),
+        makeTemplate('t-hbar', 'hbar', 'Horizontal bar'),
+        makeTemplate('t-line', 'line', 'Line chart'),
+        makeTemplate('t-area', 'area', 'Area chart'),
+        makeTemplate('t-pie', 'pie', 'Pie chart'),
+        makeTemplate('t-donut', 'donut', 'Doughnut'),
+        makeTemplate('t-scatter', 'scatter', 'Scatter'),
+      ];
+      final created = <Map<String, Object?>>[];
+      await tester.pumpWidget(
+        AppScope(
+          preferences: Preferences()..locale = 'en',
+          service: fixtureService(),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () {
+                    showReportsCreateDialog(
+                      context,
+                      projectName: 'Studio Project',
+                      templates: templates,
+                      tables: [table],
+                      allowTableEditing: true,
+                      create: ({required item, required operationKey}) async {
+                        created.add(item);
+                        return const ReportsEmbedReference(
+                          reportId: 'r-studio',
+                          projectSlug: 'studio',
+                          reportSlug: 'chart',
+                          datasetId: 'ds-studio',
+                          mode: 'live',
+                          source: 'upload',
+                        );
+                      },
+                    );
+                  },
+                  child: const Text('Open studio'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open studio'));
+      await tester.pumpAndSettle();
+
+      // Visual chart grid on desktop; zero duplicate dropdown selector.
+      expect(
+        find.byKey(const Key('reports-create-template-grid')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('reports-create-template')), findsNothing);
+      expect(find.byKey(const Key('reports-create-new-table')), findsOneWidget);
+      expect(
+        find.byKey(const Key('reports-create-edit-table')),
+        findsOneWidget,
+      );
+
+      final submitRect = tester.getRect(
+        find.byKey(const Key('reports-create-submit')),
+      );
+      final titleRect = tester.getRect(
+        find.byKey(const Key('reports-create-title')),
+      );
+      expect(submitRect.left, greaterThan(titleRect.right));
+
+      final pieCard = find.byKey(
+        Key('reports-create-template-card-${templates[4].selectionId}'),
+      );
+      await tester.ensureVisible(pieCard);
+      await tester.tap(pieCard);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Uint8List _twoSheetWorkbook() {
