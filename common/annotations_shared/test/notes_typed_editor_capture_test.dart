@@ -201,19 +201,19 @@ void main() {
         expect(find.byKey(const Key('typed-editor')), findsOneWidget);
         expect(find.byKey(const Key('editor-back')), findsOneWidget);
         expect(find.byKey(const Key('editor-prepare-quiz')), findsOneWidget);
-        expect(find.byKey(const Key('editor-export')), findsOneWidget);
+        expect(find.byKey(const Key('editor-more')), findsOneWidget);
         expect(find.bySemanticsLabel('Prepare quiz'), findsOneWidget);
-        expect(find.bySemanticsLabel('Export PDF'), findsOneWidget);
+        expect(find.bySemanticsLabel('More actions'), findsOneWidget);
         expect(find.text('Plant field notes'), findsOneWidget);
         final backRect = tester.getRect(find.byKey(const Key('editor-back')));
         final quizRect = tester.getRect(
           find.byKey(const Key('editor-prepare-quiz')),
         );
-        final exportRect = tester.getRect(
-          find.byKey(const Key('editor-export')),
+        final moreRect = tester.getRect(
+          find.byKey(const Key('editor-more')),
         );
         expect(backRect.center.dy, closeTo(quizRect.center.dy, 0.5));
-        expect(quizRect.center.dy, closeTo(exportRect.center.dy, 0.5));
+        expect(quizRect.center.dy, closeTo(moreRect.center.dy, 0.5));
         final titleRect = tester.getRect(find.byKey(const Key('typed-title')));
         final titleField = tester.widget<TextField>(
           find.byKey(const Key('typed-title')),
