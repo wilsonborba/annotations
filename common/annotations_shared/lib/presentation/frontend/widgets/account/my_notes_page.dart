@@ -25,6 +25,9 @@ import '../../components/tokens.dart';
 import '../../handlers/paper_handler.dart';
 import '../landing/landing_blocks.dart' show isPhone;
 import '../typed/note_screen.dart';
+import '../typed/reader_resources.dart';
+import '../../handlers/attachment_handler.dart';
+import '../paper/attachment_layer.dart' show openCard;
 
 /// The address of the browser reader of the own note [id] (annotations#86).
 String myNotePath(String id) =>
@@ -402,6 +405,19 @@ class _MyNotePageState extends State<MyNotePage>
             ),
           ],
           const SizedBox(height: 16),
+          ReaderResources(
+            key: ValueKey(('own-reader-resources', paper)),
+            paper: paper,
+            onOpen: (id) async {
+              if (paper.locked) return;
+              final attachments = AttachmentHandler(paper: paper);
+              try {
+                await openCard(context, attachments, id);
+              } finally {
+                attachments.dispose();
+              }
+            },
+          ),
           SizedBox(
             key: Key('my-note-$view'),
             height: height < 480 ? 480 : height,
