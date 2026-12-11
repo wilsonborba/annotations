@@ -1,6 +1,18 @@
 import 'landing_strings.dart';
 
 const strings = <String, List<String>>{
+  'readerResources': ['Resources', 'Recursos', 'ทรัพยากร'],
+  'readerFileLoading': [
+    'Loading file…',
+    'Carregando arquivo…',
+    'กำลังโหลดไฟล์…',
+  ],
+  'readerFileUnavailable': [
+    'File unavailable',
+    'Arquivo indisponível',
+    'ไฟล์ไม่พร้อมใช้งาน',
+  ],
+
   'reportsPrivateExportStamp': [
     'Private report · personal export',
     'Relatório privado · exportação pessoal',
