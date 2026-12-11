@@ -1,3 +1,10 @@
+## 2.7.1: Ask Cortex prompt cleanup, published reader fix, and My notes browser access
+
+- Remove instruction-style wrapper text from Ask Cortex requests and clear stale starting status text when an error occurs or the user edits the question or attachments.
+- Preserve restricted report, task, and quiz identifiers on published note payloads and decode representations using their declared schema version so published notes open without load errors.
+- Add an explicit Sync control and status indicator in the note editor, separate from Publish.
+- Show My notes in signed-in browser navigation, probe `/user/info/v1/` even when JS cookies omit `csrf`, and upgrade MyNotePage with responsive sizing, in-browser attachment previews, and explicit file retry controls.
+
 ## 2.7.0: UI/UX redesign and Ask Cortex fix
 
 - Fix Ask Cortex lifecycle deadlocks after failed file validation, upload, or cleanup so users keep their question text, can remove or replace individual files, and can submit subsequent requests without getting stuck.
