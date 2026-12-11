@@ -54,6 +54,7 @@ final class ReportsEmbedReference {
     required this.source,
     this.snapshotId,
     this.capturedAt,
+    this.period,
   });
 
   final String reportId;
@@ -63,6 +64,7 @@ final class ReportsEmbedReference {
   final String mode;
   final String source;
   final String? snapshotId;
+  final ReportsPeriodSelection? period;
 
   /// Unix seconds, matching the Annotations document schema.
   final int? capturedAt;
@@ -76,5 +78,10 @@ final class ReportsEmbedReference {
     'source': source,
     if (mode == 'snapshot') 'snapshot_id': snapshotId,
     if (mode == 'snapshot') 'captured_at': capturedAt,
+    if (mode == 'live' && period != null) ...{
+      'period_field': period!.field,
+      'period_from': period!.from,
+      'period_to': period!.to,
+    },
   };
 }

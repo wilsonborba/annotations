@@ -190,7 +190,11 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
   SelectionTool get _tool => paper.tool;
   bool get _drawSelect =>
       _tool == SelectionTool.draw && draw.tools.active == DrawTool.select;
-  bool get _active => _tool == SelectionTool.type || _drawSelect;
+  // Edit Points owns the same Draw/Select pointer stream. Object selection
+  // must yield even though the toolbar still shows the Select tool.
+  bool get _active =>
+      draw.pathEditing.value == null &&
+      (_tool == SelectionTool.type || _drawSelect);
 
   Offset? _toPage(Offset screen) => paper.view.value?.toPage(screen);
 

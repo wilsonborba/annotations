@@ -22,6 +22,7 @@ import 'presentation/frontend/widgets/workspace/installed_sign_in_page.dart';
 import 'presentation/frontend/widgets/workspace/intro_page.dart';
 import 'presentation/frontend/widgets/workspace/note_editor_page.dart';
 import 'presentation/frontend/widgets/workspace/transcription_review_page.dart';
+import 'presentation/frontend/widgets/workspace/content_job_review_page.dart';
 import 'presentation/frontend/widgets/workspace/workspace_page.dart';
 import 'presentation/frontend/widgets/workspace/writer_shell.dart';
 import 'domain/services/annotations_service.dart';
@@ -62,6 +63,7 @@ class AnnotationsApp extends StatefulWidget {
 
   /// Production handwriting transcription workflow access when enabled.
   final TranscriptionReviewAccess? transcriptionAccess;
+  final ContentJobReviewAccess? contentJobsAccess;
   const AnnotationsApp({
     super.key,
     this.installed,
@@ -74,6 +76,7 @@ class AnnotationsApp extends StatefulWidget {
     this.tracker,
     this.trackingEnabled = true,
     this.transcriptionAccess,
+    this.contentJobsAccess,
   });
   @override
   State<AnnotationsApp> createState() => _AnnotationsAppState();
@@ -168,8 +171,10 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
           ),
           GoRoute(
             path: '/v1/write/:id',
-            builder: (_, state) =>
-                NoteEditorPage(noteId: state.pathParameters['id']!),
+            builder: (_, state) => NoteEditorPage(
+              key: ValueKey(state.pathParameters['id']),
+              noteId: state.pathParameters['id']!,
+            ),
           ),
           GoRoute(
             path: '/v1/instant',
@@ -321,6 +326,7 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
       workspace: widget.workspace,
       installed: widget.installed,
       transcriptionAccess: widget.transcriptionAccess,
+      contentJobsAccess: widget.contentJobsAccess,
       child: MaterialApp.router(
         title: 'Annotations',
         debugShowCheckedModeBanner: false,

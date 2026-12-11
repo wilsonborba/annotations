@@ -11,6 +11,7 @@
 library;
 
 import 'dart:ui' as ui;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -202,9 +203,11 @@ class ContentCache {
 
   /// Draws every item that meets [visible] (page units), in item order,
   /// except [hidden] (the text item open in the live editor).
-  void paint(Canvas canvas, Rect visible, {String? hidden}) {
+  void paint(Canvas canvas, Rect visible, {String? hidden, bool? inkOnly}) {
     final skip = hidden == null ? null : _byId[hidden];
     for (final d in _order) {
+      final ink = d.item is StrokeItem || d.item is ShapeItem;
+      if (inkOnly != null && ink != inkOnly) continue;
       if (!identical(d, skip) && d.bounds.overlaps(visible)) d.draw(canvas);
     }
   }
@@ -246,6 +249,106 @@ class ContentCache {
           }
           canvas.drawPath(line, linePaint);
         });
+      case PaperTableItem(:final bounds?):
+        final rect = _rect(bounds);
+        final count = item.rows.length + (item.header ? 1 : 0);
+        final rowHeight = rect.height / count;
+        final columnWidth = rect.width / item.columns.length;
+        final painters = <String, TextPainter>{};
+        TextPainter painter(int r, int c) {
+          final key = '$r:$c';
+          final known = painters.remove(key);
+          if (known != null) {
+            painters[key] = known;
+            return known;
+          }
+          final header = item.header && r == 0;
+          final spans = header
+              ? const <TextSpanValue>[]
+              : item.rows[r - (item.header ? 1 : 0)].cells[c].spans;
+          final p = TextPainter(
+            text: TextSpan(
+              style: textStyle.copyWith(
+                color: colors.text,
+                fontSize: math.min(14, rowHeight * .45),
+                fontWeight: header ? FontWeight.bold : FontWeight.normal,
+              ),
+              text: header ? item.columns[c].name : null,
+              children: header
+                  ? null
+                  : [
+                      for (final s in spans)
+                        TextSpan(text: s.text, style: _inline(s)),
+                    ],
+            ),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+            ellipsis: '…',
+          )..layout(maxWidth: math.max(1, columnWidth - 10));
+          painters[key] = p;
+          if (painters.length > 512) {
+            painters.remove(painters.keys.first)?.dispose();
+          }
+          return p;
+        }
+        return _Drawing(
+          json,
+          rect,
+          (canvas) {
+            final clip = canvas.getLocalClipBounds().intersect(rect);
+            if (clip.isEmpty) return;
+            final firstRow = ((clip.top - rect.top) / rowHeight).floor().clamp(
+              0,
+              count - 1,
+            );
+            final lastRow = ((clip.bottom - rect.top) / rowHeight)
+                .floor()
+                .clamp(0, count - 1);
+            final firstCol = ((clip.left - rect.left) / columnWidth)
+                .floor()
+                .clamp(0, item.columns.length - 1);
+            final lastCol = ((clip.right - rect.left) / columnWidth)
+                .floor()
+                .clamp(0, item.columns.length - 1);
+            for (var r = firstRow; r <= lastRow; r++) {
+              for (var c = firstCol; c <= lastCol; c++) {
+                final cell = Rect.fromLTWH(
+                  rect.left + c * columnWidth,
+                  rect.top + r * rowHeight,
+                  columnWidth,
+                  rowHeight,
+                );
+                canvas.drawRect(
+                  cell,
+                  Paint()
+                    ..color = item.header && r == 0
+                        ? colors.subtle
+                        : colors.surface,
+                );
+                canvas.drawRect(
+                  cell,
+                  Paint()
+                    ..style = PaintingStyle.stroke
+                    ..strokeWidth = .5
+                    ..color = colors.iconSecondary,
+                );
+                final p = painter(r, c);
+                canvas.save();
+                canvas.clipRect(cell.deflate(3));
+                p.paint(
+                  canvas,
+                  Offset(cell.left + 5, cell.top + (rowHeight - p.height) / 2),
+                );
+                canvas.restore();
+              }
+            }
+          },
+          () {
+            for (final p in painters.values) {
+              p.dispose();
+            }
+          },
+        );
       case TextItem(:final bounds?, :final spans):
         final rect = _rect(bounds);
         final lines = _textLines(spans, rect.width, colors);
@@ -414,6 +517,7 @@ class ContentLayerPainter extends CustomPainter {
     required this.document,
     required this.filesVersion,
     this.hidden,
+    this.inkOnly,
   });
 
   final PaperView view;
@@ -427,6 +531,7 @@ class ContentLayerPainter extends CustomPainter {
 
   /// The item that the live text editor draws instead.
   final String? hidden;
+  final bool? inkOnly;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -434,7 +539,7 @@ class ContentLayerPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _applyView(canvas, view);
-    cache.paint(canvas, view.visiblePage, hidden: hidden);
+    cache.paint(canvas, view.visiblePage, hidden: hidden, inkOnly: inkOnly);
     canvas.restore();
   }
 
@@ -443,6 +548,7 @@ class ContentLayerPainter extends CustomPainter {
       old.view != view ||
       !identical(old.document, document) ||
       old.filesVersion != filesVersion ||
+      old.inkOnly != inkOnly ||
       old.hidden != hidden;
 }
 

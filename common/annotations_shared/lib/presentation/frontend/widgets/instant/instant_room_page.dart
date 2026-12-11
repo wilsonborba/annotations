@@ -15,6 +15,7 @@ import '../../../../core/tracking.dart';
 import '../../../../core/tracking_manifest.dart';
 import '../../../../dal/local/read_path.dart';
 import '../../../../domain/services/instant_room_service.dart';
+import '../../../../domain/services/instant_session_api.dart';
 import '../../../../domain/services/note_autosave.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
@@ -28,6 +29,7 @@ import '../../components/tokens.dart';
 import '../../handlers/instant_room_handler.dart';
 import '../../handlers/text_handler.dart';
 import '../paper/paper_screen.dart';
+import 'visitor_history.dart';
 
 class InstantRoomPage extends StatefulWidget {
   final String code;
@@ -48,6 +50,7 @@ class InstantRoomPage extends StatefulWidget {
 
 class _InstantRoomPageState extends State<InstantRoomPage> {
   InstantRoomHandler? handler;
+  InstantSessionApi? _sessionApi;
 
   /// The text flow of the editor, owned here so the room can close an open
   /// block that a shared change replaced.
@@ -58,7 +61,10 @@ class _InstantRoomPageState extends State<InstantRoomPage> {
     super.didChangeDependencies();
     if (handler == null) {
       handler = InstantRoomHandler(
-        AppScope.of(context).service.api,
+        _sessionApi = InstantSessionApi(
+          AppScope.of(context).service.api,
+          AppScope.of(context).installed,
+        ),
         widget.code,
         readPath: readPath,
       );
@@ -80,6 +86,7 @@ class _InstantRoomPageState extends State<InstantRoomPage> {
     handler?.text = null;
     _text?.dispose();
     handler?.dispose();
+    _sessionApi?.dispose();
     super.dispose();
   }
 
@@ -208,6 +215,10 @@ class RoomHeader extends StatelessWidget {
               ),
               if (!phone) qr,
             ],
+          ),
+          VisitorHistoryButton(
+            key: ValueKey('visitor-$code-${handler.room?.expiresAt}'),
+            code: code,
           ),
           if (phone) qr,
           Semantics(
