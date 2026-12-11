@@ -267,6 +267,7 @@ void main() {
       await files.pick(at: const Offset(40, 600));
       await settle(tester);
       expect(find.text('Could not add a.csv'), findsOneWidget);
+      expect(find.byKey(const Key('job-retry')).hitTestable(), findsOneWidget);
       await tester.tap(find.byKey(const Key('job-retry')));
       await settle(tester);
       expect(cards(paper, 'csv_table'), hasLength(1));
@@ -274,6 +275,9 @@ void main() {
       picks = [XFile(file('b.csv', csvBytes))];
       await files.pick(at: const Offset(40, 500));
       await settle(tester);
+      // The preceding import remains selected: its floating bar must not
+      // intercept this new job's Cancel action.
+      expect(find.byKey(const Key('job-cancel')).hitTestable(), findsOneWidget);
       await tester.tap(find.byKey(const Key('job-cancel')));
       await tester.pump();
       expect(find.text('Could not add b.csv'), findsNothing);

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:io';
 
@@ -10,6 +11,153 @@ import 'package:flutter_test/flutter_test.dart';
 import 'note_capacity_test.dart' show handwriting;
 
 void main() {
+  test(
+    'selected handwriting acceptance retains unselected managed resources in the same linked note',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('linked_resources_');
+      final store = await SqliteNoteStore.open(dir.path);
+      try {
+        final image = await store.importBytes(
+          Uint8List.fromList([1, 2, 3]),
+          type: 'image/png',
+          name: 'Practice image.png',
+        );
+        final file = await store.importBytes(
+          Uint8List.fromList([4, 5, 6]),
+          type: 'application/pdf',
+          name: 'Practice resource.pdf',
+        );
+        final schema = DocumentSchema('note-original', 1);
+        final document = NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': [
+            handwriting(1),
+            {
+              'id': 'image',
+              'kind': 'image',
+              'x': 0,
+              'y': 400,
+              'width': 200,
+              'height': 100,
+              'file_id': image.id,
+            },
+            {
+              'id': 'file',
+              'kind': 'file_card',
+              'x': 0,
+              'y': 550,
+              'width': 200,
+              'height': 100,
+              'file_id': file.id,
+            },
+          ],
+        }, schema: schema);
+        final original = await store.save(
+          LocalNoteDraft(
+            id: 'source',
+            schema: schema,
+            document: document,
+            title: 'One note',
+          ),
+        );
+        final service = TranscriptionDraftService();
+        service.saveDraft(
+          noteId: 'source',
+          sourceRevision: original.revision,
+          passages: [
+            TranscriptionPassage(
+              partId: 's1',
+              sourceItemIds: ['s1'],
+              sourceHash: 'h',
+              y: 0,
+              x: 0,
+              kind: TranscriptionPassageKind.text,
+              text: 'Accepted formal text',
+            ),
+          ],
+        );
+        final typed = await service.acceptToTypedNote('source', store: store);
+        expect(typed.transcriptionSourceNoteId, 'source');
+        expect(
+          typed.document.toJson()['blocks'],
+          containsAll([
+            {'id': 'blk_image', 'kind': 'figure', 'file_id': image.id},
+            {'id': 'blk_file', 'kind': 'file_card', 'file_id': file.id},
+          ]),
+        );
+        expect(
+          (await store.load('source'))!.document.toJson(),
+          document.toJson(),
+        );
+        expect(
+          (await store.load(typed.id))!.document.toJson(),
+          typed.document.toJson(),
+        );
+      } finally {
+        await store.close();
+        await dir.delete(recursive: true);
+      }
+    },
+  );
+
+  test(
+    'preserved filtered report chooses opt-in Typed2 while ordinary output stays Typed1',
+    () {
+      final service = TranscriptionDraftService();
+      final card = <String, Object?>{
+        'id': 'report1',
+        'kind': 'reports_embed',
+        'report_id': 'sales',
+        'project_slug': 'work',
+        'report_slug': 'sales',
+        'dataset_id': 'daily',
+        'mode': 'live',
+        'source': 'link',
+        'period_field': 'day',
+        'period_from': '2026-01-01',
+        'period_to': '2026-01-31',
+      };
+      service.saveDraft(
+        noteId: 'filtered',
+        sourceRevision: 1,
+        passages: [
+          TranscriptionPassage(
+            partId: 'card-source',
+            sourceHash: 'filter-hash',
+            y: 1,
+            x: 0,
+            kind: TranscriptionPassageKind.card,
+            text: '',
+            preservedData: {
+              'typed_blocks': [card],
+            },
+          ),
+        ],
+      );
+      final accepted = service.acceptToTyped('filtered');
+      expect(accepted.schema.version, 2);
+      expect(accepted.toJson()['blocks'], [card]);
+      service.saveDraft(
+        noteId: 'ordinary',
+        sourceRevision: 1,
+        passages: [
+          TranscriptionPassage(
+            partId: 'text-source',
+            sourceHash: 'text-hash',
+            y: 1,
+            x: 0,
+            kind: TranscriptionPassageKind.text,
+            text: 'Recognized text',
+          ),
+        ],
+      );
+      expect(service.acceptToTyped('ordinary').schema.version, 1);
+    },
+  );
+
   final origSchema = DocumentSchema(DocumentFamily.original.schemaName, 1);
 
   test(

@@ -1268,6 +1268,7 @@ void main() {
                     'report': 'sales',
                     'title': 'Sales',
                     'description': 'Monthly sales',
+                    'period': {'start': '2026-11-01', 'end': '2026-11-30'},
                     'can_view': true,
                     'cards': [
                       {
@@ -1375,6 +1376,8 @@ void main() {
           'source': 'link',
         });
         expect(guestPublic.state, ReportsEmbedState.readable);
+        expect(guestPublic.reportView?.period?.start, '2026-11-01');
+        expect(guestPublic.reportView?.period?.end, '2026-11-30');
         expect(guestPublic.page?.rows.single['sales'], 42);
         expect(
           requests,

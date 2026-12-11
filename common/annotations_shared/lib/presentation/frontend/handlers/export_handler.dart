@@ -27,7 +27,12 @@ typedef PdfPagesRenderer =
 typedef ReportsEmbedLoader =
     Future<ReportsEmbedData> Function(Map<String, dynamic> item);
 typedef ReportsChartRenderer =
-    Future<Uint8List> Function(ReportsEmbedData data, {required bool partial});
+    Future<Uint8List> Function(
+      ReportsEmbedData data, {
+      required bool partial,
+      required bool snapshot,
+      required ui.Size size,
+    });
 typedef TaskSummaryLoader = Future<TaskSummary?> Function(String taskId);
 typedef QuizSummaryLoader = Future<QuizSummary?> Function(String quizId);
 
@@ -85,6 +90,7 @@ class ExportHandler extends ChangeNotifier {
     PdfPageRenderer? renderPdfPage,
     Future<String?> Function(String name)? saveLocation,
     this.audience = PdfAudience.personal,
+    this.renderPreview = true,
     this.loadReportsEmbed,
     this.renderReportsChart,
     this.loadTaskSummary,
@@ -111,6 +117,9 @@ class ExportHandler extends ChangeNotifier {
   /// The printed title of a note that has none, in the interface language.
   final String untitledTitle;
   final PdfAudience audience;
+
+  /// Generate the same validated PDF without rasterizing UI preview pages.
+  final bool renderPreview;
   final ReportsEmbedLoader? loadReportsEmbed;
   final ReportsChartRenderer? renderReportsChart;
   final TaskSummaryLoader? loadTaskSummary;
@@ -199,6 +208,7 @@ class ExportHandler extends ChangeNotifier {
   bool _invalidated = false;
   bool _placeholders = false;
   static pw.Font? _bundledLatin;
+  static pw.Font? _bundledBold, _bundledItalic, _bundledBoldItalic;
   static pw.Font? _bundledThai;
   static Future<void>? _fontLoad;
 
@@ -290,6 +300,9 @@ class ExportHandler extends ChangeNotifier {
     }
 
     _bundledLatin = await load('UbuntuSans-Variable.ttf');
+    _bundledBold = await load('UbuntuSans-PDF-Bold.ttf');
+    _bundledItalic = await load('UbuntuSans-PDF-Italic.ttf');
+    _bundledBoldItalic = await load('UbuntuSans-PDF-BoldItalic.ttf');
     _bundledThai = await load('IBMPlexSansThai-Regular.ttf');
   }
 
@@ -318,6 +331,13 @@ class ExportHandler extends ChangeNotifier {
     item['dataset_id'] ?? '',
     item['mode'] ?? '',
     item['snapshot_id'] ?? '',
+    item['width'] ?? 'typed',
+    item['height'] ?? 'typed',
+    if (item.containsKey('period_field')) ...[
+      item['period_field'],
+      item['period_from'],
+      item['period_to'],
+    ],
   ]);
 
   static List<Map<String, dynamic>> _reportItems(
@@ -449,7 +469,11 @@ class ExportHandler extends ChangeNotifier {
         if (includeTyped) ...referencedFiles(typedNote!.document),
       };
       final attachments = <String, Uint8List>{};
+      final attachmentNames = <String, String>{};
       for (final id in ids) {
+        final info = await store.attachment(id);
+        if (_disposed || _invalidated || seq != _buildSeq) return;
+        if (info != null) attachmentNames[id] = info.name;
         final fileBytes = await store.readAttachment(id);
         if (_disposed || _invalidated || seq != _buildSeq) return;
         if (fileBytes != null) attachments[id] = fileBytes;
@@ -460,7 +484,10 @@ class ExportHandler extends ChangeNotifier {
         if (includeTyped) typedNote!.document,
       ];
       final csvTables = <String, List<List<String>>>{};
-      for (final fileId in _referenceFileIds(selectedDocuments, 'csv_table')) {
+      for (final fileId in {
+        ..._referenceFileIds(selectedDocuments, 'csv_table'),
+        ..._referenceFileIds(selectedDocuments, 'file_card'),
+      }) {
         final info = await store.attachment(fileId);
         if (_disposed || _invalidated || seq != _buildSeq) return;
         final bytes = attachments[fileId];
@@ -469,10 +496,10 @@ class ExportHandler extends ChangeNotifier {
         }
       }
       final pdfPreviews = <String, Uint8List>{};
-      for (final fileId in _referenceFileIds(
-        selectedDocuments,
-        'pdf_preview',
-      )) {
+      for (final fileId in {
+        ..._referenceFileIds(selectedDocuments, 'pdf_preview'),
+        ..._referenceFileIds(selectedDocuments, 'file_card'),
+      }) {
         final info = await store.attachment(fileId);
         if (_disposed || _invalidated || seq != _buildSeq) return;
         final bytes = attachments[fileId];
@@ -559,7 +586,15 @@ class ExportHandler extends ChangeNotifier {
               failedChartIds.add(imageKey);
               continue;
             }
-            final image = await render(data, partial: !data.complete);
+            final image = await render(
+              data,
+              partial: !data.complete,
+              snapshot: item['mode'] == 'snapshot',
+              size: ui.Size(
+                (item['width'] as num?)?.toDouble() ?? 720,
+                (item['height'] as num?)?.toDouble() ?? 520,
+              ),
+            );
             if (_disposed || _invalidated || seq != _buildSeq) return;
             if (image.lengthInBytes > 4 * 1024 * 1024 ||
                 reportImageBytes + image.lengthInBytes > 16 * 1024 * 1024) {
@@ -586,6 +621,7 @@ class ExportHandler extends ChangeNotifier {
           orientation: orientation,
           audience: audience,
           continueWithPlaceholders: _placeholders,
+          attachmentNames: Map.unmodifiable(attachmentNames),
         ),
         availableFileIds: attachments.keys.toSet(),
         failedChartIds: failedChartIds,
@@ -597,6 +633,9 @@ class ExportHandler extends ChangeNotifier {
         csvTables: csvTables,
         pdfPreviews: pdfPreviews,
         baseFont: _bundledLatin,
+        boldFont: _bundledBold,
+        italicFont: _bundledItalic,
+        boldItalicFont: _bundledBoldItalic,
         thaiFont: _bundledThai,
       );
       if (_disposed || _invalidated || seq != _buildSeq) return;
@@ -606,6 +645,15 @@ class ExportHandler extends ChangeNotifier {
         output = out;
         preflight = out.preflight;
         stage = out.preflight.ok ? ExportStage.failed : ExportStage.preflight;
+        notifyListeners();
+        return;
+      }
+
+      if (!renderPreview) {
+        _replacePreview(const []);
+        output = out;
+        preflight = out.preflight;
+        stage = ExportStage.ready;
         notifyListeners();
         return;
       }

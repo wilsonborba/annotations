@@ -85,6 +85,10 @@ The server enforces 50,000,000 bytes per file and per active uploader IP. Pollin
 keeps two browsers updated. Errors, stale edits and expiry remain visible. Files
 are downloaded through expiry-checked service URLs, not permanent storage links.
 
+### Embedded report cards
+
+A report card shows the selected dataset title and its reporting period. When the dataset has no period, the card uses the period from the report. The source appears when Reports supplies one. A live card shows the time of its last refresh. Large live tables and horizontal bar charts show a bounded preview when the full report can be opened. Snapshots and offline cards keep the loaded data available inside the note.
+
 ## Cloudflare Pages
 
 Run `./scripts/deploy_cloudflare.sh`. It runs a standalone Cloudflare Pages API uploader
@@ -108,3 +112,16 @@ Form callbacks record submits. No control layout or authentication flow changes.
 Instant Share capability values and room path tokens are excluded on the device.
 Existing consent remains in place. Tests inject fake transports and disable periodic
 network delivery. The API adapter also reports handled service failures.
+
+Installed apps open **Add report** in a dedicated discovery screen. Search and
+pagination use the Reports session API; project and data tier are its supported
+catalog filters. Source choices and available date filters come from the selected
+report's readable dataset descriptors. The compact report picker remains available
+and links to the full screen.
+
+A custom reporting period is inserted as a snapshot: the Reports service captures
+only the filtered rows and preserves the selected dates in the snapshot's existing
+metadata. The screen identifies that it will not refresh. Live insertion uses all
+available dates. No new fields are added to published note schema v1. A future
+filtered Live format requires a new immutable schema version and mixed-client
+validation.

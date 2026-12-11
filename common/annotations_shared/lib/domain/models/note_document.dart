@@ -35,6 +35,24 @@ final class DocumentSchema {
   }
 }
 
+/// Minimum Typed contract required by the emitted payload, independent of ink input.
+int requiredTypedSchemaVersion(Map<String, Object?> document) {
+  final blocks = document['blocks'];
+  return blocks is List &&
+          blocks.any(
+            (block) =>
+                block is Map &&
+                block['kind'] == 'reports_embed' &&
+                const [
+                  'period_field',
+                  'period_from',
+                  'period_to',
+                ].any(block.containsKey),
+          )
+      ? 2
+      : 1;
+}
+
 /// Operational revision metadata stays outside the document body, as in the API.
 /// Moving an item changes [noteRevision], not [document.schema].
 final class NoteRevision {
@@ -80,7 +98,12 @@ sealed class NoteDocument extends DocumentValue {
     final object = _Object(_freeze(json), '');
     // Do not interpret a newer format using today's assumptions. Its complete
     // payload can be read and saved without losing unsupported content.
-    if (schema.version != 1 || schema.family == null) {
+    if (schema.family == null ||
+        !(schema.version == 1 ||
+            (schema.family == DocumentFamily.original &&
+                schema.version <= 3 &&
+                schema.version >= 2) ||
+            (schema.family == DocumentFamily.typed && schema.version == 2))) {
       return OpaqueDocument._(object, schema);
     }
     return switch (schema.family!) {
@@ -100,7 +123,7 @@ sealed class PaperDocument extends NoteDocument {
     page = PageSettings._(_object.object('page'));
     items = _object.models(
       'items',
-      (o) => DocumentItem._decode(o, typed: false),
+      (o) => DocumentItem._decode(o, typed: false, version: schema.version),
     );
   }
   PaperDocument._with(super.object, super.schema, List<DocumentItem> items)
@@ -146,7 +169,13 @@ sealed class PaperDocument extends NoteDocument {
         models.add(known);
       } else {
         final f = frozen[i] = _freeze(item);
-        models.add(DocumentItem._decode(_Object(f, 'items[$i]'), typed: false));
+        models.add(
+          DocumentItem._decode(
+            _Object(f, 'items[$i]'),
+            typed: false,
+            version: schema.version,
+          ),
+        );
       }
     }
     final root = _Object(

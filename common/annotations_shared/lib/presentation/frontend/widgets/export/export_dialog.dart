@@ -328,27 +328,32 @@ class _ExportDialogState extends State<ExportDialog> {
                         ),
                         track(
                           'export.save',
-                          AppButton.primary(
-                            key: const Key('export-save'),
-                            label: context.tr(
-                              zip ? 'exportSaveZip' : 'exportSavePdf',
+                          Tooltip(
+                            message: context.tr(
+                              zip ? 'exportZipHint' : 'exportSavePdf',
                             ),
-                            icon: AppIcons.download,
-                            onPressed:
-                                h.stage == ExportStage.ready && !h.isSaving
-                                ? () async {
-                                    final messenger = ScaffoldMessenger.of(
-                                      context,
-                                    );
-                                    final done = context.tr('exportSaved');
-                                    final saved = await h.save();
-                                    if (!saved || !context.mounted) return;
-                                    Navigator.pop(context);
-                                    messenger.showSnackBar(
-                                      appToastSnackBar(done),
-                                    );
-                                  }
-                                : null,
+                            child: AppButton.primary(
+                              key: const Key('export-save'),
+                              label: context.tr(
+                                zip ? 'exportSaveZip' : 'exportSavePdf',
+                              ),
+                              icon: AppIcons.download,
+                              onPressed:
+                                  h.stage == ExportStage.ready && !h.isSaving
+                                  ? () async {
+                                      final messenger = ScaffoldMessenger.of(
+                                        context,
+                                      );
+                                      final done = context.tr('exportSaved');
+                                      final saved = await h.save();
+                                      if (!saved || !context.mounted) return;
+                                      Navigator.pop(context);
+                                      messenger.showSnackBar(
+                                        appToastSnackBar(done),
+                                      );
+                                    }
+                                  : null,
+                            ),
                           ),
                         ),
                       ],

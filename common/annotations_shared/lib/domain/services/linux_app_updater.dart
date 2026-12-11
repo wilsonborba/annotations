@@ -23,6 +23,32 @@ final class LinuxUpdateStatus {
   final bool updateAvailable;
 }
 
+enum LinuxUpdateStage {
+  downloading,
+  verifying,
+  extracting,
+  installing,
+  restarting,
+}
+
+final class LinuxUpdateProgress {
+  const LinuxUpdateProgress(
+    this.stage, {
+    this.receivedBytes = 0,
+    this.totalBytes,
+  });
+  final LinuxUpdateStage stage;
+  final int receivedBytes;
+  final int? totalBytes;
+  double? get fraction =>
+      stage == LinuxUpdateStage.downloading && (totalBytes ?? 0) > 0
+      ? (receivedBytes / totalBytes!).clamp(0.0, 1.0)
+      : null;
+}
+
+typedef LinuxUpdateProgressCallback =
+    void Function(LinuxUpdateProgress progress);
+
 /// Abstract updater implemented on Linux IO platforms and no-op elsewhere.
 abstract interface class LinuxAppUpdater {
   factory LinuxAppUpdater() => impl.createLinuxAppUpdater();
@@ -34,7 +60,10 @@ abstract interface class LinuxAppUpdater {
     String? currentVersion,
   });
 
-  Future<void> installAndRestart(PlatformRelease release);
+  Future<void> installAndRestart(
+    PlatformRelease release, {
+    LinuxUpdateProgressCallback? onProgress,
+  });
 }
 
 /// Compares dotted semantic version prefixes (ignoring `+build` metadata).
@@ -42,9 +71,7 @@ int compareReleaseVersions(String a, String b) {
   List<int> parse(String raw) {
     final core = raw.trim().replaceFirst(RegExp(r'^[vV]'), '').split('+').first;
     final clean = core.split('-').first;
-    return [
-      for (final part in clean.split('.')) int.tryParse(part) ?? 0,
-    ];
+    return [for (final part in clean.split('.')) int.tryParse(part) ?? 0];
   }
 
   final pa = parse(a);
