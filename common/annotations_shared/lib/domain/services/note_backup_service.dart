@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import '../models/local_note.dart';
 import '../models/note_document.dart';
+import '../models/note_provenance.dart';
 import 'local_note_store.dart';
 
 /// Complete editable backup export and restore (annotations#37 scope 7).
@@ -49,6 +50,7 @@ class NoteBackupService {
         'schema_name': note.schema.name,
         'schema_version': note.schema.version,
         'document': note.document.toJson(),
+        if (note.provenance != null) 'provenance': note.provenance!.toJson(),
       },
       'files': files,
     });
@@ -100,6 +102,8 @@ class NoteBackupService {
     return store.save(
       LocalNoteDraft(
         id: restoredId,
+        imported: true,
+        provenance: NoteProvenance.fromJson(noteMap['provenance']),
         schema: schema,
         document: remappedDoc,
         title: noteMap['title'] as String?,

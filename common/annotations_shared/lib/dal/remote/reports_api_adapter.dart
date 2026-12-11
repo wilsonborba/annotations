@@ -179,6 +179,7 @@ final class ReportsApiAdapter {
       'lang': language,
       'offset': '$offset',
       'limit': '${limit.clamp(1, 5000)}',
+      ...?reference.period?.query,
     },
     headers: session.headers,
   );
@@ -205,6 +206,7 @@ final class ReportsApiAdapter {
       'lang': language,
       'offset': '$offset',
       'limit': '${limit.clamp(1, 5000)}',
+      ...?reference.period?.query,
     },
   );
 
@@ -214,7 +216,7 @@ final class ReportsApiAdapter {
     String language = 'en',
   }) => api.request(
     reference.viewerEmbedPath,
-    query: {'lang': language},
+    query: {'lang': language, ...?reference.period?.query},
     headers: session.headers,
   );
 
@@ -226,7 +228,7 @@ final class ReportsApiAdapter {
     reference.snapshotsPath,
     null,
     session: session,
-    query: {'lang': language},
+    query: {'lang': language, ...?reference.period?.query},
   );
 
   Future<Map<String, dynamic>> snapshotContent(

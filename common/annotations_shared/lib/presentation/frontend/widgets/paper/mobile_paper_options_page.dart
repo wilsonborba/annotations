@@ -326,7 +326,7 @@ class MobilePaperOptionsPage extends StatelessWidget {
                       ),
                       if (onAddReport != null)
                         AppButton(
-                          label: context.tr('reportsAdd'),
+                          label: context.tr('reportsAddReport'),
                           icon: AppIcons.paper,
                           onPressed: () {
                             Navigator.of(context).pop();
@@ -345,7 +345,7 @@ class MobilePaperOptionsPage extends StatelessWidget {
                       if (onCreateReport != null)
                         AppButton(
                           label: context.tr('reportsCreateFromTable'),
-                          icon: AppIcons.path,
+                          icon: AppIcons.table,
                           onPressed: () {
                             Navigator.of(context).pop();
                             onCreateReport!();
