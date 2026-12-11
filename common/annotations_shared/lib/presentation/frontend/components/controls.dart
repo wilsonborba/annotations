@@ -297,13 +297,15 @@ class AppIconButton extends StatelessWidget {
 /// One row of a menu.
 ///
 /// [swatch] shows a color square before the label (the text Color tool);
-/// [checked] marks the current choice of the menu.
+/// [checked] marks the current choice of the menu;
+/// [dividerBefore] places a subtle 1px border line above this group.
 class AppMenuEntry {
   final String label;
-  final VoidCallback onSelected;
+  final VoidCallback? onSelected;
   final AppIconData? icon;
   final Color? swatch;
   final bool checked;
+  final bool dividerBefore;
   final Key? key;
   const AppMenuEntry({
     required this.label,
@@ -311,6 +313,7 @@ class AppMenuEntry {
     this.icon,
     this.swatch,
     this.checked = false,
+    this.dividerBefore = false,
     this.key,
   });
 }
@@ -340,18 +343,24 @@ Widget _menuRow(AppMenuEntry entry, {WidgetStatesController? states}) =>
         trailingIcon: entry.checked
             ? AppIcon(AppIcons.checkmarkCircle, size: 18)
             : null,
-        child: Semantics(selected: entry.checked, child: Text(entry.label)),
+        child: Semantics(
+          selected: entry.checked,
+          enabled: entry.onSelected != null,
+          child: Text(entry.label),
+        ),
       ),
     );
 
-/// An icon button that opens a menu: a solid panel with text rows.
+/// An icon button that opens a menu: a solid panel with grouped text rows.
 class AppMenuButton extends StatelessWidget {
+  final Key? buttonKey;
   final AppIconData icon;
   final String label;
   final List<AppMenuEntry> entries;
   final bool round;
   const AppMenuButton({
     super.key,
+    this.buttonKey,
     required this.icon,
     required this.label,
     required this.entries,
@@ -359,21 +368,39 @@ class AppMenuButton extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => MenuAnchor(
-    alignmentOffset: const Offset(0, 6),
-    menuChildren: [for (final entry in entries) _menuRow(entry)],
-    builder: (context, controller, _) {
-      void toggle() =>
-          controller.isOpen ? controller.close() : controller.open();
-      return round
-          ? AppIconButton.navigation(
-              icon: icon,
-              label: label,
-              onPressed: toggle,
-            )
-          : AppIconButton(icon: icon, label: label, onPressed: toggle);
-    },
-  );
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return MenuAnchor(
+      alignmentOffset: const Offset(0, 6),
+      menuChildren: [
+        for (var i = 0; i < entries.length; i++) ...[
+          if (entries[i].dividerBefore && i > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Divider(height: 1, thickness: 1, color: c.border),
+            ),
+          _menuRow(entries[i]),
+        ],
+      ],
+      builder: (context, controller, _) {
+        void toggle() =>
+            controller.isOpen ? controller.close() : controller.open();
+        return round
+            ? AppIconButton.navigation(
+                key: buttonKey,
+                icon: icon,
+                label: label,
+                onPressed: toggle,
+              )
+            : AppIconButton(
+                key: buttonKey,
+                icon: icon,
+                label: label,
+                onPressed: toggle,
+              );
+      },
+    );
+  }
 }
 
 /// The menu panel drawn in place, for the component gallery. [highlighted]

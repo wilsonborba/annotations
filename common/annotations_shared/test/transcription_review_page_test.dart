@@ -705,8 +705,7 @@ void main() {
     for (var frame = 0; frame < 12; frame++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    final entry = find.byKey(const Key('editor-convert-handwriting'));
-    expect(entry, findsOneWidget);
+    expect(find.byKey(const Key('editor-more')), findsOneWidget);
     final editorHandler = tester
         .widget<PaperScreen>(find.byType(PaperScreen))
         .handler;
@@ -724,6 +723,10 @@ void main() {
     expect(editorHandler.autosave.state.value, SaveState.failed);
     final loadsBeforeFailedEntry = store.loadCalls;
 
+    await tester.tap(find.byKey(const Key('editor-more')));
+    await tester.pumpAndSettle();
+    final entry = find.byKey(const Key('editor-convert-handwriting'));
+    expect(entry, findsOneWidget);
     await tester.tap(entry);
     for (var frame = 0; frame < 12; frame++) {
       await tester.pump(const Duration(milliseconds: 50));
@@ -734,7 +737,9 @@ void main() {
     expect(find.byKey(const Key('transcription-cancel')), findsNothing);
 
     store.failSaves = false;
-    await tester.tap(entry);
+    await tester.tap(find.byKey(const Key('editor-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('editor-convert-handwriting')));
     for (var frame = 0; frame < 12; frame++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
@@ -746,7 +751,11 @@ void main() {
     for (var frame = 0; frame < 12; frame++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+    await tester.tap(find.byKey(const Key('editor-more')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('editor-convert-handwriting')), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
     expect(store.saved, hasLength(3));
     expect(store.saved.last.document.toJson(), original.toJson());
 
@@ -766,6 +775,8 @@ void main() {
     for (var frame = 0; frame < 12; frame++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
+    await tester.tap(find.byKey(const Key('editor-more')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('editor-convert-handwriting')), findsNothing);
   });
 }

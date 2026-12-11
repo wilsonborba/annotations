@@ -427,6 +427,7 @@ class _ReportsChartState extends State<_ReportsChart> {
                 overflow: TextOverflow.ellipsis,
                 style: text.labelSmall,
               ),
+            const SizedBox(height: 12),
             Expanded(
               child: ChartFrame.body(
                 state: page.rows.isEmpty
