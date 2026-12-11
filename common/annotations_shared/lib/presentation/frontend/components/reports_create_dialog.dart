@@ -36,6 +36,11 @@ Future<ReportsEmbedReference?> showReportsCreateDialog(
     return Future.value(null);
   }
   final supported = templates.where(_supportsSingleColumnSlots).toList();
+  final order = {for (var i = 0; i < supported.length; i++) supported[i]: i};
+  supported.sort((a, b) {
+    final version = b.version.compareTo(a.version);
+    return version != 0 ? version : order[a]!.compareTo(order[b]!);
+  });
   final editTables =
       allowTableEditing ??
       (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux);
@@ -151,7 +156,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
       setState(() {
         _tables.addAll(imported);
         _tableId = imported.first.selectionId;
-        _mapping.clear();
+        _sourceChanged();
       });
     } on Object {
       if (mounted && _scopeCurrent) {
@@ -179,7 +184,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
       );
       _tables.add(result);
       _tableId = result.selectionId;
-      _mapping.clear();
+      _sourceChanged();
     });
   }
 
@@ -191,11 +196,40 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
     ).join();
   }
 
+  List<ReportsTemplateChoice> get _availableTemplates {
+    final table = _table;
+    final selected = <String>{};
+    return [
+      for (final candidate in widget.templates)
+        if ((table == null ||
+                candidate.slots.every((slot) {
+                  if (slot['is_required'] != true || slot['min_count'] == 0) {
+                    return true;
+                  }
+                  return table.columns.any(
+                    (column) => _slotAccepts(slot, column),
+                  );
+                })) &&
+            selected.add(candidate.templateId))
+          candidate,
+    ];
+  }
+
   ReportsTemplateChoice? get _template {
-    for (final candidate in widget.templates) {
+    final available = _availableTemplates;
+    for (final candidate in available) {
       if (candidate.selectionId == _templateSelectionId) return candidate;
     }
-    return widget.templates.firstOrNull;
+    return available.firstOrNull;
+  }
+
+  void _sourceChanged() {
+    _mapping.clear();
+    final selected = _template?.selectionId;
+    if (selected != _templateSelectionId) {
+      _templateSelectionId = selected;
+      _syncTemplateDefaults();
+    }
   }
 
   ReportsChartSourceTable? get _table {
@@ -212,8 +246,8 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
   @override
   void initState() {
     super.initState();
-    _templateSelectionId = widget.templates.firstOrNull?.selectionId;
     _tableId = _tables.firstOrNull?.selectionId;
+    _templateSelectionId = _availableTemplates.firstOrNull?.selectionId;
     widget.ownerScopeRevision?.addListener(_scopeChanged);
     _syncTemplateDefaults();
   }
@@ -500,7 +534,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                     ? null
                     : (value) => setState(() {
                         _tableId = value;
-                        _mapping.clear();
+                        _sourceChanged();
                       }),
               ),
               Padding(
@@ -548,7 +582,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                   labelText: context.tr('reportsCreateTemplate'),
                 ),
                 items: [
-                  for (final candidate in widget.templates)
+                  for (final candidate in _availableTemplates)
                     DropdownMenuItem(
                       value: candidate.selectionId,
                       child: Text(
@@ -578,13 +612,29 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                 const SizedBox(height: 12),
                 for (final slot in template.slots)
                   _slotPicker(context, slot, table),
-                for (final option in template.options)
-                  _optionControl(context, option),
+                if (template.options.isNotEmpty)
+                  ExpansionTile(
+                    key: const Key('reports-create-settings'),
+                    tilePadding: EdgeInsets.zero,
+                    title: Text(context.tr('chartSettings')),
+                    children: [
+                      Text(context.tr('chartSettingsHint')),
+                      const SizedBox(height: 8),
+                      for (final option in _visibleOptions(template, table))
+                        _optionControl(context, option),
+                    ],
+                  ),
               ],
-              if (widget.templates.isEmpty || _tables.isEmpty)
+              if (_availableTemplates.isEmpty || _tables.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Text(context.tr('reportsCreateUnavailable')),
+                  child: Text(
+                    context.tr(
+                      _tables.isNotEmpty && _availableTemplates.isEmpty
+                          ? 'chartNoCompatibleTypes'
+                          : 'reportsCreateUnavailable',
+                    ),
+                  ),
                 ),
               if (_createdReference != null)
                 Padding(
@@ -714,6 +764,36 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
     );
   }
 
+  Iterable<Map<String, dynamic>> _visibleOptions(
+    ReportsTemplateChoice template,
+    ReportsChartSourceTable table,
+  ) sync* {
+    final colorSlots = template.visual == 'pie' || template.visual == 'donut'
+        ? const ['category']
+        : template.visual == 'stacked_bar'
+        ? const ['series']
+        : const <String>[];
+    final dimension = colorSlots.isEmpty ? null : _mapping[colorSlots.first];
+    final count = dimension != null
+        ? table.rows.map((row) => row[dimension]).toSet().length
+        : template.slots
+              .where(
+                (slot) =>
+                    (slot['role'] == 'measure' || slot['role'] == 'value') &&
+                    _mapping.containsKey(slot['slot_name']),
+              )
+              .length;
+    final visibleColors = count.clamp(1, 8);
+    for (final option in template.options) {
+      final name = option['option_name'];
+      if (name is String && name.startsWith('series_color_')) {
+        final index = int.tryParse(name.split('_').last);
+        if (index == null || index > visibleColors) continue;
+      }
+      yield option;
+    }
+  }
+
   Widget _optionControl(BuildContext context, Map<String, dynamic> option) {
     final name = option['option_name'] as String;
     final type = option['value_type'] as String? ?? 'text';
@@ -726,6 +806,18 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
       () =>
           TextEditingController(text: option['default_value'] as String? ?? ''),
     );
+    final label = _optionLabel(context, name);
+    if (type == 'bool') {
+      return SwitchListTile(
+        key: Key('reports-create-option-$name'),
+        contentPadding: EdgeInsets.zero,
+        title: Text(label),
+        value: controller.text == 'true',
+        onChanged: !_editingEnabled
+            ? null
+            : (value) => setState(() => controller.text = '$value'),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: values.isNotEmpty
@@ -735,10 +827,38 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
               initialValue: values.contains(controller.text)
                   ? controller.text
                   : values.first,
-              decoration: InputDecoration(labelText: _humanize(name)),
+              decoration: InputDecoration(labelText: label),
               items: [
                 for (final value in values)
-                  DropdownMenuItem(value: value, child: Text(_humanize(value))),
+                  DropdownMenuItem(
+                    value: value,
+                    child: Row(
+                      children: [
+                        if (name.startsWith('series_color_') &&
+                            int.tryParse(value) != null) ...[
+                          Container(
+                            width: 16,
+                            height: 16,
+                            decoration: BoxDecoration(
+                              color: ReportsEmbedCard.seriesColor(
+                                int.parse(value),
+                              ),
+                              border: Border.all(
+                                color: Theme.of(context).colorScheme.outline,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Flexible(
+                          child: Text(
+                            _optionValueLabel(context, name, value),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
               onChanged: !_editingEnabled
                   ? null
@@ -749,14 +869,51 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
           : TextField(
               key: Key('reports-create-option-$name'),
               controller: controller,
+              maxLength: 120,
               enabled: _editingEnabled,
               keyboardType: type == 'int' || type == 'float'
                   ? const TextInputType.numberWithOptions(decimal: true)
                   : TextInputType.text,
-              decoration: InputDecoration(labelText: _humanize(name)),
+              decoration: InputDecoration(labelText: label),
               onChanged: (_) => setState(() {}),
             ),
     );
+  }
+
+  String _optionLabel(BuildContext context, String name) {
+    final key = switch (name) {
+      'x_axis_title' => 'chartXAxis',
+      'y_axis_title' => 'chartYAxis',
+      'show_legend' => 'chartLegend',
+      'value_labels' => 'chartValueLabels',
+      'value_format' => 'chartValueFormat',
+      'value_decimals' => 'chartDecimals',
+      _ => null,
+    };
+    if (key != null) return context.tr(key);
+    if (name.startsWith('series_color_')) {
+      return context.tr('chartSeriesColor', {'n': name.split('_').last});
+    }
+    return _humanize(name);
+  }
+
+  String _optionValueLabel(BuildContext context, String name, String value) {
+    if (name.startsWith('series_color_')) {
+      return value == 'auto'
+          ? context.tr('chartDefault')
+          : context.tr('chartThemeColor', {'n': '${int.parse(value) + 1}'});
+    }
+    if (name == 'value_format') {
+      return context.tr(switch (value) {
+        'decimal' => 'chartFormatDecimal',
+        'percent' => 'chartFormatPercent',
+        'percent_fraction' => 'chartFormatFraction',
+        'compact' => 'chartFormatCompact',
+        _ => 'chartFormatAuto',
+      });
+    }
+    if (value == 'auto') return context.tr('chartFormatAuto');
+    return _humanize(value);
   }
 
   String _humanize(String value) => value
@@ -765,14 +922,5 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
       .map((word) => '${word[0].toUpperCase()}${word.substring(1)}')
       .join(' ');
 
-  String _templateLabel(ReportsTemplateChoice candidate) {
-    final sharesId =
-        widget.templates
-            .where((choice) => choice.templateId == candidate.templateId)
-            .length >
-        1;
-    return sharesId
-        ? '${candidate.title} · v${candidate.version}'
-        : candidate.title;
-  }
+  String _templateLabel(ReportsTemplateChoice candidate) => candidate.title;
 }
