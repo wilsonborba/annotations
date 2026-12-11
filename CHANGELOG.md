@@ -1,3 +1,9 @@
+## 2.6.9 — Installed copy-job controls
+
+- Retry and Cancel stay clickable above selected-card controls when a file import fails.
+- Preserve note contents, the selected resource and normal drawing while the transient copy job is handled.
+- Linux and Android patch; browser remains 2.6.8.
+
 ## 2.6.8 — Browser resource actions
 
 - The private browser reader lists original filenames and links with concise Download/Open controls in both Original and Typed views.
