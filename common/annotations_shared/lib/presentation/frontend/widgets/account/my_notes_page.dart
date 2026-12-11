@@ -1,12 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb, Uint8List;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:pdfrx/pdfrx.dart';
 
 import '../../../../core/tracking_manifest.dart';
 import '../../../../dal/local/reports_private_cache.dart';
 import '../../../../dal/remote/api_adapter.dart';
+import '../../../../dal/remote/browser/browser_blob.dart';
 import '../../../../dal/remote/reports_api_adapter.dart';
+import '../../../../domain/models/local_note.dart';
 import '../../../../domain/models/note_document.dart';
 import '../../../../domain/models/note_provenance.dart';
 import '../../../../domain/services/account_service.dart';
@@ -21,6 +26,7 @@ import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/scope.dart';
 import '../../components/shell.dart';
+import '../../components/theme.dart';
 import '../../components/tokens.dart';
 import '../../handlers/paper_handler.dart';
 import '../landing/landing_blocks.dart' show isPhone;
@@ -120,6 +126,7 @@ mixin _SessionData<W extends StatefulWidget, T> on State<W> {
     required String returnTo,
     required Widget Function(BuildContext context, T data) content,
     Widget? header,
+    double maxWidth = 860,
   }) {
     final account = _account;
     return Padding(
@@ -130,7 +137,7 @@ mixin _SessionData<W extends StatefulWidget, T> on State<W> {
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 860),
+          constraints: BoxConstraints(maxWidth: maxWidth),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -242,6 +249,7 @@ class _MyNotePageState extends State<MyNotePage>
     with _SessionData<MyNotePage, MyNoteDetail> {
   MyNoteDetail? _papersOf;
   Map<String, PaperHandler> _papers = const {};
+  OwnerNoteMedia? _media;
 
   /// The representation on screen; null until the note loads.
   String? _view;
@@ -255,11 +263,14 @@ class _MyNotePageState extends State<MyNotePage>
   void forget() {
     // The readers of the old data leave the tree in the next frame.
     final old = _papers.values.toList();
+    final oldMedia = _media;
     _papers = const {};
     _papersOf = null;
+    _media = null;
     _view = null;
-    if (old.isNotEmpty) {
+    if (old.isNotEmpty || oldMedia != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        oldMedia?.dispose();
         for (final paper in old) {
           paper.dispose();
         }
@@ -269,6 +280,8 @@ class _MyNotePageState extends State<MyNotePage>
 
   @override
   void dispose() {
+    _media?.dispose();
+    _media = null;
     for (final paper in _papers.values) {
       paper.dispose();
     }
@@ -280,6 +293,7 @@ class _MyNotePageState extends State<MyNotePage>
     if (!identical(_papersOf, note)) {
       forget();
       final media = OwnerNoteMedia(api);
+      _media = media;
       _papersOf = note;
       _papers = {
         for (final MapEntry(key: name, value: doc) in note.documents.entries)
@@ -300,6 +314,104 @@ class _MyNotePageState extends State<MyNotePage>
       };
     }
     return _papers;
+  }
+
+  Future<void> _retryFile(PaperHandler paper, String fileId) async {
+    _media?.retry(fileId);
+    paper.files.reload(fileId);
+  }
+
+  Future<void> _retryAllFailedFiles(PaperHandler paper) async {
+    final ids = _media?.failedFileIds ?? const <String>[];
+    for (final fileId in ids) {
+      _media?.retry(fileId);
+      paper.files.reload(fileId);
+    }
+  }
+
+  static bool _isPreviewableAttachment(LocalAttachment file) {
+    final type = file.type.toLowerCase();
+    final lowerName = file.name.toLowerCase();
+    return type.startsWith('image/') ||
+        type == 'application/pdf' ||
+        type.startsWith('text/') ||
+        type == 'application/json' ||
+        lowerName.endsWith('.txt') ||
+        lowerName.endsWith('.csv') ||
+        lowerName.endsWith('.md') ||
+        lowerName.endsWith('.json') ||
+        lowerName.endsWith('.pdf');
+  }
+
+  Future<void> _openCardOrPreview(
+    BuildContext context,
+    PaperHandler paper,
+    String id,
+  ) async {
+    if (paper.locked) return;
+    final doc = paper.document.toJson();
+    final rawList = doc['items'] ?? doc['blocks'];
+    Map<String, Object?>? item;
+    if (rawList is List) {
+      for (final entry in rawList.whereType<Map>()) {
+        if (entry['id'] == id) {
+          item = Map<String, Object?>.from(entry);
+          break;
+        }
+      }
+    }
+    final fileId = item?['file_id'] as String?;
+    if (fileId == null) {
+      final attachments = AttachmentHandler(paper: paper);
+      try {
+        await openCard(context, attachments, id);
+      } finally {
+        attachments.dispose();
+      }
+      return;
+    }
+
+    final file = await paper.autosave.files.attachment(fileId);
+    final bytes = file == null
+        ? null
+        : await paper.autosave.files.readAttachment(fileId);
+    if (!context.mounted) return;
+    if (file == null || bytes == null || _media?.hasFailed(fileId) == true) {
+      showAppToast(
+        context,
+        context.tr('cardOpenFailed'),
+        tone: AppToastTone.warning,
+      );
+      return;
+    }
+    if (!_isPreviewableAttachment(file)) {
+      final attachments = AttachmentHandler(paper: paper);
+      try {
+        await openCard(context, attachments, id);
+      } finally {
+        attachments.dispose();
+      }
+      return;
+    }
+
+    await showAppDialog<void>(
+      context,
+      (dialogContext) => _AttachmentPreviewDialog(
+        file: file,
+        bytes: bytes,
+        onOpenInNewTab: kIsWeb
+            ? () => openBytesInNewTab(bytes, file.type)
+            : null,
+        onDownload: () async {
+          final attachments = AttachmentHandler(paper: paper);
+          try {
+            await attachments.saveCopy(id);
+          } finally {
+            attachments.dispose();
+          }
+        },
+      ),
+    );
   }
 
   ReportsEmbedSource get _reportsSource => _reports ??= ReportsEmbedSource(
@@ -334,6 +446,7 @@ class _MyNotePageState extends State<MyNotePage>
   Widget build(BuildContext context) => sessionPage(
     context,
     returnTo: myNotePath(widget.noteId),
+    maxWidth: 1160,
     content: (context, note) {
       final scope = AppScope.of(context);
       final papers = _papersFor(note, scope.myNotes!);
@@ -344,10 +457,14 @@ class _MyNotePageState extends State<MyNotePage>
           ? note.main
           : papers.keys.first;
       final paper = papers[view]!;
+      final media = _media;
       final typed = view == 'typed';
       final text = Theme.of(context).textTheme;
       final accountId = _account?.userUuidId ?? '';
-      final height = MediaQuery.sizeOf(context).height * .8;
+      final viewportHeight = (MediaQuery.sizeOf(context).height - 200).clamp(
+        560.0,
+        920.0,
+      );
       final reader = NoteReader(
         // A new reader for each view: its card handler belongs to one paper.
         key: ObjectKey(paper),
@@ -357,6 +474,8 @@ class _MyNotePageState extends State<MyNotePage>
         reportsLanguage: scope.preferences.locale,
         loadTaskCard: _loadTask,
         loadQuizCard: _loadQuiz,
+        onOpenCard: (id) => _openCardOrPreview(context, paper, id),
+        shrinkWrap: typed,
       );
       return Column(
         key: const Key('my-note'),
@@ -405,33 +524,64 @@ class _MyNotePageState extends State<MyNotePage>
             ),
           ],
           const SizedBox(height: 16),
+          if (media != null)
+            ListenableBuilder(
+              listenable: media,
+              builder: (context, _) {
+                if (!media.hasFailures) return const SizedBox.shrink();
+                final c = context.colors;
+                return Container(
+                  key: const Key('my-note-media-error'),
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: c.subtle,
+                    borderRadius: BorderRadius.circular(appRadius),
+                    border: Border.all(color: c.danger),
+                  ),
+                  child: Row(
+                    children: [
+                      AppIcon(AppIcons.alertDiamond, size: 18, color: c.danger),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          context.tr('readerMediaLoadError'),
+                          style: text.bodyMedium,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton(
+                        key: const Key('my-note-media-retry'),
+                        onPressed: () => _retryAllFailedFiles(paper),
+                        child: Text(context.tr('retry')),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ReaderResources(
             key: ValueKey(('own-reader-resources', paper)),
             paper: paper,
-            onOpen: (id) async {
-              if (paper.locked) return;
-              final attachments = AttachmentHandler(paper: paper);
-              try {
-                await openCard(context, attachments, id);
-              } finally {
-                attachments.dispose();
-              }
-            },
+            isFileFailed: (fileId) => _media?.hasFailed(fileId) == true,
+            onRetryFile: (fileId) => _retryFile(paper, fileId),
+            onOpen: (id) => _openCardOrPreview(context, paper, id),
           ),
-          SizedBox(
-            key: Key('my-note-$view'),
-            height: height < 480 ? 480 : height,
-            child: typed
-                ? Align(
-                    // The formal page lines up with the title above it.
-                    alignment: Alignment.topLeft,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 760),
-                      child: reader,
-                    ),
-                  )
-                : reader,
-          ),
+          if (typed)
+            Align(
+              key: Key('my-note-$view'),
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: reader,
+              ),
+            )
+          else
+            SizedBox(
+              key: Key('my-note-$view'),
+              height: viewportHeight,
+              child: reader,
+            ),
         ],
       );
     },
@@ -632,6 +782,112 @@ class _NoteHistory extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AttachmentPreviewDialog extends StatelessWidget {
+  const _AttachmentPreviewDialog({
+    required this.file,
+    required this.bytes,
+    required this.onDownload,
+    this.onOpenInNewTab,
+  });
+
+  final LocalAttachment file;
+  final Uint8List bytes;
+  final Future<void> Function() onDownload;
+  final bool Function()? onOpenInNewTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text = Theme.of(context).textTheme;
+    final type = file.type.toLowerCase();
+    final lowerName = file.name.toLowerCase();
+    final isImage = type.startsWith('image/');
+    final isPdf = type == 'application/pdf' || lowerName.endsWith('.pdf');
+    final size = MediaQuery.sizeOf(context);
+    final dialogWidth = (size.width * 0.85).clamp(280.0, 960.0);
+    final dialogHeight = (size.height * 0.72).clamp(280.0, 720.0);
+
+    Widget content;
+    if (isImage) {
+      content = InteractiveViewer(
+        minScale: 0.5,
+        maxScale: 4,
+        child: Center(
+          child: Image.memory(
+            bytes,
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => Center(
+              child: Text(context.tr('readerFileLoadFailed')),
+            ),
+          ),
+        ),
+      );
+    } else if (isPdf) {
+      content = PdfViewer.data(
+        bytes,
+        sourceName: file.name,
+        params: PdfViewerParams(
+          errorBannerBuilder: (context, error, stackTrace, documentRef) =>
+              Center(
+                child: Text(
+                  context.tr('readerFileLoadFailed'),
+                  style: text.bodyMedium,
+                ),
+              ),
+        ),
+      );
+    } else {
+      content = SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: SelectableText(
+          utf8.decode(bytes, allowMalformed: true),
+          style: text.bodyMedium?.copyWith(fontFamily: 'monospace'),
+        ),
+      );
+    }
+
+    return AppDialog(
+      key: const Key('reader-attachment-preview-dialog'),
+      title: file.name,
+      content: SizedBox(
+        width: dialogWidth,
+        height: dialogHeight,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: c.page,
+            borderRadius: BorderRadius.circular(appRadius),
+            border: Border.all(color: c.border),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(appRadius),
+            child: content,
+          ),
+        ),
+      ),
+      actions: [
+        if (onOpenInNewTab != null)
+          AppButton(
+            key: const Key('reader-preview-open-tab'),
+            label: context.tr('readerOpenInNewTab'),
+            icon: AppIcons.openIn,
+            onPressed: () => onOpenInNewTab!.call(),
+          ),
+        AppButton(
+          key: const Key('reader-preview-download'),
+          label: context.tr('download'),
+          icon: AppIcons.download,
+          onPressed: () => onDownload(),
+        ),
+        AppButton(
+          key: const Key('reader-preview-close'),
+          label: context.tr('close'),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
     );
   }
 }
