@@ -15,7 +15,9 @@ void main() {
               as List)
           .cast<Map<String, dynamic>>();
   for (final preset in presets) {
-    testWidgets('published chart contract renders ${preset['template_id']}', (
+    testWidgets(
+      'published chart contract renders ${preset['template_id']} v${preset['version']}',
+      (
       tester,
     ) async {
       final template = VisualTemplate.fromJson({
@@ -60,7 +62,7 @@ void main() {
       final unbound = DatasetPage.fromJson(raw);
       final binding = CardVisualBinding(
         template: template.templateId,
-        version: 1,
+        version: template.version,
         mapping: mapping,
       );
       expect(
