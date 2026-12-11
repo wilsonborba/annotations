@@ -92,7 +92,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Processing error: Worker stopped'), findsOneWidget);
-      final formWidth = tester.getSize(find.byType(ListView)).width;
+      final formWidth = tester.getSize(find.byType(ListView).first).width;
       final selectWidth = tester
           .getSize(find.byKey(const Key('content-job-select-files')))
           .width;

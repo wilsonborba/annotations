@@ -1,7 +1,7 @@
 name: annotations_local
 description: Annotations installed application for Android, iOS, Linux and macOS.
 publish_to: none
-version: 2.6.10+51
+version: 2.7.0+52
 environment:
   sdk: ^3.11.1
 resolution: workspace
