@@ -2032,6 +2032,86 @@ const strings = <String, List<String>>{
     'Não foi possível atualizar o Annotations.',
     'อัปเดต Annotations ไม่สำเร็จ',
   ],
+  'contentJobStartFresh': [
+    'New question',
+    'Nova pergunta',
+    'คำถามใหม่',
+  ],
+  'contentJobClearError': [
+    'Dismiss',
+    'Dispensar',
+    'ปิด',
+  ],
+  'contentJobRemoveFile': [
+    'Remove file',
+    'Remover arquivo',
+    'ลบไฟล์',
+  ],
+  'contentJobSelectedFiles': [
+    'Attached files',
+    'Arquivos anexados',
+    'ไฟล์ที่แนบ',
+  ],
+  'contentJobSourcesTitle': [
+    'Context & sources',
+    'Contexto e fontes',
+    'บริบทและแหล่งข้อมูล',
+  ],
+  'contentJobOptionsTitle': [
+    'Options',
+    'Opções',
+    'ตัวเลือก',
+  ],
+  'contentJobEmptyHint': [
+    'Write a question or attach files to review a private draft answer.',
+    'Escreva uma pergunta ou anexe arquivos para revisar um rascunho de resposta.',
+    'พิมพ์คำถามหรือแนบไฟล์เพื่อตรวจทานร่างคำตอบส่วนตัว',
+  ],
+  'contentJobCleanupDismiss': [
+    'Continue anyway',
+    'Continuar mesmo assim',
+    'ดำเนินการต่อ',
+  ],
+  'chartSourceStep': [
+    '1. Data source',
+    '1. Fonte de dados',
+    '1. แหล่งข้อมูล',
+  ],
+  'chartTypeStep': [
+    '2. Chart type',
+    '2. Tipo de gráfico',
+    '2. ชนิดแผนภูมิ',
+  ],
+  'chartColumnsStep': [
+    '3. Columns',
+    '3. Colunas',
+    '3. คอลัมน์',
+  ],
+  'chartStyleStep': [
+    '4. Presentation',
+    '4. Apresentação',
+    '4. การแสดงผล',
+  ],
+  'chartPreviewStep': [
+    'Live preview',
+    'Prévia ao vivo',
+    'ตัวอย่างแผนภูมิ',
+  ],
+  'chartPreviewHint': [
+    'Create the chart to verify a live preview before inserting it.',
+    'Crie o gráfico para conferir a prévia antes de inseri-lo.',
+    'สร้างแผนภูมิเพื่อตรวจดูตัวอย่างจริงก่อนแทรกลงในบันทึก',
+  ],
+  'editorMoreActions': [
+    'More actions',
+    'Mais ações',
+    'คำสั่งเพิ่มเติม',
+  ],
+  'title': [
+    'Title',
+    'Título',
+    'ชื่อเรื่อง',
+  ],
 };
 String translate(
   String key,

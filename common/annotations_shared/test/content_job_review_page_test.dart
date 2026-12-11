@@ -970,6 +970,244 @@ void main() {
     expect(find.text('waiting.pdf'), findsNothing);
     client.close();
   });
+
+  testWidgets(
+    'rejected upload preserves question, allows removing file, and subsequent request succeeds',
+    (tester) async {
+      final persistence = InMemoryContentJobPersistence();
+      var uploads = 0;
+      final client = MockClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/me/files') {
+          uploads++;
+          return http.Response(
+            jsonEncode({'file_id': 'file-$uploads'}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.method == 'PUT' &&
+            request.url.path == '/me/files/file-1/content') {
+          return http.Response(
+            jsonEncode({'error': 'rejected_file'}),
+            422,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.method == 'PUT' && request.url.path.endsWith('/content')) {
+          return http.Response('{}', 200);
+        }
+        if (request.method == 'POST' &&
+            request.url.path == '/me/content_jobs') {
+          return http.Response(
+            jsonEncode({'job_id': 'job-ok', 'status': 'queued'}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.method == 'GET' &&
+            request.url.path == '/me/content_jobs/job-ok/events') {
+          return http.Response(
+            'id: 1\nevent: completed\ndata: {"status":"completed"}\n\n',
+            200,
+            headers: {'content-type': 'text/event-stream'},
+          );
+        }
+        if (request.method == 'GET' &&
+            request.url.path == '/me/content_jobs/job-ok') {
+          return http.Response(
+            jsonEncode({
+              'job_id': 'job-ok',
+              'status': 'completed',
+              'event_cursor': 1,
+              'draft': {'format': 'markdown', 'text': 'Recovered answer'},
+              'error': null,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.method == 'DELETE' &&
+            request.url.path == '/me/content_jobs/job-ok/inputs') {
+          return http.Response(
+            jsonEncode({
+              'job_id': 'job-ok',
+              'draft_preserved': true,
+              'original_assets_preserved': true,
+              'deleted_input_copies': 1,
+              'protected_originals_or_shared_inputs': 0,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('{}', 404);
+      });
+      addTearDown(client.close);
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: () async => TranscriptionSession(
+          accountId: 'owner-a',
+          readHeaders: const {},
+          mutationHeaders: const {},
+          isCurrent: () => true,
+        ),
+      );
+      final owner = ValueNotifier(1);
+      addTearDown(owner.dispose);
+      var picked = [XFile('bad.txt')];
+      await tester.pumpWidget(
+        AppScope(
+          preferences: Preferences(),
+          service: fixtureService(),
+          child: MaterialApp(
+            home: ContentJobReviewPage(
+              noteId: 'recover-note',
+              service: service,
+              isOwnerScopeCurrent: () => true,
+              ownerScopeRevision: owner,
+              expectedOwnerScopeRevision: 1,
+              noteContext: const {'title': 'Recover Note'},
+              prepareNoteSnapshot: () async => ContentJobSelectedFile(
+                filename: 'snapshot.pdf',
+                contentType: 'application/pdf',
+                bytes: const [37, 80, 68, 70],
+              ),
+              pickFiles: () async => picked,
+              fileLengthForTesting: (_) async => 4,
+              readFileForTesting: (_) async => const [1, 2, 3, 4],
+              insertText: (_, _) async => true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('note-question')),
+        'Keep this question',
+      );
+      await tester.tap(find.byKey(const Key('note-question-consent')));
+      await tester.tap(find.byKey(const Key('content-job-select-files')));
+      await tester.pumpAndSettle();
+      expect(find.text('bad.txt'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('content-job-start')));
+      await tester.tap(find.byKey(const Key('content-job-start')));
+      await tester.pumpAndSettle();
+
+      // Upload 422 must show error, preserve question text, and unlock controls.
+      expect(find.byKey(const Key('content-job-error')), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byKey(const Key('note-question'))).controller?.text,
+        'Keep this question',
+      );
+      expect(find.byKey(const Key('content-job-remove-file-0')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('content-job-remove-file-0')));
+      await tester.pumpAndSettle();
+      expect(find.text('bad.txt'), findsNothing);
+
+      // Attach valid file and re-send; previous failed upload does not deadlock.
+      picked = [XFile('good.txt')];
+      await tester.tap(find.byKey(const Key('content-job-select-files')));
+      await tester.pumpAndSettle();
+      expect(find.text('good.txt'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('content-job-start')));
+      await tester.tap(find.byKey(const Key('content-job-start')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Recovered answer'), findsOneWidget);
+      expect(find.byKey(const Key('content-job-result')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'desktop >= 840px renders two-pane Ask Cortex workspace cleanly with collapsible options',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1200, 850);
+      addTearDown(tester.view.reset);
+
+      final persistence = InMemoryContentJobPersistence();
+      await persistence.saveRef(
+        'owner-a',
+        const ContentJobRef(
+          noteId: 'desk-1',
+          clientJobId: 'c1',
+          jobId: 'j1',
+          status: 'completed',
+          uploadedFileIds: [],
+          temporaryInputs: true,
+          inputCleanupPending: true,
+        ),
+      );
+      await persistence.saveDraft(
+        'owner-a',
+        const ContentJobDraft(
+          noteId: 'desk-1',
+          jobId: 'j1',
+          extractedText: 'Desktop answer',
+          accepted: true,
+        ),
+      );
+
+      final client = MockClient((_) async => http.Response('{}', 404));
+      addTearDown(client.close);
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: () async => TranscriptionSession(
+          accountId: 'owner-a',
+          readHeaders: const {},
+          mutationHeaders: const {},
+          isCurrent: () => true,
+        ),
+      );
+      final owner = ValueNotifier(1);
+      addTearDown(owner.dispose);
+
+      await tester.pumpWidget(
+        AppScope(
+          preferences: Preferences(),
+          service: fixtureService(),
+          child: MaterialApp(
+            home: ContentJobReviewPage(
+              noteId: 'desk-1',
+              service: service,
+              isOwnerScopeCurrent: () => true,
+              ownerScopeRevision: owner,
+              expectedOwnerScopeRevision: 1,
+              noteContext: const {'title': 'Desktop Note'},
+              insertText: (_, _) async => true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final leftRect = tester.getRect(
+        find.byKey(const Key('content-job-select-files')),
+      );
+      final rightRect = tester.getRect(
+        find.byKey(const Key('note-question')),
+      );
+      expect(leftRect.right, lessThan(rightRect.left));
+      expect(
+        find.byKey(const Key('content-job-options-toggle')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('content-job-cleanup-dismiss')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('content-job-cleanup-dismiss')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('content-job-cleanup-pending')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 final class _CancellableContentJobClient extends http.BaseClient {
