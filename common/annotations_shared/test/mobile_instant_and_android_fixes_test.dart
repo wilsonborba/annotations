@@ -22,6 +22,7 @@ import 'package:annotations_shared/domain/services/object_selection.dart';
 import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/domain/services/reports_embed_source.dart';
 import 'package:annotations_shared/domain/services/task_card_service.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/paper/attachment_layer.dart';
 import 'package:annotations_shared/presentation/frontend/components/reports_search_dialog.dart';
 import 'package:annotations_shared/presentation/frontend/components/controls.dart'
     show AppToast;
@@ -177,6 +178,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
+    expect(find.byKey(const Key('editor-more')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('editor-more')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('editor-project')), findsOneWidget);
     await tester.tap(find.byKey(const Key('editor-project')));
     await tester.pumpAndSettle();
@@ -824,14 +828,19 @@ void main() {
       tester,
     ) async {
       await pumpPhoneEditor(tester);
-      expect(iconOf(tester, 'editor-project'), AppIcons.project);
       expect(iconOf(tester, 'editor-prepare-quiz'), AppIcons.education);
+      expect(iconOf(tester, 'editor-more'), AppIcons.more);
       expect(iconOf(tester, 'mobile-options-screen'), AppIcons.position);
       // Only the options button shows the Layout icon.
       final layout = find.byWidgetPredicate(
         (widget) => widget is AppIcon && widget.icon == AppIcons.position,
       );
       expect(layout, findsOneWidget);
+      await tester.tap(find.byKey(const Key('editor-more')));
+      await tester.pumpAndSettle();
+      expect(iconOf(tester, 'editor-project'), AppIcons.project);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
     });
 
     testWidgets('the layout icon opens the toolbar and page options', (
@@ -901,6 +910,139 @@ void main() {
       }
       expect(offenders, isEmpty);
     });
+
+    testWidgets(
+      '320dp toolbar stays on one horizontal row and overflow menu groups secondary actions',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 760);
+        addTearDown(tester.view.reset);
+
+        final store = _MemoryStore();
+        final doc = NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': <Object>[],
+        }, schema: DocumentSchema('note-original', 1));
+        await store.save(
+          LocalNoteDraft(
+            id: 'note-320-toolbar',
+            schema: doc.schema,
+            document: doc,
+            title: 'Narrow Note Title',
+          ),
+        );
+        final preferences = Preferences();
+        addTearDown(preferences.dispose);
+
+        await tester.pumpWidget(
+          AppScope(
+            preferences: preferences,
+            service: AnnotationsService(),
+            workspace: LocalWorkspace(
+              store: store,
+              catalog: ProjectTagCatalog(),
+              profile: PlatformProfile.phone,
+            ),
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              home: const NoteEditorPage(noteId: 'note-320-toolbar'),
+            ),
+          ),
+        );
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+
+        final backRect = tester.getRect(find.byKey(const Key('editor-back')));
+        final titleRect = tester.getRect(
+          find.byKey(const Key('editor-note-title')),
+        );
+        final quizRect = tester.getRect(
+          find.byKey(const Key('editor-prepare-quiz')),
+        );
+        final moreRect = tester.getRect(find.byKey(const Key('editor-more')));
+
+        expect(backRect.center.dy, closeTo(titleRect.center.dy, 4.0));
+        expect(titleRect.center.dy, closeTo(quizRect.center.dy, 4.0));
+        expect(quizRect.center.dy, closeTo(moreRect.center.dy, 4.0));
+
+        await tester.tap(find.byKey(const Key('editor-more')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('editor-project')), findsOneWidget);
+        expect(find.byKey(const Key('editor-export')), findsOneWidget);
+        expect(find.byType(Divider), findsWidgets);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AddMenu renders distinct icons for Add report, Insert table, and Create chart',
+      (tester) async {
+        final files = _BytesOnlyFiles();
+        final paper = PaperHandler(
+          noteId: 'note-add-icons',
+          document: NoteDocument.fromJson({
+            'page': {
+              'width': 1000,
+              'background': {'kind': 'blank'},
+            },
+            'items': <Object>[],
+          }, schema: DocumentSchema('note-original', 1)),
+          autosave: _MemorySave(files),
+        );
+        addTearDown(paper.dispose);
+        final attachments = AttachmentHandler(paper: paper);
+        addTearDown(attachments.dispose);
+        final preferences = Preferences();
+        addTearDown(preferences.dispose);
+
+        await tester.pumpWidget(
+          AppScope(
+            preferences: preferences,
+            service: AnnotationsService(),
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              home: Scaffold(
+                body: Center(
+                  child: AddMenu(
+                    attachments: attachments,
+                    onAddReport: () {},
+                    onCreateReport: () {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(AppIcons.chartTrend != AppIcons.table, isTrue);
+        expect(AppIcons.chartBar != AppIcons.table, isTrue);
+        expect(AppIcons.chartBar != AppIcons.chartTrend, isTrue);
+
+        await tester.tap(find.byKey(const Key('add-menu')));
+        await tester.pumpAndSettle();
+
+        AppIconData? iconFor(String key) {
+          final w = find.byKey(Key(key));
+          if (w.evaluate().isEmpty) return null;
+          return tester
+              .widget<AppIcon>(
+                find.descendant(of: w, matching: find.byType(AppIcon)).first,
+              )
+              .icon;
+        }
+
+        expect(iconFor('add-reports-embed'), AppIcons.chartTrend);
+        expect(iconFor('create-reports-chart'), AppIcons.chartBar);
+        if (find.byKey(const Key('create-standalone-table')).evaluate().isNotEmpty) {
+          expect(iconFor('create-standalone-table'), AppIcons.table);
+        }
+      },
+    );
   });
 }
 
