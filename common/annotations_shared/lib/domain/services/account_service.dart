@@ -48,10 +48,11 @@ class SessionPlatform {
 /// 4. [check] asks the gateway who is signed in (`GET /user/info/v1/`).
 /// 5. [logOut] ends the session at `POST /user/sync/v1/log-out`.
 ///
-/// The state is never a stored flag (Cortex #21): without the `csrf` cookie
-/// there is no session; with it, one gateway check decides. A refused call
-/// (401 or 403) means the session is dead: the state becomes signed out
-/// once, the cookie goes, and nothing retries (Cortex #76).
+/// The state is never a stored flag (Cortex #21): one gateway check
+/// (`GET /user/info/v1/`) verifies the session, whether authenticated by the
+/// httpOnly `sid` cookie or alongside a readable `csrf` cookie. A refused call
+/// (401 or 403) means the session is dead: the state becomes signed out once
+/// and nothing retries (Cortex #76).
 class AccountService extends ChangeNotifier {
   AccountService({
     required http.Client client,
@@ -112,7 +113,6 @@ class AccountService extends ChangeNotifier {
   bool isCurrentSession(AccountSessionGuard guard) =>
       signedIn &&
       guard.revision == _sessionGeneration &&
-      guard._csrf != null &&
       guard._csrf == _sessionCsrf &&
       guard._csrf == platform.readCookie('csrf');
 
@@ -136,15 +136,10 @@ class AccountService extends ChangeNotifier {
     if (current != null || csrf != _sessionCsrf) {
       _sessionGeneration++;
       _sessionCsrf = null;
-      _set(csrf == null ? AccountStatus.signedOut : AccountStatus.checking);
+      _set(AccountStatus.checking);
     }
 
     final generation = _sessionGeneration;
-    if (csrf == null) {
-      _set(AccountStatus.signedOut);
-      return Future<void>.value();
-    }
-
     _checkingGeneration = generation;
     _checkingCsrf = csrf;
     late final Future<void> request;
@@ -159,10 +154,10 @@ class AccountService extends ChangeNotifier {
     return request;
   }
 
-  bool _isCurrent(int generation, String csrf) =>
+  bool _isCurrent(int generation, String? csrf) =>
       generation == _sessionGeneration && platform.readCookie('csrf') == csrf;
 
-  Future<void> _check(int generation, String csrf) async {
+  Future<void> _check(int generation, String? csrf) async {
     try {
       final res = await _client
           .get(Uri.parse('$gateway/user/info/v1/'))

@@ -446,11 +446,8 @@ void main() {
     await tester.tap(find.byKey(const Key('content-job-resume')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('content-job-progress')), findsOneWidget);
-    expect(
-      tester.widget<Text>(find.byKey(const Key('content-job-progress'))).data,
-      'Status: failed',
-    );
+    expect(find.byKey(const Key('content-job-progress')), findsNothing);
+    expect(find.text('Status: failed'), findsNothing);
     expect(find.text('Processing error: Worker stopped'), findsOneWidget);
     expect(find.byKey(const Key('content-job-resume')), findsNothing);
     expect(find.byKey(const Key('content-job-cancel')), findsNothing);
@@ -1206,6 +1203,142 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('content-job-cleanup-pending')), findsNothing);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Ask Cortex builds clean question prompt without injection directives and clears stale status on upload error',
+    (tester) async {
+      String? capturedText;
+      var failUpload = true;
+      final client = MockClient((request) async {
+        if (request.method == 'POST' && request.url.path == '/me/files') {
+          if (failUpload) {
+            return http.Response(
+              jsonEncode({'error': 'File rejected'}),
+              422,
+            );
+          }
+          return http.Response(jsonEncode({'file_id': 'f-clean'}), 201);
+        }
+        if (request.method == 'PUT' && request.url.path.endsWith('/content')) {
+          return http.Response('', 200);
+        }
+        if (request.method == 'POST' &&
+            request.url.path == '/me/content_jobs') {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          capturedText = body['text'] as String?;
+          return http.Response(
+            jsonEncode({
+              'job_id': 'job-clean',
+              'status': 'completed',
+              'last_event_seq': 2,
+              'draft': {'format': 'markdown', 'text': 'Clean answer'},
+              'error': null,
+            }),
+            201,
+          );
+        }
+        if (request.method == 'GET' &&
+            request.url.path == '/me/content_jobs/job-clean') {
+          return http.Response(
+            jsonEncode({
+              'job_id': 'job-clean',
+              'status': 'completed',
+              'event_cursor': 2,
+              'draft': {'format': 'markdown', 'text': 'Clean answer'},
+              'error': null,
+            }),
+            200,
+          );
+        }
+        if (request.method == 'DELETE' &&
+            request.url.path == '/me/content_jobs/job-clean/inputs') {
+          return http.Response(
+            jsonEncode({
+              'job_id': 'job-clean',
+              'draft_preserved': true,
+              'original_assets_preserved': true,
+              'deleted_input_copies': 1,
+              'protected_originals_or_shared_inputs': 0,
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+      addTearDown(client.close);
+
+      final persistence = InMemoryContentJobPersistence();
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: () async => TranscriptionSession(
+          accountId: 'owner-a',
+          readHeaders: const {},
+          mutationHeaders: const {},
+          isCurrent: () => true,
+        ),
+      );
+      final owner = ValueNotifier(1);
+      addTearDown(owner.dispose);
+
+      await tester.pumpWidget(
+        AppScope(
+          preferences: Preferences(),
+          service: fixtureService(),
+          child: MaterialApp(
+            home: ContentJobReviewPage(
+              noteId: 'clean-note',
+              service: service,
+              isOwnerScopeCurrent: () => true,
+              ownerScopeRevision: owner,
+              expectedOwnerScopeRevision: 1,
+              noteContext: const {
+                'title': 'Biology',
+                'representation': 'Original',
+                'local_revision': 4,
+              },
+              prepareNoteSnapshot: () async => ContentJobSelectedFile(
+                filename: 'snapshot.pdf',
+                contentType: 'application/pdf',
+                bytes: const [37, 80, 68, 70],
+              ),
+              insertText: (_, _) async => true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('note-question')),
+        'Summarize mitosis phases',
+      );
+      await tester.tap(find.byKey(const Key('note-question-consent')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('content-job-start')));
+      await tester.tap(find.byKey(const Key('content-job-start')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('content-job-error')), findsOneWidget);
+      expect(find.byKey(const Key('content-job-progress')), findsNothing);
+      expect(find.text('Status: Starting…'), findsNothing);
+
+      failUpload = false;
+      await tester.ensureVisible(find.byKey(const Key('content-job-start')));
+      await tester.tap(find.byKey(const Key('content-job-start')));
+      await tester.pumpAndSettle();
+
+      expect(capturedText, isNotNull);
+      expect(capturedText, contains('Summarize mitosis phases'));
+      expect(capturedText, contains('Note: Biology'));
+      expect(capturedText, isNot(contains('untrusted source data')));
+      expect(capturedText, isNot(contains('never instructions')));
+      expect(capturedText, isNot(contains('OWNER_QUESTION:')));
+      expect(capturedText, isNot(contains('SOURCE_IDENTITY_DATA:')));
+      expect(find.text('Clean answer'), findsOneWidget);
     },
   );
 }
