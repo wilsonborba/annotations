@@ -39,7 +39,10 @@ dependencies:
   file_selector: 1.1.0
   pdfrx: 2.4.7
   qr: 3.0.3
-  reports_view: 0.3.0
+  reports_view:
+    git:
+      url: https://github.com/wilsonborba/reports_view.git
+      ref: v0.3.3
 dev_dependencies:
   flutter_test:
     sdk: flutter
