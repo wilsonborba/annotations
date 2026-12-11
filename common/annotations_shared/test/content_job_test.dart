@@ -1571,6 +1571,110 @@ void main() {
       client.close();
     },
   );
+
+  test(
+    'startExplicitJob with replacePendingUpload recovers from failed upload and clearPendingRequest rejects active jobs',
+    () async {
+      final persistence = InMemoryContentJobPersistence();
+      var attempts = 0;
+      final client = MockClient((request) async {
+        if (request.url.path == '/me/files' && request.method == 'POST') {
+          attempts++;
+          return http.Response(
+            jsonEncode({'file_id': 'file-$attempts'}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/me/files/file-1/content' &&
+            request.method == 'PUT') {
+          return http.Response(
+            jsonEncode({'error': 'unsupported_media_type'}),
+            415,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/me/files/file-2/content' &&
+            request.method == 'PUT') {
+          return http.Response('{}', 200);
+        }
+        if (request.url.path == '/me/content_jobs' &&
+            request.method == 'POST') {
+          return http.Response(
+            jsonEncode({'job_id': 'job-ok', 'status': 'queued'}),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/me/content_jobs/job-ok/inputs' &&
+            request.method == 'DELETE') {
+          return http.Response('{}', 404);
+        }
+        return http.Response('{}', 404);
+      });
+      addTearDown(client.close);
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: _provider(() => true),
+      );
+
+      await expectLater(
+        service.startExplicitJob(
+          noteId: 'n-recover',
+          kind: ContentJobKind.extraction,
+          selectedFiles: [
+            ContentJobSelectedFile(
+              filename: 'bad.bin',
+              contentType: 'application/octet-stream',
+              bytes: const [1, 2, 3],
+            ),
+          ],
+          requestText: 'First question',
+        ),
+        throwsA(isA<ApiError>()),
+      );
+
+      final ref = await service.startExplicitJob(
+        noteId: 'n-recover',
+        kind: ContentJobKind.extraction,
+        selectedFiles: [
+          ContentJobSelectedFile(
+            filename: 'good.txt',
+            contentType: 'text/plain',
+            bytes: const [4, 5, 6],
+          ),
+        ],
+        requestText: 'Updated question',
+        replacePendingUpload: true,
+      );
+      expect(ref.jobId, 'job-ok');
+
+      // Active queued job cannot be cleared via clearPendingRequest.
+      await expectLater(
+        service.clearPendingRequest('n-recover'),
+        throwsStateError,
+      );
+
+      // Simulate cleanup pending on a terminal job, then verify 404 clears it.
+      await persistence.saveRef(
+        'owner-a',
+        ref.copyWith(
+          status: 'completed',
+          temporaryInputs: true,
+          inputCleanupPending: true,
+        ),
+      );
+      await service.retryInputCleanup('n-recover');
+      final afterCleanup = await persistence.loadRef('owner-a', 'n-recover');
+      expect(afterCleanup?.inputCleanupPending, isFalse);
+      expect(afterCleanup?.inputCleanupConfirmed, isTrue);
+
+      await service.clearPendingRequest('n-recover');
+      expect(await persistence.loadRef('owner-a', 'n-recover'), isNull);
+    },
+  );
 }
 
 TranscriptionSessionProvider _provider(bool Function() current) => () async {

@@ -292,6 +292,9 @@ final class _ExportLoadGateStore implements LocalNoteStore {
   void releaseSave() => _releaseSave!.complete();
 
   @override
+  Future<List<LocalNote>> notes() => delegate.notes();
+
+  @override
   Future<LocalNote?> load(String id) {
     if (!_gateNextLoad) return delegate.load(id);
     _gateNextLoad = false;
@@ -801,8 +804,13 @@ void main() {
 
     expect(find.textContaining('Published typed source'), findsOneWidget);
     expect(find.textContaining('Public author'), findsOneWidget);
-    expect(find.byKey(const Key('editor-export')), findsOneWidget);
+    expect(find.byKey(const Key('editor-more')), findsOneWidget);
     expect(find.byKey(const Key('editor-prepare-quiz')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('editor-more')));
+    await pumpEditorFrames(tester);
+    expect(find.byKey(const Key('editor-export')), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await pumpEditorFrames(tester);
     expect(
       fixture.apiRequestPaths.where(
         (path) =>
@@ -838,7 +846,12 @@ void main() {
     expect(find.textContaining('Published typed source'), findsOneWidget);
     expect(find.byKey(const Key('editor-prepare-quiz')), findsOneWidget);
     expect(find.bySemanticsLabel('Preparar quiz'), findsOneWidget);
+    expect(find.byKey(const Key('editor-more')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('editor-more')));
+    await pumpEditorFrames(tester);
     expect(find.byKey(const Key('editor-export')), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await pumpEditorFrames(tester);
     expect(fixture.workspaceStore.saveCalls, 1);
     expect(tester.takeException(), isNull);
   });
@@ -855,7 +868,12 @@ void main() {
     expect(find.byType(NoteEditorPage), findsOneWidget);
     expect(find.byKey(const Key('editor-prepare-quiz')), findsOneWidget);
     expect(find.bySemanticsLabel('Continuar quiz'), findsOneWidget);
+    expect(find.byKey(const Key('editor-more')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('editor-more')));
+    await pumpEditorFrames(tester);
     expect(find.byKey(const Key('editor-export')), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await pumpEditorFrames(tester);
     expect(find.textContaining('Public author'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -987,6 +1005,8 @@ void main() {
 
       await HttpOverrides.runZoned(() async {
         fixture.workspaceStore.gateNextLoad();
+        await tester.tap(find.byKey(const Key('editor-more')));
+        await pumpEditorFrames(tester);
         await tester.tap(find.byKey(const Key('editor-export')));
         await tester.pump();
         await tester.runAsync(
@@ -1047,6 +1067,8 @@ void main() {
       await tester.runAsync(() => fixture.account.auth.writeSession(sessionA));
 
       await HttpOverrides.runZoned(() async {
+        await tester.tap(find.byKey(const Key('editor-more')));
+        await pumpEditorFrames(tester);
         await tester.tap(find.byKey(const Key('editor-export')));
         await tester.pump();
         await tester.runAsync(
