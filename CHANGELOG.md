@@ -1,3 +1,9 @@
+## 2.6.10: Chart presentation options
+
+- Add chart presentation settings for axis titles, legend visibility, persistent value labels, value format, decimal places, and series theme colors through immutable v2 chart templates.
+- Keep published v1 chart contracts immutable and preserve source rows, data types, and legacy chart bindings.
+- Update reports_view to v0.3.3 to render configured chart presentation options cleanly across wide and 320dp layouts.
+
 ## 2.6.9 — Installed copy-job controls
 
 - Retry and Cancel stay clickable above selected-card controls when a file import fails.
