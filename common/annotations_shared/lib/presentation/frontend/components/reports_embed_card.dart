@@ -49,6 +49,8 @@ class ReportsEmbedCard extends StatelessWidget {
   /// When the card last got its live data (annotations#90).
   final DateTime? updatedAt;
 
+  static Color seriesColor(int index) => _palette.seriesAt(index);
+
   static const _palette = ReportPalette(
     canvas: Color(0xFFFFFFFF),
     surface: Color(0xFFF4F4F5),
