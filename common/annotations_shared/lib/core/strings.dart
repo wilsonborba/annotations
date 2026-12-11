@@ -18,6 +18,17 @@ const strings = <String, List<String>>{
   'chartFormatFraction': ['Percent: 0.25 → 25%', 'Porcentagem: 0,25 → 25%', 'ร้อยละ: 0.25 → 25%'],
   'chartFormatCompact': ['Compact', 'Compacto', 'แบบย่อ'],
   'chartSettingsHint': ['Colors use the report theme. Labels are spaced to keep the plot readable.', 'As cores usam o tema do relatório. Os rótulos são espaçados para manter a leitura.', 'สีใช้ธีมรายงานและเว้นระยะป้ายเพื่อให้อ่านกราฟได้'],
+  'readerResources': ['Resources', 'Recursos', 'ทรัพยากร'],
+  'readerFileLoading': [
+    'Loading file…',
+    'Carregando arquivo…',
+    'กำลังโหลดไฟล์…',
+  ],
+  'readerFileUnavailable': [
+    'File unavailable',
+    'Arquivo indisponível',
+    'ไฟล์ไม่พร้อมใช้งาน',
+  ],
 
   'reportsPrivateExportStamp': [
     'Private report · personal export',

@@ -803,7 +803,6 @@ class _PaperScreenState extends State<PaperScreen> {
                 EraserLayer(draw: draw, view: view),
                 PointEditLayer(points: points, view: view),
               ],
-              AttachmentJobsLayer(attachments: attachments, view: view),
             ],
             if (widget.reportsSource != null ||
                 widget.loadTaskCard != null ||
@@ -840,6 +839,10 @@ class _PaperScreenState extends State<PaperScreen> {
             // opaque live cards. Outside those controls the layer ignores input.
             if (!widget.typedOnly)
               SelectionLayer(selection: selection, view: view),
+            // Failed-copy Retry/Cancel remain reachable above selected-card
+            // actions and live card surfaces while an import is pending.
+            if (!widget.typedOnly)
+              AttachmentJobsLayer(attachments: attachments, view: view),
             if (widget.foreground != null) widget.foreground!(context, view),
           ],
         ),
