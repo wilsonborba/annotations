@@ -1,3 +1,11 @@
+## 2.7.0: UI/UX redesign and Ask Cortex fix
+
+- Fix Ask Cortex lifecycle deadlocks after failed file validation, upload, or cleanup so users keep their question text, can remove or replace individual files, and can submit subsequent requests without getting stuck.
+- Add a two-pane desktop Ask Cortex workspace on wide displays while keeping mobile layouts compact.
+- Redesign chart creation into a wide Chart Studio on desktop with custom-paint visual chart-type tiles and live preview, while preserving staged 320dp mobile charting and adding clean spacing above compact chart bodies.
+- Use distinct Spectrum 2 icons for Add report, Create chart, and Insert table in the editor Add menu.
+- Simplify the note editor top toolbar into one row and move secondary actions into a styled three-dot overflow menu.
+
 ## 2.6.10: Chart presentation options
 
 - Add chart presentation settings for axis titles, legend visibility, persistent value labels, value format, decimal places, and series theme colors through immutable v2 chart templates.

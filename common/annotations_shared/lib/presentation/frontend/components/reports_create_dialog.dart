@@ -1,17 +1,21 @@
 import 'dart:math' as math;
 import 'package:file_selector/file_selector.dart' as fs;
-import '../../../domain/services/reports_xlsx_data.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../dal/remote/api_adapter.dart';
 import '../../../domain/models/reports_embed_data.dart';
 import '../../../domain/services/reports_chart_data.dart';
 import '../../../domain/services/reports_embed_source.dart';
-import '../../../dal/remote/api_adapter.dart';
-import 'scope.dart';
+import '../../../domain/services/reports_xlsx_data.dart';
 import 'chart_table_page.dart';
+import 'controls.dart';
+import 'icons.dart';
 import 'reports_embed_card.dart';
+import 'scope.dart';
+import 'theme.dart';
+import 'tokens.dart';
 
 typedef NoteReportsChartCreator =
     Future<ReportsEmbedReference> Function({
@@ -56,7 +60,11 @@ Future<ReportsEmbedReference?> showReportsCreateDialog(
     allowTableEditing: editTables,
     importTables: importTables,
   );
-  return showDialog<ReportsEmbedReference>(context: context, builder: editor);
+  return showDialog<ReportsEmbedReference>(
+    context: context,
+    barrierColor: Colors.transparent,
+    builder: editor,
+  );
 }
 
 bool _supportsSingleColumnSlots(ReportsTemplateChoice template) {
@@ -112,7 +120,6 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
   bool _operationConflict = false;
   late final List<ReportsChartSourceTable> _tables = [...widget.tables];
   bool _scopeExpired = false;
-  bool _fullScreen = false;
   ModalRoute<dynamic>? _ownedRoute;
 
   @override
@@ -232,6 +239,23 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
     }
   }
 
+  void _selectTemplate(String? value) {
+    if (value == null || !_editingEnabled) return;
+    setState(() {
+      final oldTemplate = _template;
+      final wasTemplateDefault =
+          _title.text.trim().isEmpty ||
+          _title.text.trim() == oldTemplate?.title.trim();
+      _templateSelectionId = value;
+      _mapping.clear();
+      final newTemplate = _template;
+      if (wasTemplateDefault && newTemplate != null) {
+        _title.text = newTemplate.title;
+      }
+      _syncTemplateDefaults();
+    });
+  }
+
   ReportsChartSourceTable? get _table {
     for (final candidate in _tables) {
       if (candidate.selectionId == _tableId) return candidate;
@@ -346,12 +370,13 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
       if (name is! String || kind is! String) continue;
       final raw = _optionValues[name]?.text.trim();
       if (raw == null) continue;
-      config[name] = switch (kind) {
+      final value = switch (kind) {
         'bool' => raw == 'true',
-        'int' => int.parse(raw),
-        'float' => double.parse(raw),
+        'int' => int.tryParse(raw),
+        'float' => double.tryParse(raw),
         _ => raw,
       };
+      if (value != null) config[name] = value;
     }
     return config;
   }
@@ -470,10 +495,324 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
 
   @override
   Widget build(BuildContext context) {
+    if (_scopeExpired) return const SizedBox.shrink();
+    final width = MediaQuery.sizeOf(context).width;
+    if (width >= 840) {
+      return _buildDesktopStudio(context);
+    }
+    return _buildCompactDialog(context);
+  }
+
+  Widget _buildDesktopStudio(BuildContext context) {
+    final c = context.colors;
+    final text = Theme.of(context).textTheme;
+    final template = _template;
+    final table = _table;
+    final size = MediaQuery.sizeOf(context);
+    final dialogWidth = math.min(1080.0, size.width - 48);
+    final dialogHeight = math.min(740.0, size.height - 48);
+
+    return Dialog(
+      backgroundColor: c.surface,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(appPanelRadius),
+        side: BorderSide(color: c.border),
+      ),
+      child: SizedBox(
+        width: dialogWidth,
+        height: dialogHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 14, 12, 14),
+              decoration: BoxDecoration(
+                color: c.surface,
+                border: Border(bottom: BorderSide(color: c.border)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(appPanelRadius),
+                ),
+              ),
+              child: Row(
+                children: [
+                  AppIcon(AppIcons.chartBar, size: 20, color: c.icon),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.tr('reportsCreateTitle'),
+                          style: text.titleMedium,
+                        ),
+                        if (widget.projectName.isNotEmpty)
+                          Text(
+                            '${context.tr('reportsProjectsTitle')}: ${widget.projectName}',
+                            style: text.bodySmall?.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  AppIconButton(
+                    icon: AppIcons.close,
+                    label: context.tr('cancel'),
+                    onPressed: _saving
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: 440,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border(right: BorderSide(color: c.border)),
+                      ),
+                      child: ListView(
+                        padding: const EdgeInsets.all(18),
+                        children: [
+                          _sectionHeading(
+                            context,
+                            context.tr('chartSourceStep'),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            key: const Key('reports-create-title'),
+                            controller: _title,
+                            enabled: _editingEnabled,
+                            decoration: InputDecoration(
+                              labelText: context.tr('title'),
+                            ),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                          const SizedBox(height: 10),
+                          _tableDropdown(context, table),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              Tooltip(
+                                message: context.tr('chartImportFormats'),
+                                child: OutlinedButton(
+                                  key: const Key('reports-create-import-table'),
+                                  onPressed: _editingEnabled
+                                      ? _importTable
+                                      : null,
+                                  child: Text(
+                                    context.tr(
+                                      _importing
+                                          ? 'loading'
+                                          : 'chartImportTable',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (widget.allowTableEditing) ...[
+                                OutlinedButton(
+                                  key: const Key('reports-create-new-table'),
+                                  onPressed: _editingEnabled
+                                      ? () => _editTable(createNew: true)
+                                      : null,
+                                  child: Text(context.tr('chartNewTable')),
+                                ),
+                                OutlinedButton(
+                                  key: const Key('reports-create-edit-table'),
+                                  onPressed: _editingEnabled && table != null
+                                      ? _editTable
+                                      : null,
+                                  child: Text(context.tr('chartEditTable')),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 18),
+                          _sectionHeading(context, context.tr('chartTypeStep')),
+                          const SizedBox(height: 10),
+                          _templateVisualGrid(context, template),
+                          if (template != null && table != null) ...[
+                            const SizedBox(height: 18),
+                            _sectionHeading(
+                              context,
+                              context.tr('chartColumnsStep'),
+                            ),
+                            const SizedBox(height: 10),
+                            for (final slot in template.slots)
+                              _slotPicker(context, slot, table),
+                            if (template.options.isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              _settingsExpansion(context, template, table),
+                            ],
+                          ],
+                          if (_availableTemplates.isEmpty || _tables.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Text(
+                                context.tr(
+                                  _tables.isNotEmpty &&
+                                          _availableTemplates.isEmpty
+                                      ? 'chartNoCompatibleTypes'
+                                      : 'reportsCreateUnavailable',
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _sectionHeading(
+                                  context,
+                                  context.tr('chartPreviewStep'),
+                                ),
+                              ),
+                              if (template != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: c.subtle,
+                                    borderRadius: BorderRadius.circular(
+                                      appRadius,
+                                    ),
+                                    border: Border.all(color: c.border),
+                                  ),
+                                  child: Text(
+                                    _templateLabel(template),
+                                    style: text.labelSmall,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: c.page,
+                                borderRadius: BorderRadius.circular(
+                                  appPanelRadius,
+                                ),
+                                border: Border.all(color: c.border),
+                              ),
+                              child: _createdReference != null
+                                  ? Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Text(
+                                          context.tr('chartPreviewNotice'),
+                                          style: text.bodySmall?.copyWith(
+                                            color: c.textSecondary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Expanded(
+                                          child: ReportsEmbedCard(
+                                            data: _preview,
+                                            loading: _saving,
+                                            snapshot: false,
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Expanded(
+                                          child: _LocalChartPreview(
+                                            title: _title.text.trim(),
+                                            template: template,
+                                            table: table,
+                                            mapping: _mapping,
+                                            config: template == null
+                                                ? const {}
+                                                : _configFor(template),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          context.tr('chartPreviewHint'),
+                                          style: text.bodySmall?.copyWith(
+                                            color: c.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            context.tr('reportsCreatePersonalNotice'),
+                            style: text.bodySmall?.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 10),
+                            _errorBanner(context, _error!),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              decoration: BoxDecoration(
+                color: c.surface,
+                border: Border(top: BorderSide(color: c.border)),
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(appPanelRadius),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: Text(context.tr('cancel')),
+                  ),
+                  const SizedBox(width: 10),
+                  if (!_operationConflict) _submitButton(context),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactDialog(BuildContext context) {
     final template = _template;
     final table = _table;
     final narrow = MediaQuery.sizeOf(context).width < 600;
-    final dialog = AlertDialog(
+    return AlertDialog(
       insetPadding: narrow
           ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
           : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
@@ -488,15 +827,6 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.allowTableEditing && !_fullScreen)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: OutlinedButton(
-                    key: const Key('reports-create-full-editor'),
-                    onPressed: () => setState(() => _fullScreen = true),
-                    child: Text(context.tr('chartFullEditor')),
-                  ),
-                ),
               Text(context.tr('reportsCreatePersonalNotice')),
               const SizedBox(height: 6),
               if (widget.projectName.isNotEmpty)
@@ -513,30 +843,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                key: const Key('reports-create-table'),
-                isExpanded: true,
-                initialValue: table?.selectionId,
-                decoration: InputDecoration(
-                  labelText: context.tr('reportsCreateSourceTable'),
-                ),
-                items: [
-                  for (final candidate in _tables)
-                    DropdownMenuItem(
-                      value: candidate.selectionId,
-                      child: Text(
-                        '${candidate.name} · ${candidate.rows.length}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: !_editingEnabled
-                    ? null
-                    : (value) => setState(() {
-                        _tableId = value;
-                        _sourceChanged();
-                      }),
-              ),
+              _tableDropdown(context, table),
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Tooltip(
@@ -550,11 +857,12 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                   ),
                 ),
               ),
-              if (widget.allowTableEditing && _fullScreen)
+              if (widget.allowTableEditing)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Wrap(
                     spacing: 12,
+                    runSpacing: 8,
                     children: [
                       OutlinedButton(
                         key: const Key('reports-create-new-table'),
@@ -585,45 +893,35 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                   for (final candidate in _availableTemplates)
                     DropdownMenuItem(
                       value: candidate.selectionId,
-                      child: Text(
-                        _templateLabel(candidate),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      child: Row(
+                        children: [
+                          _ChartVisualGlyph(
+                            visual: candidate.visual,
+                            templateId: candidate.templateId,
+                            size: 14,
+                            color: context.colors.icon,
+                            mutedColor: context.colors.control,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _templateLabel(candidate),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                 ],
-                onChanged: !_editingEnabled
-                    ? null
-                    : (value) => setState(() {
-                        final oldTemplate = _template;
-                        final wasTemplateDefault =
-                            _title.text.trim().isEmpty ||
-                            _title.text.trim() == oldTemplate?.title.trim();
-                        _templateSelectionId = value;
-                        _mapping.clear();
-                        final newTemplate = _template;
-                        if (wasTemplateDefault && newTemplate != null) {
-                          _title.text = newTemplate.title;
-                        }
-                        _syncTemplateDefaults();
-                      }),
+                onChanged: !_editingEnabled ? null : _selectTemplate,
               ),
               if (template != null && table != null) ...[
                 const SizedBox(height: 12),
                 for (final slot in template.slots)
                   _slotPicker(context, slot, table),
                 if (template.options.isNotEmpty)
-                  ExpansionTile(
-                    key: const Key('reports-create-settings'),
-                    tilePadding: EdgeInsets.zero,
-                    title: Text(context.tr('chartSettings')),
-                    children: [
-                      Text(context.tr('chartSettingsHint')),
-                      const SizedBox(height: 8),
-                      for (final option in _visibleOptions(template, table))
-                        _optionControl(context, option),
-                    ],
-                  ),
+                  _settingsExpansion(context, template, table),
               ],
               if (_availableTemplates.isEmpty || _tables.isEmpty)
                 Padding(
@@ -658,13 +956,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    _error!,
-                    key: const Key('reports-create-error'),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
+                  child: _errorBanner(context, _error!),
                 ),
             ],
           ),
@@ -675,48 +967,169 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
           child: Text(context.tr('cancel')),
         ),
-        if (!_operationConflict)
-          FilledButton(
-            key: const Key('reports-create-submit'),
-            onPressed:
-                widget.templates.isEmpty || _tables.isEmpty || !_canSubmit
-                ? null
-                : _submit,
-            child: Text(
-              _saving
-                  ? context.tr('reportsSaving')
-                  : _createdReference != null && _preview?.canRender == true
-                  ? context.tr('chartInsert')
-                  : _pendingItem != null
-                  ? context.tr('reportsRetry')
-                  : context.tr('reportsCreateAction'),
+        if (!_operationConflict) _submitButton(context),
+      ],
+    );
+  }
+
+  Widget _sectionHeading(BuildContext context, String label) =>
+      Text(label, style: Theme.of(context).textTheme.titleSmall);
+
+  Widget _tableDropdown(BuildContext context, ReportsChartSourceTable? table) =>
+      DropdownButtonFormField<String>(
+        key: const Key('reports-create-table'),
+        isExpanded: true,
+        initialValue: table?.selectionId,
+        decoration: InputDecoration(
+          labelText: context.tr('reportsCreateSourceTable'),
+        ),
+        items: [
+          for (final candidate in _tables)
+            DropdownMenuItem(
+              value: candidate.selectionId,
+              child: Text(
+                '${candidate.name} · ${candidate.rows.length}',
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
+        ],
+        onChanged: !_editingEnabled
+            ? null
+            : (value) => setState(() {
+                _tableId = value;
+                _sourceChanged();
+              }),
+      );
+
+  Widget _templateVisualGrid(
+    BuildContext context,
+    ReportsTemplateChoice? selected,
+  ) {
+    final c = context.colors;
+    final text = Theme.of(context).textTheme;
+    final templates = _availableTemplates;
+    return Wrap(
+      key: const Key('reports-create-template-grid'),
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final candidate in templates)
+          Builder(
+            builder: (context) {
+              final active = candidate.selectionId == selected?.selectionId;
+              final compactLabel = _compactTemplateLabel(candidate);
+              final tile = InkWell(
+                key: Key('reports-create-template-card-${candidate.selectionId}'),
+                borderRadius: BorderRadius.circular(appRadius),
+                onTap: _editingEnabled
+                    ? () => _selectTemplate(candidate.selectionId)
+                    : null,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 120),
+                  width: 126,
+                  height: 96,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: active ? c.selection : c.page,
+                    borderRadius: BorderRadius.circular(appRadius),
+                    border: Border.all(
+                      color: active ? c.selectionOutline : c.border,
+                      width: active ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _ChartVisualGlyph(
+                        visual: candidate.visual,
+                        templateId: candidate.templateId,
+                        size: 28,
+                        color: active ? c.onSelection : c.accent,
+                        mutedColor: active
+                            ? c.onSelection.withValues(alpha: 0.45)
+                            : c.control,
+                      ),
+                      const SizedBox(height: 6),
+                      Expanded(
+                        child: Text(
+                          compactLabel,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.labelMedium?.copyWith(
+                            color: active ? c.onSelection : c.text,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+              return _editingEnabled
+                  ? Tooltip(message: candidate.title, child: tile)
+                  : tile;
+            },
           ),
       ],
     );
-    if (_scopeExpired) return const SizedBox.shrink();
-    if (!_fullScreen) return dialog;
-    return Dialog.fullscreen(
-      child: Scaffold(
-        appBar: AppBar(automaticallyImplyLeading: false, title: dialog.title),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: dialog.content,
-          ),
-        ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: dialog.actions ?? const [],
+  }
+
+  Widget _settingsExpansion(
+    BuildContext context,
+    ReportsTemplateChoice template,
+    ReportsChartSourceTable table,
+  ) => ExpansionTile(
+    key: const Key('reports-create-settings'),
+    tilePadding: EdgeInsets.zero,
+    title: Text(context.tr('chartSettings')),
+    children: [
+      Text(context.tr('chartSettingsHint')),
+      const SizedBox(height: 8),
+      for (final option in _visibleOptions(template, table))
+        _optionControl(context, option),
+    ],
+  );
+
+  Widget _errorBanner(BuildContext context, String message) {
+    final c = context.colors;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: c.subtle,
+        borderRadius: BorderRadius.circular(appRadius),
+        border: Border.all(color: c.danger),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          AppIcon(AppIcons.alertDiamond, size: 18, color: c.danger),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              key: const Key('reports-create-error'),
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
           ),
-        ),
+        ],
       ),
     );
   }
+
+  Widget _submitButton(BuildContext context) => FilledButton(
+    key: const Key('reports-create-submit'),
+    onPressed: widget.templates.isEmpty || _tables.isEmpty || !_canSubmit
+        ? null
+        : _submit,
+    child: Text(
+      _saving
+          ? context.tr('reportsSaving')
+          : _createdReference != null && _preview?.canRender == true
+          ? context.tr('chartInsert')
+          : _pendingItem != null
+          ? context.tr('reportsRetry')
+          : context.tr('reportsCreateAction'),
+    ),
+  );
 
   Widget _slotPicker(
     BuildContext context,
@@ -844,7 +1257,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                                 int.parse(value),
                               ),
                               border: Border.all(
-                                color: Theme.of(context).colorScheme.outline,
+                                color: context.colors.control,
                               ),
                             ),
                           ),
@@ -923,4 +1336,571 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
       .join(' ');
 
   String _templateLabel(ReportsTemplateChoice candidate) => candidate.title;
+
+  String _compactTemplateLabel(ReportsTemplateChoice candidate) {
+    final trimmed = candidate.title.replaceFirst(RegExp(r'\s*\([^)]*\)$'), '').trim();
+    return trimmed.isEmpty ? candidate.title : trimmed;
+  }
+}
+
+class _ChartVisualGlyph extends StatelessWidget {
+  const _ChartVisualGlyph({
+    required this.visual,
+    required this.templateId,
+    required this.size,
+    required this.color,
+    required this.mutedColor,
+  });
+
+  final String visual;
+  final String templateId;
+  final double size;
+  final Color color;
+  final Color mutedColor;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(
+      painter: _ChartVisualPainter(
+        visual: visual,
+        templateId: templateId,
+        color: color,
+        mutedColor: mutedColor,
+      ),
+    ),
+  );
+}
+
+class _ChartVisualPainter extends CustomPainter {
+  const _ChartVisualPainter({
+    required this.visual,
+    required this.templateId,
+    required this.color,
+    required this.mutedColor,
+  });
+
+  final String visual;
+  final String templateId;
+  final Color color;
+  final Color mutedColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final fill = Paint()..color = color;
+    final muted = Paint()..color = mutedColor;
+    final axis = Paint()
+      ..color = mutedColor
+      ..strokeWidth = math.max(1.2, size.shortestSide * 0.06)
+      ..strokeCap = StrokeCap.round;
+
+    switch (visual) {
+      case 'hbar' || 'horizontal_bar':
+        canvas.drawLine(Offset(w * 0.14, h * 0.14), Offset(w * 0.14, h * 0.86), axis);
+        final rows = [0.68, 0.45, 0.80];
+        for (var i = 0; i < rows.length; i++) {
+          final top = h * (0.18 + i * 0.24);
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(w * 0.20, top, (w * 0.72) * rows[i], h * 0.15),
+              const Radius.circular(2),
+            ),
+            fill,
+          );
+        }
+      case 'grouped_bar':
+        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        final pairs = [(0.55, 0.35), (0.80, 0.62)];
+        for (var i = 0; i < pairs.length; i++) {
+          final baseX = w * (0.18 + i * 0.40);
+          final h1 = h * 0.66 * pairs[i].$1;
+          final h2 = h * 0.66 * pairs[i].$2;
+          canvas.drawRect(Rect.fromLTWH(baseX, h * 0.82 - h1, w * 0.13, h1), fill);
+          canvas.drawRect(Rect.fromLTWH(baseX + w * 0.16, h * 0.82 - h2, w * 0.13, h2), muted);
+        }
+      case 'stacked_bar':
+        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        final cols = [(0.35, 0.25), (0.45, 0.32), (0.28, 0.22)];
+        for (var i = 0; i < cols.length; i++) {
+          final x = w * (0.18 + i * 0.24);
+          final b1 = h * 0.65 * cols[i].$1;
+          final b2 = h * 0.65 * cols[i].$2;
+          canvas.drawRect(Rect.fromLTWH(x, h * 0.82 - b1, w * 0.16, b1), fill);
+          canvas.drawRect(Rect.fromLTWH(x, h * 0.82 - b1 - b2 - 1, w * 0.16, b2), muted);
+        }
+      case 'histogram':
+        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        final bins = [0.28, 0.54, 0.78, 0.48, 0.24];
+        final bw = (w * 0.76) / bins.length;
+        for (var i = 0; i < bins.length; i++) {
+          final bh = h * 0.66 * bins[i];
+          canvas.drawRect(
+            Rect.fromLTWH(w * 0.12 + i * bw, h * 0.82 - bh, bw - 0.8, bh),
+            i == 2 ? fill : muted,
+          );
+        }
+      case 'line':
+        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        final linePaint = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(1.5, size.shortestSide * 0.08)
+          ..strokeJoin = StrokeJoin.round
+          ..strokeCap = StrokeCap.round;
+        final pts = [
+          Offset(w * 0.16, h * 0.70),
+          Offset(w * 0.40, h * 0.42),
+          Offset(w * 0.64, h * 0.56),
+          Offset(w * 0.86, h * 0.24),
+        ];
+        final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+        for (final p in pts.skip(1)) {
+          path.lineTo(p.dx, p.dy);
+        }
+        canvas.drawPath(path, linePaint);
+        if (templateId.contains('multi')) {
+          final p2 = Path()
+            ..moveTo(w * 0.16, h * 0.46)
+            ..lineTo(w * 0.44, h * 0.62)
+            ..lineTo(w * 0.86, h * 0.40);
+          canvas.drawPath(
+            p2,
+            linePaint..color = mutedColor,
+          );
+        }
+        for (final p in pts) {
+          canvas.drawCircle(p, math.max(1.5, size.shortestSide * 0.08), fill);
+        }
+      case 'area' || 'stacked_area':
+        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        final area = Path()
+          ..moveTo(w * 0.14, h * 0.82)
+          ..lineTo(w * 0.14, h * 0.58)
+          ..lineTo(w * 0.42, h * 0.34)
+          ..lineTo(w * 0.68, h * 0.46)
+          ..lineTo(w * 0.88, h * 0.22)
+          ..lineTo(w * 0.88, h * 0.82)
+          ..close();
+        canvas.drawPath(area, Paint()..color = color.withValues(alpha: 0.35));
+        if (visual == 'stacked_area') {
+          final lower = Path()
+            ..moveTo(w * 0.14, h * 0.82)
+            ..lineTo(w * 0.14, h * 0.70)
+            ..lineTo(w * 0.50, h * 0.58)
+            ..lineTo(w * 0.88, h * 0.54)
+            ..lineTo(w * 0.88, h * 0.82)
+            ..close();
+          canvas.drawPath(lower, fill);
+        }
+        final topStroke = Path()
+          ..moveTo(w * 0.14, h * 0.58)
+          ..lineTo(w * 0.42, h * 0.34)
+          ..lineTo(w * 0.68, h * 0.46)
+          ..lineTo(w * 0.88, h * 0.22);
+        canvas.drawPath(
+          topStroke,
+          Paint()
+            ..color = color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(1.5, size.shortestSide * 0.08),
+        );
+      case 'pie':
+        final rect = Rect.fromCircle(
+          center: Offset(w / 2, h / 2),
+          radius: size.shortestSide * 0.38,
+        );
+        canvas.drawArc(rect, -math.pi / 2, math.pi * 1.15, true, fill);
+        canvas.drawArc(rect, math.pi * 0.65, math.pi * 0.85, true, muted);
+      case 'donut':
+        final stroke = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = size.shortestSide * 0.18
+          ..strokeCap = StrokeCap.butt;
+        final rect = Rect.fromCircle(
+          center: Offset(w / 2, h / 2),
+          radius: size.shortestSide * 0.30,
+        );
+        canvas.drawArc(rect, -math.pi / 2, math.pi * 1.2, false, stroke..color = color);
+        canvas.drawArc(rect, math.pi * 0.7, math.pi * 0.8, false, stroke..color = mutedColor);
+      case 'scatter':
+        canvas.drawLine(Offset(w * 0.12, h * 0.86), Offset(w * 0.88, h * 0.86), axis);
+        canvas.drawLine(Offset(w * 0.12, h * 0.14), Offset(w * 0.12, h * 0.86), axis);
+        final r = math.max(1.6, size.shortestSide * 0.09);
+        for (final pt in [
+          Offset(w * 0.28, h * 0.66),
+          Offset(w * 0.42, h * 0.46),
+          Offset(w * 0.56, h * 0.54),
+          Offset(w * 0.70, h * 0.30),
+          Offset(w * 0.80, h * 0.24),
+        ]) {
+          canvas.drawCircle(pt, r, fill);
+        }
+      case 'combo':
+        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        final bars = [0.36, 0.58, 0.44];
+        for (var i = 0; i < bars.length; i++) {
+          final bh = h * 0.64 * bars[i];
+          canvas.drawRect(
+            Rect.fromLTWH(w * (0.18 + i * 0.24), h * 0.82 - bh, w * 0.16, bh),
+            muted,
+          );
+        }
+        final trend = Path()
+          ..moveTo(w * 0.24, h * 0.54)
+          ..lineTo(w * 0.50, h * 0.28)
+          ..lineTo(w * 0.76, h * 0.38);
+        canvas.drawPath(
+          trend,
+          Paint()
+            ..color = color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(1.5, size.shortestSide * 0.08),
+        );
+      default:
+        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        final heights = [0.42, 0.74, 0.56];
+        for (var i = 0; i < heights.length; i++) {
+          final bh = h * 0.68 * heights[i];
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromLTWH(w * (0.18 + i * 0.24), h * 0.82 - bh, w * 0.16, bh),
+              const Radius.circular(2),
+            ),
+            fill,
+          );
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ChartVisualPainter oldDelegate) =>
+      oldDelegate.visual != visual ||
+      oldDelegate.templateId != templateId ||
+      oldDelegate.color != color ||
+      oldDelegate.mutedColor != mutedColor;
+}
+
+class _LocalChartPreview extends StatelessWidget {
+  const _LocalChartPreview({
+    required this.title,
+    required this.template,
+    required this.table,
+    required this.mapping,
+    required this.config,
+  });
+
+  final String title;
+  final ReportsTemplateChoice? template;
+  final ReportsChartSourceTable? table;
+  final Map<String, String> mapping;
+  final Map<String, Object?> config;
+
+  Color _seriesColor(int index) {
+    final raw = config['series_color_$index'];
+    if (raw is String) {
+      final parsed = int.tryParse(raw);
+      if (parsed != null) return ReportsEmbedCard.seriesColor(parsed);
+    }
+    return ReportsEmbedCard.seriesColor(index);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text = Theme.of(context).textTheme;
+    final currentTemplate = template;
+    final currentTable = table;
+    if (currentTemplate == null || currentTable == null) {
+      return Center(
+        child: Text(
+          context.tr('reportsCreateUnavailable'),
+          style: text.bodyMedium?.copyWith(color: c.textSecondary),
+        ),
+      );
+    }
+    final showLegend = config['show_legend'] != false;
+    final xLabel = config['x_axis_title'] as String? ?? '';
+    final yLabel = config['y_axis_title'] as String? ?? '';
+    final mappedKeys = mapping.entries.toList(growable: false);
+    final labelCol = mapping['category'] ?? mapping['x'] ?? currentTable.columns.firstOrNull?.name;
+    final valueCol =
+        mapping['value'] ?? mapping['y'] ?? currentTable.columns.lastOrNull?.name;
+    final points = <({String label, double value})>[];
+    if (labelCol != null && valueCol != null) {
+      for (final row in currentTable.rows.take(8)) {
+        final rawY = row[valueCol];
+        final y = rawY is num ? rawY.toDouble() : double.tryParse('$rawY') ?? 0.0;
+        points.add((label: '${row[labelCol] ?? ''}', value: y));
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title.isNotEmpty)
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: text.titleSmall,
+          ),
+        if (showLegend && mappedKeys.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              for (var i = 0; i < mappedKeys.length; i++)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: _seriesColor(i),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(mappedKeys[i].value, style: text.labelSmall),
+                  ],
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+        Expanded(
+          child: CustomPaint(
+            painter: _LiveSketchPainter(
+              visual: currentTemplate.visual,
+              templateId: currentTemplate.templateId,
+              points: points,
+              primary: _seriesColor(0),
+              secondary: _seriesColor(1),
+              gridColor: c.border,
+              labelColor: c.textSecondary,
+            ),
+            child: const SizedBox.expand(),
+          ),
+        ),
+        if (xLabel.isNotEmpty || yLabel.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (yLabel.isNotEmpty)
+                Text(
+                  'Y: $yLabel',
+                  style: text.labelSmall?.copyWith(color: c.textSecondary),
+                ),
+              const Spacer(),
+              if (xLabel.isNotEmpty)
+                Text(
+                  'X: $xLabel',
+                  style: text.labelSmall?.copyWith(color: c.textSecondary),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _LiveSketchPainter extends CustomPainter {
+  const _LiveSketchPainter({
+    required this.visual,
+    required this.templateId,
+    required this.points,
+    required this.primary,
+    required this.secondary,
+    required this.gridColor,
+    required this.labelColor,
+  });
+
+  final String visual;
+  final String templateId;
+  final List<({String label, double value})> points;
+  final Color primary;
+  final Color secondary;
+  final Color gridColor;
+  final Color labelColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final samples = points.isNotEmpty
+        ? points
+        : const [
+            (label: 'A', value: 24.0),
+            (label: 'B', value: 42.0),
+            (label: 'C', value: 31.0),
+            (label: 'D', value: 56.0),
+          ];
+    final maxVal = math.max(
+      1.0,
+      samples.fold<double>(0.0, (m, p) => math.max(m, p.value.abs())),
+    );
+    const padL = 28.0;
+    const padR = 16.0;
+    const padT = 16.0;
+    const padB = 26.0;
+    final plot = Rect.fromLTRB(
+      padL,
+      padT,
+      math.max(padL + 40, size.width - padR),
+      math.max(padT + 40, size.height - padB),
+    );
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
+
+    if (visual == 'pie' || visual == 'donut') {
+      final radius = math.min(plot.width, plot.height) * 0.36;
+      final rect = Rect.fromCircle(center: plot.center, radius: radius);
+      final total = math.max(
+        1.0,
+        samples.fold<double>(0.0, (s, p) => s + math.max(0.1, p.value.abs())),
+      );
+      var start = -math.pi / 2;
+      for (var i = 0; i < samples.length; i++) {
+        final sweep = (math.max(0.1, samples[i].value.abs()) / total) * math.pi * 2;
+        final color = ReportsEmbedCard.seriesColor(i);
+        if (visual == 'donut') {
+          canvas.drawArc(
+            rect,
+            start,
+            sweep,
+            false,
+            Paint()
+              ..color = color
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = radius * 0.42,
+          );
+        } else {
+          canvas.drawArc(rect, start, sweep, true, Paint()..color = color);
+        }
+        start += sweep;
+      }
+      return;
+    }
+
+    for (var i = 0; i <= 4; i++) {
+      final y = plot.top + (plot.height * i / 4);
+      canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), gridPaint);
+    }
+
+    final n = samples.length;
+    if (visual == 'hbar' || visual == 'horizontal_bar') {
+      final step = plot.height / n;
+      final bh = math.min(28.0, step * 0.58);
+      for (var i = 0; i < n; i++) {
+        final frac = (samples[i].value.abs() / maxVal).clamp(0.05, 1.0);
+        final y = plot.top + i * step + (step - bh) / 2;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(plot.left, y, plot.width * frac, bh),
+            const Radius.circular(4),
+          ),
+          Paint()..color = primary,
+        );
+      }
+      return;
+    }
+
+    final step = plot.width / n;
+    if (visual == 'line' ||
+        visual == 'area' ||
+        visual == 'stacked_area' ||
+        visual == 'scatter') {
+      final offsets = <Offset>[];
+      for (var i = 0; i < n; i++) {
+        final frac = (samples[i].value / maxVal).clamp(0.0, 1.0);
+        offsets.add(
+          Offset(plot.left + step * (i + 0.5), plot.bottom - plot.height * frac),
+        );
+      }
+      if (visual == 'area' || visual == 'stacked_area') {
+        final area = Path()..moveTo(offsets.first.dx, plot.bottom);
+        for (final pt in offsets) {
+          area.lineTo(pt.dx, pt.dy);
+        }
+        area
+          ..lineTo(offsets.last.dx, plot.bottom)
+          ..close();
+        canvas.drawPath(area, Paint()..color = primary.withValues(alpha: 0.25));
+      }
+      if (visual != 'scatter') {
+        final line = Path()..moveTo(offsets.first.dx, offsets.first.dy);
+        for (final pt in offsets.skip(1)) {
+          line.lineTo(pt.dx, pt.dy);
+        }
+        canvas.drawPath(
+          line,
+          Paint()
+            ..color = primary
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.5
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round,
+        );
+      }
+      for (final pt in offsets) {
+        canvas.drawCircle(pt, visual == 'scatter' ? 5 : 4, Paint()..color = primary);
+      }
+      return;
+    }
+
+    final bw = math.min(36.0, step * 0.56);
+    for (var i = 0; i < n; i++) {
+      final frac = (samples[i].value.abs() / maxVal).clamp(0.05, 1.0);
+      final bh = plot.height * frac;
+      final x = plot.left + i * step + (step - bw) / 2;
+      if (visual == 'grouped_bar') {
+        final half = bw * 0.46;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(x, plot.bottom - bh, half, bh),
+            const Radius.circular(3),
+          ),
+          Paint()..color = primary,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(x + half + 2, plot.bottom - bh * 0.72, half, bh * 0.72),
+            const Radius.circular(3),
+          ),
+          Paint()..color = secondary,
+        );
+      } else if (visual == 'stacked_bar') {
+        final p1 = bh * 0.6;
+        final p2 = bh * 0.4;
+        canvas.drawRect(
+          Rect.fromLTWH(x, plot.bottom - p1, bw, p1),
+          Paint()..color = primary,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(x, plot.bottom - p1 - p2, bw, p2),
+          Paint()..color = secondary,
+        );
+      } else {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(x, plot.bottom - bh, bw, bh),
+            const Radius.circular(4),
+          ),
+          Paint()..color = primary,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LiveSketchPainter oldDelegate) =>
+      oldDelegate.visual != visual ||
+      oldDelegate.templateId != templateId ||
+      oldDelegate.primary != primary ||
+      oldDelegate.secondary != secondary ||
+      oldDelegate.points != points;
 }
