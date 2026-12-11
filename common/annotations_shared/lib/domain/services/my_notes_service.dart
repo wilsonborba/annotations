@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../core/settings.dart';
@@ -136,39 +136,53 @@ class MyNotesService {
     await _get(Uri.parse('$apiBase/me/notes/${Uri.encodeComponent(id)}')),
   );
 
-  /// The file [id] of the account with its name and type, or null when the
-  /// API does not serve it: the reader then shows the card placeholder.
-  Future<({LocalAttachment info, Uint8List bytes})?> file(String id) async {
+  /// The file [id] of the account with its name and type, throwing
+  /// [MyNotesError] when the request fails or returns a non-200 status.
+  Future<({LocalAttachment info, Uint8List bytes})> fetchFile(String id) async {
     final path = '$apiBase/me/files/${Uri.encodeComponent(id)}';
+    final http.Response info;
+    final http.Response content;
     try {
-      final (info, content) = await (
+      (info, content) = await (
         client.get(Uri.parse(path)).timeout(const Duration(seconds: 20)),
         client
             .get(Uri.parse('$path/content'))
             .timeout(const Duration(seconds: 120)),
       ).wait;
-      if (content.statusCode != 200) return null;
-      final meta = info.statusCode == 200
-          ? jsonDecode(utf8.decode(info.bodyBytes)) as Map
-          : const {};
-      final type =
-          '${meta['content_type'] ?? content.headers['content-type'] ?? ''}'
-              .split(';')
-              .first
-              .trim()
-              .toLowerCase();
-      final name = '${meta['filename'] ?? ''}'.trim();
-      final bytes = content.bodyBytes;
-      return (
-        info: LocalAttachment(
-          id: id,
-          name: name.isEmpty ? id : name,
-          type: type.isEmpty ? 'application/octet-stream' : type,
-          size: bytes.length,
-          path: '',
-        ),
-        bytes: bytes,
-      );
+    } on Object {
+      throw const MyNotesError(0);
+    }
+    if (content.statusCode != 200) {
+      throw MyNotesError(content.statusCode);
+    }
+    final meta = info.statusCode == 200
+        ? jsonDecode(utf8.decode(info.bodyBytes)) as Map
+        : const {};
+    final type =
+        '${meta['content_type'] ?? content.headers['content-type'] ?? ''}'
+            .split(';')
+            .first
+            .trim()
+            .toLowerCase();
+    final name = '${meta['filename'] ?? ''}'.trim();
+    final bytes = content.bodyBytes;
+    return (
+      info: LocalAttachment(
+        id: id,
+        name: name.isEmpty ? id : name,
+        type: type.isEmpty ? 'application/octet-stream' : type,
+        size: bytes.length,
+        path: '',
+      ),
+      bytes: bytes,
+    );
+  }
+
+  /// The file [id] of the account with its name and type, or null when the
+  /// API does not serve it: the reader then shows the card placeholder.
+  Future<({LocalAttachment info, Uint8List bytes})?> file(String id) async {
+    try {
+      return await fetchFile(id);
     } on Object {
       return null;
     }
@@ -193,14 +207,52 @@ class MyNotesService {
 }
 
 /// The files of one own note in the browser reader: each file downloads
-/// once while the reader is open.
-final class OwnerNoteMedia implements NoteMedia {
+/// once while the reader is open, tracking failures for explicit retry.
+final class OwnerNoteMedia extends ChangeNotifier implements NoteMedia {
   OwnerNoteMedia(this.service);
 
   final MyNotesService service;
   final _files = <String, Future<({LocalAttachment info, Uint8List bytes})?>>{};
+  final _failed = <String, int>{};
+  bool _disposed = false;
+
+  bool hasFailed(String id) => _failed.containsKey(id);
+  bool get hasFailures => _failed.isNotEmpty;
+  List<String> get failedFileIds => List<String>.unmodifiable(_failed.keys);
+  int? failureStatus(String id) => _failed[id];
 
   @override
   Future<({LocalAttachment info, Uint8List bytes})?> file(String id) =>
-      _files[id] ??= service.file(id);
+      _files[id] ??= _load(id);
+
+  Future<({LocalAttachment info, Uint8List bytes})?> _load(String id) async {
+    try {
+      final result = await service.fetchFile(id);
+      if (_failed.remove(id) != null && !_disposed) {
+        notifyListeners();
+      }
+      return result;
+    } on MyNotesError catch (error) {
+      _failed[id] = error.status;
+      if (!_disposed) notifyListeners();
+      return null;
+    } on Object {
+      _failed[id] = 0;
+      if (!_disposed) notifyListeners();
+      return null;
+    }
+  }
+
+  /// Drops cached error state for [id] so the next read fetches again.
+  void retry(String id) {
+    _files.remove(id);
+    _failed.remove(id);
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 }
