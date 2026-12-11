@@ -1,6 +1,24 @@
 import 'landing_strings.dart';
 
 const strings = <String, List<String>>{
+  'chartNoCompatibleTypes': ['No chart fits these columns. Import a table with numeric values or adjust its column types.', 'Nenhum gráfico combina com estas colunas. Importe uma tabela com valores numéricos ou ajuste os tipos das colunas.', 'ไม่มีแผนภูมิที่ตรงกับคอลัมน์เหล่านี้ นำเข้าตารางที่มีค่าตัวเลขหรือปรับชนิดคอลัมน์'],
+  'chartSettings': ['Settings', 'Ajustes', 'ตั้งค่า'],
+  'chartXAxis': ['X-axis title', 'Título do eixo X', 'ชื่อแกน X'],
+  'chartYAxis': ['Y-axis title', 'Título do eixo Y', 'ชื่อแกน Y'],
+  'chartLegend': ['Legend', 'Legenda', 'คำอธิบายชุดข้อมูล'],
+  'chartValueLabels': ['Value labels', 'Rótulos de valores', 'ป้ายค่า'],
+  'chartValueFormat': ['Value format', 'Formato dos valores', 'รูปแบบค่า'],
+  'chartDecimals': ['Decimal places', 'Casas decimais', 'ตำแหน่งทศนิยม'],
+  'chartSeriesColor': ['Series {n}', 'Série {n}', 'ชุดข้อมูล {n}'],
+  'chartThemeColor': ['Theme {n}', 'Tema {n}', 'ธีม {n}'],
+  'chartDefault': ['Default', 'Padrão', 'ค่าเริ่มต้น'],
+  'chartFormatAuto': ['Automatic', 'Automático', 'อัตโนมัติ'],
+  'chartFormatDecimal': ['Number', 'Número', 'ตัวเลข'],
+  'chartFormatPercent': ['Percent: 25 → 25%', 'Porcentagem: 25 → 25%', 'ร้อยละ: 25 → 25%'],
+  'chartFormatFraction': ['Percent: 0.25 → 25%', 'Porcentagem: 0,25 → 25%', 'ร้อยละ: 0.25 → 25%'],
+  'chartFormatCompact': ['Compact', 'Compacto', 'แบบย่อ'],
+  'chartSettingsHint': ['Colors use the report theme. Labels are spaced to keep the plot readable.', 'As cores usam o tema do relatório. Os rótulos são espaçados para manter a leitura.', 'สีใช้ธีมรายงานและเว้นระยะป้ายเพื่อให้อ่านกราฟได้'],
+
   'reportsPrivateExportStamp': [
     'Private report · personal export',
     'Relatório privado · exportação pessoal',
