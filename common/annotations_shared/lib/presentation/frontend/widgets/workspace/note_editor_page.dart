@@ -25,6 +25,7 @@ import '../../../../domain/services/local_workspace.dart';
 import '../../../../domain/services/note_autosave.dart';
 import '../../../../domain/services/note_history.dart'
     show CommandKind, HistoryCommand;
+import '../../../../domain/services/note_sync_service.dart';
 import '../../../../domain/services/note_reports_service.dart';
 import '../../../../domain/services/native_auth_service.dart';
 import '../../../../domain/services/prepared_certification_service.dart';
@@ -37,6 +38,7 @@ import '../../../../domain/services/task_card_service.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/scope.dart';
+import '../../components/tokens.dart';
 import '../../handlers/attachment_handler.dart';
 import '../../handlers/paper_handler.dart';
 import '../../handlers/export_handler.dart';
@@ -121,6 +123,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   bool _focusMode = false;
   bool _pageLocked = false;
   bool _preparingQuiz = false;
+  bool _syncing = false;
+  SaveState? _lastAutosaveState;
+  PaperHandler? _observedAutosaveHandler;
   InstalledAccount? _installed;
   ReportsEmbedSource? _reportsSource;
   InstalledAccount? _reportsSourceInstalled;
@@ -624,6 +629,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       if (navigator.canPop()) navigator.pop();
     }
     final prior = _handler;
+    _detachAutosaveListener();
     _handler = null;
     _note = null;
     _missing = false;
@@ -658,11 +664,128 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       _note = note;
       _originalRepresentation = representations.original;
       _typedRepresentation = representations.typed;
-      _handler = PaperHandler.open(note, NoteAutosave(workspace.store));
+      final opened = PaperHandler.open(note, NoteAutosave(workspace.store));
+      _handler = opened;
+      _attachAutosaveListener(opened, generation);
       if (!_titleFocus.hasFocus) {
         _titleController.text = note.title ?? '';
       }
     });
+  }
+
+  void _attachAutosaveListener(PaperHandler handler, int generation) {
+    _detachAutosaveListener();
+    _observedAutosaveHandler = handler;
+    _lastAutosaveState = handler.autosave.state.value;
+    handler.autosave.state.addListener(_onAutosaveStateChanged);
+  }
+
+  void _detachAutosaveListener() {
+    _observedAutosaveHandler?.autosave.state.removeListener(
+      _onAutosaveStateChanged,
+    );
+    _observedAutosaveHandler = null;
+    _lastAutosaveState = null;
+  }
+
+  void _onAutosaveStateChanged() {
+    final handler = _observedAutosaveHandler;
+    if (handler == null) return;
+    final state = handler.autosave.state.value;
+    final justSaved =
+        state == SaveState.saved && _lastAutosaveState == SaveState.saving;
+    _lastAutosaveState = state;
+    if (justSaved) unawaited(_refreshNoteSyncState());
+  }
+
+  Future<void> _refreshNoteSyncState() async {
+    final generation = _openGeneration;
+    final workspace = mounted ? AppScope.of(context).workspace : null;
+    if (workspace == null) return;
+    final accountId = _installed?.localOwnerId;
+    final latest = await workspace.loadNoteForAccount(widget.noteId, accountId);
+    if (!mounted || generation != _openGeneration || latest == null) return;
+    setState(() => _note = latest);
+  }
+
+  String _syncStatusKey(LocalNote note) => switch (note.syncState) {
+    LocalSyncState.local => 'stateLocal',
+    LocalSyncState.changed => 'stateChanged',
+    LocalSyncState.synced => 'stateSynced',
+  };
+
+  Future<void> _syncNote() async {
+    if (_syncing) return;
+    final scope = AppScope.of(context);
+    final workspace = scope.workspace;
+    final handler = _handler;
+    final note = _note;
+    final installed = _installed;
+    if (workspace == null || handler == null || note == null) return;
+    if (installed == null ||
+        !installed.signedIn ||
+        installed.userUuidId.isEmpty) {
+      context.go('/v1/sign-in');
+      return;
+    }
+    final generation = _openGeneration;
+    final accountId = installed.userUuidId;
+    final localOwnerId = installed.localOwnerId;
+    setState(() => _syncing = true);
+    try {
+      await handler.autosave.flush();
+      if (!mounted || generation != _openGeneration) return;
+      final latest = await workspace.loadNoteForAccount(
+        widget.noteId,
+        localOwnerId,
+      );
+      final target = latest == null
+          ? null
+          : await workspace.syncTarget(latest, localOwnerId);
+      if (!mounted ||
+          generation != _openGeneration ||
+          !installed.signedIn ||
+          installed.userUuidId != accountId) {
+        return;
+      }
+      final result = await NoteSyncService(
+        store: workspace.store,
+        api: ApiAdapter(client: SessionClient(installed, installed.client)),
+      ).syncNote(target ?? latest ?? note, accountId: accountId);
+      final refreshed = await workspace.loadNoteForAccount(
+        widget.noteId,
+        accountId,
+      );
+      final representations = refreshed == null
+          ? null
+          : await workspace.representations(refreshed, accountId);
+      if (!mounted || generation != _openGeneration) return;
+      setState(() {
+        if (refreshed != null) {
+          _note = refreshed;
+          _originalRepresentation = representations?.original;
+          _typedRepresentation = representations?.typed;
+        }
+      });
+      showAppToast(
+        context,
+        result.isConflict
+            ? context.tr('syncConflictSaved')
+            : context.tr('stateSynced'),
+        tone: result.isConflict ? AppToastTone.warning : AppToastTone.neutral,
+      );
+    } catch (error) {
+      if (!mounted || generation != _openGeneration) return;
+      final failure = describeCloudFailure(error);
+      final message = context.tr(failure.key);
+      showAppToast(
+        context,
+        failure.detail == null ? message : '$message: ${failure.detail}',
+        tone: AppToastTone.danger,
+      );
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
   }
 
   Future<void> _prepareQuiz() async {
@@ -1724,6 +1847,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     _activeExport?.invalidate();
     _activeExport = null;
     WidgetsBinding.instance.removeObserver(this);
+    _detachAutosaveListener();
     _reportsOwnerScopeRevision.dispose();
     _installed?.removeListener(_accountChanged);
     _titleController.dispose();
@@ -1882,6 +2006,15 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                     onSelected: () =>
                                         _openExportPdf(handler, workspace),
                                   ),
+                                if (note != null && _installed != null)
+                                  AppMenuEntry(
+                                    key: const Key('editor-sync-menu'),
+                                    label: _hasTrustedOwnerSession()
+                                        ? '${context.tr('syncNow')} (${context.tr(_syncStatusKey(note))})'
+                                        : context.tr('signInToSync'),
+                                    icon: AppIcons.cloud,
+                                    onSelected: _syncing ? null : _syncNote,
+                                  ),
                               ];
 
                               final backControl = track(
@@ -2013,6 +2146,79 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                               'noteQuestionTitle',
                                             ),
                                             onPressed: _openContentJobs,
+                                          ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                                if (note != null &&
+                                    _hasTrustedOwnerSession()) ...[
+                                  if (showInlineRepresentations) ...[
+                                    Builder(
+                                      builder: (context) {
+                                        final c = context.colors;
+                                        final synced =
+                                            note.syncState ==
+                                            LocalSyncState.synced;
+                                        return Container(
+                                          key: const Key('editor-sync-status'),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: synced
+                                                ? c.selection
+                                                : c.subtle,
+                                            borderRadius: BorderRadius.circular(
+                                              6,
+                                            ),
+                                            border: Border.all(
+                                              color: synced
+                                                  ? c.selectionOutline
+                                                  : c.border,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            context.tr(
+                                              _syncing
+                                                  ? 'stateWorking'
+                                                  : _syncStatusKey(note),
+                                            ),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelMedium!
+                                                .copyWith(
+                                                  color: synced
+                                                      ? c.onSelection
+                                                      : c.text,
+                                                ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  track(
+                                    'workspace.note.sync',
+                                    useCompactActions
+                                        ? AppIconButton(
+                                            key: const Key('editor-sync'),
+                                            icon: AppIcons.cloud,
+                                            label:
+                                                '${context.tr('syncNow')}: ${context.tr(_syncStatusKey(note))}',
+                                            onPressed:
+                                                _syncing ? null : _syncNote,
+                                          )
+                                        : AppButton(
+                                            key: const Key('editor-sync'),
+                                            label: context.tr(
+                                              _syncing
+                                                  ? 'stateWorking'
+                                                  : 'syncNow',
+                                            ),
+                                            icon: AppIcons.cloud,
+                                            onPressed:
+                                                _syncing ? null : _syncNote,
                                           ),
                                   ),
                                   const SizedBox(width: 6),
