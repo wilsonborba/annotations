@@ -23,7 +23,7 @@ const landingTabs = <(String, String, String)>[
 ];
 
 /// Minimum width for the complete inline toolbar at the default text size.
-const tabsMenuWidth = 1200.0;
+const tabsMenuWidth = 1300.0;
 
 /// Keep the full three-language control only when the AppBar has room for it
 /// beside the brand and account, theme and navigation actions.
@@ -46,11 +46,24 @@ class PageShell extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
+    final account = AppScope.of(context).account;
+    if (account == null) return _buildScaffold(context, signedIn: false);
+    return ListenableBuilder(
+      listenable: account,
+      builder: (context, _) =>
+          _buildScaffold(context, signedIn: account.signedIn),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context, {required bool signedIn}) {
     final width = MediaQuery.sizeOf(context).width;
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
     final wide = width >= tabsMenuWidth * textScale;
     final prefs = AppScope.of(context).preferences;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final inMyNotes =
+        location == AccountService.myNotesPath ||
+        location.startsWith('${AccountService.myNotesPath}/');
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 72,
@@ -85,6 +98,18 @@ class PageShell extends StatelessWidget {
         ),
         actions: [
           if (wide) ...[
+            if (signedIn) ...[
+              track(
+                'shell.navigation.my_notes',
+                ShellTab(
+                  key: const Key('bar-my-notes'),
+                  label: context.tr('myNotes'),
+                  selected: inMyNotes,
+                  onPressed: () => context.go(AccountService.myNotesPath),
+                ),
+              ),
+              const SizedBox(width: 4),
+            ],
             track(
               'shell.navigation.notes',
               AppButton.subtle(
@@ -139,6 +164,7 @@ class PageShell extends StatelessWidget {
                     for (final (route, key) in [
                       if (!internal)
                         for (final (route, key, _) in landingTabs) (route, key),
+                      if (signedIn) (AccountService.myNotesPath, 'myNotes'),
                       ('/v1/menu', 'barNotes'),
                       ('/v1/instant', 'barInstant'),
                     ])

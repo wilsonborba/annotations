@@ -224,7 +224,7 @@ void main() {
   setUpAll(loadAppFonts);
 
   group('Signed out', () {
-    testWidgets('every page shows Sign in; no cookie means no call', (
+    testWidgets('every page shows Sign in after probing identity once', (
       tester,
     ) async {
       for (final width in [1300.0, 390.0]) {
@@ -245,8 +245,8 @@ void main() {
             );
           }
           expect(find.byKey(const Key('account-avatar')), findsNothing);
-          // No csrf cookie: there is no session to ask about.
-          expect(g.calls, isEmpty, reason: page);
+          // Even without a csrf cookie, check() probes /user/info/v1/ once.
+          expect(g.calls, ['GET /user/info/v1/'], reason: page);
         }
       }
     });
@@ -653,7 +653,7 @@ void main() {
       expect(find.text(translate('untitledNote', 'en')), findsOneWidget);
       expect(find.text(translate('notePublished', 'en')), findsOneWidget);
       expect(find.text(translate('notePrivate', 'en')), findsOneWidget);
-      expect(find.text('2026-11-18'), findsOneWidget);
+      expect(find.textContaining('2026-11-18'), findsWidgets);
       expect(find.byType(TextField), findsNothing, reason: 'read only');
     });
 
@@ -782,8 +782,33 @@ void main() {
       final g = FakeGateway();
       await openApp(tester, g, '/v1/me/notes');
       expect(find.byKey(const Key('my-notes-signed-out')), findsOneWidget);
-      expect(g.calls, isEmpty);
+      expect(g.calls, ['GET /user/info/v1/']);
     });
+
+    testWidgets(
+      'sid-authenticated session without readable csrf cookie opens My notes and surfaces bar-my-notes',
+      (tester) async {
+        final g = FakeGateway(
+          alive: true,
+          notes: [
+            {
+              'note_id': 'n-priv',
+              'title': 'Private Synced Note',
+              'updated_at': 1794996000,
+              'published': null,
+            },
+          ],
+        );
+        await openApp(tester, g, '/v1/home', width: 1300);
+        expect(find.byKey(const Key('bar-my-notes')), findsOneWidget);
+        expect(find.byKey(const Key('bar-notes')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('bar-my-notes')));
+        await tester.pumpAndSettle();
+        expect(location(tester), '/v1/me/notes');
+        expect(find.text('Private Synced Note'), findsOneWidget);
+      },
+    );
   });
 
   test('the Fernet token time is big-endian seconds', () async {

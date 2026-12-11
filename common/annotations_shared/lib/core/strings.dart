@@ -2112,6 +2112,31 @@ const strings = <String, List<String>>{
     'Título',
     'ชื่อเรื่อง',
   ],
+  'readerOpenInNewTab': [
+    'Open in new tab',
+    'Abrir em nova aba',
+    'เปิดในแท็บใหม่',
+  ],
+  'readerPreview': [
+    'View',
+    'Visualizar',
+    'ดู',
+  ],
+  'readerFileLoadFailed': [
+    'Could not load file.',
+    'Não foi possível carregar o arquivo.',
+    'ไม่สามารถโหลดไฟล์ได้',
+  ],
+  'readerMediaLoadError': [
+    'Some note files could not be loaded.',
+    'Alguns arquivos da anotação não puderam ser carregados.',
+    'ไม่สามารถโหลดไฟล์บางรายการของบันทึกได้',
+  ],
+  'syncConflictSaved': [
+    'Cloud copy changed first. A conflict copy was saved on this device.',
+    'A cópia na nuvem mudou primeiro. Uma cópia de conflito foi salva neste dispositivo.',
+    'สำเนาบนคลาวด์มีการแก้ไขก่อน ระบบบันทึกสำเนาที่ขัดแย้งไว้ในอุปกรณ์นี้แล้ว',
+  ],
 };
 String translate(
   String key,
