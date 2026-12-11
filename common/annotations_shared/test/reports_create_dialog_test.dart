@@ -547,7 +547,7 @@ void main() {
     );
   });
 
-  testWidgets('selects and creates with the chosen published template version', (
+  testWidgets('defaults to one latest compatible version per chart type', (
     tester,
   ) async {
     ReportsTemplateChoice choice(
@@ -567,7 +567,7 @@ void main() {
           'is_required': true,
           'min_count': 1,
           'max_count': 1,
-          'accepted_types': ['string'],
+          'accepted_types': version == 3 ? ['date'] : ['string'],
         },
         {
           'slot_name': 'value',
@@ -590,6 +590,7 @@ void main() {
 
     final first = choice(1, 'Published bar', 'vertical');
     final second = choice(2, 'Published bar', 'horizontal');
+    final incompatibleNewer = choice(3, 'Published bar', 'vertical');
     expect(first.templateId, second.templateId);
     expect(first.selectionId, isNot(second.selectionId));
     final table = ReportsChartSourceTable.parse(
@@ -663,7 +664,7 @@ void main() {
                   result = showReportsCreateDialog(
                     context,
                     projectName: 'Approved project',
-                    templates: [first, second],
+                    templates: [first, second, incompatibleNewer],
                     tables: [table],
                     create: ({required item, required operationKey}) =>
                         service.createChart(
@@ -685,9 +686,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('reports-create-template')));
     await tester.pumpAndSettle();
-    expect(find.text('Published bar · v1'), findsWidgets);
-    expect(find.text('Published bar · v2'), findsWidgets);
-    await tester.tap(find.text('Published bar · v2'));
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is DropdownMenuItem<String> && w.value == first.selectionId,
+      ),
+      findsNothing,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is DropdownMenuItem<String> &&
+            w.value == incompatibleNewer.selectionId,
+      ),
+      findsNothing,
+    );
+    expect(find.text('Published bar'), findsWidgets);
+    await tester.tap(find.text('Published bar').last);
     await tester.pumpAndSettle();
 
     final categoryField = find.byKey(
@@ -716,6 +730,190 @@ void main() {
     expect(postedItem?['config'], {'orientation': 'horizontal'});
     expect(requestCount, 1);
   });
+  for (final locale in ['en', 'pt-BR']) {
+    testWidgets(
+      'presentation settings retain mapping and frozen retry at 320dp $locale',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 760);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final table = ReportsChartSourceTable.parse(
+          fileId: 'styles-csv',
+          name: 'metrics.csv',
+          bytes: Uint8List.fromList(
+            utf8.encode('day,sales\nMon,0.25\nTue,0.5\n'),
+          ),
+        );
+        Map<String, dynamic> templateJson(int version) => {
+          'template_id': 'styles-line',
+          'version': version,
+          'kind': 'chart',
+          'visual': 'line',
+          'title': 'Styles line',
+          'slots': [
+            {
+              'slot_name': 'category',
+              'role': 'dimension',
+              'is_required': true,
+              'min_count': 1,
+              'max_count': 1,
+              'accepted_types': ['string'],
+            },
+            {
+              'slot_name': 'value',
+              'role': 'measure',
+              'is_required': true,
+              'min_count': 1,
+              'max_count': 1,
+              'accepted_types': ['float'],
+            },
+          ],
+          'options': version == 1
+              ? []
+              : [
+                  {
+                    'option_name': 'x_axis_title',
+                    'value_type': 'text',
+                    'default_value': '',
+                  },
+                  {
+                    'option_name': 'show_legend',
+                    'value_type': 'bool',
+                    'default_value': 'true',
+                  },
+                  {
+                    'option_name': 'value_labels',
+                    'value_type': 'bool',
+                    'default_value': 'false',
+                  },
+                  {
+                    'option_name': 'value_format',
+                    'value_type': 'enum',
+                    'default_value': 'auto',
+                    'allowed_values': ['auto', 'percent_fraction'],
+                  },
+                  for (var i = 1; i <= 8; i++)
+                    {
+                      'option_name': 'series_color_$i',
+                      'value_type': 'enum',
+                      'default_value': 'auto',
+                      'allowed_values': ['auto', '2'],
+                    },
+                ],
+        };
+        final current = ReportsTemplateChoice.fromJson(templateJson(2));
+        final calls = <({Map<String, Object?> item, String key})>[];
+        final preferences = Preferences()..locale = locale;
+        await tester.pumpWidget(
+          AppScope(
+            preferences: preferences,
+            service: fixtureService(),
+            child: MaterialApp(
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => ElevatedButton(
+                    onPressed: () => showReportsCreateDialog(
+                      context,
+                      projectName: 'Annotations',
+                      templates: [
+                        ReportsTemplateChoice.fromJson(templateJson(1)),
+                        current,
+                      ],
+                      tables: [table],
+                      allowTableEditing: false,
+                      create: ({required item, required operationKey}) async {
+                        calls.add((item: item, key: operationKey));
+                        if (calls.length == 1) throw StateError('lost reply');
+                        return const ReportsEmbedReference(
+                          reportId: '123e4567-e89b-42d3-a456-426614174000',
+                          projectSlug: 'annotations',
+                          reportSlug: 'styles',
+                          datasetId: 'primary',
+                          mode: 'live',
+                          source: 'upload',
+                        );
+                      },
+                    ),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        // New charts default to the latest compatible contract; saved legacy bindings remain separate.
+        expect(
+          tester
+              .widget<DropdownButtonFormField<String>>(
+                find.byKey(const Key('reports-create-template')),
+              )
+              .initialValue,
+          current.selectionId,
+        );
+        for (final slot in [('category', 'day'), ('value', 'sales')]) {
+          final field = find.byKey(
+            Key(
+              'reports-create-slot-${current.selectionId}-styles-csv-${slot.$1}',
+            ),
+          );
+          await tester.ensureVisible(field);
+          await tester.pumpAndSettle();
+          await tester.tap(field);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(slot.$2).last);
+          await tester.pumpAndSettle();
+        }
+        final settings = find.byKey(const Key('reports-create-settings'));
+        await tester.ensureVisible(settings);
+        await tester.tap(settings);
+        await tester.pumpAndSettle();
+        final axis = find.byKey(
+          const Key('reports-create-option-x_axis_title'),
+        );
+        await tester.ensureVisible(axis);
+        await tester.enterText(axis, 'Weekday');
+        final labels = find.byKey(
+          const Key('reports-create-option-value_labels'),
+        );
+        await tester.ensureVisible(labels);
+        await tester.tap(labels);
+        await tester.pumpAndSettle();
+        final colors = find.byKey(
+          Key('reports-create-option-${current.selectionId}-series_color_1'),
+        );
+        await tester.ensureVisible(colors);
+        await tester.pumpAndSettle();
+        await tester.tap(colors);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownMenuItem<String>).last);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(
+            Key('reports-create-option-${current.selectionId}-series_color_2'),
+          ),
+          findsNothing,
+        );
+        final submit = find.byKey(const Key('reports-create-submit'));
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(calls, hasLength(1));
+        expect((calls.single.item['config'] as Map)['x_axis_title'], 'Weekday');
+        expect((calls.single.item['config'] as Map)['value_labels'], true);
+        expect((calls.single.item['config'] as Map)['series_color_1'], '2');
+        expect(calls.single.item['template_version'], 2);
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(calls, hasLength(2));
+        expect(calls.last.key, calls.first.key);
+        expect(calls.last.item, calls.first.item);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
 
 Uint8List _twoSheetWorkbook() {

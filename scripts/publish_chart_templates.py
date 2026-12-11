@@ -23,7 +23,7 @@ def contract(value):
     return dict(kind=value['kind'], visual=value['visual'],
                 slots=sorted([dict(s, accepted_types=sorted(s['accepted_types']))
                               for s in value['slots']], key=lambda s: s['slot_name']),
-                options=value.get('options', []))
+                options=sorted([dict(o, allowed_values=sorted(o.get('allowed_values', []))) for o in value.get('options', [])], key=lambda o:o['option_name']))
 
 
 def main():
@@ -58,19 +58,22 @@ def main():
             raise RuntimeError(f'Reports administrator API returned HTTP {error.code}.') from None
 
     discovered = call('GET', f'/projects/{project}/templates?lang=en')
-    existing = {t['template_id']: t for t in discovered['templates']}
+    existing = {(t['template_id'], t['version']): t for t in discovered['templates']}
     for template in templates():
         template_id = template['template_id']
-        if template_id in existing:
-            old = existing[template_id]
-            if old['version'] != 1 or contract(old) != contract(template):
+        version = template['version']
+        if not isinstance(version, int) or version < 1:
+            raise RuntimeError('A positive immutable template version is required.')
+        if (template_id, version) in existing:
+            old = existing[(template_id, version)]
+            if contract(old) != contract(template):
                 raise RuntimeError(f'{template_id} conflicts with an immutable published version.')
-            print(template_id, 'already published')
+            print(template_id, f'v{version}', 'already published')
             continue
         if args.apply:
             call('POST', f'/projects/{project}/admin/templates', template)
-            call('POST', f'/projects/{project}/admin/templates/{template_id}/versions/1/publish', {})
-        print(template_id, 'published' if args.apply else 'would publish')
+            call('POST', f'/projects/{project}/admin/templates/{template_id}/versions/{version}/publish', {})
+        print(template_id, f'v{version}', 'published' if args.apply else 'would publish')
 
 
 if __name__ == '__main__':
