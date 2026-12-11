@@ -730,6 +730,20 @@
       "path": "workspace > note > convert_handwriting",
       "description": "Open the owner-scoped review for explicitly selected Original handwriting units.",
       "source": "lib/presentation/frontend/widgets/workspace/note_editor_page.dart"
+    },
+    {
+      "id": "workspace.note.sync",
+      "label": "Workspace note sync",
+      "path": "workspace > note > sync",
+      "description": "Synchronize the current note to the owner's cloud account without publishing.",
+      "source": "lib/presentation/frontend/widgets/workspace/note_editor_page.dart"
+    },
+    {
+      "id": "shell.navigation.my_notes",
+      "label": "Shell navigation my notes",
+      "path": "shell > navigation > my_notes",
+      "description": "Open the signed-in user's synchronized private notes in the browser.",
+      "source": "lib/presentation/frontend/components/shell.dart"
     }
   ]
 }

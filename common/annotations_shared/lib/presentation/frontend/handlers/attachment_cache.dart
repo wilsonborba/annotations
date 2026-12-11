@@ -98,6 +98,19 @@ class AttachmentCache extends ChangeNotifier {
     return _pdf[fileId];
   }
 
+  /// Clears any cached result for [fileId] and reads it again.
+  void reload(String fileId) {
+    if (_disposed || _inFlight.contains(fileId)) return;
+    _info.remove(fileId);
+    _images.remove(fileId)?.dispose();
+    _csv.remove(fileId);
+    _pdf.remove(fileId);
+    _loading.remove(fileId);
+    _load(fileId);
+    _version++;
+    notifyListeners();
+  }
+
   /// Keeps what an import already knows, so a new card measures at once.
   void remember(LocalAttachment attachment) {
     _info[attachment.id] = attachment;

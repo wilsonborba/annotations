@@ -415,6 +415,11 @@ const annotationElements = <String, TrailElement>{
     label: 'Workspace note content jobs',
     path: 'workspace > note > content_jobs',
   ),
+  'workspace.note.sync': TrailElement(
+    id: 'workspace.note.sync',
+    label: 'Workspace note sync',
+    path: 'workspace > note > sync',
+  ),
   'account.installed.start': TrailElement(
     id: 'account.installed.start',
     label: 'Account installed start',
@@ -474,6 +479,11 @@ const annotationElements = <String, TrailElement>{
     id: 'shell.navigation.notes',
     label: 'Shell navigation notes',
     path: 'shell > navigation > notes',
+  ),
+  'shell.navigation.my_notes': TrailElement(
+    id: 'shell.navigation.my_notes',
+    label: 'Shell navigation my notes',
+    path: 'shell > navigation > my_notes',
   ),
   'shell.navigation.home': TrailElement(
     id: 'shell.navigation.home',

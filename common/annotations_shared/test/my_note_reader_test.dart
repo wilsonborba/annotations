@@ -341,4 +341,90 @@ void main() {
       expect(note.documents['typed']!.schemaVersion, 1);
     });
   });
+
+  testWidgets(
+    'failed /me/files/{id} shows retryable error banner and recovers on retry, and previewable image opens dialog',
+    (tester) async {
+      var failFile = true;
+      final g = signedIn()
+        ..notes = [
+          {
+            'note_id': 'n1',
+            'title': 'Biology',
+            'updated_at': 1794996000,
+            'published': null,
+          },
+        ]
+        ..details = {'n1': detail('n1')}
+        ..files = {'f1': (name: 'cell.png', type: 'image/png', bytes: png)};
+      final gatewayWithStub = _ClientOverrideGateway(g, (r) async {
+        if (failFile && r.url.path.contains('/me/files/f1')) {
+          return http.Response('{}', 500);
+        }
+        return g.handle(r);
+      });
+      await openApp(tester, gatewayWithStub, '/v1/me/notes/n1');
+
+      await tester.runAsync(() async {
+        for (
+          var i = 0;
+          i < 30 &&
+              find
+                  .byKey(const Key('my-note-media-error'))
+                  .evaluate()
+                  .isEmpty;
+          i++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+      });
+      await tester.pump();
+      expect(find.byKey(const Key('my-note-media-error')), findsOneWidget);
+      expect(find.byKey(const Key('reader-resource-retry-i1')), findsOneWidget);
+
+      failFile = false;
+      await tester.tap(find.byKey(const Key('reader-resource-retry-i1')));
+      await tester.runAsync(() async {
+        final handler = reader(tester).handler;
+        for (var i = 0; i < 40 && handler.files.image('f1') == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
+      });
+      await tester.pump();
+      expect(find.byKey(const Key('my-note-media-error')), findsNothing);
+      expect(find.byKey(const Key('reader-resource-open-i1')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('reader-resource-open-i1')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('reader-attachment-preview-dialog')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('reader-preview-download')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('reader-preview-close')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('reader-attachment-preview-dialog')),
+        findsNothing,
+      );
+    },
+  );
+}
+
+final class _ClientOverrideGateway extends FakeGateway {
+  _ClientOverrideGateway(this.inner, this.overrideHandle)
+    : super(alive: inner.alive, notes: inner.notes) {
+    details = inner.details;
+    files = inner.files;
+    cookies.addAll(inner.cookies);
+    uuid = inner.uuid;
+    email = inner.email;
+  }
+
+  final FakeGateway inner;
+  final Future<http.Response> Function(http.Request) overrideHandle;
+
+  @override
+  Future<http.Response> handle(http.Request r) => overrideHandle(r);
 }
