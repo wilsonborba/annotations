@@ -1017,7 +1017,8 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
           Builder(
             builder: (context) {
               final active = candidate.selectionId == selected?.selectionId;
-              return InkWell(
+              final compactLabel = _compactTemplateLabel(candidate);
+              final tile = InkWell(
                 key: Key('reports-create-template-card-${candidate.selectionId}'),
                 borderRadius: BorderRadius.circular(appRadius),
                 onTap: _editingEnabled
@@ -1051,7 +1052,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                       const SizedBox(height: 6),
                       Expanded(
                         child: Text(
-                          _templateLabel(candidate),
+                          compactLabel,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: text.labelMedium?.copyWith(
@@ -1063,6 +1064,9 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                   ),
                 ),
               );
+              return _editingEnabled
+                  ? Tooltip(message: candidate.title, child: tile)
+                  : tile;
             },
           ),
       ],
@@ -1332,6 +1336,11 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
       .join(' ');
 
   String _templateLabel(ReportsTemplateChoice candidate) => candidate.title;
+
+  String _compactTemplateLabel(ReportsTemplateChoice candidate) {
+    final trimmed = candidate.title.replaceFirst(RegExp(r'\s*\([^)]*\)$'), '').trim();
+    return trimmed.isEmpty ? candidate.title : trimmed;
+  }
 }
 
 class _ChartVisualGlyph extends StatelessWidget {
