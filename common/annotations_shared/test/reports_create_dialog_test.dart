@@ -962,6 +962,11 @@ void main() {
           });
       final templates = [
         makeTemplate('t-bar', 'bar', 'Vertical bar'),
+        makeTemplate(
+          't-sbar',
+          'stacked_bar',
+          'Stacked bar (category, series, value)',
+        ),
         makeTemplate('t-hbar', 'hbar', 'Horizontal bar'),
         makeTemplate('t-line', 'line', 'Line chart'),
         makeTemplate('t-area', 'area', 'Area chart'),
@@ -1028,8 +1033,27 @@ void main() {
       );
       expect(submitRect.left, greaterThan(titleRect.right));
 
+      expect(
+        find.descendant(
+          of: find.byKey(
+            Key('reports-create-template-card-${templates[1].selectionId}'),
+          ),
+          matching: find.text('Stacked bar'),
+        ),
+        findsOneWidget,
+      );
+      final stackedTooltip = tester.widget<Tooltip>(
+        find.ancestor(
+          of: find.byKey(
+            Key('reports-create-template-card-${templates[1].selectionId}'),
+          ),
+          matching: find.byType(Tooltip),
+        ),
+      );
+      expect(stackedTooltip.message, 'Stacked bar (category, series, value)');
+
       final pieCard = find.byKey(
-        Key('reports-create-template-card-${templates[4].selectionId}'),
+        Key('reports-create-template-card-${templates[5].selectionId}'),
       );
       await tester.ensureVisible(pieCard);
       await tester.tap(pieCard);
