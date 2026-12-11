@@ -248,6 +248,7 @@ abstract interface class ContentJobPersistence {
     String jobId, {
     required bool inserted,
   });
+  Future<void> clearNoteState(String accountId, String noteId);
 }
 
 final class FileContentJobPersistence implements ContentJobPersistence {
@@ -394,6 +395,21 @@ final class FileContentJobPersistence implements ContentJobPersistence {
     data['drafts'] = drafts;
     _write(data);
   }
+
+  @override
+  Future<void> clearNoteState(String accountId, String noteId) async {
+    final data = _read();
+    final key = _key(accountId, noteId);
+    final refs = Map<String, dynamic>.from((data['refs'] as Map?) ?? const {});
+    final drafts = Map<String, dynamic>.from(
+      (data['drafts'] as Map?) ?? const {},
+    );
+    final changed = refs.remove(key) != null || drafts.remove(key) != null;
+    if (!changed) return;
+    data['refs'] = refs;
+    data['drafts'] = drafts;
+    _write(data);
+  }
 }
 
 final class InMemoryContentJobPersistence implements ContentJobPersistence {
@@ -469,6 +485,13 @@ final class InMemoryContentJobPersistence implements ContentJobPersistence {
     } else {
       _drafts.remove(key);
     }
+  }
+
+  @override
+  Future<void> clearNoteState(String accountId, String noteId) async {
+    final key = _key(accountId, noteId);
+    _refs.remove(key);
+    _drafts.remove(key);
   }
 }
 
@@ -617,6 +640,7 @@ class ContentJobService {
     required List<ContentJobSelectedFile> selectedFiles,
     String requestText = '',
     bool temporaryInputs = false,
+    bool replacePendingUpload = false,
   }) async {
     if (!enabled) {
       throw StateError('Cortex content jobs are disabled by default.');
@@ -648,6 +672,12 @@ class ContentJobService {
     if (existing?.status == 'result_inserted' ||
         existing?.status == 'result_discarded' ||
         (existing != null && _isBackendTerminal(existing.status))) {
+      existing = null;
+    }
+
+    if (existing != null && existing.jobId == null && replacePendingUpload) {
+      await persistence.clearNoteState(session.accountId, noteId);
+      session.requireCurrent();
       existing = null;
     }
 
@@ -1166,6 +1196,9 @@ class ContentJobService {
       session.requireCurrent();
     } on TranscriptionSessionChangedException {
       rethrow;
+    } on ApiError catch (error) {
+      // Server 404/410 means temporary inputs are already gone.
+      pending = error.status != 404 && error.status != 410;
     } on Object {
       pending =
           true; // Keep the private answer; retry never starts another model.
@@ -1182,6 +1215,45 @@ class ContentJobService {
         inputCleanupConfirmed: !pending,
       ),
     );
+  }
+
+  /// Clears an interrupted upload or terminal request state so the owner can
+  /// modify files or start a fresh question without being locked out.
+  Future<void> clearPendingRequest(String noteId) async {
+    if (!enabled) return;
+    final session = await _verifiedSession();
+    final key = _ownerNoteKey(session, noteId);
+    _advanceEpoch(key);
+    final ref = await persistence.loadRef(session.accountId, noteId);
+    session.requireCurrent();
+    if (ref == null) return;
+    final isActiveBackendJob =
+        ref.jobId != null &&
+        !_isBackendTerminal(ref.status) &&
+        ref.status != 'result_inserted' &&
+        ref.status != 'result_discarded';
+    if (isActiveBackendJob) {
+      throw StateError('Cancel the running job before starting a new request.');
+    }
+    await persistence.clearNoteState(session.accountId, noteId);
+    session.requireCurrent();
+  }
+
+  /// Dismisses a pending temporary-input cleanup notice after retention of the
+  /// answer so subsequent questions remain unblocked.
+  Future<void> dismissCleanupPending(String noteId) async {
+    if (!enabled) return;
+    final session = await _verifiedSession();
+    final key = _ownerNoteKey(session, noteId);
+    _advanceEpoch(key);
+    final ref = await persistence.loadRef(session.accountId, noteId);
+    session.requireCurrent();
+    if (ref == null || !ref.inputCleanupPending) return;
+    await persistence.saveRef(
+      session.accountId,
+      ref.copyWith(inputCleanupPending: false),
+    );
+    session.requireCurrent();
   }
 
   Future<void> retryInputCleanup(String noteId) async {
