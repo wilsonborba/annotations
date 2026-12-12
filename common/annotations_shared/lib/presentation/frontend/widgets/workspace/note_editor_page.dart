@@ -292,7 +292,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final note = _note;
     final installed = _installed;
     final browserAccount = installed == null ? _browserAccount : null;
-    final source = _reportsSource;
+    final source = note == null ? null : _reportsSourceFor(note, installed);
     final session = installed?.activeSession;
     final browserRev = browserAccount?.sessionRevision;
     if (note == null ||
@@ -454,7 +454,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final note = _note;
     final installed = _installed;
     final browserAccount = installed == null ? _browserAccount : null;
-    final source = _reportsSource;
+    final source = note == null ? null : _reportsSourceFor(note, installed);
     final session = installed?.activeSession;
     final browserRev = browserAccount?.sessionRevision;
     final serverNoteId = note?.serverNoteId;
@@ -527,7 +527,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         final service = NoteReportsService(
           api: ApiAdapter(
             client: client,
-            base: AppScope.of(dialogContext).service.api.base,
+            base: apiBase,
           ),
           session: session,
         );

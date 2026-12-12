@@ -30,6 +30,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show KeyEventResult;
 
 import '../../../core/note_limits.dart';
+import '../../../dal/local/in_app_clipboard_fallback.dart';
 import '../../../dal/local/local_clipboard_files.dart';
 import '../../../dal/local/system_clipboard.dart';
 import '../../../domain/models/ink.dart';
@@ -750,6 +751,9 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
 
   /// The shortcuts of the page while no text block has the focus.
   KeyEventResult key(KeyEvent event) {
+    if (text.editing != null || text.focus.hasFocus) {
+      return KeyEventResult.ignored;
+    }
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
@@ -833,15 +837,31 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
     _done(await clipboard.cut(paper.session, selection));
   }
 
-  /// Pastes at the last pointer position on the page, or near the top of
-  /// the visible page.
-  Future<void> paste() async {
+  Offset _pasteTarget() {
     final view = paper.view.value;
-    final at =
-        _lastPage ??
+    return _lastPage ??
         (view == null
             ? Offset.zero
             : view.visiblePage.topLeft + const Offset(24, 24));
+  }
+
+  void _revealSelection(ObjectSelection ids) {
+    if (ids.isEmpty) return;
+    Rect? pastedBounds;
+    for (final id in ids.ids) {
+      final rect = _pageRect(id);
+      if (rect == null) continue;
+      pastedBounds = pastedBounds == null
+          ? rect
+          : pastedBounds.expandToInclude(rect);
+    }
+    if (pastedBounds != null) paper.revealRect(pastedBounds);
+  }
+
+  /// Pastes at the last pointer position on the page, or near the top of
+  /// the visible page.
+  Future<void> paste() async {
+    final at = _pasteTarget();
     text.end();
     if (attachments case final files?) {
       // Files copied in a file manager, then one web link as a link card.
@@ -857,23 +877,53 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
         return;
       }
     }
-    final edit = await clipboard.paste(
+    var edit = await clipboard.paste(
       paper.session,
       InkVec(at.dx, at.dy),
       selection,
     );
-    _done(edit);
-    if (edit.accepted && edit.selection.isNotEmpty) {
-      Rect? pastedBounds;
-      for (final id in edit.selection.ids) {
-        final rect = _pageRect(id);
-        if (rect == null) continue;
-        pastedBounds = pastedBounds == null
-            ? rect
-            : pastedBounds.expandToInclude(rect);
+    if (!edit.accepted &&
+        kIsWeb &&
+        clipboard.system is FlutterSystemClipboard) {
+      final fallback = InAppClipboardFallback.lastText;
+      if (fallback != null &&
+          fallback.isNotEmpty &&
+          await clipboard.system.readText() == null &&
+          await clipboard.system.readHtml() == null &&
+          await clipboard.system.readImage() == null) {
+        edit = clipboard.pastePlainText(
+          paper.session,
+          fallback,
+          InkVec(at.dx, at.dy),
+          selection,
+        );
       }
-      if (pastedBounds != null) paper.revealRect(pastedBounds);
     }
+    _done(edit);
+    if (edit.accepted) _revealSelection(edit.selection);
+  }
+
+  /// Pastes plain [plainText] onto the paper (for example from a Web DOM
+  /// `paste` event when browser `clipboard-read` permission is denied).
+  void pastePlainText(String plainText) {
+    if (plainText.isEmpty) return;
+    final at = _pasteTarget();
+    text.end();
+    if (attachments case final files?) {
+      final link = webLink(plainText);
+      if (link != null) {
+        unawaited(files.addLink(link, at: at));
+        return;
+      }
+    }
+    final edit = clipboard.pastePlainText(
+      paper.session,
+      plainText,
+      InkVec(at.dx, at.dy),
+      selection,
+    );
+    _done(edit);
+    if (edit.accepted) _revealSelection(edit.selection);
   }
 
   void duplicate() {
