@@ -61,6 +61,7 @@ class TextBlockLayer extends StatelessWidget {
         ResizeAnchor anchor,
         MouseCursor cursor,
       ) => Positioned(
+        key: Key('text-block-resize-pos-$suffix'),
         left: corner.dx - hitSide / 2,
         top: corner.dy - hitSide / 2,
         width: hitSide,
@@ -102,6 +103,7 @@ class TextBlockLayer extends StatelessWidget {
       return Stack(
         children: [
           Positioned(
+            key: const Key('text-block-editor-pos'),
             left: screen.left - pad,
             top: screen.top - pad,
             width: screen.width + 2 * pad,
@@ -173,24 +175,34 @@ class TextBlockLayer extends StatelessWidget {
               ),
             ),
           ),
-          if (preview != null)
-            Positioned.fromRect(
-              rect: view.rectToScreen(preview).inflate(pad),
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  key: const Key('text-block-resize-preview'),
-                  decoration: BoxDecoration(
-                    color: (text.resizeValid ? c.selection : c.danger)
-                        .withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(
-                      color: text.resizeValid ? c.selectionOutline : c.danger,
-                      width: 1.5,
+          Positioned.fill(
+            key: const Key('text-block-resize-preview-slot'),
+            child: IgnorePointer(
+              child: preview == null
+                  ? const SizedBox.shrink()
+                  : Stack(
+                      children: [
+                        Positioned.fromRect(
+                          rect: view.rectToScreen(preview).inflate(pad),
+                          child: DecoratedBox(
+                            key: const Key('text-block-resize-preview'),
+                            decoration: BoxDecoration(
+                              color: (text.resizeValid ? c.selection : c.danger)
+                                  .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: text.resizeValid
+                                    ? c.selectionOutline
+                                    : c.danger,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-              ),
             ),
+          ),
           if (text.paper.editingEnabled) ...[
             cornerHandle(
               'tl',
