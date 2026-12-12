@@ -24,6 +24,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../../../core/note_limits.dart';
 import '../../../core/paper_settings.dart';
+import '../../../core/selection_settings.dart';
 import '../../../dal/local/quill_text_engine.dart'
     show QuillTextEngine, annotationsTextStyle;
 import '../../../domain/models/ink.dart';
@@ -35,6 +36,7 @@ import '../../../domain/services/note_autosave.dart';
 import '../../../domain/services/note_history.dart';
 import '../../../domain/services/object_selection.dart';
 import '../../../domain/services/paper_page.dart';
+import '../../../domain/services/rich_paste.dart' show sanitizePlainTextString;
 import '../../../domain/services/text_blocks.dart';
 import 'attachment_cache.dart';
 
@@ -131,7 +133,9 @@ class PaperHandler extends ChangeNotifier {
     required this.autosave,
     String? title,
     this.settings = const PaperSettings(),
-    this.selector = const ObjectSelector(),
+    this.selector = const ObjectSelector(
+      settings: SelectionSettings(lassoCoverage: 0.5, inkHitRadius: 12),
+    ),
     this.textStyle = annotationsTextStyle,
   }) : _title = title,
        session = EditorSession.open(document),
@@ -565,12 +569,6 @@ class PaperHandler extends ChangeNotifier {
     if (editingEnabled) _changed();
   }
 
-  static final RegExp _markupPattern = RegExp(
-    r'</?[a-z!?][^<>]*>|<!--|javascript:',
-    caseSensitive: false,
-    unicode: true,
-  );
-
   static String _contentJobItemId(String jobId) {
     final encoded =
         'content-job-${base64Url.encode(utf8.encode(jobId)).replaceAll('=', '')}';
@@ -581,33 +579,11 @@ class PaperHandler extends ChangeNotifier {
     return 'content-job-$digest';
   }
 
-  static String _sanitizeContentJobText(String raw) {
-    var value = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-    final buffer = StringBuffer();
-    for (final rune in value.runes) {
-      final control = rune <= 0x1F || (rune >= 0x7F && rune <= 0x9F);
-      if (control && rune != 0x0A && rune != 0x09) continue;
-      buffer.writeCharCode(rune);
-    }
-    value = buffer.toString();
-    while (_markupPattern.hasMatch(value)) {
-      value = value.replaceAllMapped(_markupPattern, (match) {
-        final token = match[0]!;
-        if (token.startsWith('<')) return '< ${token.substring(1)}';
-        if (token.toLowerCase().startsWith('javascript:')) {
-          return '${token.substring(0, token.length - 1)} :';
-        }
-        return token;
-      });
-    }
-    return value;
-  }
-
   /// Inserts a reviewed content-job result as one ordinary text item.
   /// Repeating the same job is idempotent by its stable local item id.
   bool insertContentJobText(String jobId, String text) {
     final paper = _paper;
-    final cleanText = _sanitizeContentJobText(text);
+    final cleanText = sanitizePlainTextString(text);
     if (!editingEnabled || paper == null || cleanText.trim().isEmpty) {
       return false;
     }
