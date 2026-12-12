@@ -219,7 +219,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (inst != null) return SessionClient(inst, inst.client);
     final acct = _browserAccount;
     if (acct != null && acct.signedIn) {
-      return BrowserSessionClient(acct, scope.myNotes?.client ?? acct.httpClient);
+      return BrowserSessionClient(
+        acct,
+        scope.myNotes?.client ?? acct.httpClient,
+      );
     }
     return null;
   }
@@ -525,10 +528,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       }) async {
         if (!current()) throw StateError('The active note changed.');
         final service = NoteReportsService(
-          api: ApiAdapter(
-            client: client,
-            base: apiBase,
-          ),
+          api: ApiAdapter(client: client, base: apiBase),
           session: session,
         );
         return service.createChart(
@@ -672,7 +672,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         ? scope.workspace!.store as WebCloudNoteStore
         : null;
     if (!identical(cloudStore, _observedCloudStore)) {
-      _observedCloudStore?.conflictsRevision.removeListener(_cloudConflictChanged);
+      _observedCloudStore?.conflictsRevision.removeListener(
+        _cloudConflictChanged,
+      );
       _observedCloudStore = cloudStore;
       _observedCloudStore?.conflictsRevision.addListener(_cloudConflictChanged);
     }
@@ -684,7 +686,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     _hasOpened = true;
     _installed?.removeListener(_accountChanged);
     _browserAccount?.removeListener(_accountChanged);
-    _observedCloudStore?.conflictsRevision.removeListener(_cloudConflictChanged);
+    _observedCloudStore?.conflictsRevision.removeListener(
+      _cloudConflictChanged,
+    );
     _installed = installed;
     _installed?.addListener(_accountChanged);
     _browserAccount?.removeListener(_accountChanged);
@@ -1020,7 +1024,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         return false;
       }
       if (installed != null) {
-        return session != null && _isCurrentPrepare(generation, installed, session);
+        return session != null &&
+            _isCurrentPrepare(generation, installed, session);
       }
       return browserAccount != null &&
           identical(_browserAccount, browserAccount) &&
@@ -1028,6 +1033,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           browserAccount.sessionRevision == browserRev &&
           browserAccount.userUuidId == ownerId;
     }
+
     if (handler == null ||
         note == null ||
         workspace == null ||
@@ -1545,8 +1551,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
 
   Future<void> _openContentJobs() async {
     final scope = AppScope.of(context);
-    final access =
-        widget.contentJobsForTesting ?? scope.contentJobsAccess;
+    final access = widget.contentJobsForTesting ?? scope.contentJobsAccess;
     final handler = _handler;
     final note = _note;
     final installed = _installed;
@@ -1577,14 +1582,14 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         identical(workspace, AppScope.of(context).workspace) &&
         (installed != null
             ? session != null &&
-                identical(installed, _installed) &&
-                identical(session, installed.activeSession) &&
-                _ownerMatchesInstalled(_note!, installed, session)
+                  identical(installed, _installed) &&
+                  identical(session, installed.activeSession) &&
+                  _ownerMatchesInstalled(_note!, installed, session)
             : browserAccount != null &&
-                identical(browserAccount, _browserAccount) &&
-                browserAccount.signedIn &&
-                browserAccount.sessionRevision == browserRev &&
-                _ownerMatchesCurrent(_note!, browserAccount: browserAccount));
+                  identical(browserAccount, _browserAccount) &&
+                  browserAccount.signedIn &&
+                  browserAccount.sessionRevision == browserRev &&
+                  _ownerMatchesCurrent(_note!, browserAccount: browserAccount));
 
     if (!isCurrent()) return;
     await handler.autosave.flush();
@@ -1687,6 +1692,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         builder: (_) => ContentJobReviewPage(
           noteId: note.id,
           service: access.service,
+          myNotesPath: widget.workspacePath == AccountService.myNotesPath
+              ? widget.workspacePath
+              : null,
           noteContext: {
             'title': snapshot.title ?? context.tr('untitledNote'),
             'representation': snapshot.schema.family == DocumentFamily.typed
@@ -2073,6 +2081,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           browserAccount.sessionRevision == browserRev &&
           _ownerMatchesCurrent(_note, browserAccount: browserAccount);
     }
+
     final language = scope.preferences.locale;
     final export = ExportHandler(
       note: note,
@@ -2145,7 +2154,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     _reportsOwnerScopeRevision.dispose();
     _installed?.removeListener(_accountChanged);
     _browserAccount?.removeListener(_accountChanged);
-    _observedCloudStore?.conflictsRevision.removeListener(_cloudConflictChanged);
+    _observedCloudStore?.conflictsRevision.removeListener(
+      _cloudConflictChanged,
+    );
     _titleController.dispose();
     _titleFocus.dispose();
     final handler = _handler;
@@ -2655,10 +2666,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                   style: Theme.of(bannerContext).textTheme.labelLarge,
                 ),
                 Text(
-                  bannerContext.tr(
-                    'cloudConflictBody',
-                    {'serverRevision': serverRev},
-                  ),
+                  bannerContext.tr('cloudConflictBody', {
+                    'serverRevision': serverRev,
+                  }),
                   style: Theme.of(bannerContext).textTheme.bodySmall,
                 ),
               ],
@@ -2852,8 +2862,9 @@ class _WebGroupTagsDialogState extends State<_WebGroupTagsDialog> {
   late List<CloudProject> _projects = List<CloudProject>.of(
     widget.initialProjects,
   );
-  late String? _selectedProjectId =
-      widget.cloudStore.projectIdsFor(widget.note.id).firstOrNull;
+  late String? _selectedProjectId = widget.cloudStore
+      .projectIdsFor(widget.note.id)
+      .firstOrNull;
   late final List<String> _tags = List<String>.of(
     widget.cloudStore.tagsFor(widget.note.id),
   );
@@ -2974,8 +2985,9 @@ class _WebGroupTagsDialogState extends State<_WebGroupTagsDialog> {
                   onPressed: _busy
                       ? null
                       : () {
-                          final clean =
-                              _tagController.text.trim().toLowerCase();
+                          final clean = _tagController.text
+                              .trim()
+                              .toLowerCase();
                           if (clean.isEmpty || _tags.contains(clean)) return;
                           setState(() {
                             _tags.add(clean);

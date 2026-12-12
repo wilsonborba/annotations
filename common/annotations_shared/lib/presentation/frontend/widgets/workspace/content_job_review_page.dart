@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart'
-    show ValueListenable, visibleForTesting;
+    show ValueListenable, kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -16,6 +16,7 @@ import '../../components/icons.dart';
 import '../../components/scope.dart';
 import '../../components/theme.dart';
 import '../../components/tokens.dart';
+import 'ask_cortex_web_widgets.dart';
 
 final class ContentJobReviewAccess {
   const ContentJobReviewAccess({required this.service});
@@ -42,6 +43,9 @@ class ContentJobReviewPage extends StatefulWidget {
     this.prepareNoteSnapshot,
     this.noteResources = const [],
     this.allowInsertion = true,
+    this.webPresentation = true,
+    this.useWebShell = kIsWeb,
+    this.myNotesPath,
   });
 
   final String noteId;
@@ -49,6 +53,9 @@ class ContentJobReviewPage extends StatefulWidget {
   final Future<ContentJobSelectedFile> Function()? prepareNoteSnapshot;
   final List<ContentJobSelectedFile> noteResources;
   final bool allowInsertion;
+  final bool webPresentation;
+  final bool useWebShell;
+  final String? myNotesPath;
   final ContentJobService service;
   final bool Function() isOwnerScopeCurrent;
   final ValueListenable<int> ownerScopeRevision;
@@ -412,6 +419,10 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
 
   Future<void> _startFresh() async {
     if (_busy || !widget.isOwnerScopeCurrent()) return;
+    final wasHandled =
+        _state.draft?.accepted == true ||
+        _state.ref?.status == 'result_inserted' ||
+        _state.ref?.status == 'result_discarded';
     setState(() {
       _busy = true;
       _error = null;
@@ -427,6 +438,10 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
         _status = null;
         _noteSnapshot = null;
         _dismissedBackendError = true;
+        if (wasHandled) {
+          _question.clear();
+          _consent = false;
+        }
       });
     } on Object catch (error) {
       if (!mounted || !widget.isOwnerScopeCurrent()) return;
@@ -644,6 +659,29 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
     }
   }
 
+  void _toggleResource(ContentJobSelectedFile resource, bool selected) {
+    if (_busy || _hasActiveBackendJob(_state.ref)) return;
+    setState(() {
+      _selected = selected
+          ? [..._selected, resource]
+          : _selected.where((file) => !identical(file, resource)).toList();
+      _error = null;
+      _dismissedBackendError = true;
+    });
+  }
+
+  Future<void> _copyDraft(ContentJobDraft draft) async {
+    InAppClipboardFallback.recordText(draft.extractedText);
+    try {
+      await Clipboard.setData(ClipboardData(text: draft.extractedText));
+    } on Object {
+      // Fallback retains copied text for in-app paste on Web.
+    }
+    if (mounted) {
+      showAppToast(context, context.tr('contentJobCopied'));
+    }
+  }
+
   bool _hasActiveBackendJob(ContentJobRef? ref) =>
       ref != null &&
       ref.jobId != null &&
@@ -663,6 +701,62 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.webPresentation) {
+      final ref = _state.ref;
+      final restored = ref?.requestText == null
+          ? null
+          : _restoreQuestionText(ref!.requestText!);
+      final replacePending = _needsPendingReplace(
+        ref,
+        _selected,
+        _buildRequestText(),
+      );
+      return AskCortexWebView(
+        props: AskCortexWebProps(
+          noteContext: widget.noteContext,
+          myNotesPath: widget.myNotesPath,
+          useWebShell: widget.useWebShell,
+          noteResources: widget.noteResources,
+          selected: _selected,
+          state: _state,
+          kind: _kind,
+          status: _status,
+          error: _error,
+          dismissedBackendError: _dismissedBackendError,
+          busy: _busy,
+          canStart: _canStart,
+          allowInsertion: widget.allowInsertion,
+          ownerExpired: _ownerExpired,
+          ownerScopeCurrent: widget.isOwnerScopeCurrent(),
+          questionController: _question,
+          consent: _consent,
+          needsPendingReplace: replacePending,
+          restoredQuestion: restored,
+          onBack: () => Navigator.of(context).maybePop(),
+          onSelectFiles: _chooseFiles,
+          onRemoveFile: _removeSelectedFile,
+          onToggleResource: _toggleResource,
+          onQuestionChanged: () => setState(() {
+            _error = null;
+            _dismissedBackendError = true;
+          }),
+          onConsentChanged: (value) => setState(() => _consent = value),
+          onKindChanged: (value) => setState(() => _kind = value),
+          onStart: _start,
+          onStartFresh: _startFresh,
+          onResume: _resume,
+          onCancel: _cancel,
+          onInsert: _insert,
+          onCopy: _copyDraft,
+          onDiscard: _discard,
+          onClearError: () => setState(() => _error = null),
+          onDismissBackendError: () =>
+              setState(() => _dismissedBackendError = true),
+          onRetryCleanup: _retryInputCleanup,
+          onDismissCleanup: _dismissCleanupPending,
+        ),
+      );
+    }
     final c = context.colors;
     if (_ownerExpired) {
       return Scaffold(
@@ -890,7 +984,9 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
                   _draftCard(context, draft)
                 else if (draft?.accepted == true || resultHandled)
                   _handledResultCard(context, ref)
-                else if (!activeJob && _error == null && ref?.errorMessage == null)
+                else if (!activeJob &&
+                    _error == null &&
+                    ref?.errorMessage == null)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 28),
                     child: Column(
@@ -1291,19 +1387,7 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
                 ),
               OutlinedButton(
                 key: const Key('content-job-copy'),
-                onPressed: () async {
-                  InAppClipboardFallback.recordText(draft.extractedText);
-                  try {
-                    await Clipboard.setData(
-                      ClipboardData(text: draft.extractedText),
-                    );
-                  } on Object {
-                    // Fallback retains copied text for in-app paste on Web.
-                  }
-                  if (context.mounted) {
-                    showAppToast(context, context.tr('contentJobCopied'));
-                  }
-                },
+                onPressed: () => _copyDraft(draft),
                 child: Text(context.tr('contentJobCopy')),
               ),
               OutlinedButton(

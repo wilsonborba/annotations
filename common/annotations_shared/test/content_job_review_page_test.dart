@@ -211,29 +211,23 @@ void main() {
         await tester.pumpAndSettle();
         expect(requests, 0);
         expect(snapshots, 0);
-        await tester.scrollUntilVisible(
+        await tester.tap(
+          find.text(locale == 'en' ? 'Context & sources' : 'Contexto e fontes'),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
           find.byKey(const Key('content-job-select-files')),
-          120,
-          scrollable: find.byType(Scrollable).first,
         );
         await tester.tap(find.byKey(const Key('content-job-select-files')));
         await tester.pumpAndSettle();
         expect(find.text(resourceName), findsOneWidget);
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('note-question')),
-          -120,
-          scrollable: find.byType(Scrollable).first,
-        );
+        await tester.ensureVisible(find.byKey(const Key('note-question')));
         await tester.enterText(
           find.byKey(const Key('note-question')),
           'What is the value?',
         );
         await tester.pump();
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('content-job-start')),
-          160,
-          scrollable: find.byType(Scrollable).first,
-        );
+        await tester.ensureVisible(find.byKey(const Key('content-job-start')));
         expect(
           tester
               .widget<FilledButton>(find.byKey(const Key('content-job-start')))
@@ -242,25 +236,19 @@ void main() {
         );
         expect(requests, 0);
         expect(snapshots, 0);
-        await tester.scrollUntilVisible(
+        await tester.ensureVisible(
           find.byKey(const Key('note-question-consent')),
-          -120,
-          scrollable: find.byType(Scrollable).first,
         );
         await tester.tap(find.byKey(const Key('note-question-consent')));
         await tester.pump();
-        await tester.scrollUntilVisible(
-          find.byKey(const Key('content-job-start')),
-          120,
-          scrollable: find.byType(Scrollable).first,
-        );
+        await tester.ensureVisible(find.byKey(const Key('content-job-start')));
         await tester.tap(find.byKey(const Key('content-job-start')));
         await tester.pumpAndSettle();
         expect(snapshots, 1);
         expect(find.text('The value is 42.'), findsOneWidget);
         expect(requests, greaterThan(0));
         expect(
-          find.text(locale == 'en' ? 'Answer draft' : 'Rascunho da resposta'),
+          find.text(locale == 'en' ? 'Cortex answer' : 'Resposta do Cortex'),
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
@@ -439,11 +427,13 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
     expect(find.byKey(const Key('content-job-resume')), findsOneWidget);
     expect(find.byKey(const Key('content-job-cancel')), findsOneWidget);
     expect(find.text('Status: running'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const Key('content-job-resume')));
     await tester.tap(find.byKey(const Key('content-job-resume')));
     await tester.pumpAndSettle();
 
@@ -560,6 +550,9 @@ void main() {
           .onPressed,
       isNull,
     );
+    await tester.ensureVisible(
+      find.byKey(const Key('content-job-select-files')),
+    );
     await tester.tap(find.byKey(const Key('content-job-select-files')));
     await tester.pumpAndSettle();
     expect(pickerCalls, 1);
@@ -571,6 +564,7 @@ void main() {
           ? 'No picker error was rendered.'
           : tester.widget<Text>(pickerError).data,
     );
+    await tester.ensureVisible(find.byKey(const Key('content-job-start')));
     await tester.tap(find.byKey(const Key('content-job-start')));
     await tester.pumpAndSettle();
 
@@ -584,6 +578,7 @@ void main() {
     );
     expect(upload.bodyBytes, [1, 2, 3]);
 
+    await tester.ensureVisible(find.byKey(const Key('content-job-insert')));
     await tester.tap(find.byKey(const Key('content-job-insert')));
     await tester.pumpAndSettle();
     expect(inserted, 1);
@@ -591,10 +586,7 @@ void main() {
       (await persistence.loadDraft('owner-a', 'note-1'))?.accepted,
       isTrue,
     );
-    expect(
-      find.text('This result was already inserted into the note.'),
-      findsOneWidget,
-    );
+    expect(find.text('Answer inserted into your note'), findsOneWidget);
     client.close();
   });
 
@@ -710,11 +702,14 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.ensureVisible(find.byKey(const Key('content-job-resume')));
     await tester.tap(find.byKey(const Key('content-job-resume')));
     await client.eventStarted.future.timeout(const Duration(seconds: 2));
     await tester.pump();
     expect(find.byKey(const Key('content-job-cancel')), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('content-job-cancel')));
     await tester.tap(find.byKey(const Key('content-job-cancel')));
     await client.cancelRequested.future.timeout(const Duration(seconds: 2));
     for (
@@ -798,13 +793,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('content-job-discard')));
     await tester.tap(find.byKey(const Key('content-job-discard')));
     await tester.pumpAndSettle();
     expect(find.text('Private result'), findsNothing);
-    expect(
-      find.text('The result was discarded. You can start a new job.'),
-      findsOneWidget,
-    );
+    expect(find.text('Draft discarded'), findsOneWidget);
     expect(await persistence.loadDraft('owner-a', 'note-1'), isNull);
     expect(
       (await persistence.loadRef('owner-a', 'note-1'))?.status,
@@ -882,10 +875,13 @@ void main() {
       expect(byteReads, 0);
 
       selectedFiles = [XFile('exact.pdf')];
+      await tester.ensureVisible(
+        find.byKey(const Key('content-job-select-files')),
+      );
       await tester.tap(find.byKey(const Key('content-job-select-files')));
       await tester.pumpAndSettle();
       expect(find.text('exact.pdf'), findsOneWidget);
-      expect(find.text('100000000 bytes'), findsOneWidget);
+      expect(find.text('95.4 MB'), findsOneWidget);
       expect(byteReads, 0);
 
       selectedFiles = [for (var i = 0; i < 21; i++) XFile('file-$i.pdf')];
@@ -1082,11 +1078,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.byKey(const Key('note-question')));
       await tester.enterText(
         find.byKey(const Key('note-question')),
         'Keep this question',
       );
+      await tester.ensureVisible(
+        find.byKey(const Key('note-question-consent')),
+      );
       await tester.tap(find.byKey(const Key('note-question-consent')));
+      await tester.ensureVisible(find.text('Context & sources'));
+      await tester.tap(find.text('Context & sources'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('content-job-select-files')),
+      );
       await tester.tap(find.byKey(const Key('content-job-select-files')));
       await tester.pumpAndSettle();
       expect(find.text('bad.txt'), findsOneWidget);
@@ -1098,16 +1104,28 @@ void main() {
       // Upload 422 must show error, preserve question text, and unlock controls.
       expect(find.byKey(const Key('content-job-error')), findsOneWidget);
       expect(
-        tester.widget<TextField>(find.byKey(const Key('note-question'))).controller?.text,
+        tester
+            .widget<TextField>(find.byKey(const Key('note-question')))
+            .controller
+            ?.text,
         'Keep this question',
       );
-      expect(find.byKey(const Key('content-job-remove-file-0')), findsOneWidget);
+      expect(
+        find.byKey(const Key('content-job-remove-file-0')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('content-job-remove-file-0')),
+      );
       await tester.tap(find.byKey(const Key('content-job-remove-file-0')));
       await tester.pumpAndSettle();
       expect(find.text('bad.txt'), findsNothing);
 
       // Attach valid file and re-send; previous failed upload does not deadlock.
       picked = [XFile('good.txt')];
+      await tester.ensureVisible(
+        find.byKey(const Key('content-job-select-files')),
+      );
       await tester.tap(find.byKey(const Key('content-job-select-files')));
       await tester.pumpAndSettle();
       expect(find.text('good.txt'), findsOneWidget);
@@ -1189,7 +1207,7 @@ void main() {
         find.byKey(const Key('content-job-select-files')),
       );
       final rightRect = tester.getRect(
-        find.byKey(const Key('note-question')),
+        find.byKey(const Key('content-job-reset')),
       );
       expect(leftRect.right, lessThan(rightRect.left));
       expect(
@@ -1202,7 +1220,16 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('content-job-cleanup-dismiss')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('content-job-cleanup-pending')), findsNothing);
+      expect(
+        find.byKey(const Key('content-job-cleanup-pending')),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const Key('content-job-reset')));
+      await tester.pumpAndSettle();
+      expect(
+        leftRect.right,
+        lessThan(tester.getRect(find.byKey(const Key('note-question'))).left),
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -1215,10 +1242,7 @@ void main() {
       final client = MockClient((request) async {
         if (request.method == 'POST' && request.url.path == '/me/files') {
           if (failUpload) {
-            return http.Response(
-              jsonEncode({'error': 'File rejected'}),
-              422,
-            );
+            return http.Response(jsonEncode({'error': 'File rejected'}), 422);
           }
           return http.Response(jsonEncode({'file_id': 'f-clean'}), 201);
         }
@@ -1313,9 +1337,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.byKey(const Key('note-question')));
       await tester.enterText(
         find.byKey(const Key('note-question')),
         'Summarize mitosis phases',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('note-question-consent')),
       );
       await tester.tap(find.byKey(const Key('note-question-consent')));
       await tester.pump();
@@ -1414,6 +1442,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.byKey(const Key('content-job-copy')));
       await tester.tap(find.byKey(const Key('content-job-copy')));
       await tester.pumpAndSettle();
       expect(copiedText, 'Copied answer <br>\r\nLine 2');
