@@ -1,3 +1,8 @@
+## 2.8.0: Web workspace redesign and full browser note editor
+
+- Redesign Web `My notes` into a 3-region desktop workspace (global search top bar with `Cmd/Ctrl+K`, persistent left sidebar with `My notes`, `Notes`, `Instant`, `Tags`, `Groups`, `Published`, and real cloud sync status, and fluid main area with summary cards, sort, List/Grid toggle, and aligned 4-region note rows).
+- Enable full note authoring and editing on Web (`apps/cloud`) with `platform: 'web'` provenance, `Groups` (`/me/projects`) management, tags, `If-Match` optimistic locking conflict recovery, Web PDF export download, Ask Cortex support, and Original/Typed note editing.
+
 ## 2.7.5: Restore installed build configuration defines for native sign-in
 
 - Include the required `APP_CONTEXT_KEY`, `BUILD_NAME`, `BUILD_TIMESTAMP`, and production `DEVELOPMENT_MODE` build defines in the released Linux x64 and Android APK artifacts so fresh native sign-in handoff works cleanly.

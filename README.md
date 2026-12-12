@@ -1,15 +1,18 @@
 # Annotations
 
-Flutter Web reader for public Asodya and Wilson Borba study notes. It provides a
-Notion-inspired landing page, topic/search/channel discovery, available article
-translations, light/dark themes, English/Portuguese/Thai interface labels, waitlist
-registration and temporary browser sharing. The font is self-hosted Ubuntu Sans
-with Thai fallback. Selected Asodya illustrations and branding are local assets.
+Flutter Web and multi-device client for Asodya and Wilson Borba study notes. It
+provides a Notion-inspired landing page, topic/search/channel discovery,
+available article translations, a signed-in 3-region Web workspace (`My notes`)
+with full note creation/editing, light/dark themes, English/Portuguese/Thai
+interface labels, waitlist registration and temporary browser sharing. The font
+is self-hosted Ubuntu Sans with Thai fallback. Selected Asodya illustrations and
+branding are local assets.
 
-Publishing and private JSON operations belong to the API. There is no frontend
-editor, administrative dashboard, login requirement for public reading, comments
-or automatic translation. Article language and interface language are independent.
-An author can distribute the same post through multiple channels.
+Publishing, Groups, and private JSON operations belong to the API with explicit
+`If-Match` optimistic locking. There is no administrative dashboard, login
+requirement for public reading, comments or automatic translation. Article
+language and interface language are independent. An author can distribute the
+same post through multiple channels.
 
 ## Workspace layout
 
