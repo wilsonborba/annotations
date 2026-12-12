@@ -62,6 +62,26 @@ class _MyNotesPageState extends State<MyNotesPage> {
   bool _creatingNote = false;
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_handleShortcut);
+  }
+
+  bool _handleShortcut(KeyEvent event) {
+    if (!mounted) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.keyK &&
+        (HardwareKeyboard.instance.isMetaPressed ||
+            HardwareKeyboard.instance.isControlPressed)) {
+      _searchFocus.requestFocus();
+      return true;
+    }
+    return false;
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final scope = AppScope.of(context);
@@ -85,6 +105,7 @@ class _MyNotesPageState extends State<MyNotesPage> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleShortcut);
     _account?.removeListener(_onAccountChanged);
     _syncTracker?.removeListener(_onSyncChanged);
     _search.dispose();
@@ -503,21 +524,10 @@ class _MyNotesPageState extends State<MyNotesPage> {
         final c = context.colors;
         final future = _load;
 
-        return Focus(
-          onKeyEvent: (_, event) {
-            if (event is KeyDownEvent &&
-                event.logicalKey == LogicalKeyboardKey.keyK &&
-                (HardwareKeyboard.instance.isMetaPressed ||
-                    HardwareKeyboard.instance.isControlPressed)) {
-              _searchFocus.requestFocus();
-              return KeyEventResult.handled;
-            }
-            return KeyEventResult.ignored;
-          },
-          child: FutureBuilder<
-            ({List<MyNoteSummary> notes, List<CloudProject> projects})
-          >(
-            future: future,
+        return FutureBuilder<
+          ({List<MyNoteSummary> notes, List<CloudProject> projects})
+        >(
+          future: future,
             builder: (context, snapshot) {
               final notes = snapshot.data?.notes ?? const <MyNoteSummary>[];
               final projects = snapshot.data?.projects ?? const <CloudProject>[];
@@ -613,8 +623,7 @@ class _MyNotesPageState extends State<MyNotesPage> {
                 ),
               );
             },
-          ),
-        );
+          );
       },
     );
   }
@@ -1411,6 +1420,11 @@ class _SidebarItem extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        hoverColor: selected ? Colors.transparent : null,
+        highlightColor: selected ? Colors.transparent : null,
+        overlayColor: selected
+            ? const WidgetStatePropertyAll(Colors.transparent)
+            : null,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
@@ -1809,6 +1823,11 @@ class _ViewModeIcon extends StatelessWidget {
     return Tooltip(
       message: label,
       child: InkWell(
+        hoverColor: selected ? Colors.transparent : null,
+        highlightColor: selected ? Colors.transparent : null,
+        overlayColor: selected
+            ? const WidgetStatePropertyAll(Colors.transparent)
+            : null,
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(7),
@@ -1852,6 +1871,11 @@ class _FilterPill extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          hoverColor: selected ? Colors.transparent : null,
+          highlightColor: selected ? Colors.transparent : null,
+          overlayColor: selected
+              ? const WidgetStatePropertyAll(Colors.transparent)
+              : null,
           onTap: onPressed,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -2470,6 +2494,11 @@ class _PageNumberButton extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        hoverColor: selected ? Colors.transparent : null,
+        highlightColor: selected ? Colors.transparent : null,
+        overlayColor: selected
+            ? const WidgetStatePropertyAll(Colors.transparent)
+            : null,
         onTap: onPressed,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
