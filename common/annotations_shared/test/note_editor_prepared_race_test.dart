@@ -10,6 +10,7 @@ import 'package:annotations_shared/dal/remote/api_adapter.dart';
 import 'package:annotations_shared/domain/models/local_note.dart';
 import 'package:annotations_shared/domain/models/note_document.dart';
 import 'package:annotations_shared/domain/services/annotations_service.dart';
+import 'package:annotations_shared/domain/services/certifications_handoff_launcher.dart';
 import 'package:annotations_shared/domain/services/installed_account.dart';
 import 'package:annotations_shared/domain/services/local_note_store.dart';
 import 'package:annotations_shared/domain/services/local_workspace.dart';
@@ -367,7 +368,7 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
         'y': 80,
         'width': 320,
         'height': 120,
-        'study_id': 'study-existing',
+        'study_id': '00000000-0000-4000-8000-000000000002',
         'quiz_id': 'quiz-old',
       },
     if (includeExportTask)
@@ -415,7 +416,7 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
       accountId: 'account-a',
       serverNoteId: 'server-note-a',
       serverRevision: 1,
-      studyId: 'study-existing',
+      studyId: '00000000-0000-4000-8000-000000000002',
     ),
   );
 
@@ -500,7 +501,8 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
       );
     }
     if (request.method == 'GET' &&
-        request.url.path == '/apps/certifications/v1/studies/study-existing') {
+        request.url.path ==
+            '/apps/certifications/v1/studies/00000000-0000-4000-8000-000000000002') {
       studyReads.add(studyReads.length + 1);
       if (studyReads.length == 2 && failReturnStudy) {
         return http.Response('{}', 503);
@@ -508,7 +510,7 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
       final response = http.Response(
         jsonEncode({
           'study': {
-            'id': 'study-existing',
+            'id': '00000000-0000-4000-8000-000000000002',
             'title': 'Study',
             'status': 'ready',
             'quiz_id': quizId,
@@ -584,7 +586,14 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
 
   await tester.pumpWidget(
     MaterialApp(
-      home: const NoteEditorPage(noteId: 'note-return'),
+      home: NoteEditorPage(
+        noteId: 'note-return',
+        certificationsLauncherForTesting: CertificationsHandoffLauncher(
+          isWeb: false,
+          platform: TargetPlatform.linux,
+          hasLinuxHandler: () async => false,
+        ),
+      ),
       builder: (_, child) => AppScope(
         preferences: preferences,
         service: AnnotationsService(
@@ -958,6 +967,10 @@ void main() {
       await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
       await tester.pump();
       await pumpEditorFrames(tester);
+      expect(find.byKey(const Key('quiz-handoff-concluded')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
+      await tester.pump();
+      await pumpEditorFrames(tester);
       expect(fixture.launchCalls, isNotEmpty);
       expect(fixture.studyReads.length, 1);
 
@@ -1118,6 +1131,9 @@ void main() {
       await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
       await tester.pump();
       await pumpEditorFrames(tester);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
+      await tester.pump();
+      await pumpEditorFrames(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
       await pumpEditorFrames(tester);
@@ -1141,6 +1157,9 @@ void main() {
     final fixture = await _makeQuizReturnFixture(tester, failReturnStudy: true);
     await HttpOverrides.runZoned(() async {
       await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await tester.pump();
+      await pumpEditorFrames(tester);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
       await tester.pump();
       await pumpEditorFrames(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -1168,6 +1187,9 @@ void main() {
       await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
       await tester.pump();
       await pumpEditorFrames(tester);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
+      await tester.pump();
+      await pumpEditorFrames(tester);
       expect(fixture.launchCalls, isNotEmpty);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
@@ -1182,6 +1204,9 @@ void main() {
     final fixture = await _makeQuizReturnFixture(tester, existingCard: true);
     await HttpOverrides.runZoned(() async {
       await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await tester.pump();
+      await pumpEditorFrames(tester);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
       await tester.pump();
       await pumpEditorFrames(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -1200,7 +1225,7 @@ void main() {
       expect(cards.single['id'], 'quiz-card-existing');
       expect(cards.single['x'], 16);
       expect(cards.single['y'], 80);
-      expect(cards.single['study_id'], 'study-existing');
+      expect(cards.single['study_id'], '00000000-0000-4000-8000-000000000002');
       expect(cards.single['quiz_id'], 'quiz-ready');
     }, createHttpClient: fixture.overrides.createHttpClient);
   });
@@ -1211,6 +1236,9 @@ void main() {
     final fixture = await _makeQuizReturnFixture(tester, gateReturnStudy: true);
     await HttpOverrides.runZoned(() async {
       await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await tester.pump();
+      await pumpEditorFrames(tester);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
       await tester.pump();
       await pumpEditorFrames(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -1236,7 +1264,7 @@ void main() {
         http.Response(
           jsonEncode({
             'study': {
-              'id': 'study-existing',
+              'id': '00000000-0000-4000-8000-000000000002',
               'title': 'Study',
               'status': 'ready',
               'quiz_id': 'quiz-ready',
@@ -1266,6 +1294,9 @@ void main() {
       );
       await HttpOverrides.runZoned(() async {
         await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+        await tester.pump();
+        await pumpEditorFrames(tester);
+        await tester.tap(find.byKey(const Key('quiz-handoff-open')));
         await tester.pump();
         await pumpEditorFrames(tester);
         tester.binding.handleAppLifecycleStateChanged(
@@ -1299,7 +1330,7 @@ void main() {
           http.Response(
             jsonEncode({
               'study': {
-                'id': 'study-existing',
+                'id': '00000000-0000-4000-8000-000000000002',
                 'title': 'Study',
                 'status': 'ready',
                 'quiz_id': 'quiz-ready',
@@ -1564,7 +1595,7 @@ void main() {
           accountId: 'account-a',
           serverNoteId: 'server-note-a',
           serverRevision: 1,
-          studyId: 'study-existing',
+          studyId: '00000000-0000-4000-8000-000000000002',
         ),
       );
 
@@ -1615,11 +1646,11 @@ void main() {
         }
         if (request.method == 'GET' &&
             request.url.path ==
-                '/apps/certifications/v1/studies/study-existing') {
+                '/apps/certifications/v1/studies/00000000-0000-4000-8000-000000000002') {
           return http.Response(
             jsonEncode({
               'study': {
-                'id': 'study-existing',
+                'id': '00000000-0000-4000-8000-000000000002',
                 'title': 'Study',
                 'status': 'draft',
               },
@@ -1710,7 +1741,13 @@ void main() {
               ),
               workspace: workspace,
               installed: account,
-              child: const NoteEditorPage(noteId: 'note-handoff-race'),
+              child: NoteEditorPage(
+                noteId: 'note-handoff-race',
+                certificationsLauncherForTesting: CertificationsHandoffLauncher(
+                  platform: TargetPlatform.linux,
+                  hasLinuxHandler: () async => false,
+                ),
+              ),
             ),
           ),
         );
@@ -1718,6 +1755,10 @@ void main() {
         final prepareButton = find.byKey(const Key('editor-prepare-quiz'));
         expect(prepareButton, findsOneWidget);
         await tester.tap(prepareButton);
+        await tester.pump();
+        await pumpEditorFrames(tester).timeout(const Duration(seconds: 5));
+        expect(find.byKey(const Key('quiz-handoff-concluded')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('quiz-handoff-open')));
         await tester.pump();
         await pumpEditorFrames(tester).timeout(const Duration(seconds: 5));
 
@@ -1733,7 +1774,7 @@ void main() {
         expect(launchMethods, isEmpty);
         expect(apiCalls, [
           'GET /apps/annotations/v1/me/notes/server-note-a',
-          'GET /apps/certifications/v1/studies/study-existing',
+          'GET /apps/certifications/v1/studies/00000000-0000-4000-8000-000000000002',
         ]);
         expect(overrides.requestedUrls, [
           Uri.parse('https://api.asodya.com/apps/api/v1/exchange'),
