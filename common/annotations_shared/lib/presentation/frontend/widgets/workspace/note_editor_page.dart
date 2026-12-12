@@ -6,12 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/features.dart';
 import '../../../../core/note_limits.dart';
 import '../../../../core/platform_profile.dart';
-import '../../../../core/settings.dart';
 import '../../../../core/tracking_manifest.dart';
 import '../../../../dal/remote/api_adapter.dart';
 import '../../../../dal/remote/browser_session_client.dart';
@@ -22,6 +20,7 @@ import '../../../../domain/models/note_document.dart';
 import '../../../../domain/models/reports_embed_data.dart';
 import '../../../../domain/services/account_service.dart';
 import '../../../../domain/services/certifications_browser_handoff.dart';
+import '../../../../domain/services/certifications_handoff_launcher.dart';
 import '../../../../domain/services/installed_account.dart';
 import '../../../../domain/services/local_note_store.dart';
 import '../../../../domain/services/content_job_service.dart';
@@ -58,6 +57,7 @@ import '../../components/reports_create_dialog.dart';
 import '../../components/task_card_picker.dart';
 import '../typed/note_screen.dart';
 import 'content_job_review_page.dart';
+import 'quiz_prepare_widgets.dart';
 import 'transcription_review_page.dart';
 import 'workspace_page.dart' show showNoteProjectDialog;
 
@@ -103,6 +103,7 @@ class NoteEditorPage extends StatefulWidget {
     this.backLabelKey = 'workspaceTitle',
     this.transcriptionReviewForTesting,
     this.contentJobsForTesting,
+    this.certificationsLauncherForTesting,
   });
 
   final String noteId;
@@ -118,6 +119,10 @@ class NoteEditorPage extends StatefulWidget {
   /// default and no runtime activation is released.
   @visibleForTesting
   final ContentJobReviewAccess? contentJobsForTesting;
+
+  /// Optional launcher override for cross-app Certifications handoff tests.
+  @visibleForTesting
+  final CertificationsHandoffLauncher? certificationsLauncherForTesting;
 
   @override
   State<NoteEditorPage> createState() => _NoteEditorPageState();
@@ -135,6 +140,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   bool _focusMode = false;
   bool _pageLocked = false;
   bool _preparingQuiz = false;
+  bool _quizToolbarSpinning = false;
   bool _syncing = false;
   SaveState? _lastAutosaveState;
   PaperHandler? _observedAutosaveHandler;
@@ -990,11 +996,19 @@ class _NoteEditorPageState extends State<NoteEditorPage>
 
   Future<void> _prepareQuiz() async {
     if (_preparingQuiz) return;
-    setState(() => _preparingQuiz = true);
+    setState(() {
+      _preparingQuiz = true;
+      _quizToolbarSpinning = true;
+    });
     try {
       await _runPrepareQuiz();
     } finally {
-      if (mounted) setState(() => _preparingQuiz = false);
+      if (mounted) {
+        setState(() {
+          _preparingQuiz = false;
+          _quizToolbarSpinning = false;
+        });
+      }
     }
   }
 
@@ -1006,7 +1020,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final prepareFailedMessage = context.tr('quizPrepareFailed');
     final openFailedMessage = context.tr('quizOpenFailed');
     final studyUnavailableMessage = context.tr('quizStudyUnavailable');
-    final prepareFailedDialogMessage = context.tr('quizPrepareFailed');
+    final checkingSavedStage = context.tr('quizDialogCheckingSaved');
+    final preparingSourcesStage = context.tr('quizDialogPreparingSources');
+    final creatingStudyStage = context.tr('quizDialogCreatingStudy');
+    final readyStage = context.tr('quizDialogReadyStage');
     final handler = _handler;
     final note = _note;
     final generation = _openGeneration;
@@ -1066,79 +1083,107 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       session: session,
       ownerAccountId: ownerId,
     );
+
+    final existingStudyId = latest.preparedStudyId;
+    if (existingStudyId != null) {
+      await _runPreparedQuizModalFlow(
+        isContinue: true,
+        initialStage: checkingSavedStage,
+        isCurrent: isCurrent,
+        work: (controller, setOpenAction) async {
+          PreparedCertificationNoteSourceCatalog catalog;
+          try {
+            catalog = await service.readNoteSourceCatalog(latest.serverNoteId!);
+          } on ApiError catch (error) {
+            if (!isCurrent()) return false;
+            if (error.status == 401 ||
+                error.status == 403 ||
+                error.status == 404) {
+              await workspace.store.clearPreparedStudyReference(
+                latest.id,
+                accountId: ownerId,
+                serverNoteId: latest.serverNoteId!,
+                studyId: existingStudyId,
+              );
+              if (isCurrent()) controller.setError(studyUnavailableMessage);
+            } else {
+              controller.setError(prepareFailedMessage);
+            }
+            return false;
+          }
+          if (!isCurrent()) return false;
+          if (catalog.revision != latest.serverRevision) {
+            controller.setError(requiresSyncMessage);
+            return false;
+          }
+          try {
+            final saved = await service.read(existingStudyId);
+            if (!isCurrent()) return false;
+            if (saved.config == null) {
+              controller.setError(prepareFailedMessage);
+              return false;
+            }
+            setOpenAction(
+              () => _openStudyWithLauncher(
+                studyId: saved.id,
+                installed: installed,
+                session: session,
+                note: latest,
+                generation: generation,
+                isCurrent: isCurrent,
+              ),
+            );
+            controller.setConcluded(
+              studyTitle: saved.title.trim().isEmpty
+                  ? (catalog.title ?? latest.title ?? 'Study')
+                  : saved.title,
+              stageText: readyStage,
+            );
+            if (mounted) setState(() => _quizToolbarSpinning = false);
+            return true;
+          } on ApiError catch (error) {
+            if (!isCurrent()) return false;
+            if (error.status == 401 ||
+                error.status == 403 ||
+                error.status == 404) {
+              await workspace.store.clearPreparedStudyReference(
+                latest.id,
+                accountId: ownerId,
+                serverNoteId: latest.serverNoteId!,
+                studyId: existingStudyId,
+              );
+              if (isCurrent()) controller.setError(studyUnavailableMessage);
+            } else {
+              controller.setError(prepareFailedMessage);
+            }
+            if (mounted) setState(() => _quizToolbarSpinning = false);
+            return false;
+          } on Object {
+            if (isCurrent()) controller.setError(prepareFailedMessage);
+            if (mounted) setState(() => _quizToolbarSpinning = false);
+            return false;
+          }
+        },
+        openFailedMessage: openFailedMessage,
+      );
+      return;
+    }
+
     PreparedCertificationNoteSourceCatalog catalog;
     try {
       catalog = await service.readNoteSourceCatalog(latest.serverNoteId!);
     } on ApiError catch (error) {
       if (!isCurrent()) return;
-      final staleStudyId = latest.preparedStudyId;
-      if (staleStudyId != null &&
-          (error.status == 401 || error.status == 403 || error.status == 404)) {
-        await workspace.store.clearPreparedStudyReference(
-          latest.id,
-          accountId: ownerId,
-          serverNoteId: latest.serverNoteId!,
-          studyId: staleStudyId,
-        );
-      }
-      if (isCurrent()) {
-        _showMessage(
-          error.status == 401 || error.status == 403 || error.status == 404
-              ? studyUnavailableMessage
-              : prepareFailedDialogMessage,
-        );
-      }
+      _showMessage(
+        error.status == 401 || error.status == 403 || error.status == 404
+            ? studyUnavailableMessage
+            : prepareFailedMessage,
+      );
       return;
     }
     if (!isCurrent()) return;
     if (catalog.revision != latest.serverRevision) {
       _showMessage(requiresSyncMessage);
-      return;
-    }
-    final studyId = latest.preparedStudyId;
-    if (studyId != null) {
-      try {
-        final saved = await service.read(studyId);
-        if (!isCurrent()) return;
-        if (saved.config == null) {
-          _showMessage(prepareFailedDialogMessage);
-          return;
-        }
-        if (session == null || installed == null) {
-          final authHost = Uri.tryParse(Settings.current.authBase)?.host ?? '';
-          final certHost = authHost.startsWith('auth.')
-              ? 'certifications.${authHost.substring(5)}'
-              : 'certifications.asodya.com';
-          await launchUrl(
-            Uri.https(certHost, '/studies/${saved.id}'),
-            mode: LaunchMode.externalApplication,
-          );
-        } else {
-          await _continueInBrowser(
-            saved.id,
-            session,
-            installed: installed,
-            note: latest,
-            generation: generation,
-            isCurrent: isCurrent,
-          );
-        }
-      } on ApiError catch (error) {
-        if (!isCurrent()) return;
-        if (error.status == 401 || error.status == 403 || error.status == 404) {
-          await workspace.store.clearPreparedStudyReference(
-            latest.id,
-            accountId: ownerId,
-            serverNoteId: latest.serverNoteId!,
-            studyId: studyId,
-          );
-          if (isCurrent()) _showMessage(studyUnavailableMessage);
-        } else if (mounted) {
-          _showMessage(prepareFailedDialogMessage);
-        }
-      } on Object {
-        if (isCurrent()) _showMessage(prepareFailedDialogMessage);
-      }
       return;
     }
     final options = await _quizSources(catalog, workspace.store);
@@ -1147,6 +1192,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       _showMessage(noEligibleSourceMessage);
       return;
     }
+    if (mounted) setState(() => _quizToolbarSpinning = false);
     final choice = await _chooseQuizSources(
       latest,
       catalog.title,
@@ -1154,96 +1200,237 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       options,
     );
     if (!isCurrent() || choice == null) return;
+    if (mounted) setState(() => _quizToolbarSpinning = true);
 
-    var prepared = false;
-    try {
-      await handler.autosave.flush();
-      if (!isCurrent()) return;
-      final current = await workspace.store.load(latest.id);
-      if (!isCurrent()) return;
-      if (current == null ||
-          current.syncState != LocalSyncState.synced ||
-          current.accountId != ownerId ||
-          current.serverRevision != latest.serverRevision ||
-          current.serverNoteId != latest.serverNoteId) {
-        _showMessage(requiresSyncMessage);
-        return;
-      }
-      final selectedSources = <PreparedCertificationSource>[];
-      for (final option in choice.sources) {
-        final attachment = option.attachment;
-        if (option.source != null) {
-          selectedSources.add(option.source!);
-          continue;
+    await _runPreparedQuizModalFlow(
+      isContinue: false,
+      initialStage: preparingSourcesStage,
+      isCurrent: isCurrent,
+      work: (controller, setOpenAction) async {
+        try {
+          await handler.autosave.flush();
+          if (!isCurrent()) return false;
+          final current = await workspace.store.load(latest.id);
+          if (!isCurrent()) return false;
+          if (current == null ||
+              current.syncState != LocalSyncState.synced ||
+              current.accountId != ownerId ||
+              current.serverRevision != latest.serverRevision ||
+              current.serverNoteId != latest.serverNoteId) {
+            controller.setError(requiresSyncMessage);
+            return false;
+          }
+          final selectedSources = <PreparedCertificationSource>[];
+          for (final option in choice.sources) {
+            final attachment = option.attachment;
+            if (option.source != null) {
+              selectedSources.add(option.source!);
+              continue;
+            }
+            final bytes = attachment == null
+                ? null
+                : await workspace.store.readAttachment(attachment.id);
+            if (!isCurrent()) return false;
+            final fileId = await service.prepareAttachmentSource(
+              fileId: option.fileId!,
+              attachment: attachment,
+              bytes: bytes,
+              isCurrent: isCurrent,
+            );
+            if (!isCurrent()) return false;
+            selectedSources.add(
+              PreparedCertificationSource(kind: 'file', fileId: fileId),
+            );
+          }
+          if (!isCurrent()) return false;
+          controller.setStage(creatingStudyStage);
+          final study = await service.create(
+            noteId: current.serverNoteId!,
+            title: choice.title,
+            expectedRevision: catalog.revision,
+            sources: selectedSources,
+            config: choice.config,
+          );
+          if (!isCurrent()) return false;
+          await workspace.store.savePreparedStudyReference(
+            current.id,
+            accountId: ownerId,
+            serverNoteId: current.serverNoteId!,
+            serverRevision: catalog.revision,
+            studyId: study.id,
+          );
+          if (!isCurrent()) return false;
+          final withStudy = await workspace.store.load(current.id);
+          if (!isCurrent()) return false;
+          if (mounted && withStudy != null) setState(() => _note = withStudy);
+          final saved = await service.read(study.id);
+          if (!isCurrent()) return false;
+          if (saved.config?.language != choice.config.language ||
+              saved.config?.count != choice.config.count) {
+            throw const PreparedCertificationPersistenceException();
+          }
+          final returnNote =
+              withStudy ?? await workspace.store.load(current.id);
+          if (!isCurrent() || returnNote == null) return false;
+          setOpenAction(
+            () => _openStudyWithLauncher(
+              studyId: saved.id,
+              installed: installed,
+              session: session,
+              note: returnNote,
+              generation: generation,
+              isCurrent: isCurrent,
+            ),
+          );
+          controller.setConcluded(
+            studyTitle: saved.title.trim().isEmpty ? choice.title : saved.title,
+            stageText: readyStage,
+          );
+          if (mounted) setState(() => _quizToolbarSpinning = false);
+          return true;
+        } on Object {
+          if (isCurrent()) controller.setError(prepareFailedMessage);
+          if (mounted) setState(() => _quizToolbarSpinning = false);
+          return false;
         }
-        final bytes = attachment == null
-            ? null
-            : await workspace.store.readAttachment(attachment.id);
-        if (!isCurrent()) return;
-        final fileId = await service.prepareAttachmentSource(
-          fileId: option.fileId!,
-          attachment: attachment,
-          bytes: bytes,
-          isCurrent: isCurrent,
-        );
-        if (!isCurrent()) return;
-        selectedSources.add(
-          PreparedCertificationSource(kind: 'file', fileId: fileId),
-        );
-      }
-      if (!isCurrent()) return;
-      final study = await service.create(
-        noteId: current.serverNoteId!,
-        title: choice.title,
-        expectedRevision: catalog.revision,
-        sources: selectedSources,
-        config: choice.config,
-      );
-      if (!isCurrent()) return;
-      await workspace.store.savePreparedStudyReference(
-        current.id,
-        accountId: ownerId,
-        serverNoteId: current.serverNoteId!,
-        serverRevision: catalog.revision,
-        studyId: study.id,
-      );
-      if (!isCurrent()) return;
-      prepared = true;
-      final withStudy = await workspace.store.load(current.id);
-      if (!isCurrent()) return;
-      if (mounted && withStudy != null) setState(() => _note = withStudy);
-      final saved = await service.read(study.id);
-      if (!isCurrent()) return;
-      if (saved.config?.language != choice.config.language ||
-          saved.config?.count != choice.config.count) {
-        throw const PreparedCertificationPersistenceException();
-      }
-      final returnNote = withStudy ?? await workspace.store.load(current.id);
-      if (!isCurrent() || returnNote == null) return;
-      if (session == null || installed == null) {
-        final authHost = Uri.tryParse(Settings.current.authBase)?.host ?? '';
-        final certHost = authHost.startsWith('auth.')
-            ? 'certifications.${authHost.substring(5)}'
-            : 'certifications.asodya.com';
-        await launchUrl(
-          Uri.https(certHost, '/studies/${saved.id}'),
-          mode: LaunchMode.externalApplication,
-        );
-      } else {
-        await _continueInBrowser(
-          saved.id,
-          session,
-          installed: installed,
-          note: returnNote,
-          generation: generation,
-          isCurrent: isCurrent,
-        );
-      }
-    } on Object {
-      if (isCurrent()) {
-        _showMessage(prepared ? openFailedMessage : prepareFailedMessage);
+      },
+      openFailedMessage: openFailedMessage,
+    );
+  }
+
+  Future<void> _runPreparedQuizModalFlow({
+    required bool isContinue,
+    required String initialStage,
+    required bool Function() isCurrent,
+    required Future<bool> Function(
+      QuizHandoffController controller,
+      void Function(Future<void> Function() action) setOpenAction,
+    )
+    work,
+    required String openFailedMessage,
+  }) async {
+    if (!mounted || !isCurrent()) return;
+    final controller = QuizHandoffController(
+      isContinue: isContinue,
+      initialStage: initialStage,
+    );
+    Future<void> Function()? openAction;
+    BuildContext? dialogContext;
+
+    void closeDialog() {
+      final ctx = dialogContext;
+      dialogContext = null;
+      if (ctx != null && ctx.mounted) {
+        Navigator.of(ctx).pop();
       }
     }
+
+    final strings = QuizHandoffStrings.of(context);
+    final dialogFuture = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.transparent,
+      builder: (ctx) {
+        dialogContext = ctx;
+        return QuizHandoffDialog(
+          controller: controller,
+          strings: strings,
+          onClose: closeDialog,
+          onOpen: () async {
+            final action = openAction;
+            if (action == null || !isCurrent()) {
+              closeDialog();
+              return;
+            }
+            controller.setOpening(true);
+            try {
+              await action();
+              closeDialog();
+            } on Object {
+              if (isCurrent()) {
+                controller.setError(openFailedMessage);
+              } else {
+                closeDialog();
+              }
+            }
+          },
+        );
+      },
+    );
+
+    try {
+      final ready = await work(controller, (action) => openAction = action);
+      if (!isCurrent()) {
+        closeDialog();
+      } else if (!ready && controller.phase == QuizHandoffPhase.preparing) {
+        closeDialog();
+      }
+      await dialogFuture;
+    } finally {
+      dialogContext = null;
+      controller.dispose();
+    }
+  }
+
+  Future<void> _openStudyWithLauncher({
+    required String studyId,
+    required InstalledAccount? installed,
+    required NativeSession? session,
+    required LocalNote note,
+    required int generation,
+    required bool Function() isCurrent,
+  }) async {
+    final launcher =
+        widget.certificationsLauncherForTesting ??
+        CertificationsHandoffLauncher();
+    final result = await launcher.openStudy(
+      studyId: studyId,
+      session: session,
+      installed: installed,
+      launchBrowserFallback: (session != null && installed != null)
+          ? () => _continueInBrowser(
+              studyId,
+              session,
+              installed: installed,
+              note: note,
+              generation: generation,
+              isCurrent: isCurrent,
+            )
+          : null,
+    );
+    if (result.launchedNativeApp &&
+        session != null &&
+        installed != null &&
+        isCurrent()) {
+      _armPendingQuizReturn(
+        studyId,
+        session,
+        installed: installed,
+        note: note,
+        generation: generation,
+      );
+    }
+  }
+
+  void _armPendingQuizReturn(
+    String studyId,
+    NativeSession session, {
+    required InstalledAccount installed,
+    required LocalNote note,
+    required int generation,
+  }) {
+    _pendingQuizReturn = _PreparedQuizReturn(
+      serial: ++_returnCheckSerial,
+      studyId: studyId,
+      installed: installed,
+      session: session,
+      noteId: note.id,
+      ownerId: session.verifiedUserUuidId!,
+      serverNoteId: note.serverNoteId!,
+      serverRevision: note.serverRevision!,
+      localRevision: note.revision,
+      generation: generation,
+    );
   }
 
   bool _isCurrentPrepare(
@@ -1282,22 +1469,17 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         await _cancelHandoff(session, handoffId);
         return;
       }
-      final opened = await launchUrl(
-        handoff.launchUri,
-        mode: LaunchMode.externalApplication,
-      );
+      final launcher =
+          widget.certificationsLauncherForTesting ??
+          CertificationsHandoffLauncher();
+      final opened = await launcher.openBrowserContinuation(handoff.launchUri);
       if (!opened) throw StateError('browser launch was not accepted');
       if (isCurrent()) {
-        _pendingQuizReturn = _PreparedQuizReturn(
-          serial: ++_returnCheckSerial,
-          studyId: studyId,
+        _armPendingQuizReturn(
+          studyId,
+          session,
           installed: installed,
-          session: session,
-          noteId: note.id,
-          ownerId: session.verifiedUserUuidId!,
-          serverNoteId: note.serverNoteId!,
-          serverRevision: note.serverRevision!,
-          localRevision: note.revision,
+          note: note,
           generation: generation,
         );
       }
@@ -1827,15 +2009,15 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     ).updateTask(taskId, changes);
   }
 
-  Future<List<_QuizSourceOption>> _quizSources(
+  Future<List<QuizSourceOption>> _quizSources(
     PreparedCertificationNoteSourceCatalog catalog,
     LocalNoteStore store,
   ) async {
-    final options = <_QuizSourceOption>[];
+    final options = <QuizSourceOption>[];
     for (final source in catalog.noteSources) {
       final original = source.kind == 'note_original';
       options.add(
-        _QuizSourceOption(
+        QuizSourceOption(
           id: source.kind,
           label: context.tr(original ? 'quizOriginal' : 'quizTyped'),
           source: source,
@@ -1848,7 +2030,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       final attachment = await store.attachment(id);
       fileIndex++;
       options.add(
-        _QuizSourceOption(
+        QuizSourceOption(
           id: 'file:$id',
           fileId: id,
           label: attachment?.name ?? '$attachedFileLabel $fileIndex',
@@ -1863,134 +2045,41 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     ({
       String title,
       PreparedCertificationConfig config,
-      List<_QuizSourceOption> sources,
+      List<QuizSourceOption> sources,
     })?
   >
   _chooseQuizSources(
     LocalNote note,
     String? serverTitle,
     String sourceLimitMessage,
-    List<_QuizSourceOption> options,
+    List<QuizSourceOption> options,
   ) {
-    final selected = <String>{};
-    final title = TextEditingController(
-      text: serverTitle ?? note.title ?? 'Study',
+    final noteTitle = (serverTitle ?? note.title ?? '').trim().isEmpty
+        ? context.tr('untitledNote')
+        : (serverTitle ?? note.title ?? '').trim();
+    final repLabel = context.tr(
+      note.schema.family == DocumentFamily.typed
+          ? 'publishTyped'
+          : 'publishOriginal',
     );
-    var language = 'en';
-    var count = 10;
+    final strings = QuizSourceDialogStrings.of(context);
     return showAppDialog<
-          ({
-            String title,
-            PreparedCertificationConfig config,
-            List<_QuizSourceOption> sources,
-          })
-        >(
-          context,
-          (dialogContext) => StatefulBuilder(
-            builder: (context, setDialogState) => AppDialog(
-              title: context.tr('prepareQuiz'),
-              content: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.sizeOf(context).height * .68,
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(context.tr('quizSources')),
-                      const SizedBox(height: 8),
-                      Text(sourceLimitMessage),
-                      const SizedBox(height: 8),
-                      for (final option in options)
-                        CheckboxListTile(
-                          key: Key('quiz-source-${option.id}'),
-                          value: selected.contains(option.id),
-                          title: Text(option.label),
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          onChanged: (value) => setDialogState(() {
-                            if (value == true) {
-                              selected.add(option.id);
-                            } else {
-                              selected.remove(option.id);
-                            }
-                          }),
-                        ),
-                      TextField(
-                        key: const Key('quiz-study-title'),
-                        controller: title,
-                        decoration: InputDecoration(
-                          labelText: context.tr('quizTitle'),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        key: const Key('quiz-language'),
-                        initialValue: language,
-                        decoration: InputDecoration(
-                          labelText: context.tr('quizLanguage'),
-                        ),
-                        items: const [
-                          DropdownMenuItem(value: 'en', child: Text('English')),
-                          DropdownMenuItem(
-                            value: 'pt-BR',
-                            child: Text('Português (Brasil)'),
-                          ),
-                          DropdownMenuItem(value: 'th', child: Text('ไทย')),
-                        ],
-                        onChanged: (value) =>
-                            setDialogState(() => language = value ?? 'en'),
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<int>(
-                        key: const Key('quiz-count'),
-                        initialValue: count,
-                        decoration: InputDecoration(
-                          labelText: context.tr('quizQuestionCount'),
-                        ),
-                        items: [
-                          for (var value = 1; value <= 20; value++)
-                            DropdownMenuItem(
-                              value: value,
-                              child: Text('$value'),
-                            ),
-                        ],
-                        onChanged: (value) =>
-                            setDialogState(() => count = value ?? 10),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              actions: [
-                AppButton.subtle(
-                  label: context.tr('cancel'),
-                  onPressed: () => Navigator.pop(dialogContext),
-                ),
-                AppButton.primary(
-                  label: context.tr('quizBrowserContinue'),
-                  onPressed: selected.isEmpty
-                      ? null
-                      : () => Navigator.pop(dialogContext, (
-                          title: title.text.trim().isEmpty
-                              ? 'Study'
-                              : title.text.trim(),
-                          config: PreparedCertificationConfig(
-                            language: language,
-                            count: count,
-                          ),
-                          sources: [
-                            for (final option in options)
-                              if (selected.contains(option.id)) option,
-                          ],
-                        )),
-                ),
-              ],
-            ),
-          ),
-        )
-        .whenComplete(title.dispose);
+      ({
+        String title,
+        PreparedCertificationConfig config,
+        List<QuizSourceOption> sources,
+      })
+    >(
+      context,
+      (_) => QuizSourceSelectorDialog(
+        noteTitle: noteTitle,
+        representationLabel: repLabel,
+        initialStudyTitle: serverTitle ?? note.title ?? 'Study',
+        sourceLimitMessage: sourceLimitMessage,
+        options: options,
+        strings: strings,
+      ),
+    );
   }
 
   /// Quiz preparation messages: they explain why nothing opened.
@@ -2516,32 +2605,17 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                     ).isAvailable(Feature.quizPreparation)) ...[
                                   track(
                                     'workspace.note.prepare_quiz',
-                                    useCompactActions
-                                        ? AppIconButton(
-                                            key: const Key(
-                                              'editor-prepare-quiz',
-                                            ),
-                                            icon: AppIcons.education,
-                                            label:
-                                                _note?.preparedStudyId == null
-                                                ? context.tr('prepareQuiz')
-                                                : context.tr('continueQuiz'),
-                                            onPressed: _preparingQuiz
-                                                ? null
-                                                : _prepareQuiz,
-                                          )
-                                        : AppButton.primary(
-                                            key: const Key(
-                                              'editor-prepare-quiz',
-                                            ),
-                                            label:
-                                                _note?.preparedStudyId == null
-                                                ? context.tr('prepareQuiz')
-                                                : context.tr('continueQuiz'),
-                                            onPressed: _preparingQuiz
-                                                ? null
-                                                : _prepareQuiz,
-                                          ),
+                                    QuizPrepareToolbarButton(
+                                      key: const Key('editor-prepare-quiz'),
+                                      compact: useCompactActions,
+                                      busy: _preparingQuiz,
+                                      animateSpinner: _quizToolbarSpinning,
+                                      isContinue:
+                                          _note?.preparedStudyId != null,
+                                      onPressed: _preparingQuiz
+                                          ? null
+                                          : _prepareQuiz,
+                                    ),
                                   ),
                                   const SizedBox(width: 4),
                                 ],
@@ -3037,22 +3111,6 @@ class _WebGroupTagsDialogState extends State<_WebGroupTagsDialog> {
       ],
     );
   }
-}
-
-final class _QuizSourceOption {
-  const _QuizSourceOption({
-    required this.id,
-    required this.label,
-    this.fileId,
-    this.source,
-    this.attachment,
-  });
-
-  final String id;
-  final String label;
-  final String? fileId;
-  final PreparedCertificationSource? source;
-  final LocalAttachment? attachment;
 }
 
 final class _PreparedQuizReturn {
