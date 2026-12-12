@@ -230,6 +230,110 @@ void main() {
     },
   );
 
+  test(
+    'syncTarget falls back to Original when unsynced Typed companion is stale',
+    () async {
+      final originalSchema = DocumentSchema('note-original', 1);
+      final typedSchema = DocumentSchema('note-typed', 1);
+      var source = await store.save(
+        LocalNoteDraft(
+          id: 'orig-0909',
+          schema: originalSchema,
+          document: NoteDocument.fromJson({
+            'page': {
+              'width': 1000,
+              'background': {'kind': 'blank'},
+            },
+            'items': [],
+          }, schema: originalSchema),
+          accountId: 'owner',
+          title: 'test-0909',
+        ),
+      );
+      for (var i = 0; i < 30; i++) {
+        source = await store.save(
+          LocalNoteDraft(
+            id: source.id,
+            schema: originalSchema,
+            document: source.document,
+            accountId: 'owner',
+            title: 'test-0909',
+          ),
+        );
+      }
+      await store.setSync(
+        source.id,
+        state: LocalSyncState.changed,
+        accountId: 'owner',
+        serverNoteId: 'srv-0909',
+        serverOriginalRevisionId: 'srv-rev-30',
+      );
+      source = (await store.load(source.id))!;
+      expect(source.revision, 31);
+      expect(source.serverOriginalRevisionId, 'srv-rev-30');
+
+      await store.save(
+        LocalNoteDraft(
+          id: 'typed-0909',
+          schema: typedSchema,
+          document: NoteDocument.fromJson({
+            'blocks': <Object>[],
+          }, schema: typedSchema),
+          accountId: 'owner',
+          title: 'test-0909',
+          transcriptionSourceNoteId: source.id,
+          transcriptionSourceRevisionId: 'srv-rev-30',
+          transcriptionSourceLocalRevision: 28,
+        ),
+      );
+
+      final ws = workspace();
+      expect(
+        (await ws.syncTarget(source, 'owner'))?.id,
+        'orig-0909',
+        reason: 'Stale local Typed revision 28 must not block Original sync',
+      );
+
+      // Matching local revision but stale server revision also falls back.
+      await store.save(
+        LocalNoteDraft(
+          id: 'typed-0909',
+          schema: typedSchema,
+          document: NoteDocument.fromJson({
+            'blocks': <Object>[],
+          }, schema: typedSchema),
+          accountId: 'owner',
+          title: 'test-0909',
+          transcriptionSourceNoteId: source.id,
+          transcriptionSourceRevisionId: 'srv-rev-25',
+          transcriptionSourceLocalRevision: 31,
+        ),
+      );
+      expect(
+        (await ws.syncTarget(source, 'owner'))?.id,
+        'orig-0909',
+        reason: 'Stale server revision id must fall back to Original sync',
+      );
+
+      // Current local and server revisions still select the unsynced Typed child.
+      await store.save(
+        LocalNoteDraft(
+          id: 'typed-0909',
+          schema: typedSchema,
+          document: NoteDocument.fromJson({
+            'blocks': <Object>[],
+          }, schema: typedSchema),
+          accountId: 'owner',
+          title: 'test-0909',
+          transcriptionSourceNoteId: source.id,
+          transcriptionSourceRevisionId: 'srv-rev-30',
+          transcriptionSourceLocalRevision: 31,
+        ),
+      );
+      expect((await ws.syncTarget(source, 'owner'))?.id, 'typed-0909');
+    },
+  );
+
   testWidgets(
     'one row opens linked Original and Typed with explicit switches',
     (tester) async {
