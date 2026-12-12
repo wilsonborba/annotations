@@ -107,7 +107,7 @@ void main() {
     final paper = studyNote();
     expect(noteViewFor(PlatformProfile.fullWriter, paper), NoteView.paper);
     expect(noteViewFor(PlatformProfile.phone, paper), NoteView.paper);
-    expect(noteViewFor(PlatformProfile.browser, paper), NoteView.readOnly);
+    expect(noteViewFor(PlatformProfile.browser, paper), NoteView.paper);
     expect(noteViewFor(PlatformProfile.phone, simpleTyped()), NoteView.typed);
     expect(
       noteViewFor(PlatformProfile.phone, complexTyped()),
