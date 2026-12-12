@@ -9,6 +9,7 @@ import 'package:flutter/services.dart' show MethodChannel, rootBundle;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../../dal/remote/browser/browser_blob.dart';
 import '../../../domain/models/local_note.dart';
 import '../../../domain/models/note_document.dart';
 import '../../../domain/models/reports_embed_data.dart';
@@ -776,6 +777,14 @@ class ExportHandler extends ChangeNotifier {
             'request_id': request.id,
           }) ==
           true;
+    }
+    if (kIsWeb) {
+      if (!isCurrent()) return false;
+      return saveBrowserBlob(
+        request.bytes,
+        name: request.name,
+        mimeType: request.mimeType,
+      );
     }
     final path = await _saveLocation(request.name);
     if (path == null || !isCurrent()) return false;

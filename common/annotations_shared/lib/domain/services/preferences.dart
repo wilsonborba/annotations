@@ -31,6 +31,7 @@ class Preferences extends ChangeNotifier {
   /// Normal-mode lock position, as a fraction of the available canvas bounds.
   Offset? pageLockPosition;
   bool lockEditingControls = true;
+  bool myNotesGridView = false;
   Preferences({PreferencesAdapter? storage})
     : storage = storage ?? PreferencesAdapter();
   Future<void> load() async {
@@ -46,6 +47,7 @@ class Preferences extends ChangeNotifier {
     fingerDrawing = await storage.read('fingerDrawing') == 'on';
     fingerNavigation = await storage.read('fingerNavigation') != 'off';
     lockEditingControls = await storage.read('lockEditingControls') != 'off';
+    myNotesGridView = await storage.read('myNotesGridView') == 'on';
     final lockPosition = await storage.read('pageLockPosition');
     if (lockPosition != null) {
       try {
@@ -120,6 +122,12 @@ class Preferences extends ChangeNotifier {
     lockEditingControls = value;
     notifyListeners();
     await storage.write('lockEditingControls', value ? 'on' : 'off');
+  }
+
+  Future<void> setMyNotesGridView(bool value) async {
+    myNotesGridView = value;
+    notifyListeners();
+    await storage.write('myNotesGridView', value ? 'on' : 'off');
   }
 
   Future<void> saveToolbar(ToolbarPlacement value) async {
