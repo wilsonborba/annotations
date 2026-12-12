@@ -10,6 +10,7 @@ import 'package:annotations_shared/dal/remote/api_adapter.dart';
 import 'package:annotations_shared/domain/models/local_note.dart';
 import 'package:annotations_shared/domain/models/note_document.dart';
 import 'package:annotations_shared/domain/services/annotations_service.dart';
+import 'package:annotations_shared/domain/services/certifications_handoff_launcher.dart';
 import 'package:annotations_shared/domain/services/installed_account.dart';
 import 'package:annotations_shared/domain/services/local_note_store.dart';
 import 'package:annotations_shared/domain/services/local_workspace.dart';
@@ -958,6 +959,10 @@ void main() {
       await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
       await tester.pump();
       await pumpEditorFrames(tester);
+      expect(find.byKey(const Key('quiz-handoff-concluded')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
+      await tester.pump();
+      await pumpEditorFrames(tester);
       expect(fixture.launchCalls, isNotEmpty);
       expect(fixture.studyReads.length, 1);
 
@@ -1118,6 +1123,9 @@ void main() {
       await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
       await tester.pump();
       await pumpEditorFrames(tester);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
+      await tester.pump();
+      await pumpEditorFrames(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
       await pumpEditorFrames(tester);
@@ -1141,6 +1149,9 @@ void main() {
     final fixture = await _makeQuizReturnFixture(tester, failReturnStudy: true);
     await HttpOverrides.runZoned(() async {
       await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await tester.pump();
+      await pumpEditorFrames(tester);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
       await tester.pump();
       await pumpEditorFrames(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -1168,6 +1179,9 @@ void main() {
       await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
       await tester.pump();
       await pumpEditorFrames(tester);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
+      await tester.pump();
+      await pumpEditorFrames(tester);
       expect(fixture.launchCalls, isNotEmpty);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
@@ -1182,6 +1196,9 @@ void main() {
     final fixture = await _makeQuizReturnFixture(tester, existingCard: true);
     await HttpOverrides.runZoned(() async {
       await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await tester.pump();
+      await pumpEditorFrames(tester);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
       await tester.pump();
       await pumpEditorFrames(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -1211,6 +1228,9 @@ void main() {
     final fixture = await _makeQuizReturnFixture(tester, gateReturnStudy: true);
     await HttpOverrides.runZoned(() async {
       await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await tester.pump();
+      await pumpEditorFrames(tester);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
       await tester.pump();
       await pumpEditorFrames(tester);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
@@ -1266,6 +1286,9 @@ void main() {
       );
       await HttpOverrides.runZoned(() async {
         await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+        await tester.pump();
+        await pumpEditorFrames(tester);
+        await tester.tap(find.byKey(const Key('quiz-handoff-open')));
         await tester.pump();
         await pumpEditorFrames(tester);
         tester.binding.handleAppLifecycleStateChanged(
@@ -1710,7 +1733,13 @@ void main() {
               ),
               workspace: workspace,
               installed: account,
-              child: const NoteEditorPage(noteId: 'note-handoff-race'),
+              child: NoteEditorPage(
+                noteId: 'note-handoff-race',
+                certificationsLauncherForTesting: CertificationsHandoffLauncher(
+                  platform: TargetPlatform.linux,
+                  hasLinuxHandler: () async => false,
+                ),
+              ),
             ),
           ),
         );
@@ -1718,6 +1747,10 @@ void main() {
         final prepareButton = find.byKey(const Key('editor-prepare-quiz'));
         expect(prepareButton, findsOneWidget);
         await tester.tap(prepareButton);
+        await tester.pump();
+        await pumpEditorFrames(tester).timeout(const Duration(seconds: 5));
+        expect(find.byKey(const Key('quiz-handoff-concluded')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('quiz-handoff-open')));
         await tester.pump();
         await pumpEditorFrames(tester).timeout(const Duration(seconds: 5));
 
