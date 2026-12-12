@@ -1289,6 +1289,12 @@ const strings = <String, List<String>>{
     'Rascunho da resposta',
     'ร่างคำตอบ',
   ],
+  'contentJobCopy': ['Copy', 'Copiar', 'คัดลอก'],
+  'contentJobCopied': [
+    'Answer copied.',
+    'Resposta copiada.',
+    'คัดลอกคำตอบแล้ว',
+  ],
   'chartImportFormats': [
     'Import CSV or Excel',
     'Importar CSV ou Excel',
