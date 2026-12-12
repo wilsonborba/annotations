@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'package:annotations_shared/app.dart';
 import 'package:annotations_shared/core/strings.dart';
 import 'package:annotations_shared/dal/remote/api_adapter.dart';
+import 'package:annotations_shared/domain/models/local_note.dart';
+import 'package:annotations_shared/domain/models/note_document.dart';
 import 'package:annotations_shared/domain/services/account_service.dart';
 import 'package:annotations_shared/domain/services/annotations_service.dart';
 import 'package:annotations_shared/domain/services/my_notes_service.dart';
+import 'package:annotations_shared/domain/services/web_cloud_note_store.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/typed/note_screen.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/note_editor_page.dart';
@@ -605,5 +608,103 @@ void main() {
       expect(notes.map((n) => n.id), ['n1', 'n2']);
       expect(calls, 2);
     });
+
+    test(
+      'uploadAttachment sends purpose attachment, sanitized headers, and matching content-type',
+      () async {
+        String? postPurpose;
+        String? postFilename;
+        String? postContentType;
+        String? putContentType;
+        final service = MyNotesService(
+          apiBase: apiBase,
+          csrfProvider: () => 'csrf-1',
+          client: MockClient((r) async {
+            if (r.method == 'POST' && r.url.path.endsWith('/me/files')) {
+              final body = jsonDecode(r.body) as Map<String, dynamic>;
+              postPurpose = body['purpose'] as String?;
+              postFilename = body['filename'] as String?;
+              postContentType = body['content_type'] as String?;
+              return http.Response(
+                jsonEncode({
+                  'file_id': 'srv-file-1',
+                  'content_type': postContentType,
+                  'status': 'pending',
+                }),
+                201,
+              );
+            }
+            if (r.method == 'PUT' &&
+                r.url.path.endsWith('/me/files/srv-file-1/content')) {
+              putContentType = r.headers['content-type'];
+              return http.Response(
+                jsonEncode({'file_id': 'srv-file-1', 'status': 'ready'}),
+                200,
+              );
+            }
+            return http.Response('{}', 404);
+          }),
+        );
+        final fileId = await service.uploadAttachment(
+          bytes: Uint8List.fromList(png),
+          filename: 'dir/photo\nname.png',
+          contentType: 'IMAGE/PNG; charset=binary',
+        );
+        expect(fileId, 'srv-file-1');
+        expect(postPurpose, 'attachment');
+        expect(postFilename, 'dir_photo_name.png');
+        expect(postContentType, 'image/png');
+        expect(putContentType, 'image/png');
+      },
+    );
+
+    test(
+      'WebCloudNoteStore saves note with newly imported image using purpose attachment',
+      () async {
+        final g = withNote();
+        await g.account.check();
+        final workspace = openWebCloudWorkspace(
+          account: g.account,
+          myNotes: g.myNotes,
+        );
+        final loaded = await (workspace.store as WebCloudNoteStore).openCloudNote(
+          'n1',
+        );
+        final imported = await workspace.store.importBytes(
+          Uint8List.fromList(png),
+          name: 'chart-snap.png',
+          type: 'image/png',
+        );
+        final nextDoc = NoteDocument.fromJson({
+          ...loaded.document.toJson(),
+          'items': [
+            ...(loaded.document.toJson()['items'] as List),
+            {
+              'id': 'img-new',
+              'kind': 'image',
+              'x': 120,
+              'y': 160,
+              'width': 80,
+              'height': 80,
+              'file_id': imported.id,
+            },
+          ],
+        }, schema: loaded.schema);
+        final saved = await workspace.store.save(
+          LocalNoteDraft(
+            id: loaded.id,
+            schema: loaded.schema,
+            document: nextDoc,
+            title: loaded.title,
+          ),
+        );
+        expect(saved.syncState, LocalSyncState.synced);
+        expect(g.recordedNotePuts, hasLength(1));
+        final putItems = (g.recordedNotePuts.single['document'] as Map)['items'] as List;
+        final savedImg = putItems.cast<Map>().firstWhere((e) => e['id'] == 'img-new');
+        expect(savedImg['file_id'], startsWith('file-'));
+        expect(g.files[savedImg['file_id']]?.bytes, png);
+      },
+    );
   });
 }

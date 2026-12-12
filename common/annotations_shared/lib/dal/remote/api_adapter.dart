@@ -57,8 +57,10 @@ class ApiAdapter {
     final uri = Uri.parse(
       '$base$path',
     ).replace(queryParameters: query?.isEmpty == true ? null : query);
-    final request = http.Request(method, uri)
-      ..headers['content-type'] = 'application/json';
+    final request = http.Request(method, uri);
+    if (body != null) {
+      request.headers['content-type'] = 'application/json';
+    }
     if (headers != null) request.headers.addAll(headers);
     if (body != null) {
       final rawJson = jsonEncode(body);

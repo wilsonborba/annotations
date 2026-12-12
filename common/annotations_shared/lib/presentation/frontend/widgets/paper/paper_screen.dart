@@ -18,6 +18,7 @@ import '../../../../domain/services/reports_embed_source.dart';
 import '../../../../domain/services/quiz_card_service.dart';
 import '../../../../domain/services/task_card_service.dart';
 import '../../../../dal/local/dropped_files.dart';
+import '../../../../dal/local/web_paste_listener.dart';
 import '../../handlers/attachment_handler.dart';
 import '../../handlers/draw_handler.dart';
 import '../../handlers/paper_handler.dart';
@@ -184,6 +185,8 @@ class _PaperScreenState extends State<PaperScreen> {
   Offset? _lockFraction;
   bool _lastLocked = false;
   bool _lastControlsLocked = false;
+  final FocusNode _canvasFocus = FocusNode(debugLabel: 'paper-canvas');
+  VoidCallback? _webPasteUnsubscribe;
 
   @override
   void initState() {
@@ -192,6 +195,26 @@ class _PaperScreenState extends State<PaperScreen> {
     _lastLocked = widget.handler.locked;
     _lastControlsLocked = widget.handler.controlsLocked;
     widget.handler.addListener(_lockChanged);
+    _webPasteUnsubscribe = subscribeWebPaste(_handleWebPaste);
+  }
+
+  bool _handleWebPaste(String plainText) {
+    if (!mounted ||
+        widget.readOnly ||
+        widget.handler.locked ||
+        !widget.handler.editingEnabled) {
+      return false;
+    }
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+    if (text.focus.hasFocus) {
+      return text.controller?.paste(plainText) ?? false;
+    }
+    if (_canvasFocus.hasFocus && !widget.typedOnly) {
+      selection.pastePlainText(plainText);
+      return true;
+    }
+    return false;
   }
 
   void _lockChanged() {
@@ -445,6 +468,9 @@ class _PaperScreenState extends State<PaperScreen> {
 
   @override
   void dispose() {
+    _webPasteUnsubscribe?.call();
+    _webPasteUnsubscribe = null;
+    _canvasFocus.dispose();
     widget.handler.removeListener(_lockChanged);
     _ownSelection?.dispose();
     _ownAttachments?.dispose();
@@ -784,6 +810,7 @@ class _PaperScreenState extends State<PaperScreen> {
       ignoring: widget.readOnly,
       child: PaperCanvas(
         handler: widget.handler,
+        focusNode: _canvasFocus,
         onTap: widget.typedOnly
             ? (local, global) => text.tapAt(local, global: global)
             : selection.tap,

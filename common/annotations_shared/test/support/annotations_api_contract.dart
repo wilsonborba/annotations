@@ -333,9 +333,9 @@ class AnnotationsApiContract {
       final b = body ?? const {};
       final unknown = _unknownField(b, const {
         'title',
+        'description',
+        'due_date',
         'status',
-        'due_at',
-        'note_id',
       }, '');
       if (unknown != null) return unknown;
       if (b['status'] != null &&
@@ -351,9 +351,9 @@ class AnnotationsApiContract {
       final b = body ?? const {};
       final unknown = _unknownField(b, const {
         'title',
+        'description',
+        'due_date',
         'status',
-        'due_at',
-        'note_id',
       }, '');
       if (unknown != null) return unknown;
       if (b['status'] != null &&
