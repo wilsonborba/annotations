@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/settings.dart';
@@ -12,6 +13,7 @@ enum CertificationsDispatchOutcome {
   androidNativeApp,
   linuxNativeApp,
   browserFallback,
+  cancelled,
 }
 
 /// Result of launching a prepared Certifications study.
@@ -30,33 +32,51 @@ final class CertificationsDispatchResult {
 
 typedef StudyUrlLauncher = Future<bool> Function(Uri uri, LaunchMode mode);
 typedef LinuxSchemeHandlerProbe = Future<bool> Function();
+typedef AndroidNativeStudyLauncher = Future<bool> Function(Uri webUri);
 
 /// Dispatches prepared Certifications studies across Web, Android, and Linux.
 ///
 /// Only the canonical study destination is sent (never session credentials or
 /// note payloads). Native Linux and Android fall back to the existing browser
-/// continuation flow when no installed Certifications receiver is available.
+/// continuation flow when the expected Certifications receiver is unavailable
+/// or cannot be verified on the host platform.
 class CertificationsHandoffLauncher {
   static const linuxScheme = 'asodya-certifications';
+  static const androidPackage = 'com.asodya.certifications';
+  static const _androidChannel = MethodChannel(
+    'com.asodya.annotations/certifications_handoff',
+  );
+  static final RegExp _canonicalUuid = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
 
   final bool _isWeb;
   final TargetPlatform? _platformOverride;
   final StudyUrlLauncher _urlLauncher;
   final LinuxSchemeHandlerProbe _hasLinuxHandler;
+  final AndroidNativeStudyLauncher _androidNativeLauncher;
 
   CertificationsHandoffLauncher({
     bool? isWeb,
     TargetPlatform? platform,
     StudyUrlLauncher? urlLauncher,
     LinuxSchemeHandlerProbe? hasLinuxHandler,
+    AndroidNativeStudyLauncher? androidNativeLauncher,
   }) : _isWeb = isWeb ?? kIsWeb,
        _platformOverride = platform,
        _urlLauncher =
            urlLauncher ?? ((uri, mode) => launchUrl(uri, mode: mode)),
        _hasLinuxHandler =
-           hasLinuxHandler ?? (() => hasLinuxDesktopSchemeHandler(linuxScheme));
+           hasLinuxHandler ?? (() => hasLinuxDesktopSchemeHandler(linuxScheme)),
+       _androidNativeLauncher =
+           androidNativeLauncher ?? _defaultAndroidNativeLaunch;
 
   TargetPlatform get _platform => _platformOverride ?? defaultTargetPlatform;
+
+  /// True when [studyId] is an exact canonical UUID without whitespace,
+  /// extra path segments, query parameters, or fragments.
+  static bool isCanonicalStudyId(String studyId) =>
+      _canonicalUuid.hasMatch(studyId);
 
   /// Resolves the Certifications web host from [authBase] (or active settings).
   static String resolveCertificationsHost({String? authBase}) {
@@ -70,23 +90,45 @@ class CertificationsHandoffLauncher {
 
   /// Canonical HTTPS study destination (`https://<host>/v1/studies/<uuid>`).
   static Uri webStudyUri(String studyId, {String? authBase}) {
-    final trimmed = studyId.trim();
-    if (trimmed.isEmpty) {
-      throw ArgumentError.value(studyId, 'studyId', 'Study id is required');
+    if (!isCanonicalStudyId(studyId)) {
+      throw ArgumentError.value(
+        studyId,
+        'studyId',
+        'A canonical UUID study id is required',
+      );
     }
     return Uri.https(
       resolveCertificationsHost(authBase: authBase),
-      '/v1/studies/$trimmed',
+      '/v1/studies/$studyId',
     );
   }
 
   /// Canonical Linux desktop destination (`asodya-certifications://open/v1/studies/<uuid>`).
   static Uri linuxStudyUri(String studyId) {
-    final trimmed = studyId.trim();
-    if (trimmed.isEmpty) {
-      throw ArgumentError.value(studyId, 'studyId', 'Study id is required');
+    if (!isCanonicalStudyId(studyId)) {
+      throw ArgumentError.value(
+        studyId,
+        'studyId',
+        'A canonical UUID study id is required',
+      );
     }
-    return Uri(scheme: linuxScheme, host: 'open', path: '/v1/studies/$trimmed');
+    return Uri(scheme: linuxScheme, host: 'open', path: '/v1/studies/$studyId');
+  }
+
+  static Future<bool> _defaultAndroidNativeLaunch(Uri webUri) async {
+    try {
+      final launched = await _androidChannel.invokeMethod<bool>(
+        'launchCertificationsStudy',
+        {'url': webUri.toString(), 'package': androidPackage},
+      );
+      return launched == true;
+    } on MissingPluginException {
+      // Without the Android package-targeted native resolver, target identity
+      // cannot be distinguished from a browser on API 24-29.
+      return false;
+    } on PlatformException {
+      return false;
+    }
   }
 
   Future<bool> _tryLaunch(Uri uri, LaunchMode mode) async {
@@ -107,15 +149,27 @@ class CertificationsHandoffLauncher {
     NativeSession? session,
     InstalledAccount? installed,
     Future<void> Function()? launchBrowserFallback,
+    bool Function()? isCurrent,
     String? authBase,
   }) async {
-    final id = studyId.trim();
-    if (id.isEmpty) {
-      throw ArgumentError.value(studyId, 'studyId', 'Study id is required');
+    if (!isCanonicalStudyId(studyId)) {
+      throw ArgumentError.value(
+        studyId,
+        'studyId',
+        'A canonical UUID study id is required',
+      );
     }
-    final webUri = webStudyUri(id, authBase: authBase);
+    bool stillCurrent() => isCurrent == null || isCurrent();
+
+    final webUri = webStudyUri(studyId, authBase: authBase);
     final hasNativeSession =
         session != null && installed != null && launchBrowserFallback != null;
+
+    if (!stillCurrent()) {
+      return const CertificationsDispatchResult(
+        outcome: CertificationsDispatchOutcome.cancelled,
+      );
+    }
 
     if (_isWeb) {
       final opened = await _urlLauncher(webUri, LaunchMode.externalApplication);
@@ -130,10 +184,17 @@ class CertificationsHandoffLauncher {
 
     if (_platform == TargetPlatform.android) {
       if (hasNativeSession) {
-        final nativeOpened = await _tryLaunch(
-          webUri,
-          LaunchMode.externalNonBrowserApplication,
-        );
+        bool nativeOpened;
+        try {
+          nativeOpened = await _androidNativeLauncher(webUri);
+        } on Object {
+          nativeOpened = false;
+        }
+        if (!stillCurrent()) {
+          return const CertificationsDispatchResult(
+            outcome: CertificationsDispatchOutcome.cancelled,
+          );
+        }
         if (nativeOpened) {
           return CertificationsDispatchResult(
             outcome: CertificationsDispatchOutcome.androidNativeApp,
@@ -157,12 +218,22 @@ class CertificationsHandoffLauncher {
 
     if (_platform == TargetPlatform.linux) {
       final hasHandler = await _hasLinuxHandler();
+      if (!stillCurrent()) {
+        return const CertificationsDispatchResult(
+          outcome: CertificationsDispatchOutcome.cancelled,
+        );
+      }
       if (hasHandler) {
-        final linuxUri = linuxStudyUri(id);
+        final linuxUri = linuxStudyUri(studyId);
         final nativeOpened = await _tryLaunch(
           linuxUri,
           LaunchMode.externalApplication,
         );
+        if (!stillCurrent()) {
+          return const CertificationsDispatchResult(
+            outcome: CertificationsDispatchOutcome.cancelled,
+          );
+        }
         if (nativeOpened) {
           return CertificationsDispatchResult(
             outcome: CertificationsDispatchOutcome.linuxNativeApp,
@@ -171,6 +242,11 @@ class CertificationsHandoffLauncher {
         }
       }
       if (hasNativeSession) {
+        if (!stillCurrent()) {
+          return const CertificationsDispatchResult(
+            outcome: CertificationsDispatchOutcome.cancelled,
+          );
+        }
         await launchBrowserFallback();
         return const CertificationsDispatchResult(
           outcome: CertificationsDispatchOutcome.browserFallback,
@@ -187,6 +263,11 @@ class CertificationsHandoffLauncher {
     }
 
     if (hasNativeSession) {
+      if (!stillCurrent()) {
+        return const CertificationsDispatchResult(
+          outcome: CertificationsDispatchOutcome.cancelled,
+        );
+      }
       await launchBrowserFallback();
       return const CertificationsDispatchResult(
         outcome: CertificationsDispatchOutcome.browserFallback,
