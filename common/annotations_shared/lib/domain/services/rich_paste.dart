@@ -165,10 +165,42 @@ TextSpans sanitizeHtml(String source) {
   return out.spans();
 }
 
+final _plainMarkup = RegExp(
+  r'</?[a-z!?][^<>]*>|<!--|javascript:',
+  caseSensitive: false,
+  unicode: true,
+);
+
+/// Normalizes line endings, strips disallowed control runes, and neutralizes
+/// stored-text markup patterns without dropping readable text.
+String sanitizePlainTextString(String raw) {
+  var value = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  final buffer = StringBuffer();
+  for (final rune in value.runes) {
+    final control = rune <= 0x1F || (rune >= 0x7F && rune <= 0x9F);
+    if (control && rune != 0x0A && rune != 0x09) continue;
+    buffer.writeCharCode(rune);
+  }
+  value = buffer.toString();
+  while (_plainMarkup.hasMatch(value)) {
+    value = value.replaceAllMapped(_plainMarkup, (match) {
+      final token = match[0]!;
+      if (token.startsWith('<')) return '< ${token.substring(1)}';
+      if (token.toLowerCase().startsWith('javascript:')) {
+        return '${token.substring(0, token.length - 1)} :';
+      }
+      return token;
+    });
+  }
+  return value;
+}
+
 /// Text spans in the stored format from clipboard plain text. The text stays
-/// as it is, without control characters other than line break and tab.
+/// as it is, without control characters other than line break and tab, and with
+/// markup sequences neutralized for safe plain-text storage.
 TextSpans sanitizePlainText(String text) {
-  final out = _Builder()..add(text, const _Format(), pre: true);
+  final out = _Builder()
+    ..add(sanitizePlainTextString(text), const _Format(), pre: true);
   return out.spans(tidy: false);
 }
 

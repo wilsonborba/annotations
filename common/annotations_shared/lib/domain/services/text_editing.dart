@@ -34,7 +34,7 @@ final class TextItemBinding implements TextBinding {
   final TextEngine engine;
 
   /// The place of a new block, used while the item is not in the document.
-  final TextBlockPlace? place;
+  TextBlockPlace? place;
 
   /// The decision of the last commit attempt, kept for the UI: after a
   /// rejection it has the rule error and the requested spans (B2 feedback).
