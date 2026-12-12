@@ -519,14 +519,14 @@ class Footer extends StatelessWidget {
           width: double.infinity,
           child: LayoutBuilder(
             key: const Key('footer-content'),
-            builder: (context, constraints) => constraints.maxWidth >= 720
+            builder: (context, constraints) => constraints.maxWidth >= 820
                 ? Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Flexible(child: brandAndBuild),
+                      brandAndBuild,
                       const SizedBox(width: 24),
-                      links,
+                      Flexible(child: links),
                     ],
                   )
                 : Column(
