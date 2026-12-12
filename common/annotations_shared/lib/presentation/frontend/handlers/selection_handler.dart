@@ -280,6 +280,7 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
     _shift = HardwareKeyboard.instance.isShiftPressed;
     _dragging = false;
     _held = false;
+    _suppressTap = false;
     final handle = _handleAt(e.localPosition);
     final hit = handle == null ? _hitAt(page) : null;
     _hit = hit;
@@ -293,8 +294,9 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
       final onSelection =
           handle != null ||
           (hit != null && selection.contains(_unitOf(hit) ?? ''));
-      if (onSelection) {
-        // A finger on the selection moves or resizes it at once.
+      if (onSelection || _drawSelect) {
+        // A finger on the selection moves or resizes it at once; in Draw
+        // Select mode a single-finger drag draws a lasso right away.
         _held = true;
         paper.holding = true;
       } else {
@@ -576,7 +578,7 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
     }
     if (_dragging) {
       _drop(_toPage(e.localPosition) ?? _downPage);
-    } else if (_drawSelect && !_held) {
+    } else if (_drawSelect && !_suppressTap) {
       // A tap with the selection tool in Draw mode.
       _drawTap();
     }
@@ -636,11 +638,27 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
         final band = this.band.value;
         if (band == null) break;
         if (band.lasso) {
-          paper.select(
-            paper.selector.lasso(_document, [
-              for (final p in band.points) InkVec(p.dx, p.dy),
-            ], addTo: _shift ? selection : null),
-          );
+          final base = _shift ? selection : null;
+          var next = band.points.length >= 3
+              ? paper.selector.lasso(_document, [
+                  for (final p in band.points) InkVec(p.dx, p.dy),
+                ], addTo: base)
+              : (base ?? ObjectSelection.empty);
+          final addedNone = base == null
+              ? next.isEmpty
+              : next.ids.length <= base.ids.length;
+          if (addedNone && band.points.length >= 2) {
+            final a = band.points.first;
+            final b = band.points.last;
+            next = paper.selector.box(
+              _document,
+              InkVec(a.dx, a.dy),
+              InkVec(b.dx, b.dy),
+              tool: SelectionTool.draw,
+              addTo: base,
+            );
+          }
+          paper.select(next);
         } else {
           final [a, b] = band.points;
           text.end();
@@ -839,9 +857,23 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
         return;
       }
     }
-    _done(
-      await clipboard.paste(paper.session, InkVec(at.dx, at.dy), selection),
+    final edit = await clipboard.paste(
+      paper.session,
+      InkVec(at.dx, at.dy),
+      selection,
     );
+    _done(edit);
+    if (edit.accepted && edit.selection.isNotEmpty) {
+      Rect? pastedBounds;
+      for (final id in edit.selection.ids) {
+        final rect = _pageRect(id);
+        if (rect == null) continue;
+        pastedBounds = pastedBounds == null
+            ? rect
+            : pastedBounds.expandToInclude(rect);
+      }
+      if (pastedBounds != null) paper.revealRect(pastedBounds);
+    }
   }
 
   void duplicate() {

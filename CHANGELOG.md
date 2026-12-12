@@ -1,3 +1,10 @@
+## 2.7.3: Sync fallback, My notes and footer redesign, and canvas UX improvements
+
+- Ignore stale unsynced Typed companion notes in `syncTarget` when their source revision is behind the Original note so Original edits always sync cleanly.
+- Clip paper canvas layers and frame `NoteReader` inside an opaque rounded border so sheets, ink, and embedded cards never spill over the top bar or footer.
+- Redesign `/v1/me/notes` with summary stats, filter pills, search, surface cards, and 10-per-page pagination; hide landing tabs inside My notes, add a clean header card with back navigation, and simplify the footer to brand, build version, and five essential links.
+- Add a Copy action to Ask Cortex answer drafts, sanitize plain-text paste inside open text blocks, search downward for free space when pasting onto an occupied page, show corner resize handles on active text blocks, and fix Draw mode Select touch lasso and tap selection.
+
 ## 2.7.2: Note editor top bar cleanup, Ask Cortex SSE auto-reconnect, and Insert fix
 
 - Remove the redundant Sync button and device status chip from the note editor top bar while keeping one clean Sync action inside the overflow menu.

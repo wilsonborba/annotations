@@ -248,9 +248,17 @@ class _NoteReaderState extends State<NoteReader> {
       );
     }
     final c = context.colors;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
+    return Container(
+      key: const Key('reader-paper-frame'),
+      decoration: BoxDecoration(
+        color: c.subtle,
+        borderRadius: BorderRadius.circular(appPanelRadius),
+        border: Border.all(color: c.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
         PaperCanvas(
           key: const Key('note-reader'),
           handler: widget.handler,
@@ -312,6 +320,7 @@ class _NoteReaderState extends State<NoteReader> {
           ),
         ),
       ],
+      ),
     );
   }
 
