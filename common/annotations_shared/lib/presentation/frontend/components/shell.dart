@@ -64,6 +64,7 @@ class PageShell extends StatelessWidget {
     final inMyNotes =
         location == AccountService.myNotesPath ||
         location.startsWith('${AccountService.myNotesPath}/');
+    final hideLandingTabs = internal || inMyNotes;
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 72,
@@ -73,15 +74,15 @@ class PageShell extends StatelessWidget {
             track(
               'shell.navigation.home',
               AppBrand(
-                homeLabel: context.tr(internal ? 'myNotes' : 'home'),
+                homeLabel: context.tr(hideLandingTabs ? 'myNotes' : 'home'),
                 // Beside the tabs the title needs a wide window.
                 showTitle: wide ? width >= 1180 : width >= compactWordmarkWidth,
                 onHome: () => context.go(
-                  internal ? AccountService.myNotesPath : '/v1/home',
+                  hideLandingTabs ? AccountService.myNotesPath : '/v1/home',
                 ),
               ),
             ),
-            if (wide && !internal) ...[
+            if (wide && !hideLandingTabs) ...[
               const SizedBox(width: 4),
               for (final (route, key, id) in landingTabs)
                 track(
@@ -162,7 +163,7 @@ class PageShell extends StatelessWidget {
                   entries: [
                     if (!wide) ...accountEntries,
                     for (final (route, key) in [
-                      if (!internal)
+                      if (!hideLandingTabs)
                         for (final (route, key, _) in landingTabs) (route, key),
                       if (signedIn) (AccountService.myNotesPath, 'myNotes'),
                       ('/v1/menu', 'barNotes'),
@@ -458,62 +459,84 @@ class ContentWidth extends StatelessWidget {
   );
 }
 
-/// The footer (H6 section 3 point 10): Asodya, the other apps, the API
-/// docs, the public repositories, Terms, Privacy and the build version.
+/// Minimal footer: brand and build version on the left, five essential links
+/// on the right.
 class Footer extends StatelessWidget {
   const Footer({super.key});
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final text = Theme.of(context).textTheme;
+    final brandAndBuild = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(AppIcons.paper, size: 18, color: c.text),
+            const SizedBox(width: 8),
+            Text('Asodya Annotations', style: text.titleSmall),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '${context.tr('footerBuild')} ${Settings.current.version} (${Settings.current.buildTime})',
+          key: const Key('footer-build'),
+          style: text.bodySmall?.copyWith(color: c.textSecondary),
+        ),
+      ],
+    );
+    final links = Wrap(
+      spacing: 24,
+      runSpacing: 8,
+      children: [
+        for (final (label, url) in [
+          ('Asodya', LandingSettings.asodya),
+          (context.tr('footerApiDocs'), LandingSettings.apiDocs),
+          ('GitHub', LandingSettings.app.url),
+          (context.tr('terms'), LandingSettings.terms),
+          (context.tr('privacy'), LandingSettings.privacy),
+        ])
+          FooterLink(label: label, url: url),
+      ],
+    );
     return Container(
       key: const Key('footer'),
       margin: const EdgeInsets.only(top: 64),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
+        color: c.subtle,
+        border: Border(top: BorderSide(color: c.border)),
       ),
       child: ContentWidth(
         width: 1264,
+        padding: EdgeInsets.symmetric(
+          horizontal: MediaQuery.sizeOf(context).width > 740 ? 32 : 20,
+          vertical: 28,
+        ),
         // Full content width, so the footer lines up with the page.
         child: SizedBox(
           width: double.infinity,
-          child: Column(
+          child: LayoutBuilder(
             key: const Key('footer-content'),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                spacing: 24,
-                runSpacing: 8,
-                children: [
-                  for (final (label, url) in [
-                    ('Asodya', LandingSettings.asodya),
-                    ('Reports', LandingSettings.reports),
-                    ('Certifications', LandingSettings.certifications),
-                    ('Cortex', LandingSettings.cortex),
-                    (context.tr('footerApiDocs'), LandingSettings.apiDocs),
-                    (context.tr('terms'), LandingSettings.terms),
-                    (context.tr('privacy'), LandingSettings.privacy),
-                  ])
-                    FooterLink(label: label, url: url),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Text(context.tr('footerSource'), style: text.titleSmall),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 20,
-                runSpacing: 6,
-                children: [
-                  for (final repo in LandingSettings.repos)
-                    FooterLink(label: repo.name, url: repo.url),
-                ],
-              ),
-              const SizedBox(height: 20),
-              Text(
-                '${context.tr('footerBuild')} ${Settings.current.version} (${Settings.current.buildTime})',
-                key: const Key('footer-build'),
-                style: text.bodySmall,
-              ),
-            ],
+            builder: (context, constraints) => constraints.maxWidth >= 720
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Flexible(child: brandAndBuild),
+                      const SizedBox(width: 24),
+                      links,
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      brandAndBuild,
+                      const SizedBox(height: 16),
+                      links,
+                    ],
+                  ),
           ),
         ),
       ),
