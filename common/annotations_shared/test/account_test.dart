@@ -8,8 +8,6 @@ import 'package:annotations_shared/dal/remote/fernet_token.dart';
 import 'package:annotations_shared/domain/services/account_service.dart';
 import 'package:annotations_shared/domain/services/my_notes_service.dart';
 import 'package:annotations_shared/presentation/frontend/components/controls.dart';
-import 'package:annotations_shared/presentation/frontend/components/shell.dart'
-    show tabsMenuWidth;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,7 +43,14 @@ class FakeGateway {
   /// account files, and the list page size (null: one page).
   Map<String, Map<String, Object?>> details = {};
   Map<String, ({String name, String type, List<int> bytes})> files = {};
+  List<Map<String, Object?>> projects = [];
   int? pageSize;
+  int nextId = 100;
+  int? conflictNextPutRevision;
+  final List<Map<String, dynamic>> recordedNoteCreates = [];
+  final List<Map<String, dynamic>> recordedNotePuts = [];
+  final List<Map<String, dynamic>> recordedNotePatches = [];
+  final List<String> recordedIfMatches = [];
 
   /// Forces the status of `GET /me/notes/{id}`.
   int? detailStatus;
@@ -115,34 +120,258 @@ class FakeGateway {
                 calls.add('NOTES_RESPONSE_RELEASED');
                 return result;
               });
+      case ('POST', '/apps/annotations/v1/me/notes'):
+        if (!alive) return json({'detail': 'Authentication required'}, 401);
+        final body = jsonDecode(r.body) as Map<String, dynamic>;
+        recordedNoteCreates.add(body);
+        final newId = 'srv-${++nextId}';
+        final reps = (body['representations'] as Map?) ?? const {};
+        final repList = <Map<String, Object?>>[];
+        final now = 1796500000;
+        for (final entry in reps.entries) {
+          final repVal = Map<String, Object?>.from(entry.value as Map);
+          repList.add({
+            'representation': entry.key,
+            'revision_id': 'rev-${entry.key}-1',
+            'schema_version': repVal['schema_version'] ?? 1,
+            'document': repVal['document'],
+          });
+        }
+        final meta = Map<String, Object?>.from(
+          (body['metadata'] as Map?) ?? const {},
+        );
+        final projIds = [
+          for (final p in (body['project_ids'] as List?) ?? const []) '$p',
+        ];
+        final createdDetail = <String, Object?>{
+          'note_id': newId,
+          'client_note_id': body['client_note_id'],
+          'main_representation': body['main_representation'] ?? 'original',
+          'revision': 1,
+          'title': meta['title'] ?? '',
+          'tags': meta['tags'] ?? const <String>[],
+          'project_ids': projIds,
+          'created_at': now,
+          'updated_at': now,
+          'published': false,
+          if (body['provenance'] != null) 'provenance': body['provenance'],
+          'representations': repList,
+        };
+        notes = [createdDetail, ...notes];
+        details[newId] = createdDetail;
+        return json(createdDetail, 201);
+      case ('GET', '/apps/annotations/v1/me/projects'):
+        if (!alive) return json({'detail': 'Authentication required'}, 401);
+        return json({'items': projects});
+      case ('POST', '/apps/annotations/v1/me/projects'):
+        if (!alive) return json({'detail': 'Authentication required'}, 401);
+        final body = jsonDecode(r.body) as Map<String, dynamic>;
+        final name = '${body['name'] ?? ''}'.trim();
+        final pid = '${body['project_id'] ?? 'proj-${++nextId}'}';
+        final created = {
+          'project_id': pid,
+          'name': name,
+          'revision': 1,
+          'created_at': 1796500000,
+          'updated_at': 1796500000,
+        };
+        projects = [...projects, created];
+        return json(created, 201);
+      case ('POST', '/apps/annotations/v1/me/files'):
+        if (!alive) return json({'detail': 'Authentication required'}, 401);
+        final body = jsonDecode(r.body) as Map<String, dynamic>;
+        final fid = 'file-${++nextId}';
+        files[fid] = (
+          name: '${body['filename'] ?? fid}',
+          type: '${body['content_type'] ?? 'application/octet-stream'}',
+          bytes: const [],
+        );
+        return json({'file_id': fid, 'status': 'pending'}, 201);
     }
     final p = r.url.pathSegments;
-    if (r.method == 'GET' &&
-        p.length >= 6 &&
-        p.take(4).join('/') == 'apps/annotations/v1/me') {
+    if (p.length >= 6 && p.take(4).join('/') == 'apps/annotations/v1/me') {
       if (!alive) return json({'detail': 'Authentication required'}, 401);
-      if (p.length == 6 && p[4] == 'notes') {
-        if (detailStatus != null) return json({'detail': 'x'}, detailStatus!);
-        final detail = details[p[5]];
-        return detail == null
-            ? json({'error': 'not_found'}, 404)
-            : json(detail);
+      if (p[4] == 'projects') {
+        final projectId = p[5];
+        if (p.length == 6 && r.method == 'PATCH') {
+          final body = jsonDecode(r.body) as Map<String, dynamic>;
+          final idx = projects.indexWhere((e) => e['project_id'] == projectId);
+          if (idx < 0) return json({'error': 'not_found'}, 404);
+          final updated = {
+            ...projects[idx],
+            'name': body['name'] ?? projects[idx]['name'],
+            'revision': ((projects[idx]['revision'] as num?)?.toInt() ?? 1) + 1,
+          };
+          projects = [...projects]..[idx] = updated;
+          return json(updated);
+        }
+        if (p.length == 6 && r.method == 'DELETE') {
+          projects = projects
+              .where((e) => e['project_id'] != projectId)
+              .toList();
+          return http.Response('', 204);
+        }
+        if (p.length == 8 && p[6] == 'notes') {
+          final noteId = p[7];
+          final idx = notes.indexWhere((e) => e['note_id'] == noteId);
+          if (idx >= 0) {
+            final currentProj = [
+              for (final x in (notes[idx]['project_ids'] as List?) ?? const [])
+                '$x',
+            ];
+            final nextProj = r.method == 'PUT'
+                ? (<String>{...currentProj, projectId}.toList())
+                : currentProj.where((x) => x != projectId).toList();
+            notes = [...notes]
+              ..[idx] = {...notes[idx], 'project_ids': nextProj};
+            if (details[noteId] != null) {
+              details[noteId] = {...details[noteId]!, 'project_ids': nextProj};
+            }
+          }
+          return http.Response('', 204);
+        }
       }
-      final file = p[4] == 'files' ? files[p[5]] : null;
-      if (file == null) return json({'error': 'not_found'}, 404);
-      if (p.length == 7 && p[6] == 'content') {
-        return http.Response.bytes(
-          file.bytes,
-          200,
-          headers: {'content-type': file.type},
-        );
+      if (p[4] == 'notes' && p.length == 6) {
+        final noteId = p[5];
+        if (r.method == 'GET') {
+          if (detailStatus != null) return json({'detail': 'x'}, detailStatus!);
+          final detail = details[noteId];
+          return detail == null
+              ? json({'error': 'not_found'}, 404)
+              : json(detail);
+        }
+        final existing = details[noteId];
+        if (existing == null) return json({'error': 'not_found'}, 404);
+        final ifMatch = r.headers['if-match'];
+        if (ifMatch != null) recordedIfMatches.add(ifMatch);
+        final conflictRev = conflictNextPutRevision;
+        if (conflictRev != null && r.method == 'PUT') {
+          conflictNextPutRevision = null;
+          details[noteId] = {...existing, 'revision': conflictRev};
+          return json({
+            'error': {
+              'code': 'conflict',
+              'message': 'Revision conflict',
+              'details': {'server_revision': conflictRev},
+            },
+          }, 409);
+        }
+        final curRev = (existing['revision'] as num?)?.toInt() ?? 1;
+        if (ifMatch != null && ifMatch != '"$curRev"') {
+          return json({
+            'error': {
+              'code': 'conflict',
+              'message': 'Revision conflict',
+              'details': {'server_revision': curRev},
+            },
+          }, 409);
+        }
+        if (r.method == 'PUT') {
+          final body = jsonDecode(r.body) as Map<String, dynamic>;
+          recordedNotePuts.add(body);
+          final nextRev = curRev + 1;
+          final rep = '${body['representation'] ?? 'original'}';
+          final oldReps = [
+            for (final item in (existing['representations'] as List?) ?? const [])
+              if (item is Map && item['representation'] != rep)
+                Map<String, Object?>.from(item),
+          ];
+          oldReps.add({
+            'representation': rep,
+            'revision_id': 'rev-$rep-$nextRev',
+            'schema_version': body['schema_version'] ?? 1,
+            'document': body['document'],
+          });
+          final updated = {
+            ...existing,
+            'revision': nextRev,
+            'updated_at': 1796500100,
+            if (body['provenance'] != null) 'provenance': body['provenance'],
+            'representations': oldReps,
+          };
+          details[noteId] = updated;
+          final listIdx = notes.indexWhere((n) => n['note_id'] == noteId);
+          if (listIdx >= 0) notes = [...notes]..[listIdx] = updated;
+          return json(updated);
+        }
+        if (r.method == 'PATCH') {
+          final body = jsonDecode(r.body) as Map<String, dynamic>;
+          recordedNotePatches.add(body);
+          final nextRev = curRev + 1;
+          final meta = (body['metadata'] as Map?) ?? const {};
+          final updated = {
+            ...existing,
+            'revision': nextRev,
+            if (meta.containsKey('title')) 'title': meta['title'],
+            if (meta.containsKey('tags')) 'tags': meta['tags'],
+            if (body['provenance'] != null) 'provenance': body['provenance'],
+          };
+          details[noteId] = updated;
+          final listIdx = notes.indexWhere((n) => n['note_id'] == noteId);
+          if (listIdx >= 0) notes = [...notes]..[listIdx] = updated;
+          return json(updated);
+        }
+        if (r.method == 'DELETE') {
+          details.remove(noteId);
+          notes = notes.where((n) => n['note_id'] != noteId).toList();
+          return http.Response('', 204);
+        }
       }
-      return json({
-        'file_id': p[5],
-        'filename': file.name,
-        'content_type': file.type,
-        'size': file.bytes.length,
-      });
+      if (p[4] == 'notes' && p.length == 7 && p[6] == 'publication') {
+        final noteId = p[5];
+        final existing = details[noteId];
+        if (r.method == 'GET') {
+          final pub = existing?['published'] == true;
+          return json({'published': pub, 'revision': pub ? 1 : 0});
+        }
+        if (r.method == 'PUT') {
+          if (existing != null) {
+            details[noteId] = {...existing, 'published': true};
+          }
+          final idx = notes.indexWhere((n) => n['note_id'] == noteId);
+          if (idx >= 0) {
+            notes = [...notes]..[idx] = {...notes[idx], 'published': true};
+          }
+          return json({'published': true, 'revision': 1});
+        }
+        if (r.method == 'DELETE') {
+          if (existing != null) {
+            details[noteId] = {...existing, 'published': false};
+          }
+          final idx = notes.indexWhere((n) => n['note_id'] == noteId);
+          if (idx >= 0) {
+            notes = [...notes]..[idx] = {...notes[idx], 'published': false};
+          }
+          return http.Response('', 204);
+        }
+      }
+      if (p[4] == 'files') {
+        final fid = p[5];
+        if (r.method == 'PUT' && p.length == 7 && p[6] == 'content') {
+          final prev = files[fid];
+          files[fid] = (
+            name: prev?.name ?? fid,
+            type: prev?.type ?? 'application/octet-stream',
+            bytes: r.bodyBytes,
+          );
+          return json({'file_id': fid, 'status': 'ready'});
+        }
+        final file = files[fid];
+        if (file == null) return json({'error': 'not_found'}, 404);
+        if (r.method == 'GET' && p.length == 7 && p[6] == 'content') {
+          return http.Response.bytes(
+            file.bytes,
+            200,
+            headers: {'content-type': file.type},
+          );
+        }
+        return json({
+          'file_id': fid,
+          'filename': file.name,
+          'content_type': file.type,
+          'size': file.bytes.length,
+        });
+      }
     }
     return json({'detail': 'Not Found'}, 404);
   }
@@ -165,7 +394,13 @@ class FakeGateway {
       aes: fakeAes,
     ),
   );
-  late final myNotes = MyNotesService(client: client, apiBase: apiBase);
+  final syncTracker = CloudSyncTracker();
+  late final myNotes = MyNotesService(
+    client: client,
+    apiBase: apiBase,
+    csrfProvider: () => cookies['csrf'],
+    syncTracker: syncTracker,
+  );
 
   int count(String call) => calls.where((c) => c == call).length;
 }
@@ -601,30 +836,34 @@ void main() {
         final g = signedIn();
         await openApp(tester, g, route, width: width);
         expect(location(tester), startsWith('/v1/me/notes'));
+        expect(find.byKey(const Key('my-notes-top-bar')), findsOneWidget);
         expect(find.byKey(const Key('account-avatar')), findsOneWidget);
-        expect(find.byKey(const Key('language-switch')), findsOneWidget);
         expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
         expect(find.byKey(const Key('tab-tabOverview')), findsNothing);
         expect(find.byKey(const Key('tab-tabFeatures')), findsNothing);
+        expect(find.text('Collections'), findsNothing);
+        expect(find.text('Trash'), findsNothing);
+        expect(find.text('Settings'), findsNothing);
 
-        if (width >= tabsMenuWidth) {
+        if (width >= 1024) {
+          expect(find.byKey(const Key('my-notes-sidebar')), findsOneWidget);
+          expect(find.byKey(const Key('bar-my-notes')), findsOneWidget);
           expect(find.byKey(const Key('bar-notes')), findsOneWidget);
-          expect(find.byKey(const Key('bar-instant')), findsOneWidget);
-          expect(find.byKey(const Key('tabs-menu')), findsNothing);
+          expect(find.byKey(const Key('sidebar-instant')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-tags')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-groups')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-published')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-cloud-sync')), findsOneWidget);
         } else {
-          await tester.tap(find.byKey(const Key('tabs-menu')));
+          expect(
+            find.byKey(const Key('my-notes-drawer-toggle')),
+            findsOneWidget,
+          );
+          await tester.tap(find.byKey(const Key('my-notes-drawer-toggle')));
           await tester.pumpAndSettle();
-          for (final key in [
-            'menu-tabOverview',
-            'menu-tabFeatures',
-            'menu-tabHowItWorks',
-            'menu-tabEngineering',
-            'menu-tabDownload',
-          ]) {
-            expect(find.byKey(Key(key)), findsNothing, reason: '$width px');
-          }
-          expect(find.byKey(const Key('menu-barNotes')), findsOneWidget);
-          expect(find.byKey(const Key('menu-barInstant')), findsOneWidget);
+          expect(find.byKey(const Key('my-notes-sidebar')), findsOneWidget);
+          expect(find.byKey(const Key('bar-notes')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-groups')), findsOneWidget);
         }
         expect(g.count('GET /user/info/v1/'), 1);
       }
