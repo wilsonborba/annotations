@@ -612,6 +612,54 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('Draw mode: touch drag draws lasso and touch tap selects ink', (
+    tester,
+  ) async {
+    final h = await open(tester);
+    await tester.tap(find.byKey(const Key('mode-draw')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('draw-tool-select')));
+    await tester.pump();
+
+    final initialScroll = h.view.value!.scroll;
+    final touch = await tester.startGesture(
+      screen(h, 20, 240),
+      kind: PointerDeviceKind.touch,
+    );
+    for (final (x, y) in [
+      (200, 236),
+      (370, 240),
+      (370, 282),
+      (200, 284),
+      (20, 280),
+      (18, 244),
+    ]) {
+      await touch.moveTo(screen(h, x.toDouble(), y.toDouble()));
+      await tester.pump();
+    }
+    await touch.up();
+    await tester.pump();
+
+    expect(h.selection.value.ids, {'ink1'});
+    expect(h.view.value!.scroll, initialScroll);
+
+    // Touch tap on empty paper clears selection; touch tap on stroke selects it.
+    await tester.tapAt(
+      screen(h, 800, 700),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    expect(h.selection.value.ids, isEmpty);
+
+    await tester.tapAt(
+      screen(h, 150, 260),
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    expect(h.selection.value.ids, {'ink1'});
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   // Review images for the manager (ANNOTATIONS_REVIEW_DIR).
   final review = Platform.environment['ANNOTATIONS_REVIEW_DIR'];
   for (final (mode, brightness) in const [
