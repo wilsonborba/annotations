@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -25,6 +28,11 @@ class MainActivity : FlutterActivity() {
   private val channelName = "com.asodya.annotations/secure_storage"
   private val exportChannelName = "com.asodya.annotations/export"
   private val openFileChannelName = "com.asodya.annotations/open_file"
+  private val certificationsChannelName = "com.asodya.annotations/certifications_handoff"
+  private val certificationsPackage = "com.asodya.certifications"
+  private val canonicalStudyPathRegex = Regex(
+    "^/v1/studies/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+  )
   private val exportRequestCode = 0xA412
   @Volatile private var pendingExport: PendingExport? = null
   private val keyAlias = "com.asodya.annotations.session_key"
@@ -57,6 +65,16 @@ class MainActivity : FlutterActivity() {
       .setMethodCallHandler { call, result ->
         when (call.method) {
           "openFile" -> openFile(call, result)
+          else -> result.notImplemented()
+        }
+      }
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, certificationsChannelName)
+      .setMethodCallHandler { call, result ->
+        when (call.method) {
+          "canLaunchCertificationsStudy" ->
+            result.success(resolveCertificationsStudyIntent(call) != null)
+          "launchCertificationsStudy" ->
+            result.success(launchCertificationsStudy(call))
           else -> result.notImplemented()
         }
       }
@@ -166,6 +184,58 @@ class MainActivity : FlutterActivity() {
       result.success(true)
     } catch (_: ActivityNotFoundException) {
       result.success(false)
+    }
+  }
+
+  private fun resolveCertificationsStudyIntent(
+    call: io.flutter.plugin.common.MethodCall,
+  ): Intent? {
+    val rawUrl = call.argument<String>("url")?.trim() ?: return null
+    val targetPackage = call.argument<String>("package")?.trim().orEmpty()
+      .ifEmpty { certificationsPackage }
+    if (targetPackage != certificationsPackage) return null
+    val uri = Uri.parse(rawUrl)
+    if (uri.scheme != "https" ||
+        uri.host.isNullOrBlank() ||
+        !uri.userInfo.isNullOrEmpty() ||
+        !uri.query.isNullOrEmpty() ||
+        !uri.fragment.isNullOrEmpty()) {
+      return null
+    }
+    val path = uri.path ?: return null
+    if (!canonicalStudyPathRegex.matches(path)) return null
+    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+      setPackage(targetPackage)
+      addCategory(Intent.CATEGORY_BROWSABLE)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val matches = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      packageManager.queryIntentActivities(
+        intent,
+        PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+      )
+    } else {
+      @Suppress("DEPRECATION")
+      packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+    }
+    val matched = matches.any { info ->
+      val activity = info.activityInfo ?: return@any false
+      activity.packageName == targetPackage && activity.exported
+    }
+    return if (matched) intent else null
+  }
+
+  private fun launchCertificationsStudy(
+    call: io.flutter.plugin.common.MethodCall,
+  ): Boolean {
+    val intent = resolveCertificationsStudyIntent(call) ?: return false
+    return try {
+      startActivity(intent)
+      true
+    } catch (_: ActivityNotFoundException) {
+      false
+    } catch (_: SecurityException) {
+      false
     }
   }
 

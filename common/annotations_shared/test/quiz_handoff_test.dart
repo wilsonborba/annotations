@@ -13,7 +13,7 @@ import 'package:annotations_shared/domain/services/account_service.dart';
 import 'package:annotations_shared/domain/services/annotations_service.dart';
 import 'package:annotations_shared/domain/services/certifications_handoff_launcher.dart';
 import 'package:annotations_shared/domain/services/installed_account.dart';
-import 'package:annotations_shared/domain/services/local_note_store.dart';
+import 'package:annotations_shared/domain/services/linux_scheme_probe.dart';
 import 'package:annotations_shared/domain/services/local_workspace.dart';
 import 'package:annotations_shared/domain/services/my_notes_service.dart';
 import 'package:annotations_shared/domain/services/native_auth_service.dart';
@@ -164,6 +164,87 @@ void main() {
       expect(linuxUri.hasFragment, isFalse);
     });
 
+    test(
+      'validates canonical UUIDs before building study URIs or launching',
+      () async {
+        const uppercaseUuid = '11111111-2222-3333-4444-5555555555AA';
+        expect(
+          CertificationsHandoffLauncher.isCanonicalStudyId(_studyUuid),
+          isTrue,
+        );
+        expect(
+          CertificationsHandoffLauncher.isCanonicalStudyId(uppercaseUuid),
+          isTrue,
+        );
+
+        for (final invalid in const [
+          '',
+          '   ',
+          ' $_studyUuid ',
+          'study-1',
+          '$_studyUuid/extra',
+          '$_studyUuid?a=1',
+          '$_studyUuid#frag',
+          '11111111-2222-3333-4444-55555555555g',
+          '11111111-2222-3333-4444-55555555555',
+        ]) {
+          expect(
+            CertificationsHandoffLauncher.isCanonicalStudyId(invalid),
+            isFalse,
+            reason: 'Expected invalid studyId "$invalid"',
+          );
+          expect(
+            () => CertificationsHandoffLauncher.webStudyUri(invalid),
+            throwsArgumentError,
+          );
+          expect(
+            () => CertificationsHandoffLauncher.linuxStudyUri(invalid),
+            throwsArgumentError,
+          );
+        }
+
+        var launched = false;
+        final launcher = CertificationsHandoffLauncher(
+          isWeb: true,
+          urlLauncher: (_, _) async {
+            launched = true;
+            return true;
+          },
+        );
+        await expectLater(
+          () => launcher.openStudy(studyId: '$_studyUuid/extra'),
+          throwsArgumentError,
+        );
+        expect(launched, isFalse);
+      },
+    );
+
+    test('matches only exact Certifications Linux desktop entry id', () {
+      expect(
+        isExpectedLinuxDesktopHandler('com.asodya.certifications.desktop\n'),
+        isTrue,
+      );
+      expect(
+        isExpectedLinuxDesktopHandler(
+          '  COM.ASODYA.CERTIFICATIONS.DESKTOP\r\n',
+        ),
+        isTrue,
+      );
+      for (final other in const [
+        '',
+        '   ',
+        'firefox.desktop',
+        'org.chromium.Chromium.desktop',
+        'com.asodya.certifications.desktop.bak',
+      ]) {
+        expect(
+          isExpectedLinuxDesktopHandler(other),
+          isFalse,
+          reason: 'Expected "$other" not to match',
+        );
+      }
+    });
+
     test('web dispatches canonical /v1/studies/{uuid} externally', () async {
       final launched = <(Uri, LaunchMode)>[];
       final launcher = CertificationsHandoffLauncher(
@@ -190,8 +271,25 @@ void main() {
     });
 
     test(
-      'android dispatches externalNonBrowserApplication when installed',
+      'android dispatches package-targeted MethodChannel when Certifications is installed',
       () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        const channel = MethodChannel(
+          'com.asodya.annotations/certifications_handoff',
+        );
+        final channelCalls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              channelCalls.add(call);
+              return true;
+            });
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null),
+        );
+
         final launched = <(Uri, LaunchMode)>[];
         var fallbackCalled = false;
         final installed = _dummyInstalledAccount();
@@ -222,22 +320,37 @@ void main() {
         expect(result.outcome, CertificationsDispatchOutcome.androidNativeApp);
         expect(result.launchedNativeApp, isTrue);
         expect(fallbackCalled, isFalse);
-        expect(launched, [
-          (
-            Uri.parse(
-              'https://certifications.asodya.com/v1/studies/$_studyUuid',
-            ),
-            LaunchMode.externalNonBrowserApplication,
-          ),
-        ]);
+        expect(launched, isEmpty);
+        expect(channelCalls.single.method, 'launchCertificationsStudy');
+        expect(channelCalls.single.arguments, {
+          'url': 'https://certifications.asodya.com/v1/studies/$_studyUuid',
+          'package': 'com.asodya.certifications',
+        });
       },
     );
 
     test(
-      'android falls back to browser continuation when App Link fails',
+      'android falls back to browser continuation when native receiver is absent (API 24-29 safe)',
       () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        const channel = MethodChannel(
+          'com.asodya.annotations/certifications_handoff',
+        );
+        final channelCalls = <MethodCall>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              channelCalls.add(call);
+              return false;
+            });
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, null),
+        );
+
         final launched = <(Uri, LaunchMode)>[];
-        var fallbackCalled = false;
+        var fallbackCalled = 0;
         final installed = _dummyInstalledAccount();
         const session = NativeSession(
           sessionId: 'sess-1',
@@ -249,24 +362,113 @@ void main() {
           platform: TargetPlatform.android,
           urlLauncher: (uri, mode) async {
             launched.add((uri, mode));
-            return false;
+            return true;
           },
         );
 
-        final result = await launcher.openStudy(
+        final resultFalse = await launcher.openStudy(
           studyId: _studyUuid,
           session: session,
           installed: installed,
           authBase: 'https://auth.asodya.com',
           launchBrowserFallback: () async {
-            fallbackCalled = true;
+            fallbackCalled++;
           },
         );
 
-        expect(result.outcome, CertificationsDispatchOutcome.browserFallback);
-        expect(result.launchedNativeApp, isFalse);
-        expect(fallbackCalled, isTrue);
-        expect(launched.single.$2, LaunchMode.externalNonBrowserApplication);
+        expect(
+          resultFalse.outcome,
+          CertificationsDispatchOutcome.browserFallback,
+        );
+        expect(resultFalse.launchedNativeApp, isFalse);
+        expect(fallbackCalled, 1);
+        expect(launched, isEmpty);
+        expect(channelCalls.single.method, 'launchCertificationsStudy');
+
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+        final resultMissingPlugin = await launcher.openStudy(
+          studyId: _studyUuid,
+          session: session,
+          installed: installed,
+          authBase: 'https://auth.asodya.com',
+          launchBrowserFallback: () async {
+            fallbackCalled++;
+          },
+        );
+        expect(
+          resultMissingPlugin.outcome,
+          CertificationsDispatchOutcome.browserFallback,
+        );
+        expect(fallbackCalled, 2);
+        expect(launched, isEmpty);
+      },
+    );
+
+    test(
+      'openStudy cancels cleanly if owner scope changes during native probe',
+      () async {
+        final installed = _dummyInstalledAccount();
+        const session = NativeSession(
+          sessionId: 'sess-1',
+          csrfToken: 'csrf-1',
+          verifiedUserUuidId: 'owner-1',
+        );
+        var linuxCurrent = true;
+        var linuxUrlLaunched = false;
+        var linuxFallback = false;
+        final linuxLauncher = CertificationsHandoffLauncher(
+          isWeb: false,
+          platform: TargetPlatform.linux,
+          hasLinuxHandler: () async {
+            linuxCurrent = false;
+            return true;
+          },
+          urlLauncher: (_, _) async {
+            linuxUrlLaunched = true;
+            return true;
+          },
+        );
+        final linuxResult = await linuxLauncher.openStudy(
+          studyId: _studyUuid,
+          session: session,
+          installed: installed,
+          isCurrent: () => linuxCurrent,
+          launchBrowserFallback: () async {
+            linuxFallback = true;
+          },
+        );
+        expect(linuxResult.outcome, CertificationsDispatchOutcome.cancelled);
+        expect(linuxUrlLaunched, isFalse);
+        expect(linuxFallback, isFalse);
+
+        var androidCurrent = true;
+        var androidUrlLaunched = false;
+        var androidFallback = false;
+        final androidLauncher = CertificationsHandoffLauncher(
+          isWeb: false,
+          platform: TargetPlatform.android,
+          androidNativeLauncher: (_) async {
+            androidCurrent = false;
+            return true;
+          },
+          urlLauncher: (_, _) async {
+            androidUrlLaunched = true;
+            return true;
+          },
+        );
+        final androidResult = await androidLauncher.openStudy(
+          studyId: _studyUuid,
+          session: session,
+          installed: installed,
+          isCurrent: () => androidCurrent,
+          launchBrowserFallback: () async {
+            androidFallback = true;
+          },
+        );
+        expect(androidResult.outcome, CertificationsDispatchOutcome.cancelled);
+        expect(androidUrlLaunched, isFalse);
+        expect(androidFallback, isFalse);
       },
     );
 
@@ -1085,249 +1287,357 @@ void main() {
       },
     );
 
-    testWidgets(
-      'NoteEditorPage native Linux & Android launch and error recovery',
-      (tester) async {
-        SharedPreferences.setMockInitialValues({});
-        late Directory root;
-        late SqliteNoteStore store;
-        await tester.runAsync(() async {
-          root = await Directory.systemTemp.createTemp('quiz_native_e2e_');
-          store = await SqliteNoteStore.open(root.path);
-        });
-        addTearDown(() async {
-          await store.close();
-          await root.delete(recursive: true);
-        });
+    testWidgets('NoteEditorPage native Linux & Android launch and error recovery', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      late Directory root;
+      late SqliteNoteStore store;
+      await tester.runAsync(() async {
+        root = await Directory.systemTemp.createTemp('quiz_native_e2e_');
+        store = await SqliteNoteStore.open(root.path);
+      });
+      addTearDown(() async {
+        await store.close();
+        await root.delete(recursive: true);
+      });
 
-        final schema = DocumentSchema('note-original', 1);
-        await tester.runAsync(() async {
-          await store.save(
-            LocalNoteDraft(
-              id: 'n-native',
-              schema: schema,
-              document: NoteDocument.fromJson({
-                'page': {
-                  'width': 1000,
-                  'background': {'kind': 'blank'},
+      final schema = DocumentSchema('note-original', 1);
+      await tester.runAsync(() async {
+        await store.save(
+          LocalNoteDraft(
+            id: 'n-native',
+            schema: schema,
+            document: NoteDocument.fromJson({
+              'page': {
+                'width': 1000,
+                'background': {'kind': 'blank'},
+              },
+              'items': [
+                {
+                  'id': 't1',
+                  'kind': 'text',
+                  'x': 0,
+                  'y': 0,
+                  'width': 300,
+                  'height': 40,
+                  'spans': [
+                    {'text': 'Native handoff check'},
+                  ],
                 },
-                'items': [
-                  {
-                    'id': 't1',
-                    'kind': 'text',
-                    'x': 0,
-                    'y': 0,
-                    'width': 300,
-                    'height': 40,
-                    'spans': [
-                      {'text': 'Native handoff check'},
+              ],
+            }, schema: schema),
+            title: 'Native note',
+            accountId: 'owner-nat',
+          ),
+        );
+        await store.setSync(
+          'n-native',
+          state: LocalSyncState.synced,
+          accountId: 'owner-nat',
+          serverNoteId: 'srv-nat',
+          serverRevision: 1,
+          serverOriginalRevisionId: 'rev-1',
+        );
+        await store.savePreparedStudyReference(
+          'n-native',
+          accountId: 'owner-nat',
+          serverNoteId: 'srv-nat',
+          serverRevision: 1,
+          studyId: _studyUuid,
+        );
+      });
+
+      var failStudyRead = false;
+      final apiClient = MockClient((request) async {
+        if (request.method == 'GET' &&
+            request.url.path == '/apps/annotations/v1/me/notes/srv-nat') {
+          return http.Response(
+            jsonEncode({
+              'note_id': 'srv-nat',
+              'revision': 1,
+              'title': 'Native note',
+              'representations': [
+                {
+                  'representation': 'original',
+                  'revision_id': 'rev-1',
+                  'document': {
+                    'page': {
+                      'width': 1000,
+                      'background': {'kind': 'blank'},
+                    },
+                    'items': [
+                      {
+                        'id': 't1',
+                        'kind': 'text',
+                        'spans': [
+                          {'text': 'Native handoff check'},
+                        ],
+                      },
                     ],
                   },
-                ],
-              }, schema: schema),
-              title: 'Native note',
-              accountId: 'owner-nat',
-            ),
-          );
-          await store.setSync(
-            'n-native',
-            state: LocalSyncState.synced,
-            accountId: 'owner-nat',
-            serverNoteId: 'srv-nat',
-            serverRevision: 1,
-            serverOriginalRevisionId: 'rev-1',
-          );
-          await store.savePreparedStudyReference(
-            'n-native',
-            accountId: 'owner-nat',
-            serverNoteId: 'srv-nat',
-            serverRevision: 1,
-            studyId: _studyUuid,
-          );
-        });
-
-        var failStudyRead = false;
-        final apiClient = MockClient((request) async {
-          if (request.method == 'GET' &&
-              request.url.path == '/apps/annotations/v1/me/notes/srv-nat') {
-            return http.Response(
-              jsonEncode({
-                'note_id': 'srv-nat',
-                'revision': 1,
-                'title': 'Native note',
-                'representations': [
-                  {
-                    'representation': 'original',
-                    'revision_id': 'rev-1',
-                    'document': {
-                      'page': {
-                        'width': 1000,
-                        'background': {'kind': 'blank'},
-                      },
-                      'items': [
-                        {
-                          'id': 't1',
-                          'kind': 'text',
-                          'spans': [
-                            {'text': 'Native handoff check'},
-                          ],
-                        },
-                      ],
-                    },
-                  },
-                ],
-              }),
-              200,
-            );
-          }
-          if (request.method == 'GET' &&
-              request.url.path ==
-                  '/apps/certifications/v1/studies/$_studyUuid') {
-            if (failStudyRead) return http.Response('{}', 500);
-            return http.Response(
-              jsonEncode({
-                'study': {
-                  'id': _studyUuid,
-                  'title': 'Native study',
-                  'status': 'draft',
                 },
-                'sources': [],
-                'quota': {'used_bytes': 0, 'max_bytes': 100},
-                'config': {'language': 'en', 'count': 10},
-              }),
-              200,
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET' &&
+            request.url.path == '/apps/certifications/v1/studies/$_studyUuid') {
+          if (failStudyRead) return http.Response('{}', 500);
+          return http.Response(
+            jsonEncode({
+              'study': {
+                'id': _studyUuid,
+                'title': 'Native study',
+                'status': 'draft',
+              },
+              'sources': [],
+              'quota': {'used_bytes': 0, 'max_bytes': 100},
+              'config': {'language': 'en', 'count': 10},
+            }),
+            200,
+          );
+        }
+        return http.Response('{}', 404);
+      });
+      addTearDown(apiClient.close);
+
+      final accountClient = MockClient((_) async => http.Response('{}', 200));
+      addTearDown(accountClient.close);
+      final account = _TestSwitchableInstalledAccount(
+        const NativeSession(
+          sessionId: 'sess-nat',
+          csrfToken: 'csrf-nat',
+          verifiedUserUuidId: 'owner-nat',
+        ),
+        accountClient,
+      );
+      final workspace = LocalWorkspace(
+        store: store,
+        catalog: ProjectTagCatalog(),
+        profile: PlatformProfile.fullWriter,
+      );
+      final preferences = Preferences();
+      addTearDown(preferences.dispose);
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1280, 900);
+      addTearDown(tester.view.reset);
+
+      // 1. Linux desktop handler installed -> custom URI dispatch
+      final linuxLaunched = <(Uri, LaunchMode)>[];
+      final linuxLauncher = CertificationsHandoffLauncher(
+        isWeb: false,
+        platform: TargetPlatform.linux,
+        hasLinuxHandler: () async => true,
+        urlLauncher: (uri, mode) async {
+          linuxLaunched.add((uri, mode));
+          return true;
+        },
+      );
+
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(
+            api: ApiAdapter(
+              base: 'https://api.asodya.com/apps/annotations/v1',
+              client: apiClient,
+            ),
+          ),
+          workspace: workspace,
+          installed: account,
+          child: MaterialApp(
+            theme: appTheme(Brightness.dark),
+            home: NoteEditorPage(
+              noteId: 'n-native',
+              certificationsLauncherForTesting: linuxLauncher,
+            ),
+          ),
+        ),
+      );
+      await _pumpFrames(tester);
+
+      await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await _pumpFrames(tester);
+      expect(find.byKey(const Key('quiz-handoff-concluded')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
+      await _pumpFrames(tester);
+
+      expect(linuxLaunched, [
+        (
+          Uri.parse('asodya-certifications://open/v1/studies/$_studyUuid'),
+          LaunchMode.externalApplication,
+        ),
+      ]);
+
+      // 2. Android package-targeted native launch
+      final androidLaunched = <Uri>[];
+      final androidLauncher = CertificationsHandoffLauncher(
+        isWeb: false,
+        platform: TargetPlatform.android,
+        androidNativeLauncher: (uri) async {
+          androidLaunched.add(uri);
+          return true;
+        },
+      );
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(
+            api: ApiAdapter(
+              base: 'https://api.asodya.com/apps/annotations/v1',
+              client: apiClient,
+            ),
+          ),
+          workspace: workspace,
+          installed: account,
+          child: MaterialApp(
+            key: const Key('android-app'),
+            theme: appTheme(Brightness.dark),
+            home: NoteEditorPage(
+              noteId: 'n-native',
+              certificationsLauncherForTesting: androidLauncher,
+            ),
+          ),
+        ),
+      );
+      await _pumpFrames(tester);
+
+      await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await _pumpFrames(tester);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
+      await _pumpFrames(tester);
+
+      expect(androidLaunched, [
+        Uri.parse('https://certifications.asodya.com/v1/studies/$_studyUuid'),
+      ]);
+
+      // 3. Error recovery inside modal dialog (500 on study read)
+      failStudyRead = true;
+      await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await _pumpFrames(tester);
+      expect(find.text('Could not prepare quiz'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('quiz-handoff-close')));
+      await _pumpFrames(tester);
+      expect(find.byKey(const Key('quiz-handoff-dialog')), findsNothing);
+      expect(find.text('Preparing…'), findsNothing);
+      failStudyRead = false;
+
+      // 4. Async account change during Linux handler probe aborts dispatch without arming return
+      var switchedDuringProbe = false;
+      var switchedLaunched = false;
+      final switchProbeLauncher = CertificationsHandoffLauncher(
+        isWeb: false,
+        platform: TargetPlatform.linux,
+        hasLinuxHandler: () async {
+          if (!switchedDuringProbe) {
+            switchedDuringProbe = true;
+            account.switchTo(
+              const NativeSession(
+                sessionId: 'sess-other',
+                csrfToken: 'csrf-other',
+                verifiedUserUuidId: 'owner-other',
+              ),
             );
           }
-          return http.Response('{}', 404);
-        });
-        addTearDown(apiClient.close);
-
-        final accountClient = MockClient((_) async => http.Response('{}', 200));
-        addTearDown(accountClient.close);
-        final account = _TestSwitchableInstalledAccount(
-          const NativeSession(
-            sessionId: 'sess-nat',
-            csrfToken: 'csrf-nat',
-            verifiedUserUuidId: 'owner-nat',
-          ),
-          accountClient,
-        );
-        final workspace = LocalWorkspace(
-          store: store,
-          catalog: ProjectTagCatalog(),
-          profile: PlatformProfile.fullWriter,
-        );
-        final preferences = Preferences();
-        addTearDown(preferences.dispose);
-
-        tester.view.devicePixelRatio = 1;
-        tester.view.physicalSize = const Size(1280, 900);
-        addTearDown(tester.view.reset);
-
-        // 1. Linux desktop handler installed -> custom URI dispatch
-        final linuxLaunched = <(Uri, LaunchMode)>[];
-        final linuxLauncher = CertificationsHandoffLauncher(
-          isWeb: false,
-          platform: TargetPlatform.linux,
-          hasLinuxHandler: () async => true,
-          urlLauncher: (uri, mode) async {
-            linuxLaunched.add((uri, mode));
-            return true;
-          },
-        );
-
-        await tester.pumpWidget(
-          AppScope(
-            preferences: preferences,
-            service: AnnotationsService(
-              api: ApiAdapter(
-                base: 'https://api.asodya.com/apps/annotations/v1',
-                client: apiClient,
-              ),
-            ),
-            workspace: workspace,
-            installed: account,
-            child: MaterialApp(
-              theme: appTheme(Brightness.dark),
-              home: NoteEditorPage(
-                noteId: 'n-native',
-                certificationsLauncherForTesting: linuxLauncher,
-              ),
+          return true;
+        },
+        urlLauncher: (_, _) async {
+          switchedLaunched = true;
+          return true;
+        },
+      );
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(
+            api: ApiAdapter(
+              base: 'https://api.asodya.com/apps/annotations/v1',
+              client: apiClient,
             ),
           ),
-        );
-        await _pumpFrames(tester);
-
-        await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
-        await _pumpFrames(tester);
-        expect(find.byKey(const Key('quiz-handoff-concluded')), findsOneWidget);
-        await tester.tap(find.byKey(const Key('quiz-handoff-open')));
-        await _pumpFrames(tester);
-
-        expect(linuxLaunched, [
-          (
-            Uri.parse('asodya-certifications://open/v1/studies/$_studyUuid'),
-            LaunchMode.externalApplication,
-          ),
-        ]);
-
-        // 2. Android App Link installed -> externalNonBrowserApplication
-        final androidLaunched = <(Uri, LaunchMode)>[];
-        final androidLauncher = CertificationsHandoffLauncher(
-          isWeb: false,
-          platform: TargetPlatform.android,
-          urlLauncher: (uri, mode) async {
-            androidLaunched.add((uri, mode));
-            return true;
-          },
-        );
-        await tester.pumpWidget(
-          AppScope(
-            preferences: preferences,
-            service: AnnotationsService(
-              api: ApiAdapter(
-                base: 'https://api.asodya.com/apps/annotations/v1',
-                client: apiClient,
-              ),
+          workspace: workspace,
+          installed: account,
+          child: MaterialApp(
+            key: const Key('switch-probe-app'),
+            theme: appTheme(Brightness.dark),
+            home: NoteEditorPage(
+              noteId: 'n-native',
+              certificationsLauncherForTesting: switchProbeLauncher,
             ),
-            workspace: workspace,
-            installed: account,
-            child: MaterialApp(
-              key: const Key('android-app'),
-              theme: appTheme(Brightness.dark),
-              home: NoteEditorPage(
-                noteId: 'n-native',
-                certificationsLauncherForTesting: androidLauncher,
+          ),
+        ),
+      );
+      await _pumpFrames(tester);
+      await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await _pumpFrames(tester);
+      await tester.tap(find.byKey(const Key('quiz-handoff-open')));
+      await _pumpFrames(tester);
+      expect(switchedDuringProbe, isTrue);
+      expect(switchedLaunched, isFalse);
+
+      // 5. Malformed stored preparedStudyId shows unavailable error without dispatch
+      await tester.runAsync(() async {
+        await store.savePreparedStudyReference(
+          'n-native',
+          accountId: 'owner-nat',
+          serverNoteId: 'srv-nat',
+          serverRevision: 1,
+          studyId: 'malformed/extra',
+        );
+      });
+      account.switchTo(
+        const NativeSession(
+          sessionId: 'sess-nat',
+          csrfToken: 'csrf-nat',
+          verifiedUserUuidId: 'owner-nat',
+        ),
+      );
+      var malformedLaunched = false;
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(
+            api: ApiAdapter(
+              base: 'https://api.asodya.com/apps/annotations/v1',
+              client: apiClient,
+            ),
+          ),
+          workspace: workspace,
+          installed: account,
+          child: MaterialApp(
+            key: const Key('malformed-app'),
+            theme: appTheme(Brightness.dark),
+            home: NoteEditorPage(
+              noteId: 'n-native',
+              certificationsLauncherForTesting: CertificationsHandoffLauncher(
+                isWeb: false,
+                platform: TargetPlatform.linux,
+                hasLinuxHandler: () async => true,
+                urlLauncher: (_, _) async {
+                  malformedLaunched = true;
+                  return true;
+                },
               ),
             ),
           ),
-        );
-        await _pumpFrames(tester);
-
-        await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
-        await _pumpFrames(tester);
-        await tester.tap(find.byKey(const Key('quiz-handoff-open')));
-        await _pumpFrames(tester);
-
-        expect(androidLaunched, [
-          (
-            Uri.parse(
-              'https://certifications.asodya.com/v1/studies/$_studyUuid',
-            ),
-            LaunchMode.externalNonBrowserApplication,
-          ),
-        ]);
-
-        // 3. Error recovery inside modal dialog (500 on study read)
-        failStudyRead = true;
-        await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
-        await _pumpFrames(tester);
-        expect(find.text('Could not prepare quiz'), findsOneWidget);
-        await tester.tap(find.byKey(const Key('quiz-handoff-close')));
-        await _pumpFrames(tester);
-        expect(find.byKey(const Key('quiz-handoff-dialog')), findsNothing);
-        expect(find.text('Preparing…'), findsNothing);
-      },
-    );
+        ),
+      );
+      await _pumpFrames(tester);
+      await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await _pumpFrames(tester);
+      expect(find.text('Could not prepare quiz'), findsOneWidget);
+      expect(
+        find.text(
+          'This prepared study is no longer available. Choose sources to prepare a new one.',
+        ),
+        findsOneWidget,
+      );
+      expect(malformedLaunched, isFalse);
+      await tester.tap(find.byKey(const Key('quiz-handoff-close')));
+      await _pumpFrames(tester);
+    });
   });
 }

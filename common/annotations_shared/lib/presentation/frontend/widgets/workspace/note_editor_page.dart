@@ -1091,6 +1091,19 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         initialStage: checkingSavedStage,
         isCurrent: isCurrent,
         work: (controller, setOpenAction) async {
+          if (!CertificationsHandoffLauncher.isCanonicalStudyId(
+            existingStudyId,
+          )) {
+            await workspace.store.clearPreparedStudyReference(
+              latest.id,
+              accountId: ownerId,
+              serverNoteId: latest.serverNoteId!,
+              studyId: existingStudyId,
+            );
+            if (isCurrent()) controller.setError(studyUnavailableMessage);
+            if (mounted) setState(() => _quizToolbarSpinning = false);
+            return false;
+          }
           PreparedCertificationNoteSourceCatalog catalog;
           try {
             catalog = await service.readNoteSourceCatalog(latest.serverNoteId!);
@@ -1119,8 +1132,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           try {
             final saved = await service.read(existingStudyId);
             if (!isCurrent()) return false;
-            if (saved.config == null) {
-              controller.setError(prepareFailedMessage);
+            if (saved.config == null ||
+                !CertificationsHandoffLauncher.isCanonicalStudyId(saved.id)) {
+              controller.setError(studyUnavailableMessage);
+              if (mounted) setState(() => _quizToolbarSpinning = false);
               return false;
             }
             setOpenAction(
@@ -1265,7 +1280,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           if (mounted && withStudy != null) setState(() => _note = withStudy);
           final saved = await service.read(study.id);
           if (!isCurrent()) return false;
-          if (saved.config?.language != choice.config.language ||
+          if (!CertificationsHandoffLauncher.isCanonicalStudyId(saved.id) ||
+              saved.config?.language != choice.config.language ||
               saved.config?.count != choice.config.count) {
             throw const PreparedCertificationPersistenceException();
           }
@@ -1387,6 +1403,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       studyId: studyId,
       session: session,
       installed: installed,
+      isCurrent: isCurrent,
       launchBrowserFallback: (session != null && installed != null)
           ? () => _continueInBrowser(
               studyId,
@@ -1398,10 +1415,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
             )
           : null,
     );
-    if (result.launchedNativeApp &&
-        session != null &&
-        installed != null &&
-        isCurrent()) {
+    if (!isCurrent()) return;
+    if (result.launchedNativeApp && session != null && installed != null) {
       _armPendingQuizReturn(
         studyId,
         session,
