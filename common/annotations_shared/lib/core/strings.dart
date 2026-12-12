@@ -391,6 +391,11 @@ const strings = <String, List<String>>{
     'Este resultado já foi inserido na anotação.',
     'แทรกผลลัพธ์นี้ในบันทึกแล้ว',
   ],
+  'contentJobBackToNote': [
+    'Back to note',
+    'Voltar para a anotação',
+    'กลับไปที่บันทึก',
+  ],
   'contentJobResultDiscarded': [
     'The result was discarded. You can start a new job.',
     'O resultado foi descartado. Você pode iniciar uma nova tarefa.',
