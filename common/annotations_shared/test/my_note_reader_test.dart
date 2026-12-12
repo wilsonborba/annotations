@@ -1,6 +1,10 @@
 import 'dart:convert';
 
+import 'package:annotations_shared/app.dart';
 import 'package:annotations_shared/core/strings.dart';
+import 'package:annotations_shared/dal/remote/api_adapter.dart';
+import 'package:annotations_shared/domain/services/account_service.dart';
+import 'package:annotations_shared/domain/services/annotations_service.dart';
 import 'package:annotations_shared/domain/services/my_notes_service.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/typed/note_screen.dart';
@@ -13,7 +17,7 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'account_test.dart'
-    show FakeGateway, apiBase, location, openApp, signedIn;
+    show FakeGateway, apiBase, fakeAes, gateway, key, location, openApp, signedIn;
 import 'design_goldens_test.dart' show loadAppFonts;
 
 String t(String key) => translate(key, 'en');
@@ -405,6 +409,153 @@ void main() {
     expect(find.byKey(const Key('my-note-n1')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Prepare quiz routes through credentialed client with CSRF and never uses uncredentialed api.client',
+    (tester) async {
+      final g = withNote();
+      final publicRequests = <String>[];
+      final ownerRequests = <({String method, String path, String? csrf})>[];
+      final launchedUrls = <String>[];
+
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/url_launcher'),
+        (call) async {
+          if (call.method == 'launch' || call.method == 'launchUrl') {
+            final args = call.arguments as Map?;
+            final url = '${args?['url'] ?? ''}';
+            launchedUrls.add(url);
+            return true;
+          }
+          if (call.method == 'canLaunch') return true;
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/url_launcher'),
+          null,
+        ),
+      );
+
+      final credentialedClient = MockClient((r) async {
+        ownerRequests.add((
+          method: r.method,
+          path: r.url.path,
+          csrf: r.headers['x-csrf-token'],
+        ));
+        if (r.method == 'POST' &&
+            r.url.path == '/apps/annotations/v1/me/notes/n1/certifications/prepared') {
+          return http.Response(
+            jsonEncode({
+              'study': {
+                'id': 'study-1',
+                'title': 'Biology',
+                'status': 'prepared',
+                'created_at': 1794996000,
+              },
+              'config': {'language': 'en', 'count': 10},
+            }),
+            201,
+          );
+        }
+        if (r.method == 'GET' &&
+            r.url.path == '/apps/certifications/v1/studies/study-1') {
+          return http.Response(
+            jsonEncode({
+              'study': {
+                'id': 'study-1',
+                'title': 'Biology',
+                'status': 'prepared',
+                'created_at': 1794996000,
+              },
+              'config': {'language': 'en', 'count': 10},
+            }),
+            200,
+          );
+        }
+        return g.handle(r);
+      });
+
+      final publicClient = MockClient((r) async {
+        publicRequests.add('${r.method} ${r.url.path}');
+        return http.Response(jsonEncode({'detail': 'Unauthorized'}), 401);
+      });
+
+      final account = AccountService(
+        client: credentialedClient,
+        gateway: gateway,
+        appContextKey: key,
+        authBase: 'https://auth.test',
+        platform: SessionPlatform(
+          readCookie: (name) => g.cookies[name],
+          deleteCookie: g.cookies.remove,
+          origin: () => 'https://annotations.test',
+          open: (uri) async => g.opened.add(uri),
+          aes: fakeAes,
+        ),
+      );
+      final myNotes = MyNotesService(
+        client: credentialedClient,
+        apiBase: apiBase,
+        csrfProvider: () => g.cookies['csrf'],
+        syncTracker: CloudSyncTracker(),
+      );
+
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      SharedPreferences.setMockInitialValues({});
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1300, 1000);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        AnnotationsApp(
+          key: UniqueKey(),
+          trackingEnabled: false,
+          initialLocation: '/v1/me/notes/n1',
+          service: AnnotationsService(
+            api: ApiAdapter(client: publicClient, base: apiBase),
+          ),
+          account: account,
+          myNotes: myNotes,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('editor-prepare-quiz')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('quiz-source-note_original')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(t('quizBrowserContinue')));
+      await tester.pumpAndSettle();
+
+      expect(
+        publicRequests.where((p) => p.contains('/me/') || p.contains('/studies/')),
+        isEmpty,
+      );
+      expect(
+        ownerRequests.any(
+          (req) =>
+              req.method == 'GET' &&
+              req.path == '/apps/annotations/v1/me/notes/n1',
+        ),
+        isTrue,
+      );
+      final preparedMutation = ownerRequests.firstWhere(
+        (req) =>
+            req.method == 'POST' &&
+            req.path == '/apps/annotations/v1/me/notes/n1/certifications/prepared',
+      );
+      expect(preparedMutation.csrf, 'csrf-1');
+      expect(find.text(t('quizStudyUnavailable')), findsNothing);
+      expect(launchedUrls, ['https://certifications.asodya.com/studies/study-1']);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   group('MyNotesService', () {
     test(

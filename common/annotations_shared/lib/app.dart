@@ -143,7 +143,7 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
               api: ApiAdapter(
                 client: BrowserSessionClient(
                   account!,
-                  _browserClient ?? myNotes?.client ?? service.api.client,
+                  _browserClient ?? myNotes?.client ?? account!.httpClient,
                 ),
                 base: service.api.base,
               ),

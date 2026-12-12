@@ -1,3 +1,8 @@
+## 2.8.2: Route Web editor owner requests through credentialed browser client
+
+- Expose `AccountService.httpClient` and update `_ownerHttpClient` in `NoteEditorPage` (plus `App` `ContentJobReviewAccess` fallback) to wrap the cookie-backed browser HTTP client instead of uncredentialed `service.api.client`.
+- Fixes HTTP 401 failures on Web editor owner actions including Prepare quiz (`readNoteSourceCatalog`), task cards, Reports cards, Ask Cortex, and export hydration while keeping `x-csrf-token` on mutations.
+
 ## 2.8.1: Fix Annotations Web Sign in app context key
 
 - Build Annotations Web with the canonical `auth_apps` `appContextFernetKey` and enforce a non-secret SHA-256 verification guard in `scripts/build_cloudflare.sh` so browser Sign in lands directly on `auth.asodya.com/login` and returns to `My notes`.
