@@ -774,4 +774,65 @@ void main() {
       });
     }
   });
+
+  group('content job insertion', () {
+    testWidgets(
+      'insertContentJobText sanitizes markup and control runes, hashes long job ids, and reveals inserted item',
+      (tester) async {
+        await setWindow(tester, desktop);
+        final tallNote = NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': [
+            text('far', 40, 2200, 560, 48, [
+              {'text': 'Far item'},
+            ]),
+          ],
+        }, schema: schema);
+        final handler = handlerFor(tallNote);
+        await tester.pumpWidget(host(PaperScreen(handler: handler)));
+        await tester.pumpAndSettle();
+
+        expect(handler.view.value, isNotNull);
+        final initialTop = handler.view.value!.visiblePage.top;
+        expect(initialTop, lessThan(400));
+
+        final longJobId =
+            'job-long-identifier-with-more-than-forty-characters-0123456789';
+        final rawText =
+            'Line 1\r\nLine\x07\x7F 2 <br> <List<String>> <!-- note --> javascript:alert(1)';
+        final inserted = handler.insertContentJobText(longJobId, rawText);
+        expect(inserted, isTrue);
+        await tester.pumpAndSettle();
+
+        final doc = handler.document as PaperDocument;
+        final added = doc.itemsJson.last;
+        final id = added['id'] as String;
+        expect(added['kind'], 'text');
+        expect(utf8.encode(id).length, lessThanOrEqualTo(64));
+        expect(id, startsWith('content-job-'));
+        final textValue = ((added['spans'] as List).single as Map)['text'] as String;
+        expect(textValue, contains('\n'));
+        expect(textValue, isNot(contains('\r')));
+        expect(textValue, isNot(contains('\x07')));
+        expect(textValue, isNot(contains('\x7F')));
+        expect(
+          RegExp(
+            r'</?[a-z!?][^<>]*>|<!--|javascript:',
+            caseSensitive: false,
+            unicode: true,
+          ).hasMatch(textValue),
+          isFalse,
+        );
+        expect(textValue, contains('javascript :alert(1)'));
+
+        final itemTop = (added['y'] as num).toDouble();
+        final visible = handler.view.value!.visiblePage;
+        expect(visible.bottom, greaterThan(itemTop));
+        handler.dispose();
+      },
+    );
+  });
 }
