@@ -142,11 +142,26 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await _pumpEditorFrames(tester);
 
-      expect(find.byKey(const Key('editor-sync')), findsOneWidget);
-      expect(find.byKey(const Key('editor-sync-status')), findsOneWidget);
-      expect(find.text('On this device only'), findsOneWidget);
+      expect(find.byKey(const Key('editor-sync')), findsNothing);
+      expect(find.byKey(const Key('editor-sync-status')), findsNothing);
+      expect(find.textContaining('On this device'), findsNothing);
+      expect(find.byKey(const Key('editor-more')), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('editor-sync')));
+      final actionKeys = [
+        const Key('editor-content-jobs'),
+        const Key('editor-prepare-quiz'),
+        const Key('editor-more'),
+      ].where((key) => find.byKey(key).evaluate().isNotEmpty).toList();
+      expect(actionKeys.length, lessThanOrEqualTo(3));
+
+      await tester.tap(find.byKey(const Key('editor-more')));
+      await _pumpEditorFrames(tester);
+
+      expect(find.byKey(const Key('editor-sync-menu')), findsOneWidget);
+      expect(find.text('Sync'), findsOneWidget);
+      expect(find.textContaining('On this device'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('editor-sync-menu')));
       await tester.runAsync(() async {
         for (var i = 0; i < 40 && calls.isEmpty; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 25));
@@ -157,16 +172,20 @@ void main() {
 
       expect(calls, ['POST /apps/annotations/v1/me/notes']);
       expect(calls.where((c) => c.contains('publication')), isEmpty);
-      expect(find.text('Synced'), findsWidgets);
+      expect(find.byKey(const Key('editor-sync')), findsNothing);
+      expect(find.byKey(const Key('editor-sync-status')), findsNothing);
+      expect(find.textContaining('On this device'), findsNothing);
 
       final synced = await tester.runAsync(() => store.load(noteId));
       expect(synced?.syncState, LocalSyncState.synced);
       expect(synced?.serverNoteId, 'srv-note-1');
 
-      // Narrow 320dp phone layout fits Sync control cleanly without overflow.
+      // Narrow 320dp phone layout keeps top bar clean without Sync/status chips or overflow.
       await setWindow(tester, const Size(320, 640));
       await _pumpEditorFrames(tester);
-      expect(find.byKey(const Key('editor-sync')), findsOneWidget);
+      expect(find.byKey(const Key('editor-sync')), findsNothing);
+      expect(find.byKey(const Key('editor-sync-status')), findsNothing);
+      expect(find.byKey(const Key('editor-more')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
