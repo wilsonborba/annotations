@@ -311,9 +311,10 @@ class _PaperCanvasState extends State<PaperCanvas>
       key: Key('paper-layer-$key'),
       child: CustomPaint(painter: painter, size: view.size),
     );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
+    return ClipRect(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
         layer(
           'paper',
           PaperLayerPainter(
@@ -376,6 +377,7 @@ class _PaperCanvasState extends State<PaperCanvas>
           ),
         ),
       ],
+      ),
     );
   }
 }
