@@ -2,6 +2,9 @@ import 'core/tracking_manifest.dart';
 import 'core/tracking.dart';
 import 'dal/remote/aes_cbc.dart';
 import 'dal/remote/api_adapter.dart';
+import 'dal/remote/browser_session_client.dart';
+import 'domain/services/web_cloud_note_store.dart';
+import 'presentation/frontend/widgets/workspace/content_job_access_web.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart'
@@ -113,9 +116,39 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
               ),
             )
           : null);
+  late final CloudSyncTracker _cloudSyncTracker = CloudSyncTracker();
   late final MyNotesService? myNotes =
       widget.myNotes ??
-      (_browserClient != null ? MyNotesService(client: _browserClient) : null);
+      (_browserClient != null
+          ? MyNotesService(
+              client: _browserClient,
+              csrfProvider: () => account?.currentCsrf,
+              syncTracker: _cloudSyncTracker,
+            )
+          : null);
+  late final LocalWorkspace? _effectiveWorkspace =
+      widget.workspace ??
+      (account != null && myNotes != null
+          ? openWebCloudWorkspace(
+              account: account!,
+              myNotes: myNotes!,
+              syncTracker: myNotes!.syncTracker ?? _cloudSyncTracker,
+            )
+          : null);
+  late final ContentJobReviewAccess? _effectiveContentJobs =
+      widget.contentJobsAccess ??
+      (widget.workspace == null && account != null
+          ? openWebContentJobAccess(
+              account: account!,
+              api: ApiAdapter(
+                client: BrowserSessionClient(
+                  account!,
+                  _browserClient ?? myNotes?.client ?? service.api.client,
+                ),
+                base: service.api.base,
+              ),
+            )
+          : null);
   void trackRoute() =>
       tracker.view(router.routeInformationProvider.value.uri.path);
 
@@ -180,6 +213,19 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
             path: '/v1/instant',
             builder: (_, _) =>
                 const WriterShell(child: InstantPage(backToWorkspace: true)),
+          ),
+        ],
+        if (widget.workspace == null) ...[
+          GoRoute(
+            path: AccountService.myNotesPath,
+            builder: (_, _) => const MyNotesPage(),
+          ),
+          GoRoute(
+            path: '${AccountService.myNotesPath}/:id',
+            builder: (_, state) => WebNoteEditorPage(
+              key: ValueKey(state.pathParameters['id']),
+              noteId: state.pathParameters['id']!,
+            ),
           ),
         ],
         GoRoute(
@@ -269,19 +315,6 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
               // note ID. Keep a local not-found state without fetching /posts.
               builder: (_, _) => const ShellPage(child: NotFoundState()),
             ),
-            GoRoute(
-              path: AccountService.myNotesPath,
-              builder: (_, _) => const ShellPage(child: MyNotesPage()),
-            ),
-            GoRoute(
-              path: '${AccountService.myNotesPath}/:id',
-              builder: (_, state) => ShellPage(
-                child: MyNotePage(
-                  key: ValueKey(state.pathParameters['id']),
-                  noteId: state.pathParameters['id']!,
-                ),
-              ),
-            ),
             if (widget.workspace == null)
               GoRoute(
                 path: '/v1/instant',
@@ -323,10 +356,10 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
       service: service,
       account: account,
       myNotes: myNotes,
-      workspace: widget.workspace,
+      workspace: _effectiveWorkspace,
       installed: widget.installed,
       transcriptionAccess: widget.transcriptionAccess,
-      contentJobsAccess: widget.contentJobsAccess,
+      contentJobsAccess: _effectiveContentJobs,
       child: MaterialApp.router(
         title: 'Annotations',
         debugShowCheckedModeBanner: false,

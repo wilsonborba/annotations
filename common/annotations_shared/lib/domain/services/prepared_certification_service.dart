@@ -121,7 +121,8 @@ final class PreparedCertificationPersistenceException implements Exception {
 final class PreparedCertificationService {
   PreparedCertificationService({
     required this.api,
-    required this.session,
+    this.session,
+    this.ownerAccountId,
     String? certificationsPath,
   }) : _certificationsApi = ApiAdapter(
          client: api.client,
@@ -132,8 +133,14 @@ final class PreparedCertificationService {
 
   final ApiAdapter api;
   final ApiAdapter _certificationsApi;
-  final NativeSession session;
+  final NativeSession? session;
+  final String? ownerAccountId;
   final String certificationsPath;
+
+  String? get _effectiveOwnerId => session?.verifiedUserUuidId ?? ownerAccountId;
+
+  Map<String, String>? _authHeaders({bool isMutation = false}) =>
+      session?.authHeaders(isMutation: isMutation);
 
   /// Reads current source revisions from the owner API. Local note content is
   /// never used to decide what the server will extract.
@@ -142,7 +149,7 @@ final class PreparedCertificationService {
   ) async {
     final response = await api.request(
       '/me/notes/${Uri.encodeComponent(noteId)}',
-      headers: session.authHeaders(),
+      headers: _authHeaders(),
     );
     final revision = response['revision'];
     if (revision is! int || revision < 1) {
@@ -203,7 +210,7 @@ final class PreparedCertificationService {
     final response = await api.request(
       '/me/notes/${Uri.encodeComponent(noteId)}/certifications/prepared',
       method: 'POST',
-      headers: session.authHeaders(isMutation: true),
+      headers: _authHeaders(isMutation: true),
       body: {
         'title': title,
         'description': ?description,
@@ -249,7 +256,7 @@ final class PreparedCertificationService {
     }
     final response = await _certificationsApi.request(
       '$certificationsPath/${Uri.encodeComponent(studyId)}',
-      headers: session.authHeaders(),
+      headers: _authHeaders(),
     );
     final study = _studyDetail(response, label: 'study');
     if (study.id != studyId) {
@@ -310,7 +317,7 @@ final class PreparedCertificationService {
     required String studyId,
   }) =>
       ownerId.trim().isNotEmpty &&
-      session.verifiedUserUuidId == ownerId &&
+      _effectiveOwnerId == ownerId &&
       note.accountId == ownerId &&
       serverNoteId.trim().isNotEmpty &&
       note.serverNoteId == serverNoteId &&
@@ -372,7 +379,7 @@ final class PreparedCertificationService {
     try {
       final existing = await api.request(
         '/me/files/${Uri.encodeComponent(fileId)}',
-        headers: session.authHeaders(),
+        headers: _authHeaders(),
       );
       if (isCurrent != null && !isCurrent()) {
         throw StateError('The active account changed during source lookup.');
@@ -392,7 +399,7 @@ final class PreparedCertificationService {
     final reservation = await api.request(
       '/me/files',
       method: 'POST',
-      headers: session.authHeaders(isMutation: true),
+      headers: _authHeaders(isMutation: true),
       body: {
         'purpose': 'attachment',
         'filename': attachment.name,
@@ -415,7 +422,7 @@ final class PreparedCertificationService {
               '${api.base}/me/files/${Uri.encodeComponent(uploadedFileId)}/content',
             ),
           )
-          ..headers.addAll(session.authHeaders(isMutation: true))
+          ..headers.addAll(_authHeaders(isMutation: true) ?? const {})
           ..headers['content-type'] = attachment.type
           ..bodyBytes = bytes;
     final response = await http.Response.fromStream(
