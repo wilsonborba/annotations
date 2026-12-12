@@ -368,7 +368,7 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
         'y': 80,
         'width': 320,
         'height': 120,
-        'study_id': 'study-existing',
+        'study_id': '00000000-0000-4000-8000-000000000002',
         'quiz_id': 'quiz-old',
       },
     if (includeExportTask)
@@ -416,7 +416,7 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
       accountId: 'account-a',
       serverNoteId: 'server-note-a',
       serverRevision: 1,
-      studyId: 'study-existing',
+      studyId: '00000000-0000-4000-8000-000000000002',
     ),
   );
 
@@ -501,7 +501,8 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
       );
     }
     if (request.method == 'GET' &&
-        request.url.path == '/apps/certifications/v1/studies/study-existing') {
+        request.url.path ==
+            '/apps/certifications/v1/studies/00000000-0000-4000-8000-000000000002') {
       studyReads.add(studyReads.length + 1);
       if (studyReads.length == 2 && failReturnStudy) {
         return http.Response('{}', 503);
@@ -509,7 +510,7 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
       final response = http.Response(
         jsonEncode({
           'study': {
-            'id': 'study-existing',
+            'id': '00000000-0000-4000-8000-000000000002',
             'title': 'Study',
             'status': 'ready',
             'quiz_id': quizId,
@@ -585,7 +586,14 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
 
   await tester.pumpWidget(
     MaterialApp(
-      home: const NoteEditorPage(noteId: 'note-return'),
+      home: NoteEditorPage(
+        noteId: 'note-return',
+        certificationsLauncherForTesting: CertificationsHandoffLauncher(
+          isWeb: false,
+          platform: TargetPlatform.linux,
+          hasLinuxHandler: () async => false,
+        ),
+      ),
       builder: (_, child) => AppScope(
         preferences: preferences,
         service: AnnotationsService(
@@ -1217,7 +1225,7 @@ void main() {
       expect(cards.single['id'], 'quiz-card-existing');
       expect(cards.single['x'], 16);
       expect(cards.single['y'], 80);
-      expect(cards.single['study_id'], 'study-existing');
+      expect(cards.single['study_id'], '00000000-0000-4000-8000-000000000002');
       expect(cards.single['quiz_id'], 'quiz-ready');
     }, createHttpClient: fixture.overrides.createHttpClient);
   });
@@ -1256,7 +1264,7 @@ void main() {
         http.Response(
           jsonEncode({
             'study': {
-              'id': 'study-existing',
+              'id': '00000000-0000-4000-8000-000000000002',
               'title': 'Study',
               'status': 'ready',
               'quiz_id': 'quiz-ready',
@@ -1322,7 +1330,7 @@ void main() {
           http.Response(
             jsonEncode({
               'study': {
-                'id': 'study-existing',
+                'id': '00000000-0000-4000-8000-000000000002',
                 'title': 'Study',
                 'status': 'ready',
                 'quiz_id': 'quiz-ready',
@@ -1587,7 +1595,7 @@ void main() {
           accountId: 'account-a',
           serverNoteId: 'server-note-a',
           serverRevision: 1,
-          studyId: 'study-existing',
+          studyId: '00000000-0000-4000-8000-000000000002',
         ),
       );
 
@@ -1638,11 +1646,11 @@ void main() {
         }
         if (request.method == 'GET' &&
             request.url.path ==
-                '/apps/certifications/v1/studies/study-existing') {
+                '/apps/certifications/v1/studies/00000000-0000-4000-8000-000000000002') {
           return http.Response(
             jsonEncode({
               'study': {
-                'id': 'study-existing',
+                'id': '00000000-0000-4000-8000-000000000002',
                 'title': 'Study',
                 'status': 'draft',
               },
@@ -1766,7 +1774,7 @@ void main() {
         expect(launchMethods, isEmpty);
         expect(apiCalls, [
           'GET /apps/annotations/v1/me/notes/server-note-a',
-          'GET /apps/certifications/v1/studies/study-existing',
+          'GET /apps/certifications/v1/studies/00000000-0000-4000-8000-000000000002',
         ]);
         expect(overrides.requestedUrls, [
           Uri.parse('https://api.asodya.com/apps/api/v1/exchange'),

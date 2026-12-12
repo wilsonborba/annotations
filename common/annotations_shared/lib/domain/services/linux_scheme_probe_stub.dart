@@ -1,1 +1,4 @@
-Future<bool> hasLinuxDesktopSchemeHandler(String scheme) async => false;
+Future<bool> hasLinuxDesktopSchemeHandler(
+  String scheme, {
+  String expectedDesktopEntry = 'com.asodya.certifications.desktop',
+}) async => false;

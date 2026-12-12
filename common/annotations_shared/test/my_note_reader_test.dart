@@ -486,7 +486,7 @@ void main() {
           return http.Response(
             jsonEncode({
               'study': {
-                'id': 'study-1',
+                'id': '00000000-0000-4000-8000-000000000001',
                 'title': 'Biology',
                 'status': 'prepared',
                 'created_at': 1794996000,
@@ -497,11 +497,12 @@ void main() {
           );
         }
         if (r.method == 'GET' &&
-            r.url.path == '/apps/certifications/v1/studies/study-1') {
+            r.url.path ==
+                '/apps/certifications/v1/studies/00000000-0000-4000-8000-000000000001') {
           return http.Response(
             jsonEncode({
               'study': {
-                'id': 'study-1',
+                'id': '00000000-0000-4000-8000-000000000001',
                 'title': 'Biology',
                 'status': 'prepared',
                 'created_at': 1794996000,
@@ -598,7 +599,7 @@ void main() {
       expect(preparedMutation.csrf, 'csrf-1');
       expect(find.text(t('quizStudyUnavailable')), findsNothing);
       expect(launchedUrls, [
-        'https://certifications.asodya.com/v1/studies/study-1',
+        'https://certifications.asodya.com/v1/studies/00000000-0000-4000-8000-000000000001',
       ]);
       expect(tester.takeException(), isNull);
     },
