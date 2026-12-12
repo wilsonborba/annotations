@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/platform_profile.dart';
+import '../../../../dal/local/in_app_clipboard_fallback.dart';
 import '../../../../dal/remote/api_adapter.dart';
 import '../../../../domain/services/content_job_service.dart';
 import '../../components/controls.dart';
@@ -1291,9 +1292,14 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
               OutlinedButton(
                 key: const Key('content-job-copy'),
                 onPressed: () async {
-                  await Clipboard.setData(
-                    ClipboardData(text: draft.extractedText),
-                  );
+                  InAppClipboardFallback.recordText(draft.extractedText);
+                  try {
+                    await Clipboard.setData(
+                      ClipboardData(text: draft.extractedText),
+                    );
+                  } on Object {
+                    // Fallback retains copied text for in-app paste on Web.
+                  }
                   if (context.mounted) {
                     showAppToast(context, context.tr('contentJobCopied'));
                   }

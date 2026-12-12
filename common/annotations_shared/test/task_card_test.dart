@@ -171,4 +171,37 @@ void main() {
       expect(service.card('card_1')!.pendingUpdate, {'status': 'completed'});
     },
   );
+
+  test('ApiAdapter omits content-type on GET and includes it when body is sent', () async {
+    final seen = <(String method, String path, String? contentType)>[];
+    final client = MockClient((req) async {
+      seen.add((req.method, req.url.path, req.headers['content-type']));
+      if (req.method == 'GET' && req.url.path.endsWith('/me/tasks')) {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+      if (req.method == 'POST' && req.url.path.endsWith('/me/tasks')) {
+        return http.Response(
+          jsonEncode({
+            'task_id': 'task-1',
+            'title': 'Check CORS',
+            'status': 'open',
+          }),
+          201,
+        );
+      }
+      return http.Response('{}', 200);
+    });
+    final service = TaskCardService(
+      ApiAdapter(
+        client: client,
+        base: 'https://api.asodya.com/apps/annotations/v1',
+      ),
+    );
+    await service.listOwnTaskPage();
+    await service.createTask(title: 'Check CORS', isInstant: false);
+    expect(seen[0].$1, 'GET');
+    expect(seen[0].$3, isNull);
+    expect(seen[1].$1, 'POST');
+    expect(seen[1].$3, contains('application/json'));
+  });
 }
