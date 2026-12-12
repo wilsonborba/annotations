@@ -1,7 +1,11 @@
 import 'landing_strings.dart';
 
 const strings = <String, List<String>>{
-  'chartNoCompatibleTypes': ['No chart fits these columns. Import a table with numeric values or adjust its column types.', 'Nenhum gráfico combina com estas colunas. Importe uma tabela com valores numéricos ou ajuste os tipos das colunas.', 'ไม่มีแผนภูมิที่ตรงกับคอลัมน์เหล่านี้ นำเข้าตารางที่มีค่าตัวเลขหรือปรับชนิดคอลัมน์'],
+  'chartNoCompatibleTypes': [
+    'No chart fits these columns. Import a table with numeric values or adjust its column types.',
+    'Nenhum gráfico combina com estas colunas. Importe uma tabela com valores numéricos ou ajuste os tipos das colunas.',
+    'ไม่มีแผนภูมิที่ตรงกับคอลัมน์เหล่านี้ นำเข้าตารางที่มีค่าตัวเลขหรือปรับชนิดคอลัมน์',
+  ],
   'chartSettings': ['Settings', 'Ajustes', 'ตั้งค่า'],
   'chartXAxis': ['X-axis title', 'Título do eixo X', 'ชื่อแกน X'],
   'chartYAxis': ['Y-axis title', 'Título do eixo Y', 'ชื่อแกน Y'],
@@ -14,10 +18,22 @@ const strings = <String, List<String>>{
   'chartDefault': ['Default', 'Padrão', 'ค่าเริ่มต้น'],
   'chartFormatAuto': ['Automatic', 'Automático', 'อัตโนมัติ'],
   'chartFormatDecimal': ['Number', 'Número', 'ตัวเลข'],
-  'chartFormatPercent': ['Percent: 25 → 25%', 'Porcentagem: 25 → 25%', 'ร้อยละ: 25 → 25%'],
-  'chartFormatFraction': ['Percent: 0.25 → 25%', 'Porcentagem: 0,25 → 25%', 'ร้อยละ: 0.25 → 25%'],
+  'chartFormatPercent': [
+    'Percent: 25 → 25%',
+    'Porcentagem: 25 → 25%',
+    'ร้อยละ: 25 → 25%',
+  ],
+  'chartFormatFraction': [
+    'Percent: 0.25 → 25%',
+    'Porcentagem: 0,25 → 25%',
+    'ร้อยละ: 0.25 → 25%',
+  ],
   'chartFormatCompact': ['Compact', 'Compacto', 'แบบย่อ'],
-  'chartSettingsHint': ['Colors use the report theme. Labels are spaced to keep the plot readable.', 'As cores usam o tema do relatório. Os rótulos são espaçados para manter a leitura.', 'สีใช้ธีมรายงานและเว้นระยะป้ายเพื่อให้อ่านกราฟได้'],
+  'chartSettingsHint': [
+    'Colors use the report theme. Labels are spaced to keep the plot readable.',
+    'As cores usam o tema do relatório. Os rótulos são espaçados para manter a leitura.',
+    'สีใช้ธีมรายงานและเว้นระยะป้ายเพื่อให้อ่านกราฟได้',
+  ],
   'readerResources': ['Resources', 'Recursos', 'ทรัพยากร'],
   'readerFileLoading': [
     'Loading file…',
@@ -980,7 +996,11 @@ const strings = <String, List<String>>{
     'Nenhuma anotação corresponde a este filtro.',
     'ไม่มีบันทึกที่ตรงกับตัวกรองนี้',
   ],
-  'myNotesResetFilters': ['Show all notes', 'Mostrar todas', 'แสดงบันทึกทั้งหมด'],
+  'myNotesResetFilters': [
+    'Show all notes',
+    'Mostrar todas',
+    'แสดงบันทึกทั้งหมด',
+  ],
   'clear': ['Clear', 'Limpar', 'ล้าง'],
   'myNotesShowing': [
     'Showing {start}-{end} of {total}',
@@ -2060,21 +2080,9 @@ const strings = <String, List<String>>{
     'Não foi possível atualizar o Annotations.',
     'อัปเดต Annotations ไม่สำเร็จ',
   ],
-  'contentJobStartFresh': [
-    'New question',
-    'Nova pergunta',
-    'คำถามใหม่',
-  ],
-  'contentJobClearError': [
-    'Dismiss',
-    'Dispensar',
-    'ปิด',
-  ],
-  'contentJobRemoveFile': [
-    'Remove file',
-    'Remover arquivo',
-    'ลบไฟล์',
-  ],
+  'contentJobStartFresh': ['New question', 'Nova pergunta', 'คำถามใหม่'],
+  'contentJobClearError': ['Dismiss', 'Dispensar', 'ปิด'],
+  'contentJobRemoveFile': ['Remove file', 'Remover arquivo', 'ลบไฟล์'],
   'contentJobSelectedFiles': [
     'Attached files',
     'Arquivos anexados',
@@ -2085,11 +2093,7 @@ const strings = <String, List<String>>{
     'Contexto e fontes',
     'บริบทและแหล่งข้อมูล',
   ],
-  'contentJobOptionsTitle': [
-    'Options',
-    'Opções',
-    'ตัวเลือก',
-  ],
+  'contentJobOptionsTitle': ['Options', 'Opções', 'ตัวเลือก'],
   'contentJobEmptyHint': [
     'Write a question or attach files to review a private draft answer.',
     'Escreva uma pergunta ou anexe arquivos para revisar um rascunho de resposta.',
@@ -2100,56 +2104,24 @@ const strings = <String, List<String>>{
     'Continuar mesmo assim',
     'ดำเนินการต่อ',
   ],
-  'chartSourceStep': [
-    '1. Data source',
-    '1. Fonte de dados',
-    '1. แหล่งข้อมูล',
-  ],
-  'chartTypeStep': [
-    '2. Chart type',
-    '2. Tipo de gráfico',
-    '2. ชนิดแผนภูมิ',
-  ],
-  'chartColumnsStep': [
-    '3. Columns',
-    '3. Colunas',
-    '3. คอลัมน์',
-  ],
-  'chartStyleStep': [
-    '4. Presentation',
-    '4. Apresentação',
-    '4. การแสดงผล',
-  ],
-  'chartPreviewStep': [
-    'Live preview',
-    'Prévia ao vivo',
-    'ตัวอย่างแผนภูมิ',
-  ],
+  'chartSourceStep': ['1. Data source', '1. Fonte de dados', '1. แหล่งข้อมูล'],
+  'chartTypeStep': ['2. Chart type', '2. Tipo de gráfico', '2. ชนิดแผนภูมิ'],
+  'chartColumnsStep': ['3. Columns', '3. Colunas', '3. คอลัมน์'],
+  'chartStyleStep': ['4. Presentation', '4. Apresentação', '4. การแสดงผล'],
+  'chartPreviewStep': ['Live preview', 'Prévia ao vivo', 'ตัวอย่างแผนภูมิ'],
   'chartPreviewHint': [
     'Create the chart to verify a live preview before inserting it.',
     'Crie o gráfico para conferir a prévia antes de inseri-lo.',
     'สร้างแผนภูมิเพื่อตรวจดูตัวอย่างจริงก่อนแทรกลงในบันทึก',
   ],
-  'editorMoreActions': [
-    'More actions',
-    'Mais ações',
-    'คำสั่งเพิ่มเติม',
-  ],
-  'title': [
-    'Title',
-    'Título',
-    'ชื่อเรื่อง',
-  ],
+  'editorMoreActions': ['More actions', 'Mais ações', 'คำสั่งเพิ่มเติม'],
+  'title': ['Title', 'Título', 'ชื่อเรื่อง'],
   'readerOpenInNewTab': [
     'Open in new tab',
     'Abrir em nova aba',
     'เปิดในแท็บใหม่',
   ],
-  'readerPreview': [
-    'View',
-    'Visualizar',
-    'ดู',
-  ],
+  'readerPreview': ['View', 'Visualizar', 'ดู'],
   'readerFileLoadFailed': [
     'Could not load file.',
     'Não foi possível carregar o arquivo.',
@@ -2179,7 +2151,11 @@ const strings = <String, List<String>>{
   'cloudSyncOffline': ['Offline', 'Sem conexão', 'ออฟไลน์'],
   'cloudSyncIdle': ['Ready', 'Pronto', 'พร้อม'],
   'myNotesTotalCard': ['Total notes', 'Total de anotações', 'บันทึกทั้งหมด'],
-  'myNotesOfTotalPct': ['{pct}% of total', '{pct}% do total', '{pct}% ของทั้งหมด'],
+  'myNotesOfTotalPct': [
+    '{pct}% of total',
+    '{pct}% do total',
+    '{pct}% ของทั้งหมด',
+  ],
   'sortByUpdatedDesc': [
     'Sort: Recently updated',
     'Ordenar: Mais recentes',
@@ -2246,7 +2222,11 @@ const strings = <String, List<String>>{
     'Outro dispositivo atualizou esta anotação (revisão {serverRevision}). Recarregue a cópia da nuvem ou sobrescreva.',
     'อุปกรณ์อื่นแก้ไขบันทึกนี้แล้ว (รุ่น {serverRevision}) โหลดฉบับคลาวด์ใหม่หรือเขียนทับ',
   ],
-  'reloadCloudCopy': ['Reload cloud copy', 'Recarregar nuvem', 'โหลดฉบับคลาวด์'],
+  'reloadCloudCopy': [
+    'Reload cloud copy',
+    'Recarregar nuvem',
+    'โหลดฉบับคลาวด์',
+  ],
   'overwriteCloudCopy': [
     'Overwrite cloud',
     'Sobrescrever nuvem',
@@ -2260,6 +2240,185 @@ const strings = <String, List<String>>{
     'Cloud copy changed first. A conflict copy was saved on this device.',
     'A cópia na nuvem mudou primeiro. Uma cópia de conflito foi salva neste dispositivo.',
     'สำเนาบนคลาวด์มีการแก้ไขก่อน ระบบบันทึกสำเนาที่ขัดแย้งไว้ในอุปกรณ์นี้แล้ว',
+  ],
+  'askCortexNoteSubtitle': [
+    'Ask a question using your note and selected sources.',
+    'Faça uma pergunta usando sua anotação e as fontes selecionadas.',
+    'ถามคำถามโดยใช้บันทึกและแหล่งข้อมูลที่เลือก',
+  ],
+  'askCortexFilesTitle': [
+    'Process files with Cortex',
+    'Processar arquivos com o Cortex',
+    'ประมวลผลไฟล์ด้วย Cortex',
+  ],
+  'askCortexFilesSubtitle': [
+    'Process your selected external files.',
+    'Processe os arquivos externos selecionados.',
+    'ประมวลผลไฟล์ภายนอกที่คุณเลือก',
+  ],
+  'askCortexSourcesFilesTitle': [
+    'Source files',
+    'Arquivos de origem',
+    'ไฟล์ต้นฉบับ',
+  ],
+  'askCortexBack': ['Back', 'Voltar', 'กลับ'],
+  'askCortexCurrentNoteLabel': [
+    'CURRENT NOTE',
+    'ANOTAÇÃO ATUAL',
+    'บันทึกปัจจุบัน',
+  ],
+  'askCortexPdfSnapshot': ['PDF snapshot', 'Captura em PDF', 'ภาพรวม PDF'],
+  'askCortexIncludedAuto': [
+    'Included automatically',
+    'Incluída automaticamente',
+    'รวมให้อัตโนมัติ',
+  ],
+  'askCortexNoteResources': [
+    'Note resources',
+    'Recursos da anotação',
+    'ทรัพยากรในบันทึก',
+  ],
+  'askCortexAvailableCount': [
+    '{n} available',
+    '{n} disponíveis',
+    'พร้อมใช้งาน {n} รายการ',
+  ],
+  'askCortexAdditionalFiles': [
+    'Additional files',
+    'Arquivos adicionais',
+    'ไฟล์เพิ่มเติม',
+  ],
+  'askCortexUploadTypes': [
+    'Documents, images, audio, video',
+    'Documentos, imagens, áudio, vídeo',
+    'เอกสาร รูปภาพ เสียง วิดีโอ',
+  ],
+  'askCortexUploadMax': [
+    'Maximum 100 MB per file',
+    'Máximo de 100 MB por arquivo',
+    'ขนาดสูงสุด 100 MB ต่อไฟล์',
+  ],
+  'askCortexSourcesLocked': [
+    'Sources locked during processing.',
+    'Fontes bloqueadas durante o processamento.',
+    'ล็อกแหล่งข้อมูลระหว่างการประมวลผล',
+  ],
+  'askCortexCurrentNoteIncluded': [
+    'Current note included',
+    'Anotação atual incluída',
+    'รวมบันทึกปัจจุบันแล้ว',
+  ],
+  'askCortexPlusAdditional': [
+    '+ {n} additional',
+    '+ {n} adicionais',
+    '+ เพิ่มอีก {n} ไฟล์',
+  ],
+  'askCortexSelectedCount': [
+    '{n} selected',
+    '{n} selecionados',
+    'เลือกแล้ว {n} ไฟล์',
+  ],
+  'askCortexIntroTitle': [
+    'What would you like to know?',
+    'O que você gostaria de saber?',
+    'คุณต้องการทราบอะไร?',
+  ],
+  'askCortexIntroBody': [
+    'Ask a question about your current note and selected resources.',
+    'Faça uma pergunta sobre sua anotação atual e os recursos selecionados.',
+    'ถามคำถามเกี่ยวกับบันทึกปัจจุบันและทรัพยากรที่เลือก',
+  ],
+  'askCortexConsentLabel': [
+    'Allow Cortex to process this note view and selected resources temporarily.',
+    'Permitir que o Cortex processe temporariamente esta visualização e os recursos selecionados.',
+    'อนุญาตให้ Cortex ประมวลผลมุมมองบันทึกนี้และทรัพยากรที่เลือกชั่วคราว',
+  ],
+  'askCortexConsentDetail': [
+    'This does not sync or publish the note, or add it to Cortex memory.',
+    'Isso não sincroniza nem publica a anotação, nem a adiciona à memória do Cortex.',
+    'การดำเนินการนี้ไม่ซิงค์ ไม่เผยแพร่บันทึก และไม่เพิ่มลงในหน่วยความจำของ Cortex',
+  ],
+  'askCortexConsentRequired': [
+    'Consent required.',
+    'Consentimento obrigatório.',
+    'ต้องยินยอมก่อนส่ง',
+  ],
+  'askCortexSend': ['Ask Cortex', 'Perguntar ao Cortex', 'ถาม Cortex'],
+  'askCortexProcessingFiles': [
+    'Start processing',
+    'Iniciar processamento',
+    'เริ่มประมวลผล',
+  ],
+  'askCortexProcessingTitle': [
+    'Processing your request',
+    'Processando sua solicitação',
+    'กำลังประมวลผลคำขอของคุณ',
+  ],
+  'askCortexYourQuestionLabel': [
+    'YOUR QUESTION',
+    'SUA PERGUNTA',
+    'คำถามของคุณ',
+  ],
+  'askCortexInterruptedTitle': [
+    'Upload interrupted before starting',
+    'Envio interrompido antes de iniciar',
+    'การอัปโหลดถูกขัดจังหวะก่อนเริ่ม',
+  ],
+  'askCortexInterruptedBody': [
+    'Resume the saved upload or adjust your question and sources to start a new request.',
+    'Retome o envio salvo ou ajuste sua pergunta e fontes para iniciar uma nova solicitação.',
+    'ส่งต่อจากที่บันทึกไว้ หรือแก้ไขคำถามและแหล่งข้อมูลเพื่อเริ่มใหม่',
+  ],
+  'askCortexInterruptedReplaceHint': [
+    'Editing the question or sources will replace the pending upload.',
+    'Editar a pergunta ou as fontes substituirá o envio pendente.',
+    'การแก้ไขคำถามหรือแหล่งข้อมูลจะแทนที่การอัปโหลดที่ค้างอยู่',
+  ],
+  'askCortexAnswerHeading': [
+    'Cortex answer',
+    'Resposta do Cortex',
+    'คำตอบจาก Cortex',
+  ],
+  'askCortexPrivateDraft': ['Private draft', 'Rascunho privado', 'ร่างส่วนตัว'],
+  'askCortexInsertIntoNote': [
+    'Insert into note',
+    'Inserir na anotação',
+    'แทรกลงในบันทึก',
+  ],
+  'askCortexInsertedHeading': [
+    'Answer inserted into your note',
+    'Resposta inserida na anotação',
+    'แทรกคำตอบลงในบันทึกแล้ว',
+  ],
+  'askCortexInsertedToNote': [
+    'Your Cortex result has been added to {title}.',
+    'O resultado do Cortex foi adicionado a {title}.',
+    'เพิ่มผลลัพธ์จาก Cortex ลงใน {title} แล้ว',
+  ],
+  'askCortexInsertedGeneric': [
+    'Your Cortex result has been processed.',
+    'O resultado do Cortex foi processado.',
+    'ประมวลผลผลลัพธ์จาก Cortex เสร็จสมบูรณ์แล้ว',
+  ],
+  'askCortexDiscardedHeading': [
+    'Draft discarded',
+    'Rascunho descartado',
+    'ทิ้งร่างคำตอบแล้ว',
+  ],
+  'askCortexDiscardedBody': [
+    'Your note was not changed. Start a new question whenever you are ready.',
+    'Sua anotação não foi alterada. Inicie uma nova pergunta quando quiser.',
+    'บันทึกของคุณไม่ถูกเปลี่ยนแปลง คุณสามารถเริ่มคำถามใหม่ได้ทุกเมื่อ',
+  ],
+  'askCortexFilesEmptyTitle': [
+    'Select files to begin',
+    'Selecione arquivos para começar',
+    'เลือกไฟล์เพื่อเริ่มต้น',
+  ],
+  'askCortexFilesEmptyBody': [
+    'Results will appear here.',
+    'Os resultados aparecerão aqui.',
+    'ผลลัพธ์จะแสดงที่นี่',
   ],
 };
 String translate(
