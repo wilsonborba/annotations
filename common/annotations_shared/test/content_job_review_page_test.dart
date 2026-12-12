@@ -9,6 +9,7 @@ import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/content_job_review_page.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -1339,6 +1340,84 @@ void main() {
       expect(capturedText, isNot(contains('OWNER_QUESTION:')));
       expect(capturedText, isNot(contains('SOURCE_IDENTITY_DATA:')));
       expect(find.text('Clean answer'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Copy button writes answer draft text to clipboard and shows toast',
+    (tester) async {
+      String? copiedText;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedText = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      final persistence = InMemoryContentJobPersistence();
+      await persistence.saveRef(
+        'owner-a',
+        const ContentJobRef(
+          noteId: 'note-1',
+          clientJobId: 'client-copy',
+          jobId: 'job-copy',
+          status: 'completed',
+          uploadedFileIds: [],
+        ),
+      );
+      await persistence.saveDraft(
+        'owner-a',
+        const ContentJobDraft(
+          noteId: 'note-1',
+          jobId: 'job-copy',
+          extractedText: 'Copied answer <br>\r\nLine 2',
+        ),
+      );
+      final service = ContentJobService(
+        api: ApiAdapter(
+          client: MockClient((_) async => http.Response('{}', 200)),
+          base: 'https://api.test',
+        ),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: () async => TranscriptionSession(
+          accountId: 'owner-a',
+          readHeaders: const {},
+          mutationHeaders: const {},
+          isCurrent: () => true,
+        ),
+      );
+      await tester.pumpWidget(
+        AppScope(
+          preferences: Preferences(),
+          service: fixtureService(),
+          child: MaterialApp(
+            home: ContentJobReviewPage(
+              noteId: 'note-1',
+              service: service,
+              isOwnerScopeCurrent: () => true,
+              ownerScopeRevision: ValueNotifier(1),
+              expectedOwnerScopeRevision: 1,
+              insertText: (_, _) async => true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('content-job-copy')));
+      await tester.pumpAndSettle();
+      expect(copiedText, 'Copied answer <br>\r\nLine 2');
+      expect(find.text('Answer copied.'), findsOneWidget);
     },
   );
 }

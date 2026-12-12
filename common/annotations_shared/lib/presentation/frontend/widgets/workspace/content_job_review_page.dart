@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart'
     show ValueListenable, visibleForTesting;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/platform_profile.dart';
 import '../../../../dal/remote/api_adapter.dart';
@@ -1287,6 +1288,18 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
                   onPressed: _busy ? null : () => _insert(draft),
                   child: Text(context.tr('contentJobInsert')),
                 ),
+              OutlinedButton(
+                key: const Key('content-job-copy'),
+                onPressed: () async {
+                  await Clipboard.setData(
+                    ClipboardData(text: draft.extractedText),
+                  );
+                  if (context.mounted) {
+                    showAppToast(context, context.tr('contentJobCopied'));
+                  }
+                },
+                child: Text(context.tr('contentJobCopy')),
+              ),
               OutlinedButton(
                 key: const Key('content-job-discard'),
                 onPressed: _busy ? null : () => _discard(draft),

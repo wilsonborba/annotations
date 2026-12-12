@@ -30,6 +30,7 @@ import 'package:flutter/widgets.dart' show GlobalKey;
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_quill/quill_delta.dart';
 
+import '../../domain/services/rich_paste.dart' show sanitizePlainTextString;
 import 'text_engine.dart';
 
 const _flags = {'bold': 'bold', 'italic': 'italic', 'strikethrough': 'strike'};
@@ -590,6 +591,28 @@ class GuardedQuillController extends QuillController {
     });
   }
 
+  static Object? _sanitizeInsertData(Object? data) =>
+      data is String && data.isNotEmpty ? sanitizePlainTextString(data) : data;
+
+  static TextSelection? _adjustedSelection(
+    int index,
+    Object? raw,
+    Object? clean,
+    TextSelection? textSelection,
+  ) {
+    if (textSelection == null ||
+        !textSelection.isCollapsed ||
+        raw is! String ||
+        clean is! String ||
+        raw.length == clean.length) {
+      return textSelection;
+    }
+    if (textSelection.baseOffset == index + raw.length) {
+      return TextSelection.collapsed(offset: index + clean.length);
+    }
+    return textSelection;
+  }
+
   @override
   void replaceText(
     int index,
@@ -599,11 +622,15 @@ class GuardedQuillController extends QuillController {
     bool ignoreFocus = false,
     bool shouldNotifyListeners = true,
   }) {
+    final cleanData = _depth == 0 ? _sanitizeInsertData(data) : data;
+    final adjustedSelection = _depth == 0
+        ? _adjustedSelection(index, data, cleanData, textSelection)
+        : textSelection;
     void body() => super.replaceText(
       index,
       len,
-      data,
-      textSelection,
+      cleanData,
+      adjustedSelection,
       ignoreFocus: ignoreFocus,
       shouldNotifyListeners: shouldNotifyListeners,
     );
@@ -633,18 +660,20 @@ class GuardedQuillController extends QuillController {
       if (composingNow) {
         final range = composingRange!();
         composition.start = math.min(composition.start, range.start);
-        composition.end = math.max(range.end, index + _length(data));
+        composition.end = math.max(range.end, index + _length(cleanData));
       } else {
         commitComposition();
       }
       return;
     }
     _guarded(
-      _kindOf(len, data),
+      _kindOf(len, cleanData),
       body,
       offset: index,
-      length: _kindOf(len, data) == TextChangeKind.typing ? _length(data) : len,
-      text: data is String && data.isNotEmpty ? data : null,
+      length: _kindOf(len, cleanData) == TextChangeKind.typing
+          ? _length(cleanData)
+          : len,
+      text: cleanData is String && cleanData.isNotEmpty ? cleanData : null,
     );
   }
 
@@ -659,13 +688,19 @@ class GuardedQuillController extends QuillController {
     bool ignoreFocus = false,
     bool shouldNotifyListeners = true,
   }) {
+    final cleanText = _depth == 0 && insertedText.isNotEmpty
+        ? sanitizePlainTextString(insertedText)
+        : insertedText;
+    final adjustedSelection = _depth == 0
+        ? _adjustedSelection(index, insertedText, cleanText, textSelection)
+        : textSelection;
     // The selection delegate of Quill sends edits here; the replaceText call
     // inside it is the candidate, the paste styles join it.
     void body() => super.replaceTextWithEmbeds(
       index,
       len,
-      insertedText,
-      textSelection,
+      cleanText,
+      adjustedSelection,
       ignoreFocus: ignoreFocus,
       shouldNotifyListeners: shouldNotifyListeners,
     );
@@ -674,13 +709,13 @@ class GuardedQuillController extends QuillController {
       body();
       return;
     }
-    final kind = _kindOf(len, insertedText);
+    final kind = _kindOf(len, cleanText);
     _guarded(
       kind,
       body,
       offset: index,
-      length: kind == TextChangeKind.typing ? insertedText.length : len,
-      text: insertedText.isEmpty ? null : insertedText,
+      length: kind == TextChangeKind.typing ? cleanText.length : len,
+      text: cleanText.isEmpty ? null : cleanText,
     );
   }
 
@@ -773,6 +808,8 @@ class GuardedQuillController extends QuillController {
   bool paste(String text) {
     final start = selection.start, length = selection.end - selection.start;
     final rich = text == pastePlainText && pasteDelta.isNotEmpty;
+    final pasted = rich ? text : sanitizePlainTextString(text);
+    if (!rich && text.isNotEmpty && pasted.isEmpty) return false;
     return _guarded(
       TextChangeKind.replacing,
       () {
@@ -782,20 +819,20 @@ class GuardedQuillController extends QuillController {
               ..retain(start)
               ..delete(length)
               ..concat(pasteDelta),
-            TextSelection.collapsed(offset: start + text.length),
+            TextSelection.collapsed(offset: start + pasted.length),
             ChangeSource.local,
           );
         } else {
-          super.replaceText(start, length, text, null);
+          super.replaceText(start, length, pasted, null);
         }
         super.updateSelection(
-          TextSelection.collapsed(offset: start + text.length),
+          TextSelection.collapsed(offset: start + pasted.length),
           ChangeSource.local,
         );
       },
       offset: start,
       length: length,
-      text: text,
+      text: pasted,
     );
   }
 
