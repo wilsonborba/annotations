@@ -7,17 +7,17 @@ import 'native_auth_service.dart';
 /// The Notes API is the authority for provenance and idempotency; this client
 /// never creates the Reports item directly.
 final class NoteReportsService {
-  const NoteReportsService({required this.api, required this.session});
+  const NoteReportsService({required this.api, this.session});
 
   final ApiAdapter api;
-  final NativeSession session;
+  final NativeSession? session;
 
   /// The trusted Notes backend supplies both the app destination and role.
   Future<({String project, String name, bool canChooseProject})>
   destination() async {
     final response = await api.request(
       '/me/reports/destination',
-      headers: session.authHeaders(),
+      headers: session?.authHeaders(),
     );
     final project = response['project'];
     final name = response['name'];
@@ -49,7 +49,7 @@ final class NoteReportsService {
     final response = await api.request(
       '/me/notes/${Uri.encodeComponent(noteId)}/reports',
       method: 'POST',
-      headers: session.authHeaders(isMutation: true),
+      headers: session?.authHeaders(isMutation: true),
       body: {
         'mode': 'create',
         'project': project,
