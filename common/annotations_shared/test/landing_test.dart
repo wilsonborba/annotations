@@ -286,15 +286,15 @@ void main() {
     expect(find.byKey(const Key('hero-headline')), findsOneWidget);
   });
 
-  testWidgets('the tabs go into one menu below 1200 px', (tester) async {
-    await open(tester, '/v1/home/features', width: 1200);
+  testWidgets('the tabs go into one menu below 1300 px', (tester) async {
+    await open(tester, '/v1/home/features', width: 1300);
     expect(tester.takeException(), isNull);
     expect(find.byType(ShellTab), findsNWidgets(5));
     expect(find.byKey(const Key('tabs-menu')), findsNothing);
     expect(find.byKey(const Key('bar-notes')), findsOneWidget);
     expect(find.byKey(const Key('bar-instant')), findsOneWidget);
 
-    await open(tester, '/v1/home/features', width: 1199);
+    await open(tester, '/v1/home/features', width: 1299);
     expect(tester.takeException(), isNull);
     expect(find.byType(ShellTab), findsNothing);
     expect(find.byKey(const Key('bar-notes')), findsNothing);
@@ -1445,20 +1445,18 @@ void main() {
     }
   });
 
-  testWidgets('the footer has the H6 links and the build version', (
+  testWidgets('the footer has the minimal five links and the build version', (
     tester,
   ) async {
     await open(tester, '/v1/home/engineering');
-    for (final url in [
+    final expectedUrls = [
       'https://asodya.com',
-      'https://reports.asodya.com',
-      'https://certifications.asodya.com',
-      'https://cortex.asodya.com',
       'https://api.asodya.com/docs',
+      LandingSettings.app.url,
       'https://asodya.com/terms-of-service',
       'https://asodya.com/privacy-policy',
-      for (final repo in LandingSettings.repos) repo.url,
-    ]) {
+    ];
+    for (final url in expectedUrls) {
       expect(
         find.descendant(
           of: find.byKey(const Key('footer')),
@@ -1468,7 +1466,33 @@ void main() {
         reason: url,
       );
     }
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('footer')),
+        matching: find.byType(FooterLink),
+      ),
+      findsNWidgets(5),
+    );
+    for (final removed in [
+      'https://reports.asodya.com',
+      'https://certifications.asodya.com',
+      'https://cortex.asodya.com',
+      LandingSettings.notesApi.url,
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('footer')),
+          matching: find.byKey(Key('footer-$removed')),
+        ),
+        findsNothing,
+        reason: removed,
+      );
+    }
     expect(find.byKey(const Key('footer-build')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('footer-build'))).data,
+      isNot(contains('Deploy')),
+    );
     expect(LandingSettings.repos.map((r) => r.name), [
       'annotations',
       'annotations_api',

@@ -209,10 +209,22 @@ class LocalWorkspace {
                   candidate.accountId == source.accountId),
         )
         .toList();
-    return children.length == 1 &&
-            children.single.syncState != LocalSyncState.synced
-        ? children.single
-        : source;
+    if (children.length == 1) {
+      final child = children.single;
+      final matchesLocalRevision =
+          child.transcriptionSourceLocalRevision == null ||
+          child.transcriptionSourceLocalRevision == source.revision;
+      final matchesServerRevision =
+          child.transcriptionSourceRevisionId == null ||
+          child.transcriptionSourceRevisionId ==
+              source.serverOriginalRevisionId;
+      if (child.syncState != LocalSyncState.synced &&
+          matchesLocalRevision &&
+          matchesServerRevision) {
+        return child;
+      }
+    }
+    return source;
   }
 
   /// Accessible representations of one explicitly linked logical note. An
