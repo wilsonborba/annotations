@@ -21,11 +21,13 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_quill/flutter_quill.dart'
     show ChangeSource, QuillEditorState;
 
+import '../../../core/note_limits.dart';
 import '../../../dal/local/quill_text_engine.dart';
 import '../../../dal/local/text_engine.dart';
 import '../../../domain/models/ink.dart';
 import '../../../domain/models/note_document.dart';
 import '../../../domain/services/editor_rules.dart';
+import '../../../domain/services/note_history.dart';
 import '../../../domain/services/object_selection.dart';
 import '../../../domain/services/preferences.dart';
 import '../../../domain/services/text_blocks.dart';
@@ -45,7 +47,9 @@ class TextHandler extends ChangeNotifier {
     required this.preferences,
     this.blocks = const TextBlocks(),
     String Function()? newId,
-  }) : newId = newId ?? _randomId;
+  }) : newId = newId ?? _randomId {
+    paper.addListener(_paperChanged);
+  }
 
   final PaperHandler paper;
   final Preferences preferences;
@@ -78,6 +82,20 @@ class TextHandler extends ChangeNotifier {
   /// unless a shake is running. Reduced motion does not stop it
   /// (annotations#60).
   final shakes = ValueNotifier(0);
+
+  Rect? _resizePreview;
+  bool _resizeValid = true;
+  EditDecision? _resizeDecision;
+  ResizeAnchor? _resizeAnchor;
+  Rect? _resizeStartRect;
+  TextBlockPlace? _resizePlace;
+
+  Rect? get resizePreview => _resizePreview;
+  bool get resizeValid => _resizeValid;
+
+  void _paperChanged() {
+    if (_binding != null && _resizePreview == null) notifyListeners();
+  }
 
   // Opening and closing ---------------------------------------------------
 
@@ -155,6 +173,7 @@ class TextHandler extends ChangeNotifier {
   void end() {
     final c = _controller;
     if (c == null) return;
+    _clearResize();
     c.commitComposition();
     focus.removeListener(_focusChanged);
     _controller = null;
@@ -197,6 +216,140 @@ class TextHandler extends ChangeNotifier {
       place.width.toDouble(),
       engine.measureHeight(const [], place.width).toDouble(),
     );
+  }
+
+  // Active corner resize --------------------------------------------------
+
+  void startResize(ResizeAnchor anchor) {
+    final current = block;
+    if (!paper.editingEnabled || _controller == null || current == null) return;
+    _resizeAnchor = anchor;
+    _resizeStartRect = current;
+    _resizePreview = current;
+    _resizeValid = true;
+    _resizeDecision = null;
+    _resizePlace = null;
+    paper.holding = true;
+    notifyListeners();
+  }
+
+  void updateResize(Offset page) {
+    final start = _resizeStartRect;
+    final anchor = _resizeAnchor;
+    final binding = _binding;
+    if (start == null || anchor == null || binding == null) return;
+    final fixed = switch (anchor) {
+      ResizeAnchor.topLeft => start.topLeft,
+      ResizeAnchor.topRight => start.topRight,
+      ResizeAnchor.bottomLeft => start.bottomLeft,
+      ResizeAnchor.bottomRight => start.bottomRight,
+    };
+    final pageWidth = paper.pageWidth.toDouble();
+    final minWidth = paper.settings.minTextBlockWidth.toDouble();
+    final rawWidth = (page.dx - fixed.dx).abs().clamp(minWidth, pageWidth);
+    final snappedWidth = EditorGrid.round(rawWidth);
+    final item = binding.stored;
+    if (item != null) {
+      final measured = engine.measureHeight(binding.spans, snappedWidth);
+      final decision = paper.session.rules.resize(
+        paper.document,
+        binding.itemId,
+        width: snappedWidth,
+        anchor: anchor,
+        measuredHeight: measured,
+        effectiveFontSize: (_, _) => paper.textStyle.fontSize,
+      );
+      _resizeDecision = decision;
+      if (decision.accepted) {
+        final r = DocumentLayout.of(decision.document)?.rectOf(binding.itemId);
+        _resizePreview = r != null
+            ? Rect.fromLTRB(
+                r.left.toDouble(),
+                r.top.toDouble(),
+                r.right.toDouble(),
+                r.bottom.toDouble(),
+              )
+            : start;
+        _resizeValid = true;
+      } else {
+        final left =
+            (fixed.dx == start.left ? fixed.dx : fixed.dx - snappedWidth)
+                .clamp(0.0, math.max(0.0, pageWidth - snappedWidth));
+        _resizePreview = Rect.fromLTWH(
+          left.toDouble(),
+          start.top,
+          snappedWidth.toDouble(),
+          measured.toDouble(),
+        );
+        _resizeValid = false;
+      }
+    } else if (binding.place case final place?) {
+      final rawLeft = fixed.dx == start.left
+          ? fixed.dx
+          : fixed.dx - snappedWidth;
+      final clampedLeft = EditorGrid.floor(
+        rawLeft.clamp(0.0, math.max(0.0, pageWidth - snappedWidth)),
+      );
+      final measured = engine.measureHeight(const [], snappedWidth);
+      final decision = paper.session.rules.check(paper.document, {
+        'op': 'add',
+        'item': {
+          'id': binding.itemId,
+          'kind': 'text',
+          'x': clampedLeft,
+          'y': place.y,
+          'width': snappedWidth,
+          'height': measured,
+          'spans': const <Object>[],
+        },
+      });
+      _resizeValid = decision.accepted;
+      _resizePlace = decision.accepted
+          ? TextBlockPlace(clampedLeft, place.y, snappedWidth)
+          : null;
+      _resizePreview = Rect.fromLTWH(
+        clampedLeft.toDouble(),
+        place.y.toDouble(),
+        snappedWidth.toDouble(),
+        measured.toDouble(),
+      );
+    }
+    notifyListeners();
+  }
+
+  void endResize() {
+    final binding = _binding;
+    final valid = _resizeValid;
+    final decision = _resizeDecision;
+    final nextPlace = _resizePlace;
+    _clearResize();
+    if (binding != null && valid) {
+      if (decision != null && decision.accepted) {
+        paper.apply(HistoryCommand(CommandKind.resize), (_, _) => decision);
+      } else if (nextPlace != null && binding.place != null) {
+        binding.place = nextPlace;
+      }
+    }
+    notifyListeners();
+    if (_controller != null) {
+      _afterFrame(focus.requestFocus);
+    }
+  }
+
+  void cancelResize() {
+    if (_resizePreview == null && _resizeAnchor == null) return;
+    _clearResize();
+    notifyListeners();
+  }
+
+  void _clearResize() {
+    _resizePreview = null;
+    _resizeValid = true;
+    _resizeDecision = null;
+    _resizeAnchor = null;
+    _resizeStartRect = null;
+    _resizePlace = null;
+    paper.holding = false;
   }
 
   // Space limit -----------------------------------------------------------
@@ -276,6 +429,8 @@ class TextHandler extends ChangeNotifier {
 
   @override
   void dispose() {
+    paper.removeListener(_paperChanged);
+    _clearResize();
     final c = _controller;
     _controller = null;
     focus.removeListener(_focusChanged);

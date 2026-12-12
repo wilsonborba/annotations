@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb, Uint8List;
 import 'package:flutter/material.dart';
@@ -191,17 +192,51 @@ class MyNotesPage extends StatefulWidget {
   State<MyNotesPage> createState() => _MyNotesPageState();
 }
 
+enum _NotesFilter { all, private, published }
+
 class _MyNotesPageState extends State<MyNotesPage>
     with _SessionData<MyNotesPage, List<MyNoteSummary>> {
+  static const int _pageSize = 10;
+
+  final TextEditingController _search = TextEditingController();
+  _NotesFilter _filter = _NotesFilter.all;
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   @override
   Future<List<MyNoteSummary>> fetch(MyNotesService service) => service.list();
 
+  List<MyNoteSummary> _filtered(List<MyNoteSummary> notes) {
+    final query = _search.text.trim().toLowerCase();
+    return notes.where((note) {
+      final matchesFilter = switch (_filter) {
+        _NotesFilter.all => true,
+        _NotesFilter.private => !note.published,
+        _NotesFilter.published => note.published,
+      };
+      if (!matchesFilter) return false;
+      if (query.isEmpty) return true;
+      final title = (note.title.isEmpty
+              ? context.tr('untitledNote')
+              : note.title)
+          .toLowerCase();
+      return title.contains(query);
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final text = Theme.of(context).textTheme;
     return sessionPage(
       context,
       returnTo: AccountService.myNotesPath,
+      maxWidth: 980,
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -210,23 +245,105 @@ class _MyNotesPageState extends State<MyNotesPage>
           Text(
             context.tr('myNotesLead'),
             style: text.bodyLarge!.copyWith(
-              color: context.colors.textSecondary,
+              color: c.textSecondary,
             ),
           ),
-          const SizedBox(height: 32),
+          const SizedBox(height: 24),
         ],
       ),
-      content: (context, notes) => notes.isEmpty
-          ? Text(
-              context.tr('myNotesEmpty'),
-              key: const Key('my-notes-empty'),
-              style: text.bodyLarge,
-            )
-          : Column(
-              key: const Key('my-notes-list'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [for (final note in notes) _NoteRow(note)],
+      content: (context, notes) {
+        if (notes.isEmpty) {
+          return Text(
+            context.tr('myNotesEmpty'),
+            key: const Key('my-notes-empty'),
+            style: text.bodyLarge,
+          );
+        }
+        final privateCount = notes.where((n) => !n.published).length;
+        final publishedCount = notes.length - privateCount;
+        final filtered = _filtered(notes);
+        final totalPages = math.max(
+          1,
+          (filtered.length + _pageSize - 1) ~/ _pageSize,
+        );
+        final currentPage = _page.clamp(0, totalPages - 1);
+        final start = filtered.isEmpty ? 0 : currentPage * _pageSize;
+        final end = math.min(filtered.length, start + _pageSize);
+        final pageItems = filtered.isEmpty
+            ? const <MyNoteSummary>[]
+            : filtered.sublist(start, end);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _StatsStrip(
+              total: notes.length,
+              privateCount: privateCount,
+              publishedCount: publishedCount,
             ),
+            const SizedBox(height: 16),
+            _NotesToolbar(
+              filter: _filter,
+              controller: _search,
+              onFilterChanged: (next) => setState(() {
+                _filter = next;
+                _page = 0;
+              }),
+              onQueryChanged: () => setState(() => _page = 0),
+            ),
+            const SizedBox(height: 16),
+            if (pageItems.isEmpty)
+              Container(
+                key: const Key('my-notes-filtered-empty'),
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(appPanelRadius),
+                  border: Border.all(color: c.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.tr('myNotesFilterEmpty'),
+                      style: text.bodyLarge,
+                    ),
+                    const SizedBox(height: 12),
+                    AppButton.subtle(
+                      key: const Key('my-notes-reset-filters'),
+                      label: context.tr('myNotesResetFilters'),
+                      onPressed: () => setState(() {
+                        _filter = _NotesFilter.all;
+                        _search.clear();
+                        _page = 0;
+                      }),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              Column(
+                key: const Key('my-notes-list'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < pageItems.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 12),
+                    _NoteRow(pageItems[i]),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 16),
+              _PaginationBar(
+                page: currentPage,
+                totalPages: totalPages,
+                start: start + 1,
+                end: end,
+                totalItems: filtered.length,
+                onPageChanged: (next) => setState(() => _page = next),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -477,52 +594,97 @@ class _MyNotePageState extends State<MyNotePage>
         onOpenCard: (id) => _openCardOrPreview(context, paper, id),
         shrinkWrap: typed,
       );
+      final c = context.colors;
       return Column(
         key: const Key('my-note'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            note.summary.title.isEmpty
-                ? context.tr('untitledNote')
-                : note.summary.title,
-            key: const Key('my-note-title'),
-            style: text.headlineMedium,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _NoteHistory(note.summary),
-              _StateChip(published: note.summary.published),
-            ],
-          ),
-          if (papers.length > 1) ...[
-            const SizedBox(height: 16),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: track(
-                'account.note.view',
-                SegmentedButton<String>(
-                  key: const Key('my-note-switch'),
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(
-                      value: 'original',
-                      label: Text(context.tr('viewOriginal')),
-                    ),
-                    ButtonSegment(
-                      value: 'typed',
-                      label: Text(context.tr('viewTyped')),
-                    ),
-                  ],
-                  selected: {view},
-                  onSelectionChanged: (v) => setState(() => _view = v.first),
-                ),
-              ),
+          Container(
+            key: const Key('my-note-header-card'),
+            padding: EdgeInsets.all(isPhone(context) ? 16 : 20),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(appPanelRadius),
+              border: Border.all(color: c.border),
             ),
-          ],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final backButton = track(
+                      'account.note.back',
+                      AppButton.subtle(
+                        key: const Key('my-note-back'),
+                        label: context.tr('myNotes'),
+                        icon: AppIcons.chevronLeft,
+                        onPressed: () =>
+                            context.go(AccountService.myNotesPath),
+                      ),
+                    );
+                    final controls = Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _StateChip(published: note.summary.published),
+                        if (papers.length > 1)
+                          track(
+                            'account.note.view',
+                            SegmentedButton<String>(
+                              key: const Key('my-note-switch'),
+                              showSelectedIcon: false,
+                              segments: [
+                                ButtonSegment(
+                                  value: 'original',
+                                  label: Text(context.tr('viewOriginal')),
+                                ),
+                                ButtonSegment(
+                                  value: 'typed',
+                                  label: Text(context.tr('viewTyped')),
+                                ),
+                              ],
+                              selected: {view},
+                              onSelectionChanged: (v) =>
+                                  setState(() => _view = v.first),
+                            ),
+                          ),
+                      ],
+                    );
+                    if (constraints.maxWidth >= 560) {
+                      return Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          backButton,
+                          const SizedBox(width: 12),
+                          Flexible(child: controls),
+                        ],
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        backButton,
+                        const SizedBox(height: 10),
+                        controls,
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  note.summary.title.isEmpty
+                      ? context.tr('untitledNote')
+                      : note.summary.title,
+                  key: const Key('my-note-title'),
+                  style: text.headlineMedium,
+                ),
+                const SizedBox(height: 12),
+                _NoteHistory(note.summary),
+              ],
+            ),
+          ),
           const SizedBox(height: 16),
           if (media != null)
             ListenableBuilder(
@@ -669,6 +831,390 @@ class _StateChip extends StatelessWidget {
   }
 }
 
+class _StatsStrip extends StatelessWidget {
+  const _StatsStrip({
+    required this.total,
+    required this.privateCount,
+    required this.publishedCount,
+  });
+
+  final int total;
+  final int privateCount;
+  final int publishedCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final tiles = [
+      _StatTile(
+        key: const Key('my-notes-stat-total'),
+        icon: AppIcons.fileText,
+        label: context.tr('myNotesTotal'),
+        count: total,
+      ),
+      _StatTile(
+        key: const Key('my-notes-stat-private'),
+        icon: AppIcons.lock,
+        label: context.tr('notePrivate'),
+        count: privateCount,
+      ),
+      _StatTile(
+        key: const Key('my-notes-stat-published'),
+        icon: AppIcons.cloud,
+        label: context.tr('notePublished'),
+        count: publishedCount,
+      ),
+    ];
+    return LayoutBuilder(
+      key: const Key('my-notes-stats'),
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 540) {
+          return Row(
+            children: [
+              for (var i = 0; i < tiles.length; i++) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(child: tiles[i]),
+              ],
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < tiles.length; i++) ...[
+              if (i > 0) const SizedBox(height: 10),
+              tiles[i],
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.count,
+  });
+
+  final AppIconData icon;
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(appPanelRadius),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: c.subtle,
+              borderRadius: BorderRadius.circular(appRadius),
+              border: Border.all(color: c.border),
+            ),
+            child: AppIcon(icon, size: 18, color: c.text),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: text.bodySmall!.copyWith(color: c.textSecondary),
+                ),
+                Text(
+                  '$count',
+                  style: text.titleLarge!.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NotesToolbar extends StatelessWidget {
+  const _NotesToolbar({
+    required this.filter,
+    required this.controller,
+    required this.onFilterChanged,
+    required this.onQueryChanged,
+  });
+
+  final _NotesFilter filter;
+  final TextEditingController controller;
+  final ValueChanged<_NotesFilter> onFilterChanged;
+  final VoidCallback onQueryChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final pills = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (value, key, labelKey) in [
+          (_NotesFilter.all, 'all', 'myNotesFilterAll'),
+          (_NotesFilter.private, 'private', 'notePrivate'),
+          (_NotesFilter.published, 'published', 'notePublished'),
+        ])
+          _FilterPill(
+            key: Key('my-notes-filter-$key'),
+            label: context.tr(labelKey),
+            selected: filter == value,
+            onPressed: () => onFilterChanged(value),
+          ),
+      ],
+    );
+    final searchField = TextField(
+      key: const Key('my-notes-search'),
+      controller: controller,
+      onChanged: (_) => onQueryChanged(),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: context.tr('myNotesSearchHint'),
+        filled: true,
+        fillColor: c.surface,
+        prefixIcon: Padding(
+          padding: const EdgeInsets.all(10),
+          child: AppIcon(AppIcons.search, size: 16, color: c.iconSecondary),
+        ),
+        prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        suffixIcon: controller.text.isEmpty
+            ? null
+            : AppIconButton(
+                key: const Key('my-notes-search-clear'),
+                icon: AppIcons.close,
+                label: context.tr('clear'),
+                onPressed: () {
+                  controller.clear();
+                  onQueryChanged();
+                },
+              ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(appRadius),
+          borderSide: BorderSide(color: c.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(appRadius),
+          borderSide: BorderSide(color: c.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(appRadius),
+          borderSide: BorderSide(color: c.selectionOutline, width: 1.5),
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 600) {
+          return Row(
+            children: [
+              Expanded(child: pills),
+              const SizedBox(width: 12),
+              SizedBox(width: 260, child: searchField),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            pills,
+            const SizedBox(height: 10),
+            searchField,
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? c.selection : c.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(appRadius),
+          side: BorderSide(
+            color: selected ? c.selectionOutline : c.border,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelMedium!.copyWith(
+                color: selected ? c.onSelection : c.text,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaginationBar extends StatelessWidget {
+  const _PaginationBar({
+    required this.page,
+    required this.totalPages,
+    required this.start,
+    required this.end,
+    required this.totalItems,
+    required this.onPageChanged,
+  });
+
+  final int page;
+  final int totalPages;
+  final int start;
+  final int end;
+  final int totalItems;
+  final ValueChanged<int> onPageChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text = Theme.of(context).textTheme;
+    final summary = Text(
+      context.tr('myNotesShowing', {
+        'start': '$start',
+        'end': '$end',
+        'total': '$totalItems',
+      }),
+      key: const Key('my-notes-showing'),
+      style: text.bodySmall!.copyWith(color: c.textSecondary),
+    );
+    final controls = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        AppButton(
+          key: const Key('my-notes-page-prev'),
+          label: context.tr('paginationPrevious'),
+          onPressed: page > 0 ? () => onPageChanged(page - 1) : null,
+        ),
+        for (var i = 0; i < totalPages; i++)
+          _PageNumberButton(
+            key: Key('my-notes-page-${i + 1}'),
+            number: i + 1,
+            selected: i == page,
+            onPressed: () => onPageChanged(i),
+          ),
+        AppButton(
+          key: const Key('my-notes-page-next'),
+          label: context.tr('paginationNext'),
+          onPressed: page + 1 < totalPages
+              ? () => onPageChanged(page + 1)
+              : null,
+        ),
+      ],
+    );
+    return Container(
+      key: const Key('my-notes-pagination'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(appPanelRadius),
+        border: Border.all(color: c.border),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 560) {
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [summary, controls],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              summary,
+              const SizedBox(height: 8),
+              controls,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _PageNumberButton extends StatelessWidget {
+  const _PageNumberButton({
+    super.key,
+    required this.number,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final int number;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Material(
+      color: selected ? c.selection : c.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(appRadius),
+        side: BorderSide(color: selected ? c.selectionOutline : c.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Text(
+            '$number',
+            style: Theme.of(context).textTheme.labelMedium!.copyWith(
+              color: selected ? c.onSelection : c.text,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _NoteRow extends StatelessWidget {
   const _NoteRow(this.note);
 
@@ -680,35 +1226,48 @@ class _NoteRow extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     return track(
       'account.notes.open',
-      InkWell(
-        key: Key('my-note-${note.id}'),
-        onTap: () => context.go(myNotePath(note.id)),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: c.border)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      Material(
+        color: c.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(appPanelRadius),
+          side: BorderSide(color: c.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: Key('my-note-${note.id}'),
+          hoverColor: c.subtle,
+          onTap: () => context.go(myNotePath(note.id)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    Text(
-                      note.title.isEmpty
-                          ? context.tr('untitledNote')
-                          : note.title,
-                      style: text.titleMedium,
+                    Expanded(
+                      child: Text(
+                        note.title.isEmpty
+                            ? context.tr('untitledNote')
+                            : note.title,
+                        style: text.titleMedium!.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    _NoteHistory(note),
+                    const SizedBox(width: 12),
+                    _StateChip(published: note.published),
+                    const SizedBox(width: 8),
+                    AppIcon(
+                      AppIcons.chevronRight,
+                      size: 18,
+                      color: c.textSecondary,
+                    ),
                   ],
                 ),
-              ),
-              _StateChip(published: note.published),
-              const SizedBox(width: 12),
-              AppIcon(AppIcons.chevronRight, size: 18, color: c.textSecondary),
-            ],
+                const SizedBox(height: 12),
+                _NoteHistory(note),
+              ],
+            ),
           ),
         ),
       ),
@@ -748,9 +1307,10 @@ class _NoteHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     final style = Theme.of(
       context,
-    ).textTheme.bodySmall!.copyWith(color: context.colors.textSecondary);
+    ).textTheme.bodySmall!.copyWith(color: c.textSecondary);
     final cloud = [
       context.tr('noteHistoryCloud'),
       if (note.revision != null)
@@ -758,29 +1318,58 @@ class _NoteHistory extends StatelessWidget {
     ].join(' · ');
     return Tooltip(
       message: context.tr('noteHistoryHelp'),
-      child: Column(
+      child: Container(
         key: Key('note-history-${note.id}'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${context.tr('noteHistoryCreated')}: ${_activity(context, note.provenance?.origin)}',
-            style: style,
-          ),
-          Text(
-            '${context.tr('noteHistoryEdited')}: ${_activity(context, note.provenance?.lastContentEdit)}',
-            style: style,
-          ),
-          const SizedBox(height: 4),
-          Text(cloud, style: style.copyWith(fontWeight: FontWeight.w600)),
-          Text(
-            '${context.tr('noteHistoryReceived')}: ${note.createdAt == null ? context.tr('noteHistoryUnavailable') : _stamp(note.createdAt!)}',
-            style: style,
-          ),
-          Text(
-            '${context.tr('noteHistorySaved')}: ${note.updatedAt.millisecondsSinceEpoch <= 0 ? context.tr('noteHistoryUnavailable') : _stamp(note.updatedAt)}',
-            style: style,
-          ),
-        ],
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: c.subtle,
+          borderRadius: BorderRadius.circular(appRadius),
+          border: Border.all(color: c.border),
+        ),
+        child: Wrap(
+          spacing: 24,
+          runSpacing: 8,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${context.tr('noteHistoryCreated')}: ${_activity(context, note.provenance?.origin)}',
+                  style: style,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${context.tr('noteHistoryEdited')}: ${_activity(context, note.provenance?.lastContentEdit)}',
+                  style: style,
+                ),
+              ],
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  cloud,
+                  style: style.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: c.text,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${context.tr('noteHistoryReceived')}: ${note.createdAt == null ? context.tr('noteHistoryUnavailable') : _stamp(note.createdAt!)}',
+                  style: style,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${context.tr('noteHistorySaved')}: ${note.updatedAt.millisecondsSinceEpoch <= 0 ? context.tr('noteHistoryUnavailable') : _stamp(note.updatedAt)}',
+                  style: style,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
