@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart';
 
@@ -7,6 +5,7 @@ import '../../../domain/models/local_note.dart';
 import '../../../domain/services/installed_account.dart';
 import '../../../domain/services/local_workspace.dart';
 import '../../../domain/services/note_sync_service.dart';
+import 'backup_io.dart';
 
 /// The state of the writer workspace list: filters, notes, and the backup
 /// and removal actions (annotations#38 scope 3, 5, 6).
@@ -152,7 +151,7 @@ class WorkspaceHandler extends ChangeNotifier {
       note.id,
       accountId: account?.localOwnerId,
     );
-    await File(path).writeAsString(package, flush: true);
+    await writeBackupFile(path, package);
     return true;
   }
 
@@ -162,7 +161,7 @@ class WorkspaceHandler extends ChangeNotifier {
     if (path == null) return false;
     await workspace.backup.restorePackage(
       workspace.store,
-      await File(path).readAsString(),
+      await readBackupFile(path),
     );
     await load();
     return true;

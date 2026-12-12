@@ -22,8 +22,9 @@ abstract final class FeatureSwitches {
 
 /// One feature per row of the A2 capability matrix, in matrix order.
 ///
-/// The browser has no Notes editor ([Feature.fullWriterWorkspace],
-/// [Feature.typedNotesEditing]), so its editor cells apply to Instant rooms.
+/// Signed-in browsers can create, edit, sync, publish, and organize notes
+/// alongside native apps, while local offline-only storage and on-device model
+/// downloads remain native-only.
 /// UI limits never change server permissions or the owner API.
 enum Feature {
   // Purpose
@@ -115,16 +116,16 @@ const _x = Availability.absent;
 /// The A2 capability matrix as code configuration: full writer, phone,
 /// browser.
 const Map<Feature, FeatureRow> featureTable = {
-  // Full writer only; the browser has no lasting Notes editor.
-  Feature.fullWriterWorkspace: FeatureRow(_a, _x, _x),
+  // Full writer desktop/tablet workspace and signed-in browser editor.
+  Feature.fullWriterWorkspace: FeatureRow(_a, _x, _a),
   // Full writers open the browser instead of a built-in feed.
   Feature.publicDiscoveryFeed: FeatureRow(_x, _a, _a),
-  // Phones: simple typed notes. No local Notes authoring in the browser.
+  // Native apps store local notes offline; the browser edits signed-in cloud notes.
   Feature.localNotesOffline: FeatureRow(_a, _a, _x),
-  // Phones: simple controls. Browser: read-only.
-  Feature.typedNotesEditing: FeatureRow(_a, _a, _r),
-  // Phones preserve own paper notes without handwriting; browser reads own synced notes.
-  Feature.complexOwnNotes: FeatureRow(_a, _a, _r),
+  // Phones: simple controls. Browser: signed-in editing.
+  Feature.typedNotesEditing: FeatureRow(_a, _a, _a),
+  // Phones preserve own paper notes without handwriting; browser edits own notes.
+  Feature.complexOwnNotes: FeatureRow(_a, _a, _a),
   // Full writers: own authoring preview; other authors open the browser.
   Feature.publishedNotesReading: FeatureRow(_a, _a, _a),
   // Phones use fixed logical paper without handwriting; browser Instant per device.
@@ -147,8 +148,8 @@ const Map<Feature, FeatureRow> featureTable = {
   Feature.systemKeyboardInput: FeatureRow(_a, _a, _a),
   // Phones: text actions only. Browser: Instant device controls.
   Feature.multiSelectClipboard: FeatureRow(_a, _a, _a),
-  // 100 steps; phones for simple typed Notes; no Notes editing in browser.
-  Feature.notesUndoRedo: FeatureRow(_a, _a, _x),
+  // 100 steps for Notes editing on native apps and signed-in browser.
+  Feature.notesUndoRedo: FeatureRow(_a, _a, _a),
   // Explicit exclusion on every profile.
   Feature.instantUndoRedo: FeatureRow(_x, _x, _x),
   // Phones attach and manage non-handwriting files; browser displays published, Instant per device.
@@ -165,25 +166,25 @@ const Map<Feature, FeatureRow> featureTable = {
   Feature.modelDownload: FeatureRow(_a, _x, _x),
   // Mandatory for integrated transcription; no new phone or browser tool.
   Feature.trainingFeedback: FeatureRow(_a, _x, _x),
-  // Explicit owner consent on Linux and Android (#82); browser reads results.
-  Feature.cortexProcessing: FeatureRow(_a, _a, _r),
-  // Online owners create/add Reports on full writers and phones.
-  Feature.reportsCreateUpdate: FeatureRow(_a, _a, _r),
+  // Explicit owner consent on native apps and signed-in browser (#82, #103).
+  Feature.cortexProcessing: FeatureRow(_a, _a, _a),
+  // Online owners create/add Reports across writer apps and signed-in browser.
+  Feature.reportsCreateUpdate: FeatureRow(_a, _a, _a),
   Feature.reportsSnapshotDisplay: FeatureRow(_a, _a, _a),
   Feature.reportsExportProtection: FeatureRow(_a, _a, _a),
-  // Online owners add/create task cards on full writers and phones.
-  Feature.taskCards: FeatureRow(_a, _a, _r),
-  // Writer workflow; existing quiz links open the browser elsewhere.
-  Feature.quizPreparation: FeatureRow(_a, _r, _r),
+  // Online owners add/create task cards across writer apps and signed-in browser.
+  Feature.taskCards: FeatureRow(_a, _a, _a),
+  // Writer workflow; existing quiz links open Certifications.
+  Feature.quizPreparation: FeatureRow(_a, _r, _a),
   // No quiz player in Annotations: quizzes run in Certifications.
   Feature.quizTaking: FeatureRow(_x, _x, _x),
-  // Phones: own typed-note organization. Browser: read authorized projects.
-  Feature.projectsAndTags: FeatureRow(_a, _a, _r),
+  // Phones: own typed-note organization. Browser: Groups and tags via cloud API.
+  Feature.projectsAndTags: FeatureRow(_a, _a, _a),
   Feature.stableIdentity: FeatureRow(_a, _a, _a),
-  // Browser reads synced own notes only.
-  Feature.manualPrivateSync: FeatureRow(_a, _a, _r),
-  // Phones: relevant typed Notes actions. Browser: read-only UI.
-  Feature.publishAndDelete: FeatureRow(_a, _a, _r),
+  // Signed-in browser syncs via cloud optimistic locking.
+  Feature.manualPrivateSync: FeatureRow(_a, _a, _a),
+  // Native apps and signed-in browser publish, unpublish, and delete own notes.
+  Feature.publishAndDelete: FeatureRow(_a, _a, _a),
   Feature.instantRooms: FeatureRow(_a, _a, _a),
   // Phones: simple typed controls; complex content stays displayed.
   Feature.instantEditing: FeatureRow(_a, _a, _a),
