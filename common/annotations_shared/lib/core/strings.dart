@@ -972,6 +972,23 @@ const strings = <String, List<String>>{
   ],
   'notePublished': ['Published', 'Publicada', 'เผยแพร่แล้ว'],
   'notePrivate': ['Private', 'Privada', 'ส่วนตัว'],
+  'myNotesTotal': ['Total', 'Total', 'ทั้งหมด'],
+  'myNotesFilterAll': ['All', 'Todas', 'ทั้งหมด'],
+  'myNotesSearchHint': ['Search notes', 'Buscar anotações', 'ค้นหาบันทึก'],
+  'myNotesFilterEmpty': [
+    'No notes match this filter.',
+    'Nenhuma anotação corresponde a este filtro.',
+    'ไม่มีบันทึกที่ตรงกับตัวกรองนี้',
+  ],
+  'myNotesResetFilters': ['Show all notes', 'Mostrar todas', 'แสดงบันทึกทั้งหมด'],
+  'clear': ['Clear', 'Limpar', 'ล้าง'],
+  'myNotesShowing': [
+    'Showing {start}-{end} of {total}',
+    'Mostrando {start}-{end} de {total}',
+    'แสดง {start}-{end} จาก {total}',
+  ],
+  'paginationPrevious': ['Previous', 'Anterior', 'ก่อนหน้า'],
+  'paginationNext': ['Next', 'Próxima', 'ถัดไป'],
   'signingIn': [
     'Signing you in...',
     'Entrando na sua conta...',
