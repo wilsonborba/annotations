@@ -180,13 +180,35 @@ class FakeGateway {
       case ('POST', '/apps/annotations/v1/me/files'):
         if (!alive) return json({'detail': 'Authentication required'}, 401);
         final body = jsonDecode(r.body) as Map<String, dynamic>;
+        final purpose = body['purpose'];
+        if (purpose != 'attachment' &&
+            purpose != 'transcription' &&
+            purpose != 'content_job') {
+          return json({
+            'error': {
+              'code': 'invalid_purpose',
+              'message': 'purpose must be attachment, transcription or content_job',
+            },
+          }, 422);
+        }
+        final filename = body['filename'];
+        if (filename is! String || filename.trim().isEmpty) {
+          return json({
+            'error': {'code': 'invalid_filename', 'message': 'filename required'},
+          }, 422);
+        }
         final fid = 'file-${++nextId}';
+        final contentType = '${body['content_type'] ?? 'application/octet-stream'}';
         files[fid] = (
-          name: '${body['filename'] ?? fid}',
-          type: '${body['content_type'] ?? 'application/octet-stream'}',
+          name: filename,
+          type: contentType,
           bytes: const [],
         );
-        return json({'file_id': fid, 'status': 'pending'}, 201);
+        return json({
+          'file_id': fid,
+          'content_type': contentType,
+          'status': 'pending',
+        }, 201);
     }
     final p = r.url.pathSegments;
     if (p.length >= 6 && p.take(4).join('/') == 'apps/annotations/v1/me') {

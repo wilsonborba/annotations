@@ -816,5 +816,29 @@ void main() {
       expect(again.accepted, isTrue);
       expect(itemOf(s2.document, again.selection.ids.single)['y'], 424);
     });
+
+    test('internal copy pastes when system clipboard read is denied (returns null)', () async {
+      final doc = paper([text('t1', 0, 0)]);
+      final session = NotesEditor(doc);
+      final fake = FakeSystemClipboard();
+      var seq = 0;
+      final cb = ObjectClipboard(
+        system: fake,
+        files: FakeFiles(),
+        engine: QuillTextEngine(style: annotationsTextStyle),
+        newId: () => 'denied${++seq}',
+      );
+      await cb.copy(session, ObjectSelection(['t1']));
+      // Simulate Web browser denying navigator.clipboard.readText() -> null.
+      fake.text = null;
+      final pasted = await cb.paste(
+        session,
+        const InkVec(0, 120),
+        ObjectSelection(['t1']),
+      );
+      expect(pasted.accepted, isTrue);
+      expect(pasted.selection.ids, hasLength(1));
+      expect(session.document.toJson()['items'], hasLength(2));
+    });
   });
 }
