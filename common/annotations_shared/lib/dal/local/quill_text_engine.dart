@@ -31,6 +31,7 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_quill/quill_delta.dart';
 
 import '../../domain/services/rich_paste.dart' show sanitizePlainTextString;
+import 'in_app_clipboard_fallback.dart';
 import 'text_engine.dart';
 
 const _flags = {'bold': 'bold', 'italic': 'italic', 'strikethrough': 'strike'};
@@ -781,12 +782,21 @@ class GuardedQuillController extends QuillController {
 
   @override
   bool clipboardSelection(bool copy) {
-    if (copy) return super.clipboardSelection(copy);
+    if (copy) {
+      final copied = super.clipboardSelection(true);
+      if (copied && pastePlainText.isNotEmpty) {
+        InAppClipboardFallback.recordText(pastePlainText);
+      }
+      return copied;
+    }
     var result = false;
     _guarded(
       TextChangeKind.replacing,
-      () => result = super.clipboardSelection(copy),
+      () => result = super.clipboardSelection(false),
     );
+    if (result && pastePlainText.isNotEmpty) {
+      InAppClipboardFallback.recordText(pastePlainText);
+    }
     return result;
   }
 
@@ -796,7 +806,15 @@ class GuardedQuillController extends QuillController {
   @override
   Future<bool> clipboardPaste({void Function()? updateEditor}) async {
     if (readOnly || !selection.isValid) return true;
-    final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    String? text;
+    try {
+      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    } on Object {
+      text = null;
+    }
+    text ??=
+        InAppClipboardFallback.lastText ??
+        (pastePlainText.isNotEmpty ? pastePlainText : null);
     if (text == null || text.isEmpty) return false;
     paste(text);
     updateEditor?.call();
@@ -814,11 +832,11 @@ class GuardedQuillController extends QuillController {
       TextChangeKind.replacing,
       () {
         if (rich) {
+          final prefix = Delta()
+            ..retain(start)
+            ..delete(length);
           super.compose(
-            Delta()
-              ..retain(start)
-              ..delete(length)
-              ..concat(pasteDelta),
+            prefix.concat(pasteDelta),
             TextSelection.collapsed(offset: start + pasted.length),
             ChangeSource.local,
           );

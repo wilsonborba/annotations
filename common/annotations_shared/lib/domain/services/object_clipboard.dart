@@ -305,6 +305,23 @@ final class ObjectClipboard {
     return _pasteExternal(session, at, selection);
   }
 
+  /// Pastes plain [text] onto the paper at [at] as one text block using the
+  /// same sanitization and free-space search as external clipboard text.
+  ObjectEdit pastePlainText(
+    EditorSession session,
+    String text,
+    InkVec at,
+    ObjectSelection selection,
+  ) {
+    final document = session.document;
+    if (document is! PaperDocument || text.isEmpty) {
+      return ObjectEdit._(null, selection);
+    }
+    final spans = sanitizePlainText(text);
+    if (spans.isEmpty) return ObjectEdit._(null, selection);
+    return _pasteTextSpans(session, spans, at, selection);
+  }
+
   /// Sanitized text of another app for the text block that has the focus
   /// ([TextFocus]): the text engine inserts it with [insertSpans] as one
   /// replacing change. Null when the clipboard has no text.
@@ -385,12 +402,17 @@ final class ObjectClipboard {
   }
 
   Future<bool> _ownsSystemClipboard() async {
-    final text = await _guard(system.readText) ?? '';
+    final text = await _guard(system.readText);
     final written = _writtenPicture;
     if (written != null) {
-      if (text.isNotEmpty) return false;
+      if (text != null && text.isNotEmpty) return false;
       final image = await _guard(system.readImage);
       return image != null && listEquals(image, written);
+    }
+    if (text == null) {
+      // An unreadable or permission-denied system clipboard keeps the last
+      // in-app copy alive unless a picture is readable from another app.
+      return await _guard(system.readImage) == null;
     }
     if (text != (_writtenText ?? '')) return false;
     // Nothing of this app is readable as text: a picture of another app wins.
@@ -437,6 +459,42 @@ final class ObjectClipboard {
     );
   }
 
+  ObjectEdit _pasteTextSpans(
+    EditorSession session,
+    TextSpans spans,
+    InkVec at,
+    ObjectSelection selection,
+  ) {
+    final document = session.document;
+    if (document is! PaperDocument) return ObjectEdit._(null, selection);
+    final page = document.page.width;
+    final width = EditorGrid.floor(
+      page < settings.externalTextWidth ? page : settings.externalTextWidth,
+    );
+    final target = _place(at, width, page);
+    final room = EditorGrid.floor(page - target.x);
+    final w = room < width ? room : width;
+    final num height;
+    try {
+      height = engine.measureHeight(spans, w);
+    } on TextContentException catch (e) {
+      return ObjectEdit._(
+        null,
+        selection,
+        EditorRuleError(EditorRule.editor, e.code, 'spans'),
+      );
+    }
+    return _pasteItem(session, selection, {
+      'id': 'text',
+      'kind': 'text',
+      'x': target.x,
+      'y': target.y,
+      'width': w,
+      'height': height,
+      'spans': spans,
+    });
+  }
+
   Future<ObjectEdit> _pasteExternal(
     EditorSession session,
     InkVec at,
@@ -447,31 +505,7 @@ final class ObjectClipboard {
     final page = document.page.width;
     final spans = await readExternalText();
     if (spans != null) {
-      final width = EditorGrid.floor(
-        page < settings.externalTextWidth ? page : settings.externalTextWidth,
-      );
-      final target = _place(at, width, page);
-      final room = EditorGrid.floor(page - target.x);
-      final w = room < width ? room : width;
-      final num height;
-      try {
-        height = engine.measureHeight(spans, w);
-      } on TextContentException catch (e) {
-        return ObjectEdit._(
-          null,
-          selection,
-          EditorRuleError(EditorRule.editor, e.code, 'spans'),
-        );
-      }
-      return _pasteItem(session, selection, {
-        'id': 'text',
-        'kind': 'text',
-        'x': target.x,
-        'y': target.y,
-        'width': w,
-        'height': height,
-        'spans': spans,
-      });
+      return _pasteTextSpans(session, spans, at, selection);
     }
     final bytes = await _guard(system.readImage);
     if (bytes == null) return ObjectEdit._(null, selection);
