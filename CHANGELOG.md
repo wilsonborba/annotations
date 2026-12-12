@@ -1,3 +1,7 @@
+## 2.8.1: Fix Annotations Web Sign in app context key
+
+- Build Annotations Web with the canonical `auth_apps` `appContextFernetKey` and enforce a non-secret SHA-256 verification guard in `scripts/build_cloudflare.sh` so browser Sign in lands directly on `auth.asodya.com/login` and returns to `My notes`.
+
 ## 2.8.0: Web workspace redesign and full browser note editor
 
 - Redesign Web `My notes` into a 3-region desktop workspace (global search top bar with `Cmd/Ctrl+K`, persistent left sidebar with `My notes`, `Notes`, `Instant`, `Tags`, `Groups`, `Published`, and real cloud sync status, and fluid main area with summary cards, sort, List/Grid toggle, and aligned 4-region note rows).
