@@ -1,3 +1,7 @@
+## 2.7.4: Keep active text box resize handles mounted during multi-frame drags
+
+- Keep `TextBlockLayer` resize handle slots keyed and fixed across rebuilds so multi-frame corner drags keep their gesture recognizer attached through release and commit cleanly.
+
 ## 2.7.3: Sync fallback, My notes and footer redesign, and canvas UX improvements
 
 - Ignore stale unsynced Typed companion notes in `syncTarget` when their source revision is behind the Original note so Original edits always sync cleanly.
