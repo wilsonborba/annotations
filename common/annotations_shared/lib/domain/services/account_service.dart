@@ -69,6 +69,9 @@ class AccountService extends ChangeNotifier {
   static const tokenParam = 'auth_exchange_token';
 
   final http.Client _client;
+
+  /// The cookie-backed HTTP client used by this browser session.
+  http.Client get httpClient => _client;
   final SessionPlatform platform;
 
   /// The gateway origin, such as `https://api.asodya.com`.

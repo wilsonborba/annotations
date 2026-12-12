@@ -219,7 +219,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (inst != null) return SessionClient(inst, inst.client);
     final acct = _browserAccount;
     if (acct != null && acct.signedIn) {
-      return BrowserSessionClient(acct, scope.service.api.client);
+      return BrowserSessionClient(acct, scope.myNotes?.client ?? acct.httpClient);
     }
     return null;
   }
@@ -384,7 +384,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     );
 
     if (!current()) return;
-    final service = TaskCardService(ApiAdapter(client: client));
+    final api = AppScope.of(dialogContext).service.api;
+    final service = TaskCardService(ApiAdapter(client: client, base: api.base));
     try {
       final firstPage = await service.listOwnTaskPage();
       if (!current() || !dialogContext.mounted) return;
@@ -487,9 +488,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     );
     if (!current()) return;
     try {
+      final apiBase = AppScope.of(dialogContext).service.api.base;
       final language = AppScope.of(dialogContext).preferences.locale;
       final noteReports = NoteReportsService(
-        api: ApiAdapter(client: client),
+        api: ApiAdapter(client: client, base: apiBase),
         session: session,
       );
       final destination = await noteReports.destination();
@@ -523,7 +525,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       }) async {
         if (!current()) throw StateError('The active note changed.');
         final service = NoteReportsService(
-          api: ApiAdapter(client: client),
+          api: ApiAdapter(
+            client: client,
+            base: AppScope.of(dialogContext).service.api.base,
+          ),
           session: session,
         );
         return service.createChart(
@@ -1424,14 +1429,18 @@ class _NoteEditorPageState extends State<NoteEditorPage>
 
   Future<QuizSummary?> _loadQuizCard(String quizId) async {
     final note = _note;
-    final client = mounted ? _ownerHttpClient(AppScope.of(context)) : null;
+    if (!mounted) return null;
+    final scope = AppScope.of(context);
+    final client = _ownerHttpClient(scope);
     if (!mounted ||
         note == null ||
         client == null ||
         !_ownerMatchesCurrent(note)) {
       return null;
     }
-    return QuizCardService(ApiAdapter(client: client)).readOwnerSummary(quizId);
+    return QuizCardService(
+      ApiAdapter(client: client, base: scope.service.api.base),
+    ).readOwnerSummary(quizId);
   }
 
   bool _hasTrustedOwnerSession() {
@@ -1613,7 +1622,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
             if (!isCurrent()) throw StateError('Note owner changed');
             final reports = _reportsSourceFor(snapshot, installed);
             final language = AppScope.of(context).preferences.locale;
-            final sessionApi = ApiAdapter(client: client);
+            final sessionApi = ApiAdapter(
+              client: client,
+              base: scope.service.api.base,
+            );
             final tasks = TaskCardService(sessionApi);
             final quizzes = QuizCardService(sessionApi);
             final export = ExportHandler(
@@ -1768,14 +1780,18 @@ class _NoteEditorPageState extends State<NoteEditorPage>
 
   Future<TaskSummary?> _loadTaskCard(String taskId) async {
     final note = _note;
-    final client = mounted ? _ownerHttpClient(AppScope.of(context)) : null;
+    final scope = mounted ? AppScope.of(context) : null;
+    final client = scope != null ? _ownerHttpClient(scope) : null;
     if (!mounted ||
         note == null ||
+        scope == null ||
         client == null ||
         !_ownerMatchesCurrent(note)) {
       return null;
     }
-    final service = TaskCardService(ApiAdapter(client: client));
+    final service = TaskCardService(
+      ApiAdapter(client: client, base: scope.service.api.base),
+    );
     const cardId = 'note-live-task-card';
     service.attachCard(cardId, taskId, isInstant: false);
     await service.refreshTask(taskId);
@@ -1789,15 +1805,17 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     Map<String, Object?> changes,
   ) async {
     final note = _note;
-    final client = mounted ? _ownerHttpClient(AppScope.of(context)) : null;
+    final scope = mounted ? AppScope.of(context) : null;
+    final client = scope != null ? _ownerHttpClient(scope) : null;
     if (!mounted ||
         note == null ||
+        scope == null ||
         client == null ||
         !_ownerMatchesCurrent(note)) {
       throw StateError('The task belongs to another session.');
     }
     return TaskCardService(
-      ApiAdapter(client: client),
+      ApiAdapter(client: client, base: scope.service.api.base),
     ).updateTask(taskId, changes);
   }
 
@@ -2029,10 +2047,14 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           browserAccount: browserAccount,
         );
     final taskCards = hasOwner
-        ? TaskCardService(ApiAdapter(client: ownerClient))
+        ? TaskCardService(
+            ApiAdapter(client: ownerClient, base: scope.service.api.base),
+          )
         : null;
     final quizCards = hasOwner
-        ? QuizCardService(ApiAdapter(client: ownerClient))
+        ? QuizCardService(
+            ApiAdapter(client: ownerClient, base: scope.service.api.base),
+          )
         : null;
     bool exportQuizScopeIsCurrent() {
       if (!mounted ||
