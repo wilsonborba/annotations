@@ -1,3 +1,10 @@
+## 2.8.6: Quiz preparation loading modal and cross-app Certifications handoff (#51)
+
+- Add an active animated loading state (`Preparing...` with spinner) to the editor `Prepare quiz` / `Continue quiz` toolbar control (`editor-prepare-quiz`) across desktop and mobile while preventing duplicate submissions.
+- Add the non-dismissible-while-loading modal handoff dialog (`QuizHandoffDialog`) transitioning cleanly between preparing, concluded (`Open in Certifications` action + close control), and error recovery states across Web, Linux, and Android.
+- Route study handoff through `CertificationsHandoffLauncher`: canonical `/v1/studies/{uuid}` on Web, `asodya-certifications://open/v1/studies/{uuid}` on Linux when `com.asodya.certifications.desktop` is registered (`xdg-mime`), and package-targeted Android `MethodChannel` (`com.asodya.annotations/certifications_handoff`) with `com.asodya.certifications`, falling back cleanly to browser continuation when the native receiver is absent.
+- Enforce canonical UUID validation on study IDs (`isCanonicalStudyId`) and async owner scope rechecks (`isCurrent`) across handoff probes before dispatching or arming return-to-note study reads.
+
 ## 2.8.5: Fix Web Krilla PDF WASM call for Ask Cortex and export
 
 - Replace unsafe JS `callMethod('apply', ...)` invocation in `krilla_pdf_web.dart` with typed `dart:js_interop` extension calls (`wasmAlloc`, `wasmFree`, `wasmRenderPdf`) so `dart2js` passes all six arguments to `asodya_krilla_wasm_render_pdf` on Web.
