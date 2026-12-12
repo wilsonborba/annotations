@@ -531,7 +531,13 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
   }
 
   Future<void> _insert(ContentJobDraft draft) async {
-    if (_busy || !widget.isOwnerScopeCurrent()) return;
+    if (_busy) return;
+    if (!widget.isOwnerScopeCurrent()) {
+      if (mounted) {
+        setState(() => _error = context.tr('contentJobInsertFailed'));
+      }
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -541,7 +547,14 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
         throw StateError('The result could not be inserted into this note.');
       }
       await widget.service.markDraftInserted(widget.noteId, draft.jobId);
-      if (!mounted || !widget.isOwnerScopeCurrent()) return;
+      if (!mounted) return;
+      if (!widget.isOwnerScopeCurrent()) {
+        setState(() {
+          _busy = false;
+          _error = context.tr('contentJobInsertFailed');
+        });
+        return;
+      }
       final next = await widget.service.loadReviewState(widget.noteId);
       if (!mounted || !widget.isOwnerScopeCurrent()) return;
       setState(() {
@@ -549,7 +562,7 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
         _busy = false;
       });
     } on Object catch (error) {
-      if (mounted && widget.isOwnerScopeCurrent()) {
+      if (mounted) {
         setState(() {
           _busy = false;
           _error = _failureText(error, context.tr('contentJobInsertFailed'));
@@ -1288,6 +1301,7 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
 
   Widget _handledResultCard(BuildContext context, ContentJobRef? ref) {
     final c = context.colors;
+    final discarded = ref?.status == 'result_discarded';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1295,10 +1309,23 @@ class _ContentJobReviewPageState extends State<ContentJobReviewPage> {
         borderRadius: BorderRadius.circular(appRadius),
         border: Border.all(color: c.border),
       ),
-      child: Text(
-        ref?.status == 'result_discarded'
-            ? context.tr('contentJobResultDiscarded')
-            : context.tr('contentJobAlreadyInserted'),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            discarded
+                ? context.tr('contentJobResultDiscarded')
+                : context.tr('contentJobAlreadyInserted'),
+          ),
+          if (!discarded)
+            OutlinedButton(
+              key: const Key('content-job-back-to-note'),
+              onPressed: () => Navigator.of(context).maybePop(),
+              child: Text(context.tr('contentJobBackToNote')),
+            ),
+        ],
       ),
     );
   }

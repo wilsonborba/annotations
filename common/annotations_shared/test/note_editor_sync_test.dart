@@ -4,14 +4,19 @@ import 'dart:io';
 import 'package:annotations_shared/core/platform_profile.dart';
 import 'package:annotations_shared/dal/local/sqlite_note_store.dart';
 import 'package:annotations_shared/dal/remote/aes_cbc.dart';
+import 'package:annotations_shared/dal/remote/api_adapter.dart';
 import 'package:annotations_shared/domain/models/local_note.dart';
+import 'package:annotations_shared/domain/models/note_document.dart';
+import 'package:annotations_shared/domain/models/transcription_session.dart';
 import 'package:annotations_shared/domain/services/annotations_service.dart';
+import 'package:annotations_shared/domain/services/content_job_service.dart';
 import 'package:annotations_shared/domain/services/installed_account.dart';
 import 'package:annotations_shared/domain/services/local_workspace.dart';
 import 'package:annotations_shared/domain/services/native_auth_service.dart';
 import 'package:annotations_shared/domain/services/note_sync_service.dart';
 import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/workspace/content_job_review_page.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/note_editor_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -187,6 +192,148 @@ void main() {
       expect(find.byKey(const Key('editor-sync-status')), findsNothing);
       expect(find.byKey(const Key('editor-more')), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Ask Cortex Insert persists result to document and store after autosave replaces _note and Back to note returns',
+    (tester) async {
+      late Directory tempDir;
+      late SqliteNoteStore store;
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp('editor_ask_insert_');
+        store = await SqliteNoteStore.open(tempDir.path);
+      });
+      addTearDown(() async {
+        await store.close();
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final client = MockClient((request) async => http.Response('{}', 404));
+      addTearDown(client.close);
+
+      final workspace = LocalWorkspace(
+        store: store,
+        catalog: ProjectTagCatalog(),
+        profile: PlatformProfile.fullWriter,
+      );
+      final noteId = (await tester.runAsync(() => workspace.createNote()))!;
+
+      const session = NativeSession(
+        sessionId: 'sid-1',
+        csrfToken: 'csrf-1',
+        verifiedUserUuidId: 'owner-1',
+      );
+      final installed = _StaticInstalledAccount(session, client);
+      addTearDown(installed.dispose);
+
+      final persistence = InMemoryContentJobPersistence();
+      await tester.runAsync(() async {
+        await persistence.saveRef(
+          'owner-1',
+          ContentJobRef(
+            noteId: noteId,
+            clientJobId: 'cj-ready',
+            jobId: 'job-ready-1',
+            status: 'completed',
+            uploadedFileIds: const [],
+            lastEventSeq: 2,
+          ),
+        );
+        await persistence.saveDraft(
+          'owner-1',
+          ContentJobDraft(
+            noteId: noteId,
+            jobId: 'job-ready-1',
+            extractedText: 'Inserted Cortex answer line 1\r\nwith <br> markup',
+          ),
+        );
+      });
+      final jobService = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: () async => TranscriptionSession(
+          accountId: 'owner-1',
+          readHeaders: const {},
+          mutationHeaders: const {},
+          isCurrent: () => true,
+        ),
+      );
+
+      await setWindow(tester, const Size(1200, 800));
+      await tester.pumpWidget(
+        AppScope(
+          preferences: Preferences(),
+          service: AnnotationsService(),
+          workspace: workspace,
+          installed: installed,
+          child: MaterialApp(
+            home: NoteEditorPage(
+              noteId: noteId,
+              contentJobsForTesting: ContentJobReviewAccess(
+                service: jobService,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await _pumpEditorFrames(tester);
+
+      // Edit note title so autosave flush inside _openContentJobs replaces _note.
+      await tester.enterText(
+        find.byKey(const Key('editor-note-title')),
+        'Edited before Ask Cortex',
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await _pumpEditorFrames(tester);
+
+      await tester.tap(find.byKey(const Key('editor-content-jobs')));
+      await _pumpEditorFrames(tester);
+
+      expect(find.byKey(const Key('content-job-insert')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('content-job-insert')));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
+      await _pumpEditorFrames(tester);
+
+      final savedNote = await tester.runAsync(() => store.load(noteId));
+      final items = (savedNote!.document as PaperDocument).itemsJson;
+      final insertedItems = items
+          .where((item) => '${item['id']}'.startsWith('content-job-'))
+          .toList();
+      expect(insertedItems, hasLength(1));
+      final spanText =
+          ((insertedItems.single['spans'] as List).single as Map)['text']
+              as String;
+      expect(spanText, contains('Inserted Cortex answer line 1'));
+
+      final savedDraft = await tester.runAsync(
+        () => persistence.loadDraft('owner-1', noteId),
+      );
+      expect(savedDraft?.accepted, isTrue);
+
+      expect(find.byKey(const Key('content-job-back-to-note')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('content-job-back-to-note')));
+      await _pumpEditorFrames(tester);
+
+      expect(find.byKey(const Key('editor-note-title')), findsOneWidget);
+      final reloaded = await tester.runAsync(() => store.load(noteId));
+      expect(
+        (reloaded!.document as PaperDocument).itemsJson.where(
+          (item) => '${item['id']}'.startsWith('content-job-'),
+        ),
+        hasLength(1),
+      );
     },
   );
 }

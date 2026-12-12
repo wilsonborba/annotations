@@ -168,6 +168,13 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     return note.accountId == null || note.accountId == ownerId;
   }
 
+  bool _sameOpenNote(LocalNote expected) {
+    final current = _note;
+    return current != null &&
+        current.id == expected.id &&
+        current.accountId == expected.accountId;
+  }
+
   bool _reportsOwnerIsCurrent({
     required int generation,
     required PaperHandler handler,
@@ -178,10 +185,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       mounted &&
       generation == _openGeneration &&
       identical(handler, _handler) &&
-      identical(note, _note) &&
+      _sameOpenNote(note) &&
       identical(installed, _installed) &&
       identical(session, installed.activeSession) &&
-      _ownerMatchesInstalled(note, installed, session);
+      _ownerMatchesInstalled(_note!, installed, session);
 
   ({double width, double height, Offset? at}) _structuredCardFrame(
     PaperHandler handler, {
@@ -593,8 +600,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         generation != _openGeneration ||
         widget.noteId != note.id ||
         !identical(handler, _handler) ||
-        !identical(note, _note) ||
-        note.studySource?.noteId != sourceNoteId) {
+        !_sameOpenNote(note) ||
+        _note!.studySource?.noteId != sourceNoteId) {
       return;
     }
     if (handler.saveState.value != SaveState.saved) {
@@ -1229,11 +1236,11 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         mounted &&
         generation == _openGeneration &&
         identical(handler, _handler) &&
-        identical(noteBefore, _note) &&
+        _sameOpenNote(noteBefore) &&
         identical(installed, _installed) &&
         identical(session, installed.activeSession) &&
         identical(workspace, AppScope.of(context).workspace) &&
-        _ownerMatchesInstalled(noteBefore, installed, session);
+        _ownerMatchesInstalled(_note!, installed, session);
 
     if (!isCurrent()) return;
     if (handler.autosave.state.value == SaveState.failed) {
@@ -1319,11 +1326,11 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         mounted &&
         generation == _openGeneration &&
         identical(handler, _handler) &&
-        identical(note, _note) &&
+        _sameOpenNote(note) &&
         identical(installed, _installed) &&
         identical(session, installed.activeSession) &&
         identical(workspace, AppScope.of(context).workspace) &&
-        _ownerMatchesInstalled(note, installed, session);
+        _ownerMatchesInstalled(_note!, installed, session);
 
     if (!isCurrent()) return;
     await handler.autosave.flush();
