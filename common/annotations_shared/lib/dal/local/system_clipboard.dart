@@ -10,9 +10,12 @@
 /// resource or runs script: HTML comes back as a string for the sanitizer.
 library;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:quill_native_bridge/quill_native_bridge.dart';
 import 'package:super_clipboard/super_clipboard.dart' as multi;
+
+import 'in_app_clipboard_fallback.dart';
 
 /// The port that the clipboard service uses. Tests pass a fake.
 abstract interface class SystemClipboard {
@@ -44,6 +47,7 @@ final class FlutterSystemClipboard implements SystemClipboard {
   static final _bridge = QuillNativeBridge();
 
   Future<bool> _supports(QuillNativeBridgeFeature feature) async {
+    if (kIsWeb) return false;
     try {
       return await _bridge.isSupported(feature);
     } on Object {
@@ -52,11 +56,18 @@ final class FlutterSystemClipboard implements SystemClipboard {
   }
 
   @override
-  Future<void> writeText(String text) =>
-      Clipboard.setData(ClipboardData(text: text));
+  Future<void> writeText(String text) async {
+    InAppClipboardFallback.recordText(text);
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } on Object {
+      // Restricted browser contexts can reject programmatic clipboard writes.
+    }
+  }
 
   @override
   Future<bool> writeImage(Uint8List bytes) async {
+    if (kIsWeb) return false;
     if (!await _supports(QuillNativeBridgeFeature.copyImageToClipboard)) {
       return false;
     }
@@ -70,6 +81,7 @@ final class FlutterSystemClipboard implements SystemClipboard {
 
   @override
   Future<bool> writeTextAndImage(String text, Uint8List png) async {
+    if (kIsWeb) return false;
     final clipboard = multi.SystemClipboard.instance;
     if (clipboard == null) return false;
     try {
@@ -84,11 +96,17 @@ final class FlutterSystemClipboard implements SystemClipboard {
   }
 
   @override
-  Future<String?> readText() async =>
-      (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+  Future<String?> readText() async {
+    try {
+      return (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    } on Object {
+      return null;
+    }
+  }
 
   @override
   Future<String?> readHtml() async {
+    if (kIsWeb) return null;
     if (!await _supports(QuillNativeBridgeFeature.getClipboardHtml)) {
       return null;
     }
@@ -101,6 +119,7 @@ final class FlutterSystemClipboard implements SystemClipboard {
 
   @override
   Future<Uint8List?> readImage() async {
+    if (kIsWeb) return null;
     if (!await _supports(QuillNativeBridgeFeature.getClipboardImage)) {
       return null;
     }
