@@ -42,6 +42,7 @@ class PaperCanvas extends StatefulWidget {
   /// A wheel at a screen point before the page scrolls: true when a block
   /// took it (a CSV table scrolls inside, annotations#34).
   final bool Function(Offset local, Offset delta)? onWheel;
+  final FocusNode? focusNode;
   const PaperCanvas({
     super.key,
     required this.handler,
@@ -50,6 +51,7 @@ class PaperCanvas extends StatefulWidget {
     this.input,
     this.onKey,
     this.onWheel,
+    this.focusNode,
   });
 
   @override
@@ -219,6 +221,7 @@ class _PaperCanvasState extends State<PaperCanvas>
           });
         }
         return Focus(
+          focusNode: widget.focusNode,
           autofocus: true,
           onKeyEvent: _key,
           child: MouseRegion(

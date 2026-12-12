@@ -1,3 +1,11 @@
+## 2.8.3: Fix Web attachment upload, charts, task cards, and keyboard clipboard
+
+- Send `purpose: 'attachment'`, sanitized filename and media type, and matching `PUT /me/files/{id}/content` content-type in `MyNotesService.uploadAttachment` so saving Web notes with imported images or files succeeds cleanly.
+- Prefer byte imports over path imports in `AttachmentHandler` when `bytes` are present.
+- Ensure Reports embeds resolve `_reportsSourceFor` directly in `NoteEditorPage` when creating or adding Reports cards.
+- Omit `content-type: application/json` from bodyless `ApiAdapter` requests so `GET /me/tasks` and `GET /me/tasks/{id}` avoid unnecessary CORS preflights.
+- Fix Web keyboard copy, cut, and paste (`Ctrl+C`/`Cmd+C`, `Ctrl+X`/`Cmd+X`, `Ctrl+V`/`Cmd+V`): yield `SelectionHandler.key` while a text block has focus, preserve internal copy state when Web `clipboard-read` is denied, fix `Delta.concat` rich paste in `GuardedQuillController`, and wire a DOM `paste` listener in `PaperScreen`.
+
 ## 2.8.2: Route Web editor owner requests through credentialed browser client
 
 - Expose `AccountService.httpClient` and update `_ownerHttpClient` in `NoteEditorPage` (plus `App` `ContentJobReviewAccess` fallback) to wrap the cookie-backed browser HTTP client instead of uncredentialed `service.api.client`.
