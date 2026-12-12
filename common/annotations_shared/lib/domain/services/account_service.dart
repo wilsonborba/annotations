@@ -107,6 +107,8 @@ class AccountService extends ChangeNotifier {
   /// Private data requests bind their result to this value.
   int get sessionRevision => _sessionGeneration;
 
+  String? get currentCsrf => platform.readCookie('csrf');
+
   AccountSessionGuard captureSessionGuard() =>
       AccountSessionGuard._(_sessionGeneration, platform.readCookie('csrf'));
 

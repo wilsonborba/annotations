@@ -5,21 +5,27 @@ import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/features.dart';
 import '../../../../core/note_limits.dart';
 import '../../../../core/platform_profile.dart';
+import '../../../../core/settings.dart';
 import '../../../../core/tracking_manifest.dart';
 import '../../../../dal/remote/api_adapter.dart';
+import '../../../../dal/remote/browser_session_client.dart';
 import '../../../../dal/remote/reports_api_adapter.dart';
+import '../../../../dal/remote/reports_http_client.dart';
 import '../../../../domain/models/local_note.dart';
 import '../../../../domain/models/note_document.dart';
 import '../../../../domain/models/reports_embed_data.dart';
+import '../../../../domain/services/account_service.dart';
 import '../../../../domain/services/certifications_browser_handoff.dart';
 import '../../../../domain/services/installed_account.dart';
 import '../../../../domain/services/local_note_store.dart';
 import '../../../../domain/services/content_job_service.dart';
+import '../../../../domain/services/my_notes_service.dart';
 import '../../../../domain/services/pdf_export_mapper.dart' show PdfExportMode;
 import '../../../../domain/services/local_workspace.dart';
 import '../../../../domain/services/note_autosave.dart';
@@ -35,9 +41,12 @@ import '../../../../domain/services/reports_chart_data.dart';
 import '../../../../domain/services/chart_table_draft.dart';
 import '../../../../domain/services/reports_xlsx_data.dart';
 import '../../../../domain/services/task_card_service.dart';
+import '../../../../domain/services/web_cloud_note_store.dart';
+import '../../components/account_menu.dart' show signInOrOpen;
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/scope.dart';
+import '../../components/tokens.dart';
 import '../../handlers/attachment_handler.dart';
 import '../../handlers/paper_handler.dart';
 import '../../handlers/export_handler.dart';
@@ -90,11 +99,15 @@ class NoteEditorPage extends StatefulWidget {
   const NoteEditorPage({
     super.key,
     required this.noteId,
+    this.workspacePath = '/v1/write',
+    this.backLabelKey = 'workspaceTitle',
     this.transcriptionReviewForTesting,
     this.contentJobsForTesting,
   });
 
   final String noteId;
+  final String workspacePath;
+  final String backLabelKey;
 
   /// Fixture-only injection while no reviewed runtime is released. The
   /// production entry remains hidden with [FeatureSwitches.transcription].
@@ -126,9 +139,12 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   SaveState? _lastAutosaveState;
   PaperHandler? _observedAutosaveHandler;
   InstalledAccount? _installed;
+  AccountService? _browserAccount;
+  WebCloudNoteStore? _observedCloudStore;
   ReportsEmbedSource? _reportsSource;
   InstalledAccount? _reportsSourceInstalled;
   NativeSession? _reportsSourceSession;
+  AccountService? _reportsSourceBrowserAccount;
   String? _reportsSourceAccountId;
   ExportHandler? _activeExport;
   int _openGeneration = 0;
@@ -168,6 +184,46 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     return note.accountId == null || note.accountId == ownerId;
   }
 
+  bool _ownerMatchesCurrent(
+    LocalNote? note, {
+    InstalledAccount? installed,
+    NativeSession? session,
+    AccountService? browserAccount,
+  }) {
+    final inst = installed ?? _installed;
+    if (inst != null) {
+      return _ownerMatchesInstalled(note, inst, session ?? inst.activeSession);
+    }
+    final acct = browserAccount ?? _browserAccount;
+    if (note == null ||
+        acct == null ||
+        !acct.signedIn ||
+        acct.userUuidId.isEmpty) {
+      return false;
+    }
+    return note.accountId == null || note.accountId == acct.userUuidId;
+  }
+
+  String? _activeLocalOwnerId() {
+    final inst = _installed;
+    if (inst != null) return inst.localOwnerId;
+    final acct = _browserAccount;
+    if (acct != null && acct.signedIn && acct.userUuidId.isNotEmpty) {
+      return acct.userUuidId;
+    }
+    return null;
+  }
+
+  http.Client? _ownerHttpClient(AppScope scope) {
+    final inst = _installed;
+    if (inst != null) return SessionClient(inst, inst.client);
+    final acct = _browserAccount;
+    if (acct != null && acct.signedIn) {
+      return BrowserSessionClient(acct, scope.service.api.client);
+    }
+    return null;
+  }
+
   bool _sameOpenNote(LocalNote expected) {
     final current = _note;
     return current != null &&
@@ -179,16 +235,29 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     required int generation,
     required PaperHandler handler,
     required LocalNote note,
-    required InstalledAccount installed,
-    required NativeSession session,
-  }) =>
-      mounted &&
-      generation == _openGeneration &&
-      identical(handler, _handler) &&
-      _sameOpenNote(note) &&
-      identical(installed, _installed) &&
-      identical(session, installed.activeSession) &&
-      _ownerMatchesInstalled(_note!, installed, session);
+    InstalledAccount? installed,
+    NativeSession? session,
+    AccountService? browserAccount,
+    int? browserSessionRevision,
+  }) {
+    if (!mounted ||
+        generation != _openGeneration ||
+        !identical(handler, _handler) ||
+        !_sameOpenNote(note)) {
+      return false;
+    }
+    if (installed != null) {
+      return session != null &&
+          identical(installed, _installed) &&
+          identical(session, installed.activeSession) &&
+          _ownerMatchesInstalled(_note!, installed, session);
+    }
+    return browserAccount != null &&
+        identical(browserAccount, _browserAccount) &&
+        browserAccount.signedIn &&
+        browserAccount.sessionRevision == browserSessionRevision &&
+        _ownerMatchesCurrent(_note!, browserAccount: browserAccount);
+  }
 
   ({double width, double height, Offset? at}) _structuredCardFrame(
     PaperHandler handler, {
@@ -222,12 +291,14 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   ) async {
     final note = _note;
     final installed = _installed;
+    final browserAccount = installed == null ? _browserAccount : null;
     final source = _reportsSource;
     final session = installed?.activeSession;
+    final browserRev = browserAccount?.sessionRevision;
     if (note == null ||
-        installed == null ||
         source == null ||
-        session == null) {
+        (installed == null && browserAccount == null) ||
+        (installed != null && session == null)) {
       return;
     }
     final generation = _openGeneration;
@@ -237,6 +308,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       note: note,
       installed: installed,
       session: session,
+      browserAccount: browserAccount,
+      browserSessionRevision: browserRev,
     );
     if (!current()) return;
     try {
@@ -288,8 +361,16 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   ) async {
     final note = _note;
     final installed = _installed;
+    final browserAccount = installed == null ? _browserAccount : null;
     final session = installed?.activeSession;
-    if (note == null || installed == null || session == null) return;
+    final browserRev = browserAccount?.sessionRevision;
+    final client = _ownerHttpClient(AppScope.of(dialogContext));
+    if (note == null ||
+        client == null ||
+        (installed == null && browserAccount == null) ||
+        (installed != null && session == null)) {
+      return;
+    }
 
     final generation = _openGeneration;
     bool current() => _reportsOwnerIsCurrent(
@@ -298,12 +379,12 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       note: note,
       installed: installed,
       session: session,
+      browserAccount: browserAccount,
+      browserSessionRevision: browserRev,
     );
 
     if (!current()) return;
-    final service = TaskCardService(
-      ApiAdapter(client: SessionClient(installed, installed.client)),
-    );
+    final service = TaskCardService(ApiAdapter(client: client));
     try {
       final firstPage = await service.listOwnTaskPage();
       if (!current() || !dialogContext.mounted) return;
@@ -371,14 +452,20 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   ) async {
     final note = _note;
     final installed = _installed;
+    final browserAccount = installed == null ? _browserAccount : null;
     final source = _reportsSource;
     final session = installed?.activeSession;
+    final browserRev = browserAccount?.sessionRevision;
     final serverNoteId = note?.serverNoteId;
+    final ownerId = _activeLocalOwnerId();
+    final client = _ownerHttpClient(AppScope.of(dialogContext));
     if (note == null ||
-        installed == null ||
         source == null ||
-        session == null ||
-        serverNoteId == null) {
+        serverNoteId == null ||
+        ownerId == null ||
+        client == null ||
+        (installed == null && browserAccount == null) ||
+        (installed != null && session == null)) {
       if (mounted) {
         showAppToast(
           context,
@@ -395,12 +482,14 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       note: note,
       installed: installed,
       session: session,
+      browserAccount: browserAccount,
+      browserSessionRevision: browserRev,
     );
     if (!current()) return;
     try {
       final language = AppScope.of(dialogContext).preferences.locale;
       final noteReports = NoteReportsService(
-        api: ApiAdapter(client: SessionClient(installed, installed.client)),
+        api: ApiAdapter(client: client),
         session: session,
       );
       final destination = await noteReports.destination();
@@ -434,7 +523,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       }) async {
         if (!current()) throw StateError('The active note changed.');
         final service = NoteReportsService(
-          api: ApiAdapter(client: SessionClient(installed, installed.client)),
+          api: ApiAdapter(client: client),
           session: session,
         );
         return service.createChart(
@@ -466,7 +555,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                   as ReportsEmbed;
           return source.loadEmbed(
             item,
-            trustedAccountId: note.accountId ?? installed.localOwnerId!,
+            trustedAccountId: note.accountId ?? ownerId,
             language: language,
           );
         },
@@ -571,13 +660,36 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final installed = AppScope.of(context).installed;
-    if (_hasOpened && identical(installed, _installed)) return;
+    final scope = AppScope.of(context);
+    final installed = scope.installed;
+    final browserAccount = installed == null ? scope.account : null;
+    final cloudStore = scope.workspace?.store is WebCloudNoteStore
+        ? scope.workspace!.store as WebCloudNoteStore
+        : null;
+    if (!identical(cloudStore, _observedCloudStore)) {
+      _observedCloudStore?.conflictsRevision.removeListener(_cloudConflictChanged);
+      _observedCloudStore = cloudStore;
+      _observedCloudStore?.conflictsRevision.addListener(_cloudConflictChanged);
+    }
+    if (_hasOpened &&
+        identical(installed, _installed) &&
+        identical(browserAccount, _browserAccount)) {
+      return;
+    }
     _hasOpened = true;
     _installed?.removeListener(_accountChanged);
+    _browserAccount?.removeListener(_accountChanged);
+    _observedCloudStore?.conflictsRevision.removeListener(_cloudConflictChanged);
     _installed = installed;
     _installed?.addListener(_accountChanged);
+    _browserAccount?.removeListener(_accountChanged);
+    _browserAccount = browserAccount;
+    _browserAccount?.addListener(_accountChanged);
     _open();
+  }
+
+  void _cloudConflictChanged() {
+    if (mounted) setState(() {});
   }
 
   void _accountChanged() => _open();
@@ -619,12 +731,14 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final clearReportsSource =
         reportsSource != null &&
         (!identical(_reportsSourceInstalled, _installed) ||
-            !identical(_reportsSourceSession, _installed?.activeSession));
+            !identical(_reportsSourceSession, _installed?.activeSession) ||
+            !identical(_reportsSourceBrowserAccount, _browserAccount));
     final reportsSourceToClear = clearReportsSource ? reportsSource : null;
     if (clearReportsSource) {
       _reportsSource = null;
       _reportsSourceInstalled = null;
       _reportsSourceSession = null;
+      _reportsSourceBrowserAccount = null;
       _reportsSourceAccountId = null;
     }
     final activeExport = _activeExport;
@@ -651,30 +765,57 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (!mounted || generation != _openGeneration) return;
     final scope = AppScope.of(context);
     final workspace = scope.workspace;
-    final accountId = scope.installed?.localOwnerId;
+    final accountId = _activeLocalOwnerId();
     // Held before the load, so a cloud pull cannot replace the note under
     // this editor (#85).
     if (_heldIn == null && workspace != null) {
       workspace.hold(widget.noteId);
       _heldIn = workspace;
     }
-    final note = await workspace?.loadNoteForAccount(widget.noteId, accountId);
+    var note = await workspace?.loadNoteForAccount(widget.noteId, accountId);
+    if (note == null &&
+        workspace?.store is WebCloudNoteStore &&
+        _browserAccount?.signedIn == true) {
+      final acct = _browserAccount!;
+      final guard = acct.captureSessionGuard();
+      try {
+        note = await (workspace!.store as WebCloudNoteStore).openCloudNote(
+          widget.noteId,
+        );
+      } on MyNotesError catch (error) {
+        if (!acct.isCurrentSession(guard)) {
+          unawaited(acct.check());
+        } else if (error.refused) {
+          acct.expireIfCurrent(guard);
+        }
+        note = null;
+      } on Object {
+        note = null;
+      }
+    }
     if (!mounted || generation != _openGeneration) return;
-    if (workspace == null || note == null) {
+    final resolvedNote = note;
+    if (workspace == null || resolvedNote == null) {
       setState(() => _missing = true);
       return;
     }
-    final representations = await workspace.representations(note, accountId);
+    final representations = await workspace.representations(
+      resolvedNote,
+      accountId,
+    );
     if (!mounted || generation != _openGeneration) return;
     setState(() {
-      _note = note;
+      _note = resolvedNote;
       _originalRepresentation = representations.original;
       _typedRepresentation = representations.typed;
-      final opened = PaperHandler.open(note, NoteAutosave(workspace.store));
+      final opened = PaperHandler.open(
+        resolvedNote,
+        NoteAutosave(workspace.store),
+      );
       _handler = opened;
       _attachAutosaveListener(opened, generation);
       if (!_titleFocus.hasFocus) {
-        _titleController.text = note.title ?? '';
+        _titleController.text = resolvedNote.title ?? '';
       }
     });
   }
@@ -708,7 +849,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final generation = _openGeneration;
     final workspace = mounted ? AppScope.of(context).workspace : null;
     if (workspace == null) return;
-    final accountId = _installed?.localOwnerId;
+    final accountId = _activeLocalOwnerId();
     final latest = await workspace.loadNoteForAccount(widget.noteId, accountId);
     if (!mounted || generation != _openGeneration || latest == null) return;
     setState(() => _note = latest);
@@ -720,8 +861,58 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final workspace = scope.workspace;
     final handler = _handler;
     final note = _note;
-    final installed = _installed;
     if (workspace == null || handler == null || note == null) return;
+    if (workspace.store is WebCloudNoteStore) {
+      final cloudStore = workspace.store as WebCloudNoteStore;
+      if (_browserAccount?.signedIn != true) {
+        signInOrOpen(
+          context,
+          returnTo:
+              '${widget.workspacePath}/${Uri.encodeComponent(widget.noteId)}',
+        );
+        return;
+      }
+      setState(() => _syncing = true);
+      final generation = _openGeneration;
+      try {
+        await handler.autosave.flush();
+        if (!mounted || generation != _openGeneration) return;
+        if (cloudStore.conflictFor(note.id) != null) {
+          showAppToast(
+            context,
+            context.tr('cloudConflictTitle'),
+            tone: AppToastTone.warning,
+          );
+          return;
+        }
+        final refreshed = await cloudStore.reloadNoteFromCloud(note.id);
+        final representations = refreshed == null
+            ? null
+            : await workspace.representations(refreshed, _activeLocalOwnerId());
+        if (!mounted || generation != _openGeneration) return;
+        setState(() {
+          if (refreshed != null) {
+            _note = refreshed;
+            _originalRepresentation = representations?.original;
+            _typedRepresentation = representations?.typed;
+          }
+        });
+        showAppToast(context, context.tr('stateSynced'));
+      } on Object catch (error) {
+        if (!mounted || generation != _openGeneration) return;
+        showAppToast(
+          context,
+          error is MyNotesError && error.message != null
+              ? error.message!
+              : context.tr('cloudSyncError'),
+          tone: AppToastTone.danger,
+        );
+      } finally {
+        if (mounted) setState(() => _syncing = false);
+      }
+      return;
+    }
+    final installed = _installed;
     if (installed == null ||
         !installed.signedIn ||
         installed.userUuidId.isEmpty) {
@@ -811,20 +1002,35 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final note = _note;
     final generation = _openGeneration;
     final installed = _installed;
+    final browserAccount = installed == null ? _browserAccount : null;
     final session = installed?.activeSession;
+    final browserRev = browserAccount?.sessionRevision;
     final workspace = scope.workspace;
-    bool isCurrent() =>
-        installed != null &&
-        session != null &&
-        _isCurrentPrepare(generation, installed, session);
+    final ownerId = _activeLocalOwnerId();
+    final ownerClient = _ownerHttpClient(scope);
+    bool isCurrent() {
+      if (!mounted ||
+          generation != _openGeneration ||
+          !identical(workspace, AppScope.of(context).workspace)) {
+        return false;
+      }
+      if (installed != null) {
+        return session != null && _isCurrentPrepare(generation, installed, session);
+      }
+      return browserAccount != null &&
+          identical(_browserAccount, browserAccount) &&
+          browserAccount.signedIn &&
+          browserAccount.sessionRevision == browserRev &&
+          browserAccount.userUuidId == ownerId;
+    }
     if (handler == null ||
         note == null ||
         workspace == null ||
-        installed == null ||
-        session == null ||
-        !installed.signedIn ||
-        session.verifiedUserUuidId == null ||
-        note.accountId != session.verifiedUserUuidId ||
+        ownerId == null ||
+        ownerClient == null ||
+        (installed == null && browserAccount == null) ||
+        (installed != null && (session == null || !installed.signedIn)) ||
+        note.accountId != ownerId ||
         note.serverNoteId == null ||
         note.serverRevision == null ||
         note.syncState != LocalSyncState.synced) {
@@ -836,15 +1042,18 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (!isCurrent()) return;
     if (latest == null ||
         latest.syncState != LocalSyncState.synced ||
-        latest.accountId != session.verifiedUserUuidId ||
+        latest.accountId != ownerId ||
         latest.serverNoteId == null ||
         latest.serverRevision == null) {
       _showMessage(requiresSyncMessage);
       return;
     }
     final service = PreparedCertificationService(
-      api: scope.service.api,
+      api: installed != null
+          ? scope.service.api
+          : ApiAdapter(client: ownerClient, base: scope.service.api.base),
       session: session,
+      ownerAccountId: ownerId,
     );
     PreparedCertificationNoteSourceCatalog catalog;
     try {
@@ -856,7 +1065,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           (error.status == 401 || error.status == 403 || error.status == 404)) {
         await workspace.store.clearPreparedStudyReference(
           latest.id,
-          accountId: session.verifiedUserUuidId!,
+          accountId: ownerId,
           serverNoteId: latest.serverNoteId!,
           studyId: staleStudyId,
         );
@@ -884,20 +1093,31 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           _showMessage(prepareFailedDialogMessage);
           return;
         }
-        await _continueInBrowser(
-          saved.id,
-          session,
-          installed: installed,
-          note: latest,
-          generation: generation,
-          isCurrent: isCurrent,
-        );
+        if (session == null || installed == null) {
+          final authHost = Uri.tryParse(Settings.current.authBase)?.host ?? '';
+          final certHost = authHost.startsWith('auth.')
+              ? 'certifications.${authHost.substring(5)}'
+              : 'certifications.asodya.com';
+          await launchUrl(
+            Uri.https(certHost, '/studies/${saved.id}'),
+            mode: LaunchMode.externalApplication,
+          );
+        } else {
+          await _continueInBrowser(
+            saved.id,
+            session,
+            installed: installed,
+            note: latest,
+            generation: generation,
+            isCurrent: isCurrent,
+          );
+        }
       } on ApiError catch (error) {
         if (!isCurrent()) return;
         if (error.status == 401 || error.status == 403 || error.status == 404) {
           await workspace.store.clearPreparedStudyReference(
             latest.id,
-            accountId: session.verifiedUserUuidId!,
+            accountId: ownerId,
             serverNoteId: latest.serverNoteId!,
             studyId: studyId,
           );
@@ -932,7 +1152,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       if (!isCurrent()) return;
       if (current == null ||
           current.syncState != LocalSyncState.synced ||
-          current.accountId != session.verifiedUserUuidId ||
+          current.accountId != ownerId ||
           current.serverRevision != latest.serverRevision ||
           current.serverNoteId != latest.serverNoteId) {
         _showMessage(requiresSyncMessage);
@@ -971,7 +1191,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       if (!isCurrent()) return;
       await workspace.store.savePreparedStudyReference(
         current.id,
-        accountId: session.verifiedUserUuidId!,
+        accountId: ownerId,
         serverNoteId: current.serverNoteId!,
         serverRevision: catalog.revision,
         studyId: study.id,
@@ -989,14 +1209,25 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       }
       final returnNote = withStudy ?? await workspace.store.load(current.id);
       if (!isCurrent() || returnNote == null) return;
-      await _continueInBrowser(
-        saved.id,
-        session,
-        installed: installed,
-        note: returnNote,
-        generation: generation,
-        isCurrent: isCurrent,
-      );
+      if (session == null || installed == null) {
+        final authHost = Uri.tryParse(Settings.current.authBase)?.host ?? '';
+        final certHost = authHost.startsWith('auth.')
+            ? 'certifications.${authHost.substring(5)}'
+            : 'certifications.asodya.com';
+        await launchUrl(
+          Uri.https(certHost, '/studies/${saved.id}'),
+          mode: LaunchMode.externalApplication,
+        );
+      } else {
+        await _continueInBrowser(
+          saved.id,
+          session,
+          installed: installed,
+          note: returnNote,
+          generation: generation,
+          isCurrent: isCurrent,
+        );
+      }
     } on Object {
       if (isCurrent()) {
         _showMessage(prepared ? openFailedMessage : prepareFailedMessage);
@@ -1193,23 +1424,23 @@ class _NoteEditorPageState extends State<NoteEditorPage>
 
   Future<QuizSummary?> _loadQuizCard(String quizId) async {
     final note = _note;
-    final installed = _installed;
-    final session = installed?.activeSession;
+    final client = mounted ? _ownerHttpClient(AppScope.of(context)) : null;
     if (!mounted ||
         note == null ||
-        installed == null ||
-        !_ownerMatchesInstalled(note, installed, session)) {
+        client == null ||
+        !_ownerMatchesCurrent(note)) {
       return null;
     }
-    return QuizCardService(
-      ApiAdapter(client: SessionClient(installed, installed.client)),
-    ).readOwnerSummary(quizId);
+    return QuizCardService(ApiAdapter(client: client)).readOwnerSummary(quizId);
   }
 
   bool _hasTrustedOwnerSession() {
+    if (!mounted) return false;
     final installed = _installed;
-    return mounted &&
-        _ownerMatchesInstalled(_note, installed, installed?.activeSession);
+    if (installed != null) {
+      return _ownerMatchesInstalled(_note, installed, installed.activeSession);
+    }
+    return _ownerMatchesCurrent(_note);
   }
 
   Future<void> _openTranscriptionReview() async {
@@ -1300,25 +1531,32 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       showAppToast(context, context.tr('saveFailed'));
       return;
     }
-    context.go('/v1/write/${Uri.encodeComponent(target.id)}');
+    context.go('${widget.workspacePath}/${Uri.encodeComponent(target.id)}');
   }
 
   Future<void> _openContentJobs() async {
+    final scope = AppScope.of(context);
     final access =
-        widget.contentJobsForTesting ?? AppScope.of(context).contentJobsAccess;
+        widget.contentJobsForTesting ?? scope.contentJobsAccess;
     final handler = _handler;
     final note = _note;
     final installed = _installed;
+    final browserAccount = installed == null ? _browserAccount : null;
     final session = installed?.activeSession;
-    final workspace = AppScope.of(context).workspace;
+    final browserRev = browserAccount?.sessionRevision;
+    final workspace = scope.workspace;
+    final ownerId = _activeLocalOwnerId();
+    final client = _ownerHttpClient(scope);
     final generation = _openGeneration;
     if (access == null ||
         !access.service.enabled ||
         handler == null ||
         note == null ||
         workspace == null ||
-        installed == null ||
-        session == null ||
+        ownerId == null ||
+        client == null ||
+        (installed == null && browserAccount == null) ||
+        (installed != null && session == null) ||
         !_hasTrustedOwnerSession()) {
       return;
     }
@@ -1327,18 +1565,22 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         generation == _openGeneration &&
         identical(handler, _handler) &&
         _sameOpenNote(note) &&
-        identical(installed, _installed) &&
-        identical(session, installed.activeSession) &&
         identical(workspace, AppScope.of(context).workspace) &&
-        _ownerMatchesInstalled(_note!, installed, session);
+        (installed != null
+            ? session != null &&
+                identical(installed, _installed) &&
+                identical(session, installed.activeSession) &&
+                _ownerMatchesInstalled(_note!, installed, session)
+            : browserAccount != null &&
+                identical(browserAccount, _browserAccount) &&
+                browserAccount.signedIn &&
+                browserAccount.sessionRevision == browserRev &&
+                _ownerMatchesCurrent(_note!, browserAccount: browserAccount));
 
     if (!isCurrent()) return;
     await handler.autosave.flush();
     if (!isCurrent() || handler.saveState.value != SaveState.saved) return;
-    final snapshot = await workspace.loadNoteForAccount(
-      note.id,
-      installed.localOwnerId,
-    );
+    final snapshot = await workspace.loadNoteForAccount(note.id, ownerId);
     if (!isCurrent() || snapshot == null) return;
     final resources = <ContentJobSelectedFile>[];
     for (final id in referencedFiles(snapshot.document)) {
@@ -1371,9 +1613,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
             if (!isCurrent()) throw StateError('Note owner changed');
             final reports = _reportsSourceFor(snapshot, installed);
             final language = AppScope.of(context).preferences.locale;
-            final sessionApi = ApiAdapter(
-              client: SessionClient(installed, installed.client),
-            );
+            final sessionApi = ApiAdapter(client: client);
             final tasks = TaskCardService(sessionApi);
             final quizzes = QuizCardService(sessionApi);
             final export = ExportHandler(
@@ -1396,8 +1636,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                   ? null
                   : (item) => reports.loadDocument(
                       item,
-                      trustedAccountId:
-                          snapshot.accountId ?? installed.localOwnerId,
+                      trustedAccountId: snapshot.accountId ?? ownerId,
                       language: language,
                     ),
               renderReportsChart:
@@ -1473,30 +1712,55 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     LocalNote note,
     InstalledAccount? installed,
   ) {
-    final session = installed?.activeSession;
-    if (installed == null ||
-        !_ownerMatchesInstalled(note, installed, session)) {
+    if (installed != null) {
+      final session = installed.activeSession;
+      if (!_ownerMatchesInstalled(note, installed, session)) {
+        return null;
+      }
+      final accountId = note.accountId ?? installed.localOwnerId!;
+      if (_reportsSource == null ||
+          !identical(_reportsSourceInstalled, installed) ||
+          !identical(_reportsSourceSession, session) ||
+          _reportsSourceAccountId != accountId) {
+        _reportsSource = ReportsEmbedSource(
+          api: ReportsApiAdapter(
+            headersProvider: ReportsApiAdapter.nativeSessionHeaders(
+              installed.auth,
+            ),
+            client: installed.client,
+          ),
+          hasStoredViewerSession: () async {
+            final stored = await installed.auth.storage.readSession();
+            return stored?.verifiedUserUuidId == accountId;
+          },
+        );
+        _reportsSourceInstalled = installed;
+        _reportsSourceSession = session;
+        _reportsSourceBrowserAccount = null;
+        _reportsSourceAccountId = accountId;
+      }
+      return _reportsSource;
+    }
+    final acct = _browserAccount;
+    if (acct == null || !_ownerMatchesCurrent(note, browserAccount: acct)) {
       return null;
     }
-    final accountId = note.accountId ?? installed.localOwnerId!;
+    final accountId = note.accountId ?? acct.userUuidId;
     if (_reportsSource == null ||
-        !identical(_reportsSourceInstalled, installed) ||
-        !identical(_reportsSourceSession, session) ||
+        !identical(_reportsSourceBrowserAccount, acct) ||
         _reportsSourceAccountId != accountId) {
       _reportsSource = ReportsEmbedSource(
         api: ReportsApiAdapter(
-          headersProvider: ReportsApiAdapter.nativeSessionHeaders(
-            installed.auth,
-          ),
-          client: installed.client,
+          headersProvider: ({required bool mutation}) async =>
+              ReportsApiAdapter.browserSessionHeaders(mutation: mutation),
+          client: createReportsHttpClient(),
         ),
-        hasStoredViewerSession: () async {
-          final stored = await installed.auth.storage.readSession();
-          return stored?.verifiedUserUuidId == accountId;
-        },
+        hasStoredViewerSession: () async =>
+            acct.signedIn && acct.userUuidId == accountId,
       );
-      _reportsSourceInstalled = installed;
-      _reportsSourceSession = session;
+      _reportsSourceInstalled = null;
+      _reportsSourceSession = null;
+      _reportsSourceBrowserAccount = acct;
       _reportsSourceAccountId = accountId;
     }
     return _reportsSource;
@@ -1504,17 +1768,14 @@ class _NoteEditorPageState extends State<NoteEditorPage>
 
   Future<TaskSummary?> _loadTaskCard(String taskId) async {
     final note = _note;
-    final installed = _installed;
-    final session = installed?.activeSession;
+    final client = mounted ? _ownerHttpClient(AppScope.of(context)) : null;
     if (!mounted ||
         note == null ||
-        installed == null ||
-        !_ownerMatchesInstalled(note, installed, session)) {
+        client == null ||
+        !_ownerMatchesCurrent(note)) {
       return null;
     }
-    final service = TaskCardService(
-      ApiAdapter(client: SessionClient(installed, installed.client)),
-    );
+    final service = TaskCardService(ApiAdapter(client: client));
     const cardId = 'note-live-task-card';
     service.attachCard(cardId, taskId, isInstant: false);
     await service.refreshTask(taskId);
@@ -1528,16 +1789,15 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     Map<String, Object?> changes,
   ) async {
     final note = _note;
-    final installed = _installed;
-    final session = installed?.activeSession;
+    final client = mounted ? _ownerHttpClient(AppScope.of(context)) : null;
     if (!mounted ||
         note == null ||
-        installed == null ||
-        !_ownerMatchesInstalled(note, installed, session)) {
+        client == null ||
+        !_ownerMatchesCurrent(note)) {
       throw StateError('The task belongs to another session.');
     }
     return TaskCardService(
-      ApiAdapter(client: SessionClient(installed, installed.client)),
+      ApiAdapter(client: client),
     ).updateTask(taskId, changes);
   }
 
@@ -1755,29 +2015,42 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (!mounted) return;
     final scope = AppScope.of(context);
     final installed = exportInstalled;
+    final browserAccount = installed == null ? _browserAccount : null;
+    final browserRev = browserAccount?.sessionRevision;
+    final ownerId = _activeLocalOwnerId();
+    final ownerClient = _ownerHttpClient(scope);
     final reportsSource = _reportsSourceFor(note, installed);
-    final taskCards =
-        installed != null &&
-            _ownerMatchesInstalled(note, installed, exportSession)
-        ? TaskCardService(
-            ApiAdapter(client: SessionClient(installed, installed.client)),
-          )
+    final hasOwner =
+        ownerClient != null &&
+        _ownerMatchesCurrent(
+          note,
+          installed: installed,
+          session: exportSession,
+          browserAccount: browserAccount,
+        );
+    final taskCards = hasOwner
+        ? TaskCardService(ApiAdapter(client: ownerClient))
         : null;
-    final quizCards =
-        installed != null &&
-            _ownerMatchesInstalled(note, installed, exportSession)
-        ? QuizCardService(
-            ApiAdapter(client: SessionClient(installed, installed.client)),
-          )
+    final quizCards = hasOwner
+        ? QuizCardService(ApiAdapter(client: ownerClient))
         : null;
-    bool exportQuizScopeIsCurrent() =>
-        mounted &&
-        _openGeneration == exportGeneration &&
-        identical(_installed, installed) &&
-        _note?.id == note.id &&
-        installed != null &&
-        identical(installed.activeSession, exportSession) &&
-        _ownerMatchesInstalled(_note, installed, exportSession);
+    bool exportQuizScopeIsCurrent() {
+      if (!mounted ||
+          _openGeneration != exportGeneration ||
+          _note?.id != note.id) {
+        return false;
+      }
+      if (installed != null) {
+        return identical(_installed, installed) &&
+            identical(installed.activeSession, exportSession) &&
+            _ownerMatchesInstalled(_note, installed, exportSession);
+      }
+      return browserAccount != null &&
+          identical(_browserAccount, browserAccount) &&
+          browserAccount.signedIn &&
+          browserAccount.sessionRevision == browserRev &&
+          _ownerMatchesCurrent(_note, browserAccount: browserAccount);
+    }
     final language = scope.preferences.locale;
     final export = ExportHandler(
       note: note,
@@ -1786,8 +2059,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       loadReportsEmbed: reportsSource == null
           ? null
           : (item) async {
-              if (installed == null ||
-                  !_ownerMatchesInstalled(note, installed, exportSession)) {
+              if (!hasOwner || ownerId == null) {
                 return const ReportsEmbedData(
                   state: ReportsEmbedState.signInRequired,
                   reference: null,
@@ -1795,7 +2067,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
               }
               return reportsSource.loadDocument(
                 item,
-                trustedAccountId: note.accountId ?? installed.localOwnerId,
+                trustedAccountId: note.accountId ?? ownerId,
                 language: language,
               );
             },
@@ -1850,6 +2122,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     _detachAutosaveListener();
     _reportsOwnerScopeRevision.dispose();
     _installed?.removeListener(_accountChanged);
+    _browserAccount?.removeListener(_accountChanged);
+    _observedCloudStore?.conflictsRevision.removeListener(_cloudConflictChanged);
     _titleController.dispose();
     _titleFocus.dispose();
     final handler = _handler;
@@ -1935,25 +2209,65 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                   _originalRepresentation != null &&
                                   _typedRepresentation != null;
 
+                              final cloudStore =
+                                  workspace?.store is WebCloudNoteStore
+                                  ? workspace!.store as WebCloudNoteStore
+                                  : null;
                               final overflowEntries = <AppMenuEntry>[
                                 if (workspace != null && note != null)
                                   AppMenuEntry(
                                     key: const Key('editor-project'),
-                                    label:
-                                        workspace.catalog.projects[workspace
-                                            .catalog
-                                            .projectForNote(note.id)] ??
-                                        context.tr('setProject'),
+                                    label: cloudStore != null
+                                        ? context.tr('assignGroupAndTags')
+                                        : workspace.catalog.projects[workspace
+                                                  .catalog
+                                                  .projectForNote(note.id)] ??
+                                              context.tr('setProject'),
                                     icon: AppIcons.project,
-                                    onSelected: () => showNoteProjectDialog(
-                                      context,
-                                      workspace: workspace,
-                                      note: note,
-                                      onUpdated: () {
-                                        if (mounted) setState(() {});
-                                      },
+                                    onSelected: () async {
+                                      if (cloudStore != null) {
+                                        await _showWebGroupAndTagsDialog(
+                                          context,
+                                          cloudStore,
+                                          note,
+                                        );
+                                      } else {
+                                        await showNoteProjectDialog(
+                                          context,
+                                          workspace: workspace,
+                                          note: note,
+                                          onUpdated: () {
+                                            if (mounted) setState(() {});
+                                          },
+                                        );
+                                      }
+                                    },
+                                  ),
+                                if (cloudStore != null && note != null) ...[
+                                  AppMenuEntry(
+                                    key: const Key('editor-web-publish'),
+                                    label: context.tr(
+                                      cloudStore.isPublished(note.id)
+                                          ? 'unpublish'
+                                          : 'publish',
+                                    ),
+                                    icon: cloudStore.isPublished(note.id)
+                                        ? AppIcons.lock
+                                        : AppIcons.openIn,
+                                    onSelected: () =>
+                                        _toggleWebPublication(cloudStore, note),
+                                  ),
+                                  AppMenuEntry(
+                                    key: const Key('editor-web-delete'),
+                                    label: context.tr('delete'),
+                                    icon: AppIcons.delete,
+                                    onSelected: () => _deleteWebNote(
+                                      cloudStore,
+                                      workspace!,
+                                      note,
                                     ),
                                   ),
+                                ],
                                 if (!showInlineRepresentations &&
                                     hasBothRepresentations) ...[
                                   AppMenuEntry(
@@ -2006,7 +2320,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                     onSelected: () =>
                                         _openExportPdf(handler, workspace),
                                   ),
-                                if (note != null && _installed != null)
+                                if (note != null &&
+                                    (_installed != null ||
+                                        _browserAccount != null))
                                   AppMenuEntry(
                                     key: const Key('editor-sync-menu'),
                                     label: _hasTrustedOwnerSession()
@@ -2034,22 +2350,22 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                     ? AppIconButton.navigation(
                                         key: const Key('editor-back'),
                                         icon: AppIcons.chevronLeft,
-                                        label: context.tr('workspaceTitle'),
+                                        label: context.tr(widget.backLabelKey),
                                         onPressed: () async {
                                           await _handler?.autosave.flush();
                                           if (context.mounted) {
-                                            context.go('/v1/write');
+                                            context.go(widget.workspacePath);
                                           }
                                         },
                                       )
                                     : AppButton.subtle(
                                         key: const Key('editor-back'),
-                                        label: context.tr('workspaceTitle'),
+                                        label: context.tr(widget.backLabelKey),
                                         icon: AppIcons.chevronLeft,
                                         onPressed: () async {
                                           await _handler?.autosave.flush();
                                           if (context.mounted) {
-                                            context.go('/v1/write');
+                                            context.go(widget.workspacePath);
                                           }
                                         },
                                       ),
@@ -2219,6 +2535,17 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                       ),
                     ),
                   ),
+                if (note != null &&
+                    workspace?.store is WebCloudNoteStore &&
+                    (workspace!.store as WebCloudNoteStore).conflictFor(
+                          note.id,
+                        ) !=
+                        null)
+                  _buildWebConflictBanner(
+                    context,
+                    workspace.store as WebCloudNoteStore,
+                    note,
+                  ),
                 Expanded(
                   child: _missing
                       ? Center(
@@ -2242,7 +2569,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                           reportsSource: reportsSource,
                           trustedReportsAccountId: reportsSource == null
                               ? null
-                              : (note.accountId ?? _installed?.localOwnerId),
+                              : (note.accountId ?? _activeLocalOwnerId()),
                           reportsLanguage: scope.preferences.locale,
                           onAddReport:
                               reportsSource != null && _hasTrustedOwnerSession()
@@ -2271,6 +2598,409 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildWebConflictBanner(
+    BuildContext bannerContext,
+    WebCloudNoteStore cloudStore,
+    LocalNote note,
+  ) {
+    final c = bannerContext.colors;
+    final conflict = cloudStore.conflictFor(note.id)!;
+    final serverRev = conflict.serverRevision?.toString() ?? '?';
+    return Container(
+      key: const Key('editor-cloud-conflict-banner'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: c.warning.withValues(alpha: 0.14),
+        border: Border(bottom: BorderSide(color: c.warning)),
+      ),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          AppIcon(AppIcons.alertTriangle, size: 18, color: c.warning),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  bannerContext.tr('cloudConflictTitle'),
+                  style: Theme.of(bannerContext).textTheme.labelLarge,
+                ),
+                Text(
+                  bannerContext.tr(
+                    'cloudConflictBody',
+                    {'serverRevision': serverRev},
+                  ),
+                  style: Theme.of(bannerContext).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          AppButton.subtle(
+            key: const Key('editor-conflict-reload'),
+            label: bannerContext.tr('reloadCloudCopy'),
+            onPressed: () async {
+              final reloaded = await cloudStore.reloadNoteFromCloud(note.id);
+              if (!mounted || reloaded == null) return;
+              _open();
+            },
+          ),
+          AppButton.primary(
+            key: const Key('editor-conflict-overwrite'),
+            label: bannerContext.tr('overwriteCloudCopy'),
+            onPressed: () async {
+              final saved = await cloudStore.overwriteCloudNote(note.id);
+              if (!mounted) return;
+              setState(() => _note = saved);
+              showAppToast(context, context.tr('stateSynced'));
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showWebGroupAndTagsDialog(
+    BuildContext hostContext,
+    WebCloudNoteStore cloudStore,
+    LocalNote note,
+  ) async {
+    List<CloudProject> projects = const [];
+    try {
+      projects = await cloudStore.myNotes.listProjects();
+    } on Object {
+      projects = const [];
+    }
+    if (!hostContext.mounted) return;
+    await showAppDialog<void>(
+      hostContext,
+      (_) => _WebGroupTagsDialog(
+        cloudStore: cloudStore,
+        note: note,
+        initialProjects: projects,
+        onSaved: () {
+          if (mounted) {
+            showAppToast(context, context.tr('stateSynced'));
+            setState(() {});
+          }
+        },
+      ),
+    );
+  }
+
+  Future<void> _toggleWebPublication(
+    WebCloudNoteStore cloudStore,
+    LocalNote note,
+  ) async {
+    final serverId = note.serverNoteId;
+    if (serverId == null) return;
+    try {
+      await _handler?.autosave.flush();
+      final pub = await cloudStore.myNotes.getPublication(serverId);
+      final pubRev = (pub?['revision'] as num?)?.toInt() ?? 0;
+      if (cloudStore.isPublished(note.id)) {
+        await cloudStore.myNotes.unpublishNote(
+          serverId,
+          publicationRevision: pubRev,
+        );
+        await cloudStore.reloadNoteFromCloud(note.id);
+        if (mounted) {
+          showAppToast(context, context.tr('notePrivate'));
+          setState(() {});
+        }
+        return;
+      }
+      final reps = <String, String>{};
+      if (note.serverOriginalRevisionId != null &&
+          note.serverOriginalRevisionId!.isNotEmpty) {
+        reps['original'] = note.serverOriginalRevisionId!;
+      }
+      if (note.serverTypedRevisionId != null &&
+          note.serverTypedRevisionId!.isNotEmpty) {
+        reps['typed'] = note.serverTypedRevisionId!;
+      }
+      if (reps.isEmpty) {
+        final reloaded = await cloudStore.reloadNoteFromCloud(note.id);
+        if (reloaded?.serverOriginalRevisionId != null) {
+          reps['original'] = reloaded!.serverOriginalRevisionId!;
+        }
+        if (reloaded?.serverTypedRevisionId != null) {
+          reps['typed'] = reloaded!.serverTypedRevisionId!;
+        }
+      }
+      if (reps.isEmpty) {
+        if (mounted) {
+          showAppToast(
+            context,
+            context.tr('cloudFailed'),
+            tone: AppToastTone.warning,
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+      final lang = AppScope.of(context).preferences.locale;
+      await cloudStore.myNotes.publishNote(
+        serverId,
+        publicationRevision: pubRev,
+        language: lang,
+        representations: reps,
+      );
+      await cloudStore.reloadNoteFromCloud(note.id);
+      if (mounted) {
+        showAppToast(context, context.tr('statePublished'));
+        setState(() {});
+      }
+    } on MyNotesError catch (e) {
+      if (mounted) {
+        showAppToast(
+          context,
+          e.message ?? context.tr('cloudFailed'),
+          tone: AppToastTone.danger,
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteWebNote(
+    WebCloudNoteStore cloudStore,
+    LocalWorkspace workspace,
+    LocalNote note,
+  ) async {
+    final confirm = await showAppDialog<bool>(
+      context,
+      (dialogContext) => AlertDialog(
+        title: Text(context.tr('delete')),
+        content: Text(note.title ?? context.tr('untitledNote')),
+        actions: [
+          AppButton.subtle(
+            label: context.tr('cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+          ),
+          AppButton.primary(
+            key: const Key('editor-web-delete-confirm'),
+            label: context.tr('delete'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    try {
+      await cloudStore.deleteNote(note.id);
+      if (mounted) context.go(widget.workspacePath);
+    } on MyNotesError catch (e) {
+      if (mounted) {
+        showAppToast(
+          context,
+          e.message ?? context.tr('cloudFailed'),
+          tone: AppToastTone.danger,
+        );
+      }
+    }
+  }
+}
+
+final class _WebGroupTagsDialog extends StatefulWidget {
+  const _WebGroupTagsDialog({
+    required this.cloudStore,
+    required this.note,
+    required this.initialProjects,
+    required this.onSaved,
+  });
+
+  final WebCloudNoteStore cloudStore;
+  final LocalNote note;
+  final List<CloudProject> initialProjects;
+  final VoidCallback onSaved;
+
+  @override
+  State<_WebGroupTagsDialog> createState() => _WebGroupTagsDialogState();
+}
+
+class _WebGroupTagsDialogState extends State<_WebGroupTagsDialog> {
+  final TextEditingController _tagController = TextEditingController();
+  final TextEditingController _newGroupController = TextEditingController();
+  late List<CloudProject> _projects = List<CloudProject>.of(
+    widget.initialProjects,
+  );
+  late String? _selectedProjectId =
+      widget.cloudStore.projectIdsFor(widget.note.id).firstOrNull;
+  late final List<String> _tags = List<String>.of(
+    widget.cloudStore.tagsFor(widget.note.id),
+  );
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _tagController.dispose();
+    _newGroupController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(context.tr('assignGroupAndTags')),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<String?>(
+              key: const Key('editor-group-select'),
+              initialValue: _projects.any((p) => p.id == _selectedProjectId)
+                  ? _selectedProjectId
+                  : null,
+              decoration: InputDecoration(labelText: context.tr('navGroups')),
+              items: [
+                DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text(context.tr('noGroup')),
+                ),
+                for (final p in _projects)
+                  DropdownMenuItem<String?>(value: p.id, child: Text(p.name)),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (v) => setState(() => _selectedProjectId = v),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('editor-new-group-input'),
+                    controller: _newGroupController,
+                    decoration: InputDecoration(
+                      hintText: context.tr('groupNameHint'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AppButton.subtle(
+                  key: const Key('editor-create-group-btn'),
+                  label: context.tr('createGroup'),
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          final name = _newGroupController.text.trim();
+                          if (name.isEmpty) return;
+                          setState(() {
+                            _busy = true;
+                            _error = null;
+                          });
+                          try {
+                            final created = await widget.cloudStore.myNotes
+                                .createProject(name);
+                            _newGroupController.clear();
+                            if (mounted) {
+                              setState(() {
+                                _projects = [..._projects, created];
+                                _selectedProjectId = created.id;
+                              });
+                            }
+                          } on MyNotesError catch (e) {
+                            if (mounted) {
+                              setState(() => _error = e.message ?? 'Error');
+                            }
+                          } finally {
+                            if (mounted) setState(() => _busy = false);
+                          }
+                        },
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final t in _tags)
+                  Chip(
+                    label: Text(t),
+                    onDeleted: _busy
+                        ? null
+                        : () => setState(() => _tags.remove(t)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('editor-add-tag-input'),
+                    controller: _tagController,
+                    decoration: InputDecoration(
+                      hintText: context.tr('addTagHint'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AppButton.subtle(
+                  key: const Key('editor-add-tag-btn'),
+                  label: '+',
+                  onPressed: _busy
+                      ? null
+                      : () {
+                          final clean =
+                              _tagController.text.trim().toLowerCase();
+                          if (clean.isEmpty || _tags.contains(clean)) return;
+                          setState(() {
+                            _tags.add(clean);
+                            _tagController.clear();
+                          });
+                        },
+                ),
+              ],
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!, style: TextStyle(color: context.colors.danger)),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        AppButton.subtle(
+          label: context.tr('cancel'),
+          onPressed: _busy ? null : () => Navigator.of(context).pop(),
+        ),
+        AppButton.primary(
+          key: const Key('editor-group-tags-save'),
+          label: context.tr('save'),
+          onPressed: _busy
+              ? null
+              : () async {
+                  setState(() {
+                    _busy = true;
+                    _error = null;
+                  });
+                  try {
+                    await widget.cloudStore.saveTagsAndGroup(
+                      widget.note.id,
+                      tags: _tags,
+                      projectId: _selectedProjectId,
+                    );
+                    if (context.mounted) Navigator.of(context).pop();
+                    widget.onSaved();
+                  } on Object catch (e) {
+                    if (mounted) setState(() => _error = '$e');
+                  } finally {
+                    if (mounted) setState(() => _busy = false);
+                  }
+                },
+        ),
+      ],
     );
   }
 }
