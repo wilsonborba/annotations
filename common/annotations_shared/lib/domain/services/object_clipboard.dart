@@ -426,25 +426,14 @@ final class ObjectClipboard {
     }
     final page = (session.document as PaperDocument).page.width;
     final target = _place(at, content.bounds.width, page);
-    final ids = [for (final it in content._items) it['id'] as String];
-    final assigned = <String>[];
-    final decision = _apply(
+    return _pasteSearchingFreeSpace(
       session,
-      CommandKind.paste,
-      (rules, document) => rules.paste(
-        document,
-        content.items,
-        dx: target.x - content.bounds.left,
-        dy: target.y - content.bounds.top,
-        newId: () => _record(assigned, newId()),
-      ),
-    );
-    if (!decision.accepted) return ObjectEdit._(decision, selection);
-    return ObjectEdit._(
-      decision,
-      ObjectSelection([
-        for (final u in content.units) assigned[ids.indexOf(u)],
-      ]),
+      selection,
+      content.items,
+      sourceUnits: content.units,
+      dx: target.x - content.bounds.left,
+      initialDy: target.y - content.bounds.top,
+      originTop: content.bounds.top,
     );
   }
 
@@ -511,19 +500,134 @@ final class ObjectClipboard {
     EditorSession session,
     ObjectSelection selection,
     JsonObject item,
-  ) {
+  ) => _pasteSearchingFreeSpace(
+    session,
+    selection,
+    [item],
+    sourceUnits: [item['id'] as String],
+    dx: 0,
+    initialDy: 0,
+    originTop: item['y'] as num,
+  );
+
+  ObjectEdit _pasteSearchingFreeSpace(
+    EditorSession session,
+    ObjectSelection selection,
+    List<JsonObject> items, {
+    required List<String> sourceUnits,
+    required num dx,
+    required num initialDy,
+    required num originTop,
+  }) {
+    final document = session.document;
+    final sourceIds = [for (final it in items) it['id'] as String];
+    ObjectEdit accept(EditDecision decision, List<String> assigned) =>
+        ObjectEdit._(
+          decision,
+          ObjectSelection([
+            for (final u in sourceUnits) assigned[sourceIds.indexOf(u)],
+          ]),
+        );
+
+    final rules = session.rules;
+    var probe = 0;
+    final probeIds = <String>[];
+    var probeDecision = rules.paste(
+      document,
+      items,
+      dx: dx,
+      dy: initialDy,
+      newId: () => _record(probeIds, '__paste_probe_${probe++}'),
+    );
+    var winningDy = initialDy;
+    if (!probeDecision.accepted) {
+      final firstError = probeDecision.error;
+      if (firstError == null ||
+          (firstError.code != EditorRule.blockOverlap &&
+              firstError.code != EditorRule.groupOverlap)) {
+        return ObjectEdit._(probeDecision, selection);
+      }
+
+      final all = DocumentLayout.of(document);
+      final end = all?.boundsOf(all.units);
+      final maxY = EditorGrid.ceil(
+        (end?.bottom ?? (originTop + initialDy)) + 24,
+      );
+      final limitDy = maxY - originTop;
+
+      num stepAfter(EditDecision d, List<String> ids) {
+        final err = d.error;
+        final candidate = d.candidate;
+        if (err == null || candidate == null) return EditorGrid.cell;
+        final after = DocumentLayout.of(
+          NoteDocument.fromJson(candidate, schema: document.schema),
+        );
+        final unit = after?.unitOf(ids.first);
+        final blocker = err.items.firstWhere(
+          (id) => !ids.contains(id),
+          orElse: () => '',
+        );
+        final pastedRect = unit == null ? null : after?.rectOf(unit)?.cells;
+        final blockRect = blocker.isEmpty
+            ? null
+            : after?.rectOf(blocker)?.cells;
+        if (pastedRect == null || blockRect == null) return EditorGrid.cell;
+        return math.max(EditorGrid.cell, blockRect.bottom - pastedRect.top);
+      }
+
+      var tryDy = initialDy + stepAfter(probeDecision, probeIds);
+      num? foundDy;
+      while (tryDy <= limitDy) {
+        final tryIds = <String>[];
+        final d = rules.paste(
+          document,
+          items,
+          dx: dx,
+          dy: tryDy,
+          newId: () => _record(tryIds, '__paste_probe_${probe++}'),
+        );
+        if (d.accepted) {
+          foundDy = tryDy;
+          break;
+        }
+        final probeError = d.error;
+        if (probeError == null ||
+            (probeError.code != EditorRule.blockOverlap &&
+                probeError.code != EditorRule.groupOverlap)) {
+          return ObjectEdit._(probeDecision, selection);
+        }
+        tryDy += stepAfter(d, tryIds);
+      }
+      if (foundDy == null) {
+        final fallbackDy = EditorGrid.ceil((end?.bottom ?? 0) + 24) - originTop;
+        final d = rules.paste(
+          document,
+          items,
+          dx: dx,
+          dy: fallbackDy,
+          newId: () => '__paste_probe_${probe++}',
+        );
+        if (!d.accepted) return ObjectEdit._(probeDecision, selection);
+        foundDy = fallbackDy;
+      }
+      winningDy = foundDy;
+    }
+
     final assigned = <String>[];
     final decision = _apply(
       session,
       CommandKind.paste,
-      (rules, document) => rules.paste(document, [
-        item,
-      ], newId: () => _record(assigned, newId())),
+      (rules, current) => rules.paste(
+        current,
+        items,
+        dx: dx,
+        dy: winningDy,
+        newId: () => _record(assigned, newId()),
+      ),
     );
-    return ObjectEdit._(
-      decision,
-      decision.accepted ? ObjectSelection(assigned) : selection,
-    );
+    return decision.accepted
+        ? accept(decision, assigned)
+        : ObjectEdit._(decision, selection);
   }
 }
 

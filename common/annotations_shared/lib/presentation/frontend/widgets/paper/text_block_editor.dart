@@ -11,11 +11,14 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 
 import '../../../../dal/local/quill_text_engine.dart';
+import '../../../../domain/services/editor_rules.dart' show ResizeAnchor;
 import '../../components/controls.dart';
+import '../../components/paper_control.dart';
 import '../../components/scope.dart';
 import '../../components/tokens.dart';
 import '../../handlers/paper_handler.dart';
@@ -42,6 +45,60 @@ class TextBlockLayer extends StatelessWidget {
       final styles = QuillTextEngine(
         style: text.engine.style.copyWith(color: c.text),
       ).styles;
+      final frameRect = screen.inflate(pad);
+      final touch = text.paper.pointer.value == PointerDeviceKind.touch;
+      final handleSide = (touch ? settings.touchHandle : settings.mouseHandle)
+          .toDouble();
+      final hitSide = math.max(handleSide + 12.0, touch ? 32.0 : 20.0);
+      Offset? localInLayer(Offset global) {
+        final box = context.findRenderObject();
+        return box is RenderBox ? box.globalToLocal(global) : null;
+      }
+
+      Widget cornerHandle(
+        String suffix,
+        Offset corner,
+        ResizeAnchor anchor,
+        MouseCursor cursor,
+      ) => Positioned(
+        left: corner.dx - hitSide / 2,
+        top: corner.dy - hitSide / 2,
+        width: hitSide,
+        height: hitSide,
+        child: PaperControl(
+          child: MouseRegion(
+            cursor: cursor,
+            child: GestureDetector(
+              key: Key('text-block-resize-handle-$suffix'),
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (details) {
+                text.startResize(anchor);
+                final local = localInLayer(details.globalPosition);
+                if (local != null) text.updateResize(view.toPage(local));
+              },
+              onPanUpdate: (details) {
+                final local = localInLayer(details.globalPosition);
+                if (local != null) text.updateResize(view.toPage(local));
+              },
+              onPanEnd: (_) => text.endResize(),
+              onPanCancel: text.cancelResize,
+              child: Center(
+                child: Container(
+                  width: handleSide,
+                  height: handleSide,
+                  decoration: BoxDecoration(
+                    color: c.selection,
+                    borderRadius: BorderRadius.circular(2),
+                    border: Border.all(color: c.selectionOutline),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final preview = text.resizePreview;
       return Stack(
         children: [
           Positioned(
@@ -96,11 +153,70 @@ class TextBlockLayer extends StatelessWidget {
                           ),
                         ),
                       ),
+                    )
+                  else if (text.paper.editingEnabled)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          key: const Key('text-block-active-frame'),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(
+                              color: c.selectionOutline.withValues(alpha: 0.45),
+                              width: 1,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                 ],
               ),
             ),
           ),
+          if (preview != null)
+            Positioned.fromRect(
+              rect: view.rectToScreen(preview).inflate(pad),
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  key: const Key('text-block-resize-preview'),
+                  decoration: BoxDecoration(
+                    color: (text.resizeValid ? c.selection : c.danger)
+                        .withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(
+                      color: text.resizeValid ? c.selectionOutline : c.danger,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (text.paper.editingEnabled) ...[
+            cornerHandle(
+              'tl',
+              frameRect.topLeft,
+              ResizeAnchor.bottomRight,
+              SystemMouseCursors.resizeUpLeftDownRight,
+            ),
+            cornerHandle(
+              'tr',
+              frameRect.topRight,
+              ResizeAnchor.bottomLeft,
+              SystemMouseCursors.resizeUpRightDownLeft,
+            ),
+            cornerHandle(
+              'bl',
+              frameRect.bottomLeft,
+              ResizeAnchor.topRight,
+              SystemMouseCursors.resizeUpRightDownLeft,
+            ),
+            cornerHandle(
+              'br',
+              frameRect.bottomRight,
+              ResizeAnchor.topLeft,
+              SystemMouseCursors.resizeUpLeftDownRight,
+            ),
+          ],
           // The message is a temporary overlay anchored at the block (Hippo
           // beba260d): it covers the block area and, when the block is too
           // small for readable text, it extends over the paper below and to

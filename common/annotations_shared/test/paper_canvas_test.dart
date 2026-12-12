@@ -18,6 +18,7 @@ import 'package:annotations_shared/presentation/frontend/components/save_state.d
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
+import 'package:annotations_shared/presentation/frontend/handlers/text_handler.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_layers.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:flutter/gestures.dart';
@@ -831,6 +832,87 @@ void main() {
         final itemTop = (added['y'] as num).toDouble();
         final visible = handler.view.value!.visiblePage;
         expect(visible.bottom, greaterThan(itemTop));
+        handler.dispose();
+      },
+    );
+
+    testWidgets(
+      'dragging corner handle resizes open text block and open QuillEditor paste neutralizes markup',
+      (tester) async {
+        await setWindow(tester, desktop);
+        final doc = NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': [
+            text('t-open', 80, 80, 320, 48, [
+              {'text': 'Hello world'},
+            ]),
+          ],
+        }, schema: schema);
+        final handler = handlerFor(doc);
+        final preferences = Preferences();
+        final textHandler = TextHandler(
+          paper: handler,
+          preferences: preferences,
+        );
+        await tester.pumpWidget(
+          host(
+            PaperScreen(
+              handler: handler,
+              text: textHandler,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap near the right side of the text block to place caret at the end.
+        final pos = handler.view.value!.toScreen(const Offset(360, 96));
+        await tester.tapAt(pos);
+        await tester.pumpAndSettle();
+
+        expect(textHandler.editing, 't-open');
+        expect(
+          find.byKey(const Key('text-block-active-frame')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('text-block-resize-handle-br')),
+          findsOneWidget,
+        );
+
+        // Paste Ask Cortex text with markup and CRLF into the open editor.
+        final pasted = textHandler.controller!.paste(
+          ' and <br>\r\njavascript:alert(1)',
+        );
+        expect(pasted, isTrue);
+        await tester.pumpAndSettle();
+
+        final beforeWidth =
+            ((handler.document as PaperDocument).itemsJson.single['width']
+                    as num)
+                .toDouble();
+        final handleCenter = tester.getCenter(
+          find.byKey(const Key('text-block-resize-handle-br')),
+        );
+        final dragDeltaScreen = Offset(120 * handler.view.value!.zoom, 0);
+        await tester.dragFrom(handleCenter, dragDeltaScreen);
+        await tester.pumpAndSettle();
+
+        expect(textHandler.editing, 't-open');
+        final afterItem =
+            (handler.document as PaperDocument).itemsJson.single;
+        final afterWidth = (afterItem['width'] as num).toDouble();
+        expect(afterWidth, greaterThan(beforeWidth));
+        final storedText =
+            ((afterItem['spans'] as List).single as Map)['text'] as String;
+        expect(storedText, contains('Hello world'));
+        expect(storedText, contains('< br>\njavascript :alert(1)'));
+        expect(storedText, isNot(contains('<br>')));
+        expect(storedText, isNot(contains('\r')));
+
+        textHandler.dispose();
         handler.dispose();
       },
     );
