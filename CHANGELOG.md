@@ -1,3 +1,9 @@
+## 2.7.2: Note editor top bar cleanup, Ask Cortex SSE auto-reconnect, and Insert fix
+
+- Remove the redundant Sync button and device status chip from the note editor top bar while keeping one clean Sync action inside the overflow menu.
+- Automatically reconnect interrupted Ask Cortex SSE streams with bounded backoff when the backend job is still running instead of failing immediately with a progress error.
+- Keep open note scope guards valid across autosave refreshes, sanitize markup and control characters before inserting Ask Cortex answers, keep long job identifiers within schema bounds, scroll inserted answers into view, and provide a Back to note action after insertion.
+
 ## 2.7.1: Ask Cortex prompt cleanup, published reader fix, and My notes browser access
 
 - Remove instruction-style wrapper text from Ask Cortex requests and clear stale starting status text when an error occurs or the user edits the question or attachments.
