@@ -92,20 +92,23 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Processing error: Worker stopped'), findsOneWidget);
-      final formWidth = tester.getSize(find.byType(ListView).first).width;
-      final selectWidth = tester
-          .getSize(find.byKey(const Key('content-job-select-files')))
+      final scrollWidth = tester
+          .getSize(find.byType(SingleChildScrollView).first)
           .width;
-      final startWidth = tester
-          .getSize(find.byKey(const Key('content-job-start')))
-          .width;
-      expect(formWidth, lessThanOrEqualTo(760));
+      final selectRect = tester.getRect(
+        find.byKey(const Key('content-job-select-files')),
+      );
+      final startRect = tester.getRect(
+        find.byKey(const Key('content-job-start')),
+      );
+      expect(scrollWidth, lessThanOrEqualTo(width));
       if (expectedNaturalActions) {
-        expect(selectWidth, lessThan(formWidth - 32));
-        expect(startWidth, lessThan(formWidth - 32));
+        expect(selectRect.right, lessThan(startRect.left));
+        expect(selectRect.width, lessThan(340));
+        expect(startRect.width, lessThan(340));
       } else {
-        expect(selectWidth, closeTo(formWidth - 32, 1));
-        expect(startWidth, closeTo(formWidth - 32, 1));
+        expect(startRect.width, closeTo(scrollWidth - 64, 8));
+        expect(selectRect.width, closeTo(scrollWidth - 64, 8));
       }
 
       if (profile == PlatformProfile.fullWriter && width > 1000) {

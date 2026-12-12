@@ -1,3 +1,10 @@
+## 2.8.4: Responsive Ask Cortex workspace across Web, Linux, and Android
+
+- Redesign the Ask Cortex workspace (`AskCortexWebView`) with a two-pane desktop layout (`Context & sources` and primary workspace), compact progressive disclosures on narrow screens, left-aligned 20px note resource checkboxes, clickable file upload card, and collapsible options.
+- Enable the redesigned workspace across Web (`apps/cloud`), Linux, and Android (`apps/local`): Web integrates inside `PageShell` (`automaticallyImplyLeading: false`) with contextual back navigation and clickable `My notes` breadcrumb, while Linux and Android render inside native `Scaffold` without Web top bars or breadcrumbs.
+- Support state-driven workspace views (preparing, active processing with locked sources, interrupted upload recovery, private draft review with `Copy`, `Discard`, and `Insert into note`, compact inserted and discarded completion cards, and external file mode with `Content type` selector).
+- Preserve all existing content-job service logic, temporary input rules, consent gating, SHA-256 identity, durable resume, SSE streaming, duplicate-insertion protection, and owner session fencing.
+
 ## 2.8.3: Fix Web attachment upload, charts, task cards, and keyboard clipboard
 
 - Send `purpose: 'attachment'`, sanitized filename and media type, and matching `PUT /me/files/{id}/content` content-type in `MyNotesService.uploadAttachment` so saving Web notes with imported images or files succeeds cleanly.
