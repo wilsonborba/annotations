@@ -4,6 +4,7 @@ import 'package:annotations_shared/core/strings.dart';
 import 'package:annotations_shared/dal/local/reports_private_cache.dart';
 import 'package:annotations_shared/domain/services/my_notes_service.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_canvas.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/typed/note_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -408,6 +409,97 @@ void main() {
         find.byKey(const Key('reader-attachment-preview-dialog')),
         findsNothing,
       );
+    },
+  );
+
+  testWidgets(
+    'MyNotesPage paginates 10 notes per page, filters, searches, and shows stats',
+    (tester) async {
+      final notes = <Map<String, Object?>>[
+        for (var i = 1; i <= 15; i++)
+          {
+            'note_id': 'p-$i',
+            'title': 'Note ${i.toString().padLeft(2, '0')}',
+            'created_at': 1795000000 - i * 100,
+            'updated_at': 1795000000 - i * 100,
+            'published': i <= 4,
+          },
+      ];
+      final gateway = signedIn()..notes = notes;
+      await openApp(tester, gateway, '/v1/me/notes', width: 1300);
+
+      expect(find.byKey(const Key('my-notes-stats')), findsOneWidget);
+      expect(find.byKey(const Key('my-notes-pagination')), findsOneWidget);
+      expect(find.text('Showing 1-10 of 15'), findsOneWidget);
+      expect(find.byKey(const Key('my-note-p-1')), findsOneWidget);
+      expect(find.byKey(const Key('my-note-p-10')), findsOneWidget);
+      expect(find.byKey(const Key('my-note-p-11')), findsNothing);
+
+      final nextBtn = find.byKey(const Key('my-notes-page-next'));
+      await tester.ensureVisible(nextBtn);
+      await tester.tap(nextBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Showing 11-15 of 15'), findsOneWidget);
+      expect(find.byKey(const Key('my-note-p-11')), findsOneWidget);
+      expect(find.byKey(const Key('my-note-p-15')), findsOneWidget);
+      expect(find.byKey(const Key('my-note-p-1')), findsNothing);
+
+      final prevBtn = find.byKey(const Key('my-notes-page-prev'));
+      await tester.ensureVisible(prevBtn);
+      await tester.tap(prevBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Showing 1-10 of 15'), findsOneWidget);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('my-notes-filter-published')),
+      );
+      await tester.tap(find.byKey(const Key('my-notes-filter-published')));
+      await tester.pumpAndSettle();
+      expect(find.text('Showing 1-4 of 4'), findsOneWidget);
+      expect(find.byKey(const Key('my-note-p-4')), findsOneWidget);
+      expect(find.byKey(const Key('my-note-p-5')), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const Key('my-notes-search')),
+        'Note 03',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Showing 1-1 of 1'), findsOneWidget);
+      expect(find.byKey(const Key('my-note-p-3')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'NoteReader clips paper inside an opaque bordered frame and header navigates back',
+    (tester) async {
+      final g = withNote(withTyped: true);
+      await openApp(tester, g, '/v1/me/notes/n1', width: 1300);
+
+      expect(find.byKey(const Key('my-note-header-card')), findsOneWidget);
+      expect(find.byKey(const Key('bar-my-notes')), findsOneWidget);
+      expect(find.byKey(const Key('bar-notes')), findsOneWidget);
+      expect(find.byKey(const Key('bar-instant')), findsOneWidget);
+      expect(find.byKey(const Key('tab-tabOverview')), findsNothing);
+
+      final frame = tester.widget<Container>(
+        find.byKey(const Key('reader-paper-frame')),
+      );
+      expect(frame.clipBehavior, Clip.antiAlias);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('note-reader')),
+          matching: find.byType(ClipRect),
+        ),
+        findsWidgets,
+      );
+      expect(find.byType(PaperCanvas), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('my-note-back')));
+      await tester.pumpAndSettle();
+      expect(location(tester), '/v1/me/notes');
+      expect(tester.takeException(), isNull);
     },
   );
 }

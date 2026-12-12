@@ -651,10 +651,27 @@ void main() {
       await openApp(tester, g, '/v1/me/notes');
       expect(find.text('Biology'), findsOneWidget);
       expect(find.text(translate('untitledNote', 'en')), findsOneWidget);
-      expect(find.text(translate('notePublished', 'en')), findsOneWidget);
-      expect(find.text(translate('notePrivate', 'en')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('my-notes-list')),
+          matching: find.text(translate('notePublished', 'en')),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('my-notes-list')),
+          matching: find.text(translate('notePrivate', 'en')),
+        ),
+        findsOneWidget,
+      );
       expect(find.textContaining('2026-11-18'), findsWidgets);
-      expect(find.byType(TextField), findsNothing, reason: 'read only');
+      expect(
+        find.byType(TextField),
+        findsOneWidget,
+        reason: 'only the read-only list search box exists',
+      );
+      expect(find.byKey(const Key('my-notes-search')), findsOneWidget);
     });
 
     testWidgets('a failed load shows the error with Retry', (tester) async {

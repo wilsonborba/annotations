@@ -2,12 +2,14 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:annotations_shared/core/note_limits.dart';
 import 'package:annotations_shared/dal/local/picture_composer.dart';
 import 'package:annotations_shared/dal/local/quill_text_engine.dart';
 import 'package:annotations_shared/dal/local/system_clipboard.dart';
 import 'package:annotations_shared/dal/local/text_engine.dart';
 import 'package:annotations_shared/domain/models/ink.dart';
 import 'package:annotations_shared/domain/models/note_document.dart';
+import 'package:annotations_shared/domain/services/editor_rules.dart';
 import 'package:annotations_shared/domain/services/note_history.dart';
 import 'package:annotations_shared/domain/services/object_clipboard.dart';
 import 'package:annotations_shared/domain/services/object_selection.dart';
@@ -331,31 +333,40 @@ void main() {
       expect(session.stepsBack, 1);
     });
 
-    test('a paste that does not fit changes nothing; clipboard kept', () async {
+    test('internal paste over occupied space finds free space below; unplaceable paste keeps clipboard', () async {
       final session = NotesEditor(doc);
       await clipboard.copy(session, ObjectSelection(['g1']));
-      final before = jsonEncode(clipboard.content!.items);
-      final writes = system.writes;
       final edit = await clipboard.paste(
         session,
         const InkVec(400, 50),
         ObjectSelection(['t2']),
       );
-      expect(edit.accepted, isFalse);
-      expect(edit.error?.rule, 'group_overlap');
-      expect(edit.selection.ids, ['t2']);
-      expect(jsonEncode(session.document.toJson()), jsonEncode(doc.toJson()));
-      expect(session.stepsBack, 0);
+      expect(edit.accepted, isTrue, reason: '${edit.error}');
+      expect(edit.selection.ids, ['n3']);
+      final placed = itemOf(session.document, 'n1');
+      expect((placed['y'] as num) >= 100, isTrue);
+
+      // An unplaceable paste (page narrower than group width) rejects cleanly.
+      final narrowDoc = NoteDocument.fromJson({
+        'page': {
+          'width': 160,
+          'background': {'kind': 'blank'},
+        },
+        'items': const <Object>[],
+      }, schema: DocumentSchema('note-original', 1));
+      final narrowSession = NotesEditor(narrowDoc);
+      final before = jsonEncode(clipboard.content!.items);
+      final writes = system.writes;
+      final rejected = await clipboard.paste(
+        narrowSession,
+        const InkVec(0, 0),
+        ObjectSelection.empty,
+      );
+      expect(rejected.accepted, isFalse);
+      expect(narrowSession.stepsBack, 0);
       expect(jsonEncode(clipboard.content!.items), before);
       expect(system.writes, writes);
       expect(system.text, 'Block t1');
-      // The same clipboard pastes later where it fits.
-      final ok = await clipboard.paste(
-        session,
-        const InkVec(0, 300),
-        ObjectSelection.empty,
-      );
-      expect(ok.accepted, isTrue);
     });
 
     test('paste keeps the copy inside the page width', () async {
@@ -589,48 +600,58 @@ void main() {
       expect(item['x'], 600);
     });
 
-    test('external text that does not fit adds nothing', () async {
+    test('external text over occupied space finds free space below and neutralizes markup', () async {
       final doc = paper([text('t1', 0, 0)]);
       final session = NotesEditor(doc);
-      system.external(text: 'hello');
+      system.external(
+        text: 'Answer line 1\r\n<br> List<String> <!-- note --> javascript:alert(1)',
+      );
       final edit = await clipboard.paste(
         session,
         const InkVec(100, 50),
         ObjectSelection.empty,
       );
-      expect(edit.accepted, isFalse);
-      expect(edit.error?.rule, 'block_overlap');
-      expect(jsonEncode(session.document.toJson()), jsonEncode(doc.toJson()));
-      expect(system.text, 'hello');
+      expect(edit.accepted, isTrue, reason: '${edit.error}');
+      final pasted = itemOf(session.document, edit.selection.ids.single);
+      expect((pasted['y'] as num) >= 100, isTrue);
+      final spanText = ((pasted['spans'] as List).single as Map)['text'] as String;
+      expect(spanText, isNot(contains('\r')));
+      expect(spanText, contains('\n'));
+      expect(spanText, isNot(contains('<br>')));
+      expect(spanText, contains('< br>'));
+      expect(spanText, contains('< String>'));
+      expect(spanText, isNot(contains('<!--')));
+      expect(spanText, contains('javascript :alert(1)'));
     });
 
-    test('a picture becomes an image; a rejected one is discarded', () async {
+    test('a picture becomes an image, finds free space on overlap, and discards on non-overlap rejection', () async {
       final doc = paper([text('t1', 0, 0)]);
       final session = NotesEditor(doc);
       system.external(picture: Uint8List.fromList([9]));
-      final blocked = await clipboard.paste(
+      final edit = await clipboard.paste(
         session,
         const InkVec(100, 0),
         ObjectSelection.empty,
       );
-      expect(blocked.accepted, isFalse);
-      expect(files.discarded, ['stored1']);
-      expect(itemsOf(session.document), hasLength(1));
-      final edit = await clipboard.paste(
-        session,
+      expect(edit.accepted, isTrue, reason: '${edit.error}');
+      final placed = itemOf(session.document, edit.selection.ids.single);
+      expect((placed['y'] as num) >= 100, isTrue);
+      expect(placed['file_id'], 'stored1');
+
+      // When non-overlap rules reject (note item limit reached),
+      // the temporarily stored picture is discarded cleanly.
+      final limitedSession = NotesEditor(
+        doc,
+        rules: const EditorRules(limits: NoteLimits(maxItems: 1)),
+      );
+      final blocked = await clipboard.paste(
+        limitedSession,
         const InkVec(0, 200),
         ObjectSelection.empty,
       );
-      expect(edit.accepted, isTrue);
-      expect(itemOf(session.document, edit.selection.ids.single), {
-        'id': 'n2',
-        'kind': 'image',
-        'x': 0,
-        'y': 200,
-        'width': 400,
-        'height': 200,
-        'file_id': 'stored2',
-      });
+      expect(blocked.accepted, isFalse);
+      expect(files.discarded, ['stored2']);
+      expect(itemsOf(limitedSession.document), hasLength(1));
     });
 
     test('rich text for a focused text block keeps its formatting', () async {
