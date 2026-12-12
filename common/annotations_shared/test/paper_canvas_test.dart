@@ -896,9 +896,22 @@ void main() {
         final handleCenter = tester.getCenter(
           find.byKey(const Key('text-block-resize-handle-br')),
         );
-        final dragDeltaScreen = Offset(120 * handler.view.value!.zoom, 0);
-        await tester.dragFrom(handleCenter, dragDeltaScreen);
+        final zoom = handler.view.value!.zoom;
+        final drag = await tester.startGesture(
+          handleCenter,
+          kind: PointerDeviceKind.mouse,
+        );
+        await drag.moveBy(Offset(40 * zoom, 0));
+        await tester.pump();
+        expect(
+          find.byKey(const Key('text-block-resize-preview')),
+          findsOneWidget,
+        );
+        await drag.moveBy(Offset(80 * zoom, 0));
+        await tester.pump();
+        await drag.up();
         await tester.pumpAndSettle();
+        expect(find.byKey(const Key('text-block-resize-preview')), findsNothing);
 
         expect(textHandler.editing, 't-open');
         final afterItem =
@@ -911,6 +924,26 @@ void main() {
         expect(storedText, contains('< br>\njavascript :alert(1)'));
         expect(storedText, isNot(contains('<br>')));
         expect(storedText, isNot(contains('\r')));
+
+        // Touch drag on the same corner handle also commits across frames.
+        final touchHandle = tester.getCenter(
+          find.byKey(const Key('text-block-resize-handle-br')),
+        );
+        final touchDrag = await tester.startGesture(
+          touchHandle,
+          kind: PointerDeviceKind.touch,
+        );
+        await touchDrag.moveBy(const Offset(-40, 0));
+        await tester.pump();
+        await touchDrag.moveBy(const Offset(-40, 0));
+        await tester.pump();
+        await touchDrag.up();
+        await tester.pumpAndSettle();
+        final afterTouchWidth =
+            ((handler.document as PaperDocument).itemsJson.single['width']
+                    as num)
+                .toDouble();
+        expect(afterTouchWidth, lessThan(afterWidth));
 
         textHandler.dispose();
         handler.dispose();
