@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
@@ -9,6 +8,8 @@ import '../models/local_note.dart';
 import '../models/note_provenance.dart';
 import '../models/note_document.dart';
 import '../../dal/remote/api_adapter.dart';
+import '../../dal/remote/io_errors.dart';
+import 'catalog_persistence.dart';
 import 'installed_account.dart';
 import 'local_note_store.dart';
 import 'sync_operation.dart';
@@ -89,8 +90,10 @@ final class ServerPublicationState {
       ),
       ApiError(status: >= 500) => (key: 'cloudUnavailable', detail: null),
       ApiError(:final message) => (key: 'cloudRefused', detail: message),
-      SocketException() ||
-      HttpException() ||
+      final e when isIoNetworkException(e) => (
+        key: 'cloudOffline',
+        detail: null,
+      ),
       http.ClientException() ||
       TimeoutException() => (key: 'cloudOffline', detail: null),
       _ => (key: 'cloudFailed', detail: null),
@@ -1355,7 +1358,7 @@ class NoteSyncService {
 
 /// Persistent local + synced project and tag catalog (`annotations_api/lib/presentation/projects.rs`).
 class ProjectTagCatalog {
-  final File? persistenceFile;
+  final Object? persistenceFile;
   final Map<String, String> _projectsByNormalizedName = {};
   final Map<String, String> _projectNamesById = {};
   final Map<String, Set<String>> _tagsByNoteId = {};
@@ -1368,9 +1371,9 @@ class ProjectTagCatalog {
   static String normalizeProjectName(String name) => name.trim().toLowerCase();
 
   void _loadFromDisk() {
-    final f = persistenceFile;
-    if (f == null || !f.existsSync()) return;
-    final raw = jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+    final content = readCatalogFileSync(persistenceFile);
+    if (content == null) return;
+    final raw = jsonDecode(content) as Map<String, dynamic>;
     final projs = (raw['projects'] as Map?) ?? const {};
     for (final e in projs.entries) {
       final id = '${e.key}';
@@ -1391,10 +1394,9 @@ class ProjectTagCatalog {
   }
 
   void _saveToDisk() {
-    final f = persistenceFile;
-    if (f == null) return;
-    f.parent.createSync(recursive: true);
-    f.writeAsStringSync(
+    if (persistenceFile == null) return;
+    writeCatalogFileSync(
+      persistenceFile,
       jsonEncode({
         'projects': _projectNamesById,
         'note_projects': _projectByNoteId,
@@ -1465,6 +1467,32 @@ class ProjectTagCatalog {
 
   Set<String> tagsForNote(String noteId) =>
       Set.unmodifiable(_tagsByNoteId[noteId] ?? const <String>{});
+
+  /// Replaces in-memory catalog mappings from authoritative cloud summaries
+  /// (used by the Web cloud workspace so Groups and tags match `/me/projects`).
+  void replaceCloudState({
+    required Map<String, String> projectNamesById,
+    required Map<String, String> projectByNoteId,
+    required Map<String, Set<String>> tagsByNoteId,
+  }) {
+    _projectNamesById
+      ..clear()
+      ..addAll(projectNamesById);
+    _projectsByNormalizedName.clear();
+    for (final entry in projectNamesById.entries) {
+      _projectsByNormalizedName[normalizeProjectName(entry.value)] = entry.key;
+    }
+    _projectByNoteId
+      ..clear()
+      ..addAll(projectByNoteId);
+    _tagsByNoteId.clear();
+    for (final entry in tagsByNoteId.entries) {
+      _tagsByNoteId[entry.key] = {
+        for (final tag in entry.value)
+          if (tag.trim().isNotEmpty) tag.trim().toLowerCase(),
+      };
+    }
+  }
 
   /// Syncs local catalog data for [note] through its server identity.
   /// Catalog entries use [LocalNote.id]; cloud routes use [LocalNote.serverNoteId].
