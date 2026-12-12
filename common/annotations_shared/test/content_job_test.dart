@@ -1675,6 +1675,165 @@ void main() {
       expect(await persistence.loadRef('owner-a', 'n-recover'), isNull);
     },
   );
+
+  test(
+    'resumeJob reconnects SSE with backoff when stream drops while backend job is running',
+    () async {
+      final persistence = InMemoryContentJobPersistence();
+      await persistence.saveRef(
+        'owner-a',
+        const ContentJobRef(
+          noteId: 'n-sse',
+          clientJobId: 'cj-sse',
+          jobId: 'job-sse',
+          status: 'queued',
+          uploadedFileIds: [],
+          lastEventSeq: 1,
+        ),
+      );
+      var eventRequests = 0;
+      final afterParams = <String?>[];
+      final backoffDelays = <Duration>[];
+      final progress = <(int, String)>[];
+      final client = _SseReconnectClient(
+        onEvents: (request) {
+          eventRequests += 1;
+          afterParams.add(request.url.queryParameters['after']);
+          if (eventRequests == 1) {
+            final controller = StreamController<List<int>>();
+            controller.add(
+              utf8.encode(
+                'id: 2\nevent: progress\ndata: {"status":"running"}\n\n',
+              ),
+            );
+            Future<void>.microtask(() {
+              controller.addError(
+                http.ClientException('20s gateway SSE timeout'),
+              );
+              controller.close();
+            });
+            return http.StreamedResponse(
+              controller.stream,
+              200,
+              headers: {'content-type': 'text/event-stream'},
+            );
+          }
+          return http.StreamedResponse(
+            Stream<List<int>>.value(
+              utf8.encode(
+                'id: 4\nevent: completed\ndata: {"status":"completed"}\n\n',
+              ),
+            ),
+            200,
+            headers: {'content-type': 'text/event-stream'},
+          );
+        },
+        onJobDetail: (call) {
+          if (call == 1) {
+            return {
+              'job_id': 'job-sse',
+              'status': 'running',
+              'event_cursor': 3,
+            };
+          }
+          return {
+            'job_id': 'job-sse',
+            'status': 'completed',
+            'event_cursor': 4,
+            'draft': {'format': 'markdown', 'text': 'Recovered after drop'},
+          };
+        },
+      );
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: _provider(() => true),
+        sseReconnectDelay: (attempt) {
+          final delay = Duration(seconds: attempt);
+          backoffDelays.add(delay);
+          return Duration.zero;
+        },
+      );
+
+      final draft = await service.resumeJob(
+        'n-sse',
+        onProgress: (seq, status) => progress.add((seq, status)),
+      );
+      expect(draft?.extractedText, 'Recovered after drop');
+      expect(eventRequests, 2);
+      expect(afterParams, ['1', '3']);
+      expect(backoffDelays, [const Duration(seconds: 1)]);
+      expect(progress, [(2, 'running'), (3, 'running'), (4, 'completed')]);
+      expect((await persistence.loadRef('owner-a', 'n-sse'))?.lastEventSeq, 4);
+      client.close();
+    },
+  );
+
+  test(
+    'resumeJob rethrows transport error after bounded SSE reconnect retries are exhausted',
+    () async {
+      final persistence = InMemoryContentJobPersistence();
+      await persistence.saveRef(
+        'owner-a',
+        const ContentJobRef(
+          noteId: 'n-exhaust',
+          clientJobId: 'cj-exhaust',
+          jobId: 'job-exhaust',
+          status: 'running',
+          uploadedFileIds: [],
+          lastEventSeq: 1,
+        ),
+      );
+      var eventRequests = 0;
+      final backoffDelays = <Duration>[];
+      final client = _SseReconnectClient(
+        onEvents: (_) {
+          eventRequests += 1;
+          final controller = StreamController<List<int>>();
+          Future<void>.microtask(() {
+            controller.addError(const SocketException('Stream cut'));
+            controller.close();
+          });
+          return http.StreamedResponse(
+            controller.stream,
+            200,
+            headers: {'content-type': 'text/event-stream'},
+          );
+        },
+        onJobDetail: (_) => {
+          'job_id': 'job-exhaust',
+          'status': 'running',
+          'event_cursor': 1,
+        },
+      );
+      final service = ContentJobService(
+        api: ApiAdapter(client: client, base: 'https://api.test'),
+        persistence: persistence,
+        enabled: true,
+        sessionProvider: _provider(() => true),
+        sseReconnectDelay: (attempt) {
+          backoffDelays.add(Duration(seconds: attempt));
+          return Duration.zero;
+        },
+      );
+
+      await expectLater(
+        service.resumeJob('n-exhaust'),
+        throwsA(isA<SocketException>()),
+      );
+      expect(eventRequests, ContentJobService.maxSseReconnectAttempts + 1);
+      expect(backoffDelays, [
+        const Duration(seconds: 1),
+        const Duration(seconds: 2),
+        const Duration(seconds: 3),
+        const Duration(seconds: 4),
+        const Duration(seconds: 5),
+        const Duration(seconds: 6),
+      ]);
+      client.close();
+    },
+  );
 }
 
 TranscriptionSessionProvider _provider(bool Function() current) => () async {
@@ -1791,5 +1950,34 @@ final class _GatedContentJobClient extends http.BaseClient {
   @override
   void close() {
     if (!events.isClosed) events.close();
+  }
+}
+
+final class _SseReconnectClient extends http.BaseClient {
+  _SseReconnectClient({required this.onEvents, required this.onJobDetail});
+
+  final http.StreamedResponse Function(http.BaseRequest request) onEvents;
+  final Map<String, dynamic> Function(int detailCall) onJobDetail;
+  int _detailCalls = 0;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (request.url.path.endsWith('/events')) {
+      return onEvents(request);
+    }
+    if (request.url.path.contains('/me/content_jobs/')) {
+      _detailCalls += 1;
+      return http.StreamedResponse(
+        Stream<List<int>>.value(
+          utf8.encode(jsonEncode(onJobDetail(_detailCalls))),
+        ),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    }
+    return http.StreamedResponse(
+      Stream<List<int>>.value(utf8.encode('{}')),
+      404,
+    );
   }
 }
