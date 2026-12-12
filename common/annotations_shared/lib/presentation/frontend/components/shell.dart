@@ -131,7 +131,7 @@ class PageShell extends StatelessWidget {
             const SizedBox(width: 16),
           ],
           if (width < compactLanguageWidth)
-            _CompactLanguageSwitch(
+            CompactLanguageSwitch(
               selected: prefs.locale,
               onChanged: prefs.language,
             )
@@ -345,11 +345,12 @@ class LanguageSwitch extends StatelessWidget {
 /// Keeps all three interface languages available when the full segmented
 /// control would leave too little room for the brand and other toolbar
 /// actions. PopupMenuButton retains the standard keyboard and touch behavior.
-class _CompactLanguageSwitch extends StatelessWidget {
+class CompactLanguageSwitch extends StatelessWidget {
   final String selected;
   final ValueChanged<String> onChanged;
 
-  const _CompactLanguageSwitch({
+  const CompactLanguageSwitch({
+    super.key,
     required this.selected,
     required this.onChanged,
   });

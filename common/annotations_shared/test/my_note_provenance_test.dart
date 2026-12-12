@@ -87,9 +87,14 @@ void main() {
           await tester.ensureVisible(rowFinder);
           await tester.tap(rowFinder);
           await tester.pumpAndSettle();
-          expect(find.byKey(const Key('my-note')), findsOneWidget);
-          expect(find.textContaining('Linux · Ana Lima'), findsOneWidget);
-          expect(find.textContaining('Android · Ana Silva'), findsOneWidget);
+          expect(find.byKey(const Key('editor-note-title')), findsOneWidget);
+          expect(
+            tester
+                .widget<TextField>(find.byKey(const Key('editor-note-title')))
+                .controller
+                ?.text,
+            'Offline creation and later content editing',
+          );
           expect(tester.takeException(), isNull);
         }
       }

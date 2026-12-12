@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:annotations_shared/dal/remote/api_adapter.dart';
-import 'package:annotations_shared/domain/services/content_job_service.dart';
+import 'package:annotations_shared/domain/services/content_job_persistence_io.dart'
+    show FileContentJobPersistence;
+import 'package:annotations_shared/domain/services/content_job_service.dart'
+    hide FileContentJobPersistence;
 import 'package:annotations_shared/domain/models/transcription_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
