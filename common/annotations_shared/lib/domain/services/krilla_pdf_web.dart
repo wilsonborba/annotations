@@ -1,39 +1,78 @@
 import 'dart:js_interop';
-import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:web/web.dart' as web;
 
 @JS('WebAssembly.instantiate')
-external JSPromise<JSObject> _wasmInstantiate(
+external JSPromise<_KrillaInstantiateResult> _wasmInstantiate(
   JSArrayBuffer bytes,
   JSObject importObject,
 );
 
-JSObject? _wasmInstance;
+extension type _KrillaInstantiateResult(JSObject _) implements JSObject {
+  external _KrillaInstance get instance;
+}
 
-Future<JSObject?> _ensureWasm() async {
+extension type _KrillaInstance(JSObject _) implements JSObject {
+  external _KrillaExports get exports;
+}
+
+extension type _KrillaWasmMemory(JSObject _) implements JSObject {
+  external JSArrayBuffer get buffer;
+}
+
+extension type _KrillaExports(JSObject _) implements JSObject {
+  external _KrillaWasmMemory get memory;
+
+  @JS('asodya_krilla_wasm_alloc')
+  external int wasmAlloc(int len);
+
+  @JS('asodya_krilla_wasm_free')
+  external void wasmFree(int ptr, int len);
+
+  @JS('asodya_krilla_wasm_render_pdf')
+  external JSBigInt wasmRenderPdf(
+    int jsonPtr,
+    int jsonLen,
+    int regPtr,
+    int regLen,
+    int boldPtr,
+    int boldLen,
+  );
+}
+
+_KrillaInstance? _wasmInstance;
+
+bool _hasWasmMagic(JSArrayBuffer buf) {
+  final bytes = buf.toDart.asUint8List();
+  return bytes.length >= 4 &&
+      bytes[0] == 0x00 &&
+      bytes[1] == 0x61 &&
+      bytes[2] == 0x73 &&
+      bytes[3] == 0x6d;
+}
+
+Future<_KrillaInstance?> _ensureWasm() async {
   if (_wasmInstance != null) return _wasmInstance;
-  try {
-    web.Response? resp;
-    for (final url in [
-      'assets/packages/annotations_shared/lib/presentation/frontend/assets/wasm/pdf_krilla.wasm',
-      'assets/wasm/pdf_krilla.wasm',
-    ]) {
+  for (final url in [
+    '/assets/packages/annotations_shared/lib/presentation/frontend/assets/wasm/pdf_krilla.wasm',
+    'assets/packages/annotations_shared/lib/presentation/frontend/assets/wasm/pdf_krilla.wasm',
+    '/assets/wasm/pdf_krilla.wasm',
+    'assets/wasm/pdf_krilla.wasm',
+  ]) {
+    try {
       final candidate = await web.window.fetch(url.toJS).toDart;
-      if (candidate.ok) {
-        resp = candidate;
-        break;
-      }
+      if (!candidate.ok) continue;
+      final buf = await candidate.arrayBuffer().toDart;
+      if (!_hasWasmMagic(buf)) continue;
+      final result = await _wasmInstantiate(buf, JSObject()).toDart;
+      _wasmInstance = result.instance;
+      return _wasmInstance;
+    } on Object {
+      continue;
     }
-    if (resp == null) return null;
-    final buf = await resp.arrayBuffer().toDart;
-    final result = await _wasmInstantiate(buf, JSObject()).toDart;
-    _wasmInstance = result.getProperty<JSObject>('instance'.toJS);
-    return _wasmInstance;
-  } on Object {
-    return null;
   }
+  return null;
 }
 
 Future<bool> krillaIsAvailable() async => (await _ensureWasm()) != null;
@@ -46,55 +85,33 @@ Future<Uint8List?> krillaRenderPdf({
   final instance = await _ensureWasm();
   if (instance == null) return null;
 
-  final exports = instance.getProperty<JSObject>('exports'.toJS);
-  final memory = exports.getProperty<JSObject>('memory'.toJS);
-  final allocFn = exports.getProperty<JSFunction>(
-    'asodya_krilla_wasm_alloc'.toJS,
-  );
-  final freeFn = exports.getProperty<JSFunction>(
-    'asodya_krilla_wasm_free'.toJS,
-  );
-  final renderFn = exports.getProperty<JSFunction>(
-    'asodya_krilla_wasm_render_pdf'.toJS,
-  );
+  final exports = instance.exports;
 
-  int alloc(int len) =>
-      (allocFn.callAsFunction(null, len.toJS)! as JSNumber).toDartInt;
+  Uint8List memView() => exports.memory.buffer.toDart.asUint8List();
 
-  void free(int ptr, int len) {
-    freeFn.callAsFunction(null, ptr.toJS, len.toJS);
-  }
-
-  Uint8List memView() {
-    final buf = memory.getProperty<JSArrayBuffer>('buffer'.toJS);
-    return buf.toDart.asUint8List();
-  }
-
-  final jsonPtr = alloc(modelJsonBytes.length);
+  final jsonPtr = exports.wasmAlloc(modelJsonBytes.length);
   memView().setAll(jsonPtr, modelJsonBytes);
 
-  final regPtr = alloc(regularFontBytes.length);
+  final regPtr = exports.wasmAlloc(regularFontBytes.length);
   memView().setAll(regPtr, regularFontBytes);
 
   final boldLen = boldFontBytes?.length ?? 0;
-  final boldPtr = boldLen > 0 ? alloc(boldLen) : 0;
+  final boldPtr = boldLen > 0 ? exports.wasmAlloc(boldLen) : 0;
   if (boldLen > 0 && boldFontBytes != null) {
     memView().setAll(boldPtr, boldFontBytes);
   }
 
   try {
-    final args = <JSAny?>[
-      jsonPtr.toJS,
-      modelJsonBytes.length.toJS,
-      regPtr.toJS,
-      regularFontBytes.length.toJS,
-      boldPtr.toJS,
-      boldLen.toJS,
-    ].toJS;
-    final packed = renderFn.callMethod<JSAny?>('apply'.toJS, null, args);
-    // BigInt u64 packed as (ptr << 32) | len
-    final packedBig = (packed as JSBigInt).toString();
-    final val = BigInt.parse(packedBig);
+    final packed = exports.wasmRenderPdf(
+      jsonPtr,
+      modelJsonBytes.length,
+      regPtr,
+      regularFontBytes.length,
+      boldPtr,
+      boldLen,
+    );
+    // BigInt u64 packed as (ptr << 32) | len.
+    final val = BigInt.parse(packed.toString());
     if (val == BigInt.zero) {
       throw StateError('krilla wasm32 render failed');
     }
@@ -103,13 +120,13 @@ Future<Uint8List?> krillaRenderPdf({
     try {
       return Uint8List.fromList(memView().sublist(outPtr, outPtr + outLen));
     } finally {
-      free(outPtr, outLen);
+      exports.wasmFree(outPtr, outLen);
     }
   } finally {
-    free(jsonPtr, modelJsonBytes.length);
-    free(regPtr, regularFontBytes.length);
+    exports.wasmFree(jsonPtr, modelJsonBytes.length);
+    exports.wasmFree(regPtr, regularFontBytes.length);
     if (boldLen > 0) {
-      free(boldPtr, boldLen);
+      exports.wasmFree(boldPtr, boldLen);
     }
   }
 }
