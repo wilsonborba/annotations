@@ -16,6 +16,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/painting.dart';
@@ -564,13 +565,53 @@ class PaperHandler extends ChangeNotifier {
     if (editingEnabled) _changed();
   }
 
+  static final RegExp _markupPattern = RegExp(
+    r'</?[a-z!?][^<>]*>|<!--|javascript:',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  static String _contentJobItemId(String jobId) {
+    final encoded =
+        'content-job-${base64Url.encode(utf8.encode(jobId)).replaceAll('=', '')}';
+    if (utf8.encode(encoded).length <= 64) return encoded;
+    final digest = base64Url
+        .encode(sha256.convert(utf8.encode(jobId)).bytes)
+        .replaceAll('=', '');
+    return 'content-job-$digest';
+  }
+
+  static String _sanitizeContentJobText(String raw) {
+    var value = raw.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final buffer = StringBuffer();
+    for (final rune in value.runes) {
+      final control = rune <= 0x1F || (rune >= 0x7F && rune <= 0x9F);
+      if (control && rune != 0x0A && rune != 0x09) continue;
+      buffer.writeCharCode(rune);
+    }
+    value = buffer.toString();
+    while (_markupPattern.hasMatch(value)) {
+      value = value.replaceAllMapped(_markupPattern, (match) {
+        final token = match[0]!;
+        if (token.startsWith('<')) return '< ${token.substring(1)}';
+        if (token.toLowerCase().startsWith('javascript:')) {
+          return '${token.substring(0, token.length - 1)} :';
+        }
+        return token;
+      });
+    }
+    return value;
+  }
+
   /// Inserts a reviewed content-job result as one ordinary text item.
   /// Repeating the same job is idempotent by its stable local item id.
   bool insertContentJobText(String jobId, String text) {
     final paper = _paper;
-    if (!editingEnabled || paper == null || text.trim().isEmpty) return false;
-    final id =
-        'content-job-${base64Url.encode(utf8.encode(jobId)).replaceAll('=', '')}';
+    final cleanText = _sanitizeContentJobText(text);
+    if (!editingEnabled || paper == null || cleanText.trim().isEmpty) {
+      return false;
+    }
+    final id = _contentJobItemId(jobId);
     final layout = DocumentLayout.of(document);
     if (layout?.ids.contains(id) == true) return true;
     final pageBottom = layout?.boundsOf(layout.units)?.bottom ?? 0;
@@ -588,21 +629,33 @@ class PaperHandler extends ChangeNotifier {
     );
     if (place == null) return false;
     final spans = <Map<String, Object?>>[
-      {'text': text},
+      {'text': cleanText},
     ];
+    final height = engine.measureHeight(spans, place.width);
     final item = <String, Object?>{
       'id': id,
       'kind': 'text',
       'x': place.x,
       'y': place.y,
       'width': place.width,
-      'height': engine.measureHeight(spans, place.width),
+      'height': height,
       'spans': spans,
     };
-    return apply(
+    final accepted = apply(
       HistoryCommand(CommandKind.paste),
       (rules, current) => rules.check(current, {'op': 'add', 'item': item}),
     ).accepted;
+    if (accepted) {
+      revealRect(
+        Rect.fromLTWH(
+          place.x.toDouble(),
+          place.y.toDouble(),
+          place.width.toDouble(),
+          height.toDouble(),
+        ),
+      );
+    }
+    return accepted;
   }
 
   /// Persist one standalone table; repeated local-save retries replace its stable ID.
