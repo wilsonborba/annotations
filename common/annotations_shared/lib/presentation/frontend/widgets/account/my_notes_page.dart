@@ -1426,46 +1426,52 @@ class _SidebarItem extends StatelessWidget {
             ? const WidgetStatePropertyAll(Colors.transparent)
             : null,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: Row(
-            children: [
-              AppIcon(
-                icon,
-                size: 17,
-                color: selected ? c.onSelection : c.iconSecondary,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.labelLarge!.copyWith(
-                    color: selected ? c.onSelection : c.text,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: selected ? c.selection : Colors.transparent,
+            borderRadius: BorderRadius.circular(appRadius),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              children: [
+                AppIcon(
+                  icon,
+                  size: 17,
+                  color: selected ? c.onSelection : c.iconSecondary,
                 ),
-              ),
-              if (badge != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected ? c.onSelection.withValues(alpha: 0.12) : c.subtle,
-                    borderRadius: BorderRadius.circular(appRadius),
-                  ),
+                const SizedBox(width: 10),
+                Expanded(
                   child: Text(
-                    badge!,
-                    style: text.labelSmall!.copyWith(
-                      color: selected ? c.onSelection : c.textSecondary,
-                      fontWeight: FontWeight.w600,
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.labelLarge!.copyWith(
+                      color: selected ? c.onSelection : c.text,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
                 ),
-            ],
+                if (badge != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected ? c.onSelection.withValues(alpha: 0.12) : c.subtle,
+                      borderRadius: BorderRadius.circular(appRadius),
+                    ),
+                    child: Text(
+                      badge!,
+                      style: text.labelSmall!.copyWith(
+                        color: selected ? c.onSelection : c.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1877,13 +1883,19 @@ class _FilterPill extends StatelessWidget {
               ? const WidgetStatePropertyAll(Colors.transparent)
               : null,
           onTap: onPressed,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.labelMedium!.copyWith(
-                color: selected ? c.onSelection : c.text,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: selected ? c.selection : Colors.transparent,
+              borderRadius: BorderRadius.circular(appRadius),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.labelMedium!.copyWith(
+                  color: selected ? c.onSelection : c.text,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
               ),
             ),
           ),
@@ -2500,13 +2512,19 @@ class _PageNumberButton extends StatelessWidget {
             ? const WidgetStatePropertyAll(Colors.transparent)
             : null,
         onTap: onPressed,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Text(
-            '$number',
-            style: Theme.of(context).textTheme.labelMedium!.copyWith(
-              color: selected ? c.onSelection : c.text,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: selected ? c.selection : Colors.transparent,
+            borderRadius: BorderRadius.circular(appRadius),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Text(
+              '$number',
+              style: Theme.of(context).textTheme.labelMedium!.copyWith(
+                color: selected ? c.onSelection : c.text,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
             ),
           ),
         ),
