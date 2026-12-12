@@ -480,10 +480,9 @@ class _MyNotesPageState extends State<MyNotesPage> {
     }
   }
 
-  String _syncLabel(BuildContext context) {
+  String _syncDetailLabel(BuildContext context) {
     final status = _syncTracker?.status ?? CloudSyncStatus.idle;
-    final prefix = context.tr('cloudSyncStatusLabel');
-    final detail = switch (status) {
+    return switch (status) {
       CloudSyncStatus.syncing => context.tr('cloudSyncSyncing'),
       CloudSyncStatus.error => context.tr('cloudSyncError'),
       CloudSyncStatus.offline => context.tr('cloudSyncOffline'),
@@ -500,7 +499,6 @@ class _MyNotesPageState extends State<MyNotesPage> {
             ? context.tr('cloudSyncError')
             : context.tr('cloudSyncIdle'),
     };
-    return '$prefix: $detail';
   }
 
   String _shortcutLabel() =>
@@ -541,7 +539,8 @@ class _MyNotesPageState extends State<MyNotesPage> {
                           : 264.0,
                       section: _section,
                       noteCount: totalCount,
-                      syncLabel: _syncLabel(sidebarContext),
+                      syncTitle: sidebarContext.tr('cloudSyncStatusLabel'),
+                      syncDetail: _syncDetailLabel(sidebarContext),
                       syncStatus:
                           _syncTracker?.status ?? CloudSyncStatus.idle,
                       onSelectSection: (next) {
@@ -579,6 +578,9 @@ class _MyNotesPageState extends State<MyNotesPage> {
                 drawer: desktop
                     ? null
                     : Drawer(
+                        width: 264,
+                        backgroundColor: c.surface,
+                        shape: const RoundedRectangleBorder(),
                         child: SafeArea(
                           child: buildSidebar(closeDrawerOnSelect: true),
                         ),
@@ -871,68 +873,74 @@ class _MyNotesPageState extends State<MyNotesPage> {
       _SidebarSection.published => 'publishedLead',
     };
 
-    return SingleChildScrollView(
-      key: const Key('my-notes-main-scroll'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(horizontalPad, 24, horizontalPad, 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 12,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+    return LayoutBuilder(
+      builder: (context, viewportConstraints) => SingleChildScrollView(
+        key: const Key('my-notes-main-scroll'),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: viewportConstraints.maxHeight),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(horizontalPad, 24, horizontalPad, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    Wrap(
+                      spacing: 16,
+                      runSpacing: 12,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(
-                          context.tr(headingKey),
-                          style: text.headlineMedium,
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              context.tr(headingKey),
+                              style: text.headlineMedium,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              context.tr(leadKey),
+                              style: text.bodyMedium!.copyWith(
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          context.tr(leadKey),
-                          style: text.bodyMedium!.copyWith(
-                            color: c.textSecondary,
+                        if (account.signedIn)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_section == _SidebarSection.groups &&
+                                  service != null) ...[
+                                AppButton.subtle(
+                                  key: const Key('groups-create-btn'),
+                                  label: context.tr('createGroup'),
+                                  icon: AppIcons.add,
+                                  onPressed: () => _createGroupDialog(service),
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                              _NewNoteButton(
+                                buttonKey: const Key('my-notes-new-btn'),
+                                busy: _creatingNote,
+                                onPressed: _createNewNote,
+                              ),
+                            ],
                           ),
-                        ),
                       ],
                     ),
-                    if (account.signedIn)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (_section == _SidebarSection.groups &&
-                              service != null) ...[
-                            AppButton.subtle(
-                              key: const Key('groups-create-btn'),
-                              label: context.tr('createGroup'),
-                              icon: AppIcons.add,
-                              onPressed: () => _createGroupDialog(service),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
-                          _NewNoteButton(
-                            buttonKey: const Key('my-notes-new-btn'),
-                            busy: _creatingNote,
-                            onPressed: _createNewNote,
-                          ),
-                        ],
-                      ),
+                    const SizedBox(height: 20),
+                    bodyContent,
                   ],
                 ),
-                const SizedBox(height: 20),
-                bodyContent,
-              ],
-            ),
+              ),
+              const Footer(),
+            ],
           ),
-          const Footer(),
-        ],
+        ),
       ),
     );
   }
@@ -1110,7 +1118,7 @@ class _WorkspaceTopBar extends StatelessWidget {
               onChanged: prefs.language,
             )
           else
-            LanguageSwitch(
+            _WorkspaceLanguageSwitch(
               selected: prefs.locale,
               onChanged: prefs.language,
             ),
@@ -1130,6 +1138,85 @@ class _WorkspaceTopBar extends StatelessWidget {
             compact: width < 320,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _WorkspaceLanguageSwitch extends StatelessWidget {
+  const _WorkspaceLanguageSwitch({
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final String selected;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final label = Theme.of(context).textTheme.labelMedium!;
+    return Semantics(
+      label: context.tr('language'),
+      child: Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: c.subtle,
+          borderRadius: BorderRadius.circular(appRadius + 2),
+          border: Border.all(color: c.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (code, text) in const <(String, String)>[
+              ('en', 'EN'),
+              ('pt-BR', 'PT'),
+              ('th', 'TH'),
+            ])
+              track(
+                code == 'en'
+                    ? 'shell.language.english'
+                    : code == 'th'
+                    ? 'shell.language.thai'
+                    : 'shell.language.portuguese',
+                Semantics(
+                  selected: code == selected,
+                  child: InkWell(
+                    key: Key('language-$code'),
+                    onTap: () {
+                      trackChoice(context, 'shell.language.select', code);
+                      onChanged(code);
+                    },
+                    borderRadius: BorderRadius.circular(appRadius),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: code == selected
+                            ? (c.isDark ? c.pressed : c.surface)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(appRadius),
+                        border: Border.all(
+                          color: code == selected ? c.control : Colors.transparent,
+                        ),
+                      ),
+                      child: Text(
+                        text,
+                        style: label.copyWith(
+                          color: code == selected ? c.text : c.textSecondary,
+                          fontWeight: code == selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -1271,7 +1358,8 @@ class _WorkspaceSidebar extends StatelessWidget {
     required this.width,
     required this.section,
     required this.noteCount,
-    required this.syncLabel,
+    required this.syncTitle,
+    required this.syncDetail,
     required this.syncStatus,
     required this.onSelectSection,
     required this.onNavigateRoute,
@@ -1280,7 +1368,8 @@ class _WorkspaceSidebar extends StatelessWidget {
   final double width;
   final _SidebarSection section;
   final int noteCount;
-  final String syncLabel;
+  final String syncTitle;
+  final String syncDetail;
   final CloudSyncStatus syncStatus;
   final ValueChanged<_SidebarSection> onSelectSection;
   final ValueChanged<String> onNavigateRoute;
@@ -1360,26 +1449,45 @@ class _WorkspaceSidebar extends StatelessWidget {
               borderRadius: BorderRadius.circular(appRadius),
               border: Border.all(color: c.border),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                AppIcon(
-                  syncStatus == CloudSyncStatus.error ||
-                          syncStatus == CloudSyncStatus.offline
-                      ? AppIcons.cloudDisconnected
-                      : AppIcons.cloud,
-                  size: 16,
-                  color: syncStatus == CloudSyncStatus.error
-                      ? c.danger
-                      : c.textSecondary,
+                Row(
+                  children: [
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: syncStatus == CloudSyncStatus.error ||
+                                syncStatus == CloudSyncStatus.offline
+                            ? c.danger
+                            : syncStatus == CloudSyncStatus.syncing
+                            ? c.warning
+                            : _greenTint(c).accentText,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        syncTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.labelSmall!.copyWith(
+                          color: c.text,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    syncLabel,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.bodySmall!.copyWith(color: c.textSecondary),
-                  ),
+                const SizedBox(height: 3),
+                Text(
+                  syncDetail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodySmall!.copyWith(color: c.textSecondary),
                 ),
               ],
             ),
@@ -1389,6 +1497,30 @@ class _WorkspaceSidebar extends StatelessWidget {
     );
   }
 }
+
+typedef _GreenTint = ({
+  Color background,
+  Color border,
+  Color text,
+  Color accentText,
+  Color badgeBg,
+});
+
+_GreenTint _greenTint(AppColors c) => c.isDark
+    ? const (
+        background: Color(0xFF17290D),
+        border: Color(0xFF3A6C17),
+        text: Colors.white,
+        accentText: Color(0xFF8DFF3E),
+        badgeBg: Color(0xFF233E14),
+      )
+    : const (
+        background: Color(0xFFEBF9DE),
+        border: Color(0xFF9ED876),
+        text: Color(0xFF13220B),
+        accentText: Color(0xFF1E5C00),
+        badgeBg: Color(0xFFD9F2C2),
+      );
 
 class _SidebarItem extends StatelessWidget {
   const _SidebarItem({
@@ -1409,13 +1541,14 @@ class _SidebarItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final tint = _greenTint(c);
     final text = Theme.of(context).textTheme;
     return Material(
-      color: selected ? c.selection : Colors.transparent,
+      color: selected ? tint.background : Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(appRadius),
         side: selected
-            ? BorderSide(color: c.selectionOutline)
+            ? BorderSide(color: tint.border)
             : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
@@ -1428,7 +1561,7 @@ class _SidebarItem extends StatelessWidget {
         onTap: onTap,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: selected ? c.selection : Colors.transparent,
+            color: selected ? tint.background : Colors.transparent,
             borderRadius: BorderRadius.circular(appRadius),
           ),
           child: Padding(
@@ -1438,7 +1571,7 @@ class _SidebarItem extends StatelessWidget {
                 AppIcon(
                   icon,
                   size: 17,
-                  color: selected ? c.onSelection : c.iconSecondary,
+                  color: selected ? tint.accentText : c.iconSecondary,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1447,7 +1580,7 @@ class _SidebarItem extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: text.labelLarge!.copyWith(
-                      color: selected ? c.onSelection : c.text,
+                      color: selected ? tint.text : c.text,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
@@ -1459,13 +1592,13 @@ class _SidebarItem extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: selected ? c.onSelection.withValues(alpha: 0.12) : c.subtle,
+                      color: selected ? tint.badgeBg : c.subtle,
                       borderRadius: BorderRadius.circular(appRadius),
                     ),
                     child: Text(
                       badge!,
                       style: text.labelSmall!.copyWith(
-                        color: selected ? c.onSelection : c.textSecondary,
+                        color: selected ? tint.accentText : c.textSecondary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1528,55 +1661,47 @@ class _StatsStrip extends StatelessWidget {
   final int privateCount;
   final int publishedCount;
 
-  String _pct(BuildContext context, int count) {
-    if (total <= 0) return context.tr('myNotesOfTotalPct', {'pct': '0'});
-    final pct = ((count / total) * 100).round();
-    return context.tr('myNotesOfTotalPct', {'pct': '$pct'});
+  String _pct(BuildContext context, int count, {bool compact = false}) {
+    final pct = total <= 0 ? 0 : ((count / total) * 100).round();
+    return compact ? '$pct%' : context.tr('myNotesOfTotalPct', {'pct': '$pct'});
   }
 
   @override
   Widget build(BuildContext context) {
-    final tiles = [
-      _StatTile(
-        key: const Key('my-notes-stat-total'),
-        icon: AppIcons.fileText,
-        label: context.tr('myNotesTotalCard'),
-        count: total,
-      ),
-      _StatTile(
-        key: const Key('my-notes-stat-private'),
-        icon: AppIcons.lock,
-        label: context.tr('notePrivate'),
-        count: privateCount,
-        subtitle: _pct(context, privateCount),
-      ),
-      _StatTile(
-        key: const Key('my-notes-stat-published'),
-        icon: AppIcons.cloud,
-        label: context.tr('notePublished'),
-        count: publishedCount,
-        subtitle: _pct(context, publishedCount),
-      ),
-    ];
     return LayoutBuilder(
       key: const Key('my-notes-stats'),
       builder: (context, constraints) {
-        if (constraints.maxWidth >= 560) {
-          return Row(
-            children: [
-              for (var i = 0; i < tiles.length; i++) ...[
-                if (i > 0) const SizedBox(width: 12),
-                Expanded(child: tiles[i]),
-              ],
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        final compact = constraints.maxWidth < 560;
+        final tiles = [
+          _StatTile(
+            key: const Key('my-notes-stat-total'),
+            icon: AppIcons.fileText,
+            label: context.tr('myNotesTotalCard'),
+            count: total,
+            compact: compact,
+          ),
+          _StatTile(
+            key: const Key('my-notes-stat-private'),
+            icon: AppIcons.lock,
+            label: context.tr('notePrivate'),
+            count: privateCount,
+            subtitle: _pct(context, privateCount, compact: compact),
+            compact: compact,
+          ),
+          _StatTile(
+            key: const Key('my-notes-stat-published'),
+            icon: AppIcons.cloud,
+            label: context.tr('notePublished'),
+            count: publishedCount,
+            subtitle: _pct(context, publishedCount, compact: compact),
+            compact: compact,
+          ),
+        ];
+        return Row(
           children: [
             for (var i = 0; i < tiles.length; i++) ...[
-              if (i > 0) const SizedBox(height: 10),
-              tiles[i],
+              if (i > 0) SizedBox(width: compact ? 8 : 12),
+              Expanded(child: tiles[i]),
             ],
           ],
         );
@@ -1592,17 +1717,76 @@ class _StatTile extends StatelessWidget {
     required this.label,
     required this.count,
     this.subtitle,
+    this.compact = false,
   });
 
   final AppIconData icon;
   final String label;
   final int count;
   final String? subtitle;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final text = Theme.of(context).textTheme;
+    if (compact) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(appPanelRadius),
+          border: Border.all(color: c.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                AppIcon(icon, size: 13, color: c.textSecondary),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.labelSmall!.copyWith(
+                      color: c.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  '$count',
+                  style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodySmall!.copyWith(
+                        color: c.textSecondary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
@@ -1826,6 +2010,7 @@ class _ViewModeIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final tint = _greenTint(c);
     return Tooltip(
       message: label,
       child: InkWell(
@@ -1837,11 +2022,11 @@ class _ViewModeIcon extends StatelessWidget {
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(7),
-          color: selected ? c.selection : Colors.transparent,
+          color: selected ? tint.background : Colors.transparent,
           child: AppIcon(
             icon,
             size: 16,
-            color: selected ? c.onSelection : c.iconSecondary,
+            color: selected ? tint.accentText : c.iconSecondary,
           ),
         ),
       ),
@@ -1864,15 +2049,16 @@ class _FilterPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final tint = _greenTint(c);
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? c.selection : c.surface,
+        color: selected ? tint.background : c.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(appRadius),
           side: BorderSide(
-            color: selected ? c.selectionOutline : c.border,
+            color: selected ? tint.border : c.border,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -1885,7 +2071,7 @@ class _FilterPill extends StatelessWidget {
           onTap: onPressed,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: selected ? c.selection : Colors.transparent,
+              color: selected ? tint.background : Colors.transparent,
               borderRadius: BorderRadius.circular(appRadius),
             ),
             child: Padding(
@@ -1893,7 +2079,7 @@ class _FilterPill extends StatelessWidget {
               child: Text(
                 label,
                 style: Theme.of(context).textTheme.labelMedium!.copyWith(
-                  color: selected ? c.onSelection : c.text,
+                  color: selected ? tint.accentText : c.text,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 ),
               ),
@@ -2060,9 +2246,11 @@ class _AlignedNoteRow extends StatelessWidget {
                       ),
                       Container(
                         width: 1,
-                        height: 48,
+                        height: 54,
                         margin: const EdgeInsets.symmetric(horizontal: 16),
-                        color: c.border,
+                        color: c.control.withValues(
+                          alpha: c.isDark ? 0.45 : 0.65,
+                        ),
                       ),
                       SizedBox(
                         width: 240,
@@ -2498,11 +2686,12 @@ class _PageNumberButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final tint = _greenTint(c);
     return Material(
-      color: selected ? c.selection : c.surface,
+      color: selected ? tint.background : c.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(appRadius),
-        side: BorderSide(color: selected ? c.selectionOutline : c.border),
+        side: BorderSide(color: selected ? tint.border : c.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -2514,7 +2703,7 @@ class _PageNumberButton extends StatelessWidget {
         onTap: onPressed,
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: selected ? c.selection : Colors.transparent,
+            color: selected ? tint.background : Colors.transparent,
             borderRadius: BorderRadius.circular(appRadius),
           ),
           child: Padding(
@@ -2522,7 +2711,7 @@ class _PageNumberButton extends StatelessWidget {
             child: Text(
               '$number',
               style: Theme.of(context).textTheme.labelMedium!.copyWith(
-                color: selected ? c.onSelection : c.text,
+                color: selected ? tint.accentText : c.text,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
@@ -2541,17 +2730,18 @@ class _StateChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final tint = _greenTint(c);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: published ? c.selection : c.subtle,
+        color: published ? tint.background : c.subtle,
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: published ? c.selectionOutline : c.border),
+        border: Border.all(color: published ? tint.border : c.border),
       ),
       child: Text(
         context.tr(published ? 'notePublished' : 'notePrivate'),
         style: Theme.of(context).textTheme.labelMedium!.copyWith(
-          color: published ? c.onSelection : c.text,
+          color: published ? tint.accentText : c.text,
         ),
       ),
     );
