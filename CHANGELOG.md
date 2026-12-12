@@ -1,3 +1,7 @@
+## 2.7.5: Restore installed build configuration defines for native sign-in
+
+- Include the required `APP_CONTEXT_KEY`, `BUILD_NAME`, `BUILD_TIMESTAMP`, and production `DEVELOPMENT_MODE` build defines in the released Linux x64 and Android APK artifacts so fresh native sign-in handoff works cleanly.
+
 ## 2.7.4: Keep active text box resize handles mounted during multi-frame drags
 
 - Keep `TextBlockLayer` resize handle slots keyed and fixed across rebuilds so multi-frame corner drags keep their gesture recognizer attached through release and commit cleanly.
