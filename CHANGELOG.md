@@ -1,3 +1,9 @@
+## 2.8.5: Fix Web Krilla PDF WASM call for Ask Cortex and export
+
+- Replace unsafe JS `callMethod('apply', ...)` invocation in `krilla_pdf_web.dart` with typed `dart:js_interop` extension calls (`wasmAlloc`, `wasmFree`, `wasmRenderPdf`) so `dart2js` passes all six arguments to `asodya_krilla_wasm_render_pdf` on Web.
+- Validate WASM magic bytes and support both root-relative and relative `assets/` paths when loading `pdf_krilla.wasm` from deep routes such as `/v1/me/notes/<id>`.
+- Fixes Web Ask Cortex snapshot preparation and PDF export for text-only, ink, and empty notes without inline images or file cards.
+
 ## 2.8.4: Responsive Ask Cortex workspace across Web, Linux, and Android
 
 - Redesign the Ask Cortex workspace (`AskCortexWebView`) with a two-pane desktop layout (`Context & sources` and primary workspace), compact progressive disclosures on narrow screens, left-aligned 20px note resource checkboxes, clickable file upload card, and collapsible options.
