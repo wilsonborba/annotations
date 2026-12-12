@@ -159,9 +159,9 @@ class AttachmentHandler extends ChangeNotifier {
     LocalAttachment? stored;
     try {
       final s = job.source;
-      stored = s.path != null
-          ? await store.importFile(s.path!, type: s.type)
-          : await store.importBytes(s.bytes!, name: s.name, type: s.type);
+      stored = s.bytes != null
+          ? await store.importBytes(s.bytes!, name: s.name, type: s.type)
+          : await store.importFile(s.path!, type: s.type);
       if (job.cancelled || !paper.editingEnabled) {
         await store.discardAttachment(stored.id);
         return;
