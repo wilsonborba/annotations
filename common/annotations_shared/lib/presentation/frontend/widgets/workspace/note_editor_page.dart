@@ -38,7 +38,6 @@ import '../../../../domain/services/task_card_service.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/scope.dart';
-import '../../components/tokens.dart';
 import '../../handlers/attachment_handler.dart';
 import '../../handlers/paper_handler.dart';
 import '../../handlers/export_handler.dart';
@@ -707,12 +706,6 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (!mounted || generation != _openGeneration || latest == null) return;
     setState(() => _note = latest);
   }
-
-  String _syncStatusKey(LocalNote note) => switch (note.syncState) {
-    LocalSyncState.local => 'stateLocal',
-    LocalSyncState.changed => 'stateChanged',
-    LocalSyncState.synced => 'stateSynced',
-  };
 
   Future<void> _syncNote() async {
     if (_syncing) return;
@@ -2010,10 +2003,21 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                   AppMenuEntry(
                                     key: const Key('editor-sync-menu'),
                                     label: _hasTrustedOwnerSession()
-                                        ? '${context.tr('syncNow')} (${context.tr(_syncStatusKey(note))})'
+                                        ? context.tr('syncNow')
                                         : context.tr('signInToSync'),
                                     icon: AppIcons.cloud,
-                                    onSelected: _syncing ? null : _syncNote,
+                                    onSelected: _syncing
+                                        ? null
+                                        : () {
+                                            trackChoice(
+                                              context,
+                                              'workspace.note.sync',
+                                              _hasTrustedOwnerSession()
+                                                  ? 'sync'
+                                                  : 'sign_in',
+                                            );
+                                            _syncNote();
+                                          },
                                   ),
                               ];
 
@@ -2146,79 +2150,6 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                               'noteQuestionTitle',
                                             ),
                                             onPressed: _openContentJobs,
-                                          ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                ],
-                                if (note != null &&
-                                    _hasTrustedOwnerSession()) ...[
-                                  if (showInlineRepresentations) ...[
-                                    Builder(
-                                      builder: (context) {
-                                        final c = context.colors;
-                                        final synced =
-                                            note.syncState ==
-                                            LocalSyncState.synced;
-                                        return Container(
-                                          key: const Key('editor-sync-status'),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 5,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: synced
-                                                ? c.selection
-                                                : c.subtle,
-                                            borderRadius: BorderRadius.circular(
-                                              6,
-                                            ),
-                                            border: Border.all(
-                                              color: synced
-                                                  ? c.selectionOutline
-                                                  : c.border,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            context.tr(
-                                              _syncing
-                                                  ? 'stateWorking'
-                                                  : _syncStatusKey(note),
-                                            ),
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .labelMedium!
-                                                .copyWith(
-                                                  color: synced
-                                                      ? c.onSelection
-                                                      : c.text,
-                                                ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  track(
-                                    'workspace.note.sync',
-                                    useCompactActions
-                                        ? AppIconButton(
-                                            key: const Key('editor-sync'),
-                                            icon: AppIcons.cloud,
-                                            label:
-                                                '${context.tr('syncNow')}: ${context.tr(_syncStatusKey(note))}',
-                                            onPressed:
-                                                _syncing ? null : _syncNote,
-                                          )
-                                        : AppButton(
-                                            key: const Key('editor-sync'),
-                                            label: context.tr(
-                                              _syncing
-                                                  ? 'stateWorking'
-                                                  : 'syncNow',
-                                            ),
-                                            icon: AppIcons.cloud,
-                                            onPressed:
-                                                _syncing ? null : _syncNote,
                                           ),
                                   ),
                                   const SizedBox(width: 6),
