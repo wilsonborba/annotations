@@ -505,11 +505,16 @@ class ContentJobService {
   static const maxSelectedFiles = 20;
   static const maxFileBytes = 100000000;
   static const maxFilenameCharacters = 255;
+  static const maxSseReconnectAttempts = 6;
+
+  static Duration _defaultSseReconnectDelay(int attempt) =>
+      Duration(seconds: attempt);
 
   final ApiAdapter api;
   final ContentJobPersistence persistence;
   final bool enabled;
   final TranscriptionSessionProvider? sessionProvider;
+  final Duration Function(int attempt)? sseReconnectDelay;
   final Random _random = Random.secure();
   final Map<String, int> _operationEpochs = {};
 
@@ -518,6 +523,7 @@ class ContentJobService {
     required this.persistence,
     this.enabled = false,
     this.sessionProvider,
+    this.sseReconnectDelay,
   });
 
   String _newClientJobId() {
@@ -931,98 +937,113 @@ class ContentJobService {
       return _fetchTerminalResult(session, noteId, ref, key: key, epoch: epoch);
     }
 
-    final uri = Uri.parse('${api.base}/me/content_jobs/${ref.jobId}/events')
-        .replace(
-          queryParameters: {
-            if (ref.lastEventSeq > 0) 'after': '${ref.lastEventSeq}',
-          },
-        );
-    final req = http.Request('GET', uri);
-    req.headers['accept'] = 'text/event-stream';
-    req.headers.addAll(session.headers(mutation: false));
-    if (ref.lastEventSeq > 0) {
-      req.headers['last-event-id'] = '${ref.lastEventSeq}';
-    }
-    session.requireCurrent();
-    final response = await api.client.send(req);
-    try {
-      session.requireCurrent();
-    } on TranscriptionSessionChangedException {
-      // The headers arrived after this account snapshot expired. This stream
-      // belongs to this request, so cancel only its body subscription; the
-      // shared ApiAdapter client remains available to other requests.
-      await response.stream.listen((_) {}, onError: (Object _) {}).cancel();
-      rethrow;
-    }
-    if (!_isCurrentEpoch(key, epoch)) {
-      await response.stream.listen((_) {}, onError: (Object _) {}).cancel();
-      return null;
-    }
-    if (response.statusCode >= 400) {
-      await response.stream.drain<void>();
-      session.requireCurrent();
-      throw ApiError(response.statusCode, 'Failed to read content job events');
-    }
-
+    var currentRef = ref;
     var nextSeq = ref.lastEventSeq;
     var status = ref.status;
-    final contentType = response.headers['content-type'] ?? '';
-    if (contentType.toLowerCase().contains('application/json')) {
-      final body = await response.stream.bytesToString();
-      session.requireCurrent();
-      if (!_isCurrentEpoch(key, epoch)) return null;
-      final decoded = jsonDecode(body);
-      if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Invalid content job event response.');
-      }
-      nextSeq = (decoded['last_event_seq'] as num?)?.toInt() ?? nextSeq;
-      status = '${decoded['status'] ?? status}';
-    } else {
-      try {
-        await for (final frame in _parseContentJobSse(response.stream)) {
-          if (!_isCurrentEpoch(key, epoch)) break;
-          session.requireCurrent();
-          if (frame.seq <= nextSeq) continue;
-          nextSeq = frame.seq;
-          status = frame.status;
-          await persistence.saveRef(
-            session.accountId,
-            ref.copyWith(lastEventSeq: nextSeq, status: status),
+    var reconnectAttempts = 0;
+
+    while (true) {
+      final uri =
+          Uri.parse(
+            '${api.base}/me/content_jobs/${currentRef.jobId}/events',
+          ).replace(
+            queryParameters: {if (nextSeq > 0) 'after': '$nextSeq'},
           );
+      final req = http.Request('GET', uri);
+      req.headers['accept'] = 'text/event-stream';
+      req.headers.addAll(session.headers(mutation: false));
+      if (nextSeq > 0) {
+        req.headers['last-event-id'] = '$nextSeq';
+      }
+      session.requireCurrent();
+      try {
+        final response = await api.client.send(req);
+        try {
           session.requireCurrent();
-          if (!_isCurrentEpoch(key, epoch)) break;
-          onProgress?.call(frame.seq, frame.status);
+        } on TranscriptionSessionChangedException {
+          // The headers arrived after this account snapshot expired. This stream
+          // belongs to this request, so cancel only its body subscription; the
+          // shared ApiAdapter client remains available to other requests.
+          await response.stream.listen((_) {}, onError: (Object _) {}).cancel();
+          rethrow;
         }
-      } on http.ClientException catch (error, stack) {
-        return _recoverKnownTransportFailure(
+        if (!_isCurrentEpoch(key, epoch)) {
+          await response.stream.listen((_) {}, onError: (Object _) {}).cancel();
+          return null;
+        }
+        if (response.statusCode >= 400) {
+          await response.stream.drain<void>();
+          session.requireCurrent();
+          throw ApiError(
+            response.statusCode,
+            'Failed to read content job events',
+          );
+        }
+
+        final contentType = response.headers['content-type'] ?? '';
+        if (contentType.toLowerCase().contains('application/json')) {
+          final body = await response.stream.bytesToString();
+          session.requireCurrent();
+          if (!_isCurrentEpoch(key, epoch)) return null;
+          final decoded = jsonDecode(body);
+          if (decoded is! Map<String, dynamic>) {
+            throw const FormatException('Invalid content job event response.');
+          }
+          nextSeq = (decoded['last_event_seq'] as num?)?.toInt() ?? nextSeq;
+          status = '${decoded['status'] ?? status}';
+        } else {
+          await for (final frame in _parseContentJobSse(response.stream)) {
+            if (!_isCurrentEpoch(key, epoch)) break;
+            session.requireCurrent();
+            if (frame.seq <= nextSeq) continue;
+            nextSeq = frame.seq;
+            status = frame.status;
+            currentRef = currentRef.copyWith(
+              lastEventSeq: nextSeq,
+              status: status,
+            );
+            await persistence.saveRef(session.accountId, currentRef);
+            session.requireCurrent();
+            if (!_isCurrentEpoch(key, epoch)) break;
+            onProgress?.call(frame.seq, frame.status);
+          }
+        }
+        break;
+      } on Object catch (error, stack) {
+        if (error is! http.ClientException &&
+            error is! HttpException &&
+            error is! SocketException) {
+          rethrow;
+        }
+        final recovery = await _recoverKnownTransportFailure(
           session,
           noteId,
-          ref.copyWith(lastEventSeq: nextSeq, status: status),
+          currentRef.copyWith(lastEventSeq: nextSeq, status: status),
           key: key,
           epoch: epoch,
+          canReconnect: reconnectAttempts < maxSseReconnectAttempts,
           error: error,
           stack: stack,
         );
-      } on HttpException catch (error, stack) {
-        return _recoverKnownTransportFailure(
-          session,
-          noteId,
-          ref.copyWith(lastEventSeq: nextSeq, status: status),
-          key: key,
-          epoch: epoch,
-          error: error,
-          stack: stack,
+        if (recovery.finished) return recovery.draft;
+        final resumedRef = recovery.activeRef!;
+        final progressed =
+            resumedRef.lastEventSeq != nextSeq || resumedRef.status != status;
+        nextSeq = resumedRef.lastEventSeq;
+        status = resumedRef.status;
+        currentRef = resumedRef;
+        if (progressed) {
+          onProgress?.call(nextSeq, status);
+        }
+        reconnectAttempts += 1;
+        final delay = (sseReconnectDelay ?? _defaultSseReconnectDelay)(
+          reconnectAttempts,
         );
-      } on SocketException catch (error, stack) {
-        return _recoverKnownTransportFailure(
-          session,
-          noteId,
-          ref.copyWith(lastEventSeq: nextSeq, status: status),
-          key: key,
-          epoch: epoch,
-          error: error,
-          stack: stack,
-        );
+        if (delay > Duration.zero) {
+          await Future<void>.delayed(delay);
+        }
+        session.requireCurrent();
+        if (!_isCurrentEpoch(key, epoch)) return null;
       }
     }
 
@@ -1030,7 +1051,7 @@ class ContentJobService {
     session.requireCurrent();
     await persistence.saveRef(
       session.accountId,
-      ref.copyWith(lastEventSeq: nextSeq, status: status),
+      currentRef.copyWith(lastEventSeq: nextSeq, status: status),
     );
     session.requireCurrent();
     if (!_isCurrentEpoch(key, epoch)) return null;
@@ -1039,7 +1060,7 @@ class ContentJobService {
       return _fetchTerminalResult(
         session,
         noteId,
-        ref.copyWith(lastEventSeq: nextSeq, status: status),
+        currentRef.copyWith(lastEventSeq: nextSeq, status: status),
         key: key,
         epoch: epoch,
       );
@@ -1047,33 +1068,60 @@ class ContentJobService {
     return null;
   }
 
-  Future<ContentJobDraft?> _recoverKnownTransportFailure(
+  Future<({bool finished, ContentJobDraft? draft, ContentJobRef? activeRef})>
+  _recoverKnownTransportFailure(
     TranscriptionSession session,
     String noteId,
     ContentJobRef ref, {
     required String key,
     required int epoch,
+    required bool canReconnect,
     required Object error,
     required StackTrace stack,
   }) async {
     session.requireCurrent();
-    if (!_isCurrentEpoch(key, epoch)) return null;
+    if (!_isCurrentEpoch(key, epoch)) {
+      return (finished: true, draft: null, activeRef: null);
+    }
     // Read only the already accepted durable job; never POST/reexecute a model.
     final job = await api.request(
       '/me/content_jobs/${ref.jobId}',
       headers: session.headers(mutation: false),
     );
     session.requireCurrent();
-    if (!_isCurrentEpoch(key, epoch)) return null;
-    if (job['job_id'] == ref.jobId && _isBackendTerminal('${job['status']}')) {
-      return _persistTerminalProjection(
-        session,
-        noteId,
-        ref,
-        job,
-        key: key,
-        epoch: epoch,
-      );
+    if (!_isCurrentEpoch(key, epoch)) {
+      return (finished: true, draft: null, activeRef: null);
+    }
+    if (job['job_id'] == ref.jobId) {
+      final serverStatus = '${job['status'] ?? ''}';
+      if (_isBackendTerminal(serverStatus)) {
+        final draft = await _persistTerminalProjection(
+          session,
+          noteId,
+          ref,
+          job,
+          key: key,
+          epoch: epoch,
+        );
+        return (finished: true, draft: draft, activeRef: null);
+      }
+      if (canReconnect && isActiveStatus(serverStatus)) {
+        final cursor =
+            (job['event_cursor'] as num?)?.toInt() ??
+            (job['last_event_seq'] as num?)?.toInt() ??
+            ref.lastEventSeq;
+        final mergedSeq = cursor > ref.lastEventSeq ? cursor : ref.lastEventSeq;
+        final nextRef = ref.copyWith(
+          lastEventSeq: mergedSeq,
+          status: serverStatus,
+        );
+        await persistence.saveRef(session.accountId, nextRef);
+        session.requireCurrent();
+        if (!_isCurrentEpoch(key, epoch)) {
+          return (finished: true, draft: null, activeRef: null);
+        }
+        return (finished: false, draft: null, activeRef: nextRef);
+      }
     }
     Error.throwWithStackTrace(error, stack);
   }
