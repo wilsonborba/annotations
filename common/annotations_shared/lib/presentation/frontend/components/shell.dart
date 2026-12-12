@@ -38,11 +38,15 @@ class PageShell extends StatelessWidget {
 
   /// The path of the current page, to mark the current tab.
   final String location;
+
+  /// Whether the app bar shows an automatic back arrow on pushed routes.
+  final bool automaticallyImplyLeading;
   const PageShell({
     super.key,
     required this.child,
     this.location = '',
     this.internal = false,
+    this.automaticallyImplyLeading = true,
   });
   @override
   Widget build(BuildContext context) {
@@ -67,6 +71,7 @@ class PageShell extends StatelessWidget {
     final hideLandingTabs = internal || inMyNotes;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: automaticallyImplyLeading,
         toolbarHeight: 72,
         titleSpacing: width > 740 ? 34 : 12,
         title: Row(
