@@ -498,19 +498,45 @@ class MyNotesService {
     );
   }
 
+  static final _mediaTypePattern = RegExp(
+    r'^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$',
+  );
+
+  static String _sanitizeMediaType(String type) {
+    final normalized = type.split(';').first.trim().toLowerCase();
+    return _mediaTypePattern.hasMatch(normalized)
+        ? normalized
+        : 'application/octet-stream';
+  }
+
+  static String _sanitizeFilename(String name) {
+    final clean = String.fromCharCodes(
+      name.runes.map(
+        (c) => c < 0x20 || (c >= 0x7f && c <= 0x9f) || c == 0x2f || c == 0x5c
+            ? 0x5f
+            : c,
+      ),
+    ).trim();
+    if (clean.isEmpty) return 'attachment';
+    final runes = clean.runes.toList();
+    return runes.length <= 255 ? clean : String.fromCharCodes(runes.take(255));
+  }
+
   Future<String> uploadAttachment({
     required Uint8List bytes,
     required String filename,
     required String contentType,
   }) async {
     final checksum = sha256.convert(bytes).toString();
+    final safeFilename = _sanitizeFilename(filename);
+    final safeType = _sanitizeMediaType(contentType);
     final created = await _mutateJson(
       Uri.parse('$apiBase/me/files'),
       method: 'POST',
       body: {
-        'purpose': 'note_attachment',
-        'filename': filename,
-        'content_type': contentType,
+        'purpose': 'attachment',
+        'filename': safeFilename,
+        'content_type': safeType,
         'size': bytes.length,
         'checksum': checksum,
       },
@@ -529,7 +555,7 @@ class MyNotesService {
           .put(
             putUri,
             headers: {
-              'content-type': 'application/octet-stream',
+              'content-type': '${created['content_type'] ?? safeType}',
               if (csrf != null && csrf.isNotEmpty) 'x-csrf-token': csrf,
             },
             body: bytes,
