@@ -143,7 +143,41 @@ final class FileCard extends FileItem {
 }
 
 final class CsvTableCard extends FileItem {
-  CsvTableCard._(super.object, {required super.paper}) : super._();
+  CsvTableCard._(super.object, {required super.paper}) : super._() {
+    columnWidths = _readSizes('column_widths');
+    rowHeights = _readSizes('row_heights');
+  }
+
+  /// Custom column widths keyed by 0-based column index.
+  late final Map<int, double> columnWidths;
+
+  /// Custom row heights keyed by 0-based row index (0 is header row).
+  late final Map<int, double> rowHeights;
+
+  Map<int, double> _readSizes(String key) {
+    final raw = _object.values[key];
+    if (raw is! Map) return const <int, double>{};
+    final out = <int, double>{};
+    for (final entry in raw.entries) {
+      final k = entry.key;
+      final index =
+          k is String &&
+              (k == '0' || (!k.startsWith('0') && _digits.hasMatch(k)))
+          ? int.tryParse(k)
+          : null;
+      final value = entry.value;
+      if (index != null &&
+          index >= 0 &&
+          index <= 100000 &&
+          value is num &&
+          value.isFinite) {
+        out[index] = value.toDouble();
+      }
+    }
+    return Map<int, double>.unmodifiable(out);
+  }
+
+  static final _digits = RegExp(r'^[0-9]+$');
 }
 
 final class PdfPreviewCard extends FileItem {
