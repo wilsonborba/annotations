@@ -24,6 +24,8 @@ class PaperBackgroundButton extends StatelessWidget {
   final ValueChanged<PaperGuides> onPreview;
   final ValueChanged<PaperGuides> onCommit;
   final PaperSettings settings;
+  final PaperPageMode? pageMode;
+  final ValueChanged<PaperPageMode>? onPageMode;
   const PaperBackgroundButton({
     super.key,
     required this.guides,
@@ -31,6 +33,8 @@ class PaperBackgroundButton extends StatelessWidget {
     required this.onPreview,
     required this.onCommit,
     this.settings = const PaperSettings(),
+    this.pageMode,
+    this.onPageMode,
   });
 
   @override
@@ -43,6 +47,8 @@ class PaperBackgroundButton extends StatelessWidget {
         onPreview: onPreview,
         onCommit: onCommit,
         settings: settings,
+        pageMode: pageMode,
+        onPageMode: onPageMode,
       ),
     ],
     builder: (context, controller, _) => AppIconButton(
@@ -64,6 +70,8 @@ class PaperBackgroundPanel extends StatelessWidget {
   final ValueChanged<PaperGuides> onPreview;
   final ValueChanged<PaperGuides> onCommit;
   final PaperSettings settings;
+  final PaperPageMode? pageMode;
+  final ValueChanged<PaperPageMode>? onPageMode;
   const PaperBackgroundPanel({
     super.key,
     required this.guides,
@@ -71,6 +79,8 @@ class PaperBackgroundPanel extends StatelessWidget {
     required this.onPreview,
     required this.onCommit,
     this.settings = const PaperSettings(),
+    this.pageMode,
+    this.onPageMode,
   });
 
   @override
@@ -138,7 +148,91 @@ class PaperBackgroundPanel extends StatelessWidget {
                 ),
               ),
             ],
+            if (onPageMode != null && pageMode != null) ...[
+              const SizedBox(height: 14),
+              Text(context.tr('paperLayout'), style: text.titleSmall),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  for (final m in PaperPageMode.values) ...[
+                    if (m != PaperPageMode.infinite) const SizedBox(width: 6),
+                    Expanded(
+                      child: _PageModeChoice(
+                        mode: m,
+                        selected: pageMode == m,
+                        onTap: () => onPageMode!(m),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                context.tr('paperLayoutPdfHint'),
+                style: text.labelSmall?.copyWith(
+                  color: context.colors.textSecondary,
+                ),
+              ),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+String _pageModeLabel(BuildContext context, PaperPageMode mode) =>
+    context.tr(switch (mode) {
+      PaperPageMode.infinite => 'paperModeInfinite',
+      PaperPageMode.a2Vertical => 'paperModeA2Vertical',
+      PaperPageMode.a2Horizontal => 'paperModeA2Horizontal',
+    });
+
+class _PageModeChoice extends StatelessWidget {
+  const _PageModeChoice({
+    required this.mode,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final PaperPageMode mode;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text = Theme.of(context).textTheme;
+    return TextButton(
+      key: Key('paper-mode-${mode.storageKey}'),
+      onPressed: onTap,
+      style: ButtonStyle(
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        ),
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (s) => selected
+              ? c.selection
+              : s.contains(WidgetState.hovered)
+              ? c.subtle
+              : c.subtle.withValues(alpha: 0.45),
+        ),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(appRadius),
+            side: BorderSide(color: selected ? c.selectionOutline : c.border),
+          ),
+        ),
+      ),
+      child: Text(
+        _pageModeLabel(context, mode),
+        maxLines: 2,
+        textAlign: TextAlign.center,
+        style: text.labelSmall!.copyWith(
+          color: selected ? c.onSelection : c.text,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
         ),
       ),
     );

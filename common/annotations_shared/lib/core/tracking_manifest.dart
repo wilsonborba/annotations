@@ -475,6 +475,11 @@ const annotationElements = <String, TrailElement>{
     label: 'Shell navigation instant',
     path: 'shell > navigation > instant',
   ),
+  'shell.navigation.tasks': TrailElement(
+    id: 'shell.navigation.tasks',
+    label: 'Shell navigation tasks',
+    path: 'shell > navigation > tasks',
+  ),
   'shell.navigation.notes': TrailElement(
     id: 'shell.navigation.notes',
     label: 'Shell navigation notes',

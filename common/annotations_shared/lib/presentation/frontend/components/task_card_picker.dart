@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../../../dal/remote/api_adapter.dart';
 import '../../../domain/services/task_card_service.dart';
 import 'scope.dart';
+import 'task_card_view.dart';
+import 'tokens.dart';
 
 typedef CreateOwnerTask =
     Future<TaskSummary> Function({
@@ -15,6 +17,14 @@ typedef CreateOwnerTask =
       required bool completed,
     });
 
+typedef CreateOwnerTaskWithStatus =
+    Future<TaskSummary> Function({
+      required String title,
+      String? description,
+      String? dueDate,
+      required TaskStatus status,
+    });
+
 /// Lets a note owner attach one of their existing tasks to the current note.
 /// The caller loads tasks with its trusted session and owns persistence.
 Future<TaskSummary?> showTaskCardPicker(
@@ -22,7 +32,9 @@ Future<TaskSummary?> showTaskCardPicker(
   required List<TaskSummary> tasks,
   String? nextCursor,
   CreateOwnerTask? createTask,
+  CreateOwnerTaskWithStatus? createTaskWithStatus,
   Future<TaskSummaryPage> Function({String? cursor})? loadTaskPage,
+  Future<TaskSummary?> Function()? onOpenFullScreen,
   bool Function()? isOwnerScopeCurrent,
   ValueListenable<int>? ownerScopeRevision,
   int? expectedOwnerScopeRevision,
@@ -34,7 +46,9 @@ Future<TaskSummary?> showTaskCardPicker(
       tasks: tasks,
       nextCursor: nextCursor,
       createTask: createTask,
+      createTaskWithStatus: createTaskWithStatus,
       loadTaskPage: loadTaskPage,
+      onOpenFullScreen: onOpenFullScreen,
       isOwnerScopeCurrent: isOwnerScopeCurrent,
       ownerScopeRevision: ownerScopeRevision,
       expectedOwnerScopeRevision: expectedOwnerScopeRevision,
@@ -47,7 +61,9 @@ class _TaskCardPickerDialog extends StatefulWidget {
     required this.tasks,
     required this.nextCursor,
     required this.createTask,
+    this.createTaskWithStatus,
     required this.loadTaskPage,
+    this.onOpenFullScreen,
     required this.isOwnerScopeCurrent,
     required this.ownerScopeRevision,
     required this.expectedOwnerScopeRevision,
@@ -56,7 +72,9 @@ class _TaskCardPickerDialog extends StatefulWidget {
   final List<TaskSummary> tasks;
   final String? nextCursor;
   final CreateOwnerTask? createTask;
+  final CreateOwnerTaskWithStatus? createTaskWithStatus;
   final Future<TaskSummaryPage> Function({String? cursor})? loadTaskPage;
+  final Future<TaskSummary?> Function()? onOpenFullScreen;
   final bool Function()? isOwnerScopeCurrent;
   final ValueListenable<int>? ownerScopeRevision;
   final int? expectedOwnerScopeRevision;
@@ -75,11 +93,15 @@ class _TaskCardPickerDialogState extends State<_TaskCardPickerDialog> {
 
   Future<void> _createTask() async {
     final create = widget.createTask;
-    if (create == null || !_scopeIsCurrent) return;
+    final createWithStatus = widget.createTaskWithStatus;
+    if ((create == null && createWithStatus == null) || !_scopeIsCurrent) {
+      return;
+    }
     final task = await showDialog<TaskSummary>(
       context: context,
       builder: (context) => _TaskCreateDialog(
         createTask: create,
+        createTaskWithStatus: createWithStatus,
         loadTaskPage: widget.loadTaskPage,
         isOwnerScopeCurrent: widget.isOwnerScopeCurrent,
         ownerScopeRevision: widget.ownerScopeRevision,
@@ -88,6 +110,14 @@ class _TaskCardPickerDialogState extends State<_TaskCardPickerDialog> {
     );
     if (!mounted || !_scopeIsCurrent || task == null) return;
     Navigator.of(context).pop(task);
+  }
+
+  Future<void> _openFullScreen() async {
+    final openFull = widget.onOpenFullScreen;
+    if (openFull == null || !_scopeIsCurrent) return;
+    final picked = await openFull();
+    if (!mounted || !_scopeIsCurrent || picked == null) return;
+    Navigator.of(context).pop(picked);
   }
 
   @override
@@ -174,7 +204,17 @@ class _TaskCardPickerDialogState extends State<_TaskCardPickerDialog> {
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.onOpenFullScreen != null) ...[
+              OutlinedButton.icon(
+                key: const Key('task-picker-open-full'),
+                onPressed: _scopeIsCurrent ? _openFullScreen : null,
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text(context.tr('taskOpenFullScreen')),
+              ),
+              const SizedBox(height: 8),
+            ],
             if (_pageError != null)
               Text(_pageError!, key: const Key('task-load-more-error')),
             ConstrainedBox(
@@ -186,14 +226,15 @@ class _TaskCardPickerDialogState extends State<_TaskCardPickerDialog> {
                       itemCount: _tasks.length,
                       itemBuilder: (context, index) {
                         final task = _tasks[index];
+                        final style = taskStatusStyle(
+                          context.colors,
+                          task.status,
+                        );
                         return ListTile(
                           key: Key('task-choice-${task.taskId}'),
+                          leading: Icon(style.icon, size: 18, color: style.fg),
                           title: Text(task.title),
-                          subtitle: Text(
-                            context.tr(
-                              task.completed ? 'taskCompleted' : 'taskOpen',
-                            ),
-                          ),
+                          subtitle: Text(context.tr(style.labelKey)),
                           onTap: _scopeIsCurrent
                               ? () => Navigator.of(context).pop(task)
                               : null,
@@ -219,7 +260,7 @@ class _TaskCardPickerDialogState extends State<_TaskCardPickerDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(context.tr('cancel')),
         ),
-        if (widget.createTask != null)
+        if (widget.createTask != null || widget.createTaskWithStatus != null)
           FilledButton.tonalIcon(
             key: const Key('task-create-open'),
             onPressed: _scopeIsCurrent ? _createTask : null,
@@ -234,13 +275,15 @@ class _TaskCardPickerDialogState extends State<_TaskCardPickerDialog> {
 class _TaskCreateDialog extends StatefulWidget {
   const _TaskCreateDialog({
     required this.createTask,
+    this.createTaskWithStatus,
     required this.loadTaskPage,
     required this.isOwnerScopeCurrent,
     required this.ownerScopeRevision,
     required this.expectedOwnerScopeRevision,
   });
 
-  final CreateOwnerTask createTask;
+  final CreateOwnerTask? createTask;
+  final CreateOwnerTaskWithStatus? createTaskWithStatus;
   final Future<TaskSummaryPage> Function({String? cursor})? loadTaskPage;
   final bool Function()? isOwnerScopeCurrent;
   final ValueListenable<int>? ownerScopeRevision;
@@ -254,7 +297,7 @@ class _TaskCreateDialogState extends State<_TaskCreateDialog> {
   final _title = TextEditingController();
   final _description = TextEditingController();
   final _dueDate = TextEditingController();
-  bool _completed = false;
+  TaskStatus _status = TaskStatus.open;
   bool _saving = false;
   bool _uncertain = false;
   bool _checking = false;
@@ -316,12 +359,19 @@ class _TaskCreateDialogState extends State<_TaskCreateDialog> {
       _error = null;
     });
     try {
-      final created = await widget.createTask(
-        title: title,
-        description: description.isEmpty ? null : description,
-        dueDate: dueDate.isEmpty ? null : dueDate,
-        completed: _completed,
-      );
+      final created = widget.createTaskWithStatus != null
+          ? await widget.createTaskWithStatus!(
+              title: title,
+              description: description.isEmpty ? null : description,
+              dueDate: dueDate.isEmpty ? null : dueDate,
+              status: _status,
+            )
+          : await widget.createTask!(
+              title: title,
+              description: description.isEmpty ? null : description,
+              dueDate: dueDate.isEmpty ? null : dueDate,
+              completed: _status == TaskStatus.completed,
+            );
       if (!mounted || !_scopeIsCurrent) return;
       if (created.taskId.trim().isEmpty) {
         throw const FormatException('Task service returned no task ID.');
@@ -450,163 +500,167 @@ class _TaskCreateDialogState extends State<_TaskCreateDialog> {
           math.max(240.0, MediaQuery.sizeOf(context).width - 80),
         ),
         child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              key: const Key('task-create-title'),
-              controller: _title,
-              enabled: _fieldsEnabled,
-              maxLength: 255,
-              decoration: InputDecoration(labelText: context.tr('noteTitle')),
-              onChanged: (_) => setState(() {}),
-            ),
-            TextField(
-              key: const Key('task-create-description'),
-              controller: _description,
-              enabled: _fieldsEnabled,
-              maxLength: 10000,
-              maxLines: 3,
-              decoration: InputDecoration(
-                labelText: context.tr('taskCreateDescription'),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const Key('task-create-title'),
+                controller: _title,
+                enabled: _fieldsEnabled,
+                maxLength: 255,
+                decoration: InputDecoration(labelText: context.tr('noteTitle')),
+                onChanged: (_) => setState(() {}),
               ),
-            ),
-            TextField(
-              key: const Key('task-create-due-date'),
-              controller: _dueDate,
-              enabled: _fieldsEnabled,
-              decoration: InputDecoration(
-                labelText: context.tr('taskCreateDueDate'),
-                hintText: 'YYYY-MM-DD',
-                errorText: _validDate(_dueDate.text.trim())
-                    ? null
-                    : context.tr('taskCreateInvalidDueDate'),
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              key: const Key('task-create-status'),
-              isExpanded: true,
-              initialValue: _completed ? 'completed' : 'open',
-              decoration: InputDecoration(
-                labelText: context.tr('taskCreateStatus'),
-              ),
-              items: [
-                DropdownMenuItem(
-                  value: 'open',
-                  child: Text(context.tr('taskOpen')),
+              TextField(
+                key: const Key('task-create-description'),
+                controller: _description,
+                enabled: _fieldsEnabled,
+                maxLength: 10000,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: context.tr('taskCreateDescription'),
                 ),
-                DropdownMenuItem(
-                  value: 'completed',
-                  child: Text(context.tr('taskCompleted')),
+              ),
+              TextField(
+                key: const Key('task-create-due-date'),
+                controller: _dueDate,
+                enabled: _fieldsEnabled,
+                decoration: InputDecoration(
+                  labelText: context.tr('taskCreateDueDate'),
+                  hintText: 'YYYY-MM-DD',
+                  errorText: _validDate(_dueDate.text.trim())
+                      ? null
+                      : context.tr('taskCreateInvalidDueDate'),
                 ),
-              ],
-              onChanged: !_fieldsEnabled
-                  ? null
-                  : (value) =>
-                        setState(() => _completed = value == 'completed'),
-            ),
-            if (_uncertain) ...[
+                onChanged: (_) => setState(() {}),
+              ),
               const SizedBox(height: 12),
-              Text(
-                context.tr('taskCreateOutcomeUnknown'),
-                key: const Key('task-create-uncertain'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-              if (_checkedTasks case final tasks?) ...[
-                const SizedBox(height: 12),
-                if (tasks.isEmpty)
-                  Text(context.tr('taskPickerEmpty'))
-                else
-                  SizedBox(
-                    height: 220,
-                    child: ListView.builder(
-                      itemCount: tasks.length,
-                      itemBuilder: (context, index) {
-                        final task = tasks[index];
-                        return ListTile(
-                          key: Key('task-create-found-${task.taskId}'),
-                          title: Text(task.title),
-                          subtitle: Text(
-                            task.dueDate == null || task.dueDate!.isEmpty
-                                ? context.tr(
-                                    task.completed
-                                        ? 'taskCompleted'
-                                        : 'taskOpen',
-                                  )
-                                : '${context.tr('taskDue')}: ${task.dueDate}',
-                          ),
-                          onTap: _scopeIsCurrent && !_saving
-                              ? () => Navigator.of(context).pop(task)
-                              : null,
-                        );
-                      },
+              DropdownButtonFormField<TaskStatus>(
+                key: const Key('task-create-status'),
+                isExpanded: true,
+                initialValue: _status,
+                decoration: InputDecoration(
+                  labelText: context.tr('taskCreateStatus'),
+                ),
+                items: [
+                  for (final status in TaskStatus.values)
+                    DropdownMenuItem(
+                      value: status,
+                      child: Text(
+                        context.tr(
+                          taskStatusStyle(context.colors, status).labelKey,
+                        ),
+                      ),
                     ),
-                  ),
+                ],
+                onChanged: !_fieldsEnabled
+                    ? null
+                    : (value) =>
+                          setState(() => _status = value ?? TaskStatus.open),
+              ),
+              if (_uncertain) ...[
+                const SizedBox(height: 12),
+                Text(
+                  context.tr('taskCreateOutcomeUnknown'),
+                  key: const Key('task-create-uncertain'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                if (_checkedTasks case final tasks?) ...[
+                  const SizedBox(height: 12),
+                  if (tasks.isEmpty)
+                    Text(context.tr('taskPickerEmpty'))
+                  else
+                    SizedBox(
+                      height: 220,
+                      child: ListView.builder(
+                        itemCount: tasks.length,
+                        itemBuilder: (context, index) {
+                          final task = tasks[index];
+                          return ListTile(
+                            key: Key('task-create-found-${task.taskId}'),
+                            title: Text(task.title),
+                            subtitle: Text(
+                              task.dueDate == null || task.dueDate!.isEmpty
+                                  ? context.tr(
+                                      taskStatusStyle(
+                                        context.colors,
+                                        task.status,
+                                      ).labelKey,
+                                    )
+                                  : '${context.tr('taskDue')}: ${task.dueDate}',
+                            ),
+                            onTap: _scopeIsCurrent && !_saving
+                                ? () => Navigator.of(context).pop(task)
+                                : null,
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _error!,
+                  key: const Key('task-create-error'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ],
             ],
-            if (_error != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                _error!,
-                key: const Key('task-create-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-          ],
-        ),
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: _saving ? null : () => Navigator.of(context).pop(),
-        child: Text(context.tr('cancel')),
-      ),
-      if (_uncertain && _checkedTasks == null && widget.loadTaskPage != null)
-        OutlinedButton(
-          key: const Key('task-create-check-existing'),
-          onPressed: _checking ? null : _checkTasks,
-          child: Text(
-            _checking
-                ? context.tr('taskCreateChecking')
-                : context.tr('taskCreateCheckExisting'),
           ),
         ),
-      if (_uncertain && _checkedTasks != null)
-        OutlinedButton(
-          key: const Key('task-create-check-again'),
-          onPressed: _checking || _checkingMore || _saving ? null : _checkTasks,
-          child: Text(context.tr('taskCreateCheckExisting')),
-        ),
-      if (_uncertain && _checkedNextCursor != null)
+      ),
+      actions: [
         TextButton(
-          key: const Key('task-create-load-more'),
-          onPressed: _checkingMore || _saving ? null : _loadMoreCheckedTasks,
-          child: Text(
-            _checkingMore
-                ? context.tr('taskLoadingMore')
-                : context.tr('taskLoadMore'),
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: Text(context.tr('cancel')),
+        ),
+        if (_uncertain && _checkedTasks == null && widget.loadTaskPage != null)
+          OutlinedButton(
+            key: const Key('task-create-check-existing'),
+            onPressed: _checking ? null : _checkTasks,
+            child: Text(
+              _checking
+                  ? context.tr('taskCreateChecking')
+                  : context.tr('taskCreateCheckExisting'),
+            ),
           ),
-        ),
-      if (_uncertain && _checkedTasks != null)
-        FilledButton(
-          key: const Key('task-create-confirm-retry'),
-          onPressed: _canRetryCreate ? _create : null,
-          child: Text(context.tr('taskCreateAgain')),
-        ),
-      if (!_uncertain)
-        FilledButton(
-          key: const Key('task-create-submit'),
-          onPressed: _canCreate ? _create : null,
-          child: Text(
-            _saving
-                ? context.tr('taskCreateSaving')
-                : context.tr('taskCreateActionSubmit'),
+        if (_uncertain && _checkedTasks != null)
+          OutlinedButton(
+            key: const Key('task-create-check-again'),
+            onPressed: _checking || _checkingMore || _saving
+                ? null
+                : _checkTasks,
+            child: Text(context.tr('taskCreateCheckExisting')),
           ),
-        ),
-    ],
+        if (_uncertain && _checkedNextCursor != null)
+          TextButton(
+            key: const Key('task-create-load-more'),
+            onPressed: _checkingMore || _saving ? null : _loadMoreCheckedTasks,
+            child: Text(
+              _checkingMore
+                  ? context.tr('taskLoadingMore')
+                  : context.tr('taskLoadMore'),
+            ),
+          ),
+        if (_uncertain && _checkedTasks != null)
+          FilledButton(
+            key: const Key('task-create-confirm-retry'),
+            onPressed: _canRetryCreate ? _create : null,
+            child: Text(context.tr('taskCreateAgain')),
+          ),
+        if (!_uncertain)
+          FilledButton(
+            key: const Key('task-create-submit'),
+            onPressed: _canCreate ? _create : null,
+            child: Text(
+              _saving
+                  ? context.tr('taskCreateSaving')
+                  : context.tr('taskCreateActionSubmit'),
+            ),
+          ),
+      ],
     );
   }
 }
