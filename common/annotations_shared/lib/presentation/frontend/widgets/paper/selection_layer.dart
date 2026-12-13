@@ -17,6 +17,7 @@ import '../../components/tokens.dart';
 import '../../handlers/paper_handler.dart';
 import '../../handlers/selection_handler.dart';
 import 'attachment_layer.dart';
+import 'csv_table_resize_overlay.dart';
 
 class SelectionLayer extends StatelessWidget {
   final SelectionHandler selection;
@@ -47,6 +48,7 @@ class SelectionLayer extends StatelessWidget {
             ),
           ),
         ),
+        CsvTableResizeOverlay(selection: selection, view: view),
         ListenableBuilder(
           listenable: Listenable.merge([
             selection,

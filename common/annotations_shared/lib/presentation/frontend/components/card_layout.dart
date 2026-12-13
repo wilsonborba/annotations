@@ -19,6 +19,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 
 import '../../../domain/services/card_content.dart';
+import '../../../domain/services/csv_table_layout.dart';
 import '../handlers/attachment_cache.dart';
 import 'icons.dart';
 import 'tokens.dart';
@@ -216,13 +217,21 @@ class CardLayout {
         }, lines);
       case 'csv_table':
         final rows = files?.csv(item['file_id'] as String? ?? '');
+        final itemId = item['id'] as String?;
+        final layout = CsvTableLayout.fromItem(
+          item,
+          columnOverrides: itemId == null
+              ? null
+              : files?.tableColumnPreview(itemId),
+          rowOverrides: itemId == null ? null : files?.tableRowPreview(itemId),
+        );
         return CardLayout._(kind, width, null, (canvas, r) {
           box(canvas, r);
           if (rows == null || rows.isEmpty) {
             _icon(canvas, AppIcons.fileText, _centered(r, 24), c.iconSecondary);
             return;
           }
-          _table(canvas, r.deflate(1), rows, style, scroll);
+          _table(canvas, r.deflate(1), rows, style, scroll, layout);
         }, lines);
       case 'pdf_preview':
         final fileId = item['file_id'] as String? ?? '';
@@ -424,8 +433,8 @@ void _table(
   List<List<String>> rows,
   CardStyle style,
   Offset scroll,
+  CsvTableLayout layout,
 ) {
-  const cellWidth = 120.0, rowHeight = 28.0, cellPad = 8.0;
   final c = style.colors;
   canvas.save();
   canvas.clipRect(r);
@@ -433,10 +442,16 @@ void _table(
   final line = Paint()
     ..color = c.border
     ..strokeWidth = 1;
-  void row(List<String> cells, double y, bool header) {
+  void row(List<String> cells, double y, double rowH, bool header) {
+    final innerHeight = math.max(1.0, rowH - 2 * csvCellPadY);
+    final maxLines = math.max(1, (innerHeight / 17.0).floor());
+    var xOffset = 0.0;
     for (var col = 0; col < columns; col++) {
-      final x = r.left + col * cellWidth - scroll.dx;
-      if (x > r.right || x + cellWidth < r.left) continue;
+      final colW = layout.columnWidth(col);
+      final x = r.left + xOffset - scroll.dx;
+      xOffset += colW;
+      if (x > r.right) break;
+      if (x + colW < r.left) continue;
       final value = col < cells.length ? cells[col] : '';
       final p = TextPainter(
         text: TextSpan(
@@ -446,47 +461,46 @@ void _table(
             color: c.text,
           ),
         ),
-        maxLines: 1,
+        maxLines: maxLines,
         ellipsis: '…',
         textDirection: TextDirection.ltr,
         textScaler: TextScaler.noScaling,
-      )..layout(maxWidth: cellWidth - 2 * cellPad);
-      p.paint(canvas, Offset(x + cellPad, y + (rowHeight - p.height) / 2));
+      )..layout(maxWidth: math.max(1.0, colW - 2 * csvCellPadX));
+      final cellRect = Rect.fromLTWH(x, y, colW, rowH);
+      canvas.save();
+      canvas.clipRect(cellRect);
+      final dy = maxLines == 1
+          ? y + math.max(0.0, (rowH - p.height) / 2)
+          : y + math.max(csvCellPadY, math.min(csvCellPadY, rowH - p.height));
+      p.paint(canvas, Offset(x + csvCellPadX, dy));
+      canvas.restore();
       p.dispose();
-      canvas.drawLine(
-        Offset(x + cellWidth, y),
-        Offset(x + cellWidth, y + rowHeight),
-        line,
-      );
+      canvas.drawLine(Offset(x + colW, y), Offset(x + colW, y + rowH), line);
     }
-    canvas.drawLine(
-      Offset(r.left, y + rowHeight),
-      Offset(r.right, y + rowHeight),
-      line,
-    );
+    canvas.drawLine(Offset(r.left, y + rowH), Offset(r.right, y + rowH), line);
   }
 
-  final first = (scroll.dy / rowHeight).floor().clamp(0, rows.length);
-  for (var i = math.max(first, 1); i < rows.length; i++) {
-    final y = r.top + rowHeight + (i - 1) * rowHeight - scroll.dy;
-    if (y > r.bottom) break;
-    if (y + rowHeight < r.top + rowHeight) continue;
-    row(rows[i], y, false);
+  final headerH = layout.headerHeight;
+  var bodyY = r.top + headerH - scroll.dy;
+  for (var i = 1; i < rows.length; i++) {
+    final rowH = layout.rowHeight(i);
+    if (bodyY > r.bottom) break;
+    if (bodyY + rowH >= r.top + headerH) {
+      row(rows[i], bodyY, rowH, false);
+    }
+    bodyY += rowH;
   }
   canvas.drawRect(
-    Rect.fromLTWH(r.left, r.top, r.width, rowHeight),
+    Rect.fromLTWH(r.left, r.top, r.width, headerH),
     Paint()..color = c.subtle,
   );
-  row(rows.first, r.top, true);
+  row(rows.first, r.top, headerH, true);
   canvas.restore();
 }
 
 /// The largest table offset for [rows] in a box of [size].
-Offset maxTableScroll(List<List<String>> rows, Size size) {
-  const cellWidth = 120.0, rowHeight = 28.0;
-  final columns = rows.fold<int>(0, (n, row) => math.max(n, row.length));
-  return Offset(
-    math.max(0, columns * cellWidth - size.width),
-    math.max(0, rows.length * rowHeight - size.height),
-  );
-}
+Offset maxTableScroll(
+  List<List<String>> rows,
+  Size size, {
+  CsvTableLayout? layout,
+}) => (layout ?? CsvTableLayout()).maxScroll(rows, size);
