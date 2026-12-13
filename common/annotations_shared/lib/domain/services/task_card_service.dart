@@ -3,29 +3,90 @@ import '../models/local_note.dart';
 import '../models/note_document.dart';
 import 'local_note_store.dart';
 
+/// Workflow statuses supported by `/me/tasks` (`annotations_api v2.8.0`).
+enum TaskStatus {
+  open('open'),
+  inProgress('in_progress'),
+  completed('completed'),
+  cancelled('cancelled');
+
+  const TaskStatus(this.apiValue);
+  final String apiValue;
+
+  static TaskStatus fromApi(String? raw) {
+    switch (raw?.trim().toLowerCase()) {
+      case 'in_progress':
+        return TaskStatus.inProgress;
+      case 'completed':
+        return TaskStatus.completed;
+      case 'cancelled':
+      case 'canceled':
+        return TaskStatus.cancelled;
+      default:
+        return TaskStatus.open;
+    }
+  }
+}
+
 final class TaskSummary {
   final String taskId;
   final String title;
   final String? description;
   final String? dueDate;
-  final bool completed;
+  final TaskStatus status;
+  final String? createdAt;
+  final String? updatedAt;
+
+  bool get completed => status == TaskStatus.completed;
 
   const TaskSummary({
     required this.taskId,
     required this.title,
     this.description,
     this.dueDate,
-    required this.completed,
-  });
+    bool completed = false,
+    TaskStatus? status,
+    this.createdAt,
+    this.updatedAt,
+  }) : status = status ?? (completed ? TaskStatus.completed : TaskStatus.open);
 
-  factory TaskSummary.fromJson(Map<String, dynamic> j) => TaskSummary(
-    taskId: '${j['task_id'] ?? j['id'] ?? ''}',
-    title: '${j['title'] ?? ''}',
-    description: j['description'] as String?,
-    dueDate: j['due_date'] as String?,
-    completed:
-        (j['completed'] as bool?) ??
-        ('${j['status'] ?? 'open'}' == 'completed'),
+  factory TaskSummary.fromJson(Map<String, dynamic> j) {
+    final rawStatus = j['status']?.toString().trim();
+    final status = rawStatus != null && rawStatus.isNotEmpty
+        ? TaskStatus.fromApi(rawStatus)
+        : (j['completed'] == true ? TaskStatus.completed : TaskStatus.open);
+    return TaskSummary(
+      taskId: '${j['task_id'] ?? j['id'] ?? ''}',
+      title: '${j['title'] ?? ''}',
+      description: j['description'] as String?,
+      dueDate: j['due_date'] as String?,
+      status: status,
+      createdAt: j['created_at'] as String?,
+      updatedAt: j['updated_at'] as String?,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TaskSummary &&
+          other.taskId == taskId &&
+          other.title == title &&
+          other.description == description &&
+          other.dueDate == dueDate &&
+          other.status == status &&
+          other.createdAt == createdAt &&
+          other.updatedAt == updatedAt;
+
+  @override
+  int get hashCode => Object.hash(
+    taskId,
+    title,
+    description,
+    dueDate,
+    status,
+    createdAt,
+    updatedAt,
   );
 }
 
@@ -210,6 +271,7 @@ class TaskCardService {
     String? description,
     String? dueDate,
     bool completed = false,
+    TaskStatus? status,
     required bool isInstant,
   }) async {
     if (isInstant) {
@@ -217,6 +279,8 @@ class TaskCardService {
         'Tasks are allowed in notes only, never in Instant rooms.',
       );
     }
+    final effectiveStatus =
+        status ?? (completed ? TaskStatus.completed : TaskStatus.open);
     final resp = await api.request(
       '/me/tasks',
       method: 'POST',
@@ -224,7 +288,7 @@ class TaskCardService {
         'title': title,
         'description': ?description,
         'due_date': ?dueDate,
-        'status': completed ? 'completed' : 'open',
+        'status': effectiveStatus.apiValue,
       },
     );
     return TaskSummary.fromJson(resp);
@@ -234,13 +298,25 @@ class TaskCardService {
     return (await listOwnTaskPage()).items;
   }
 
-  Future<TaskSummaryPage> listOwnTaskPage({String? cursor}) async {
-    final query = <String, String>{'limit': '50'};
-    if (cursor != null && cursor.isNotEmpty) query['cursor'] = cursor;
+  Future<TaskSummaryPage> listOwnTaskPage({
+    String? cursor,
+    int limit = 50,
+    String? query,
+    TaskStatus? status,
+  }) async {
+    final params = <String, String>{'limit': '$limit'};
+    if (cursor != null && cursor.isNotEmpty) params['cursor'] = cursor;
+    final trimmedQuery = query?.trim();
+    if (trimmedQuery != null && trimmedQuery.isNotEmpty) {
+      params['q'] = trimmedQuery;
+    }
+    if (status != null) {
+      params['status'] = status.apiValue;
+    }
     final response = await api.request(
       '/me/tasks',
       method: 'GET',
-      query: query,
+      query: params,
     );
     return TaskSummaryPage.fromJson(response);
   }
@@ -271,7 +347,7 @@ class TaskCardService {
     }
   }
 
-  /// Updates a task; normalizes `completed` to `status: "open" | "completed"`.
+  /// Updates a task; normalizes `completed` to canonical `status` string.
   /// When offline/failing, keeps entered changes in `pendingUpdate` and never claims success.
   Future<bool> updateTaskForCard(
     String cardId,
@@ -290,8 +366,9 @@ class TaskCardService {
         method: 'PATCH',
         body: body,
       );
+      final updated = TaskSummary.fromJson(resp);
       _cards[cardId] = existing.copyWith(
-        cached: TaskSummary.fromJson(resp),
+        cached: updated,
         unavailable: false,
         clearPending: true,
       );
@@ -308,16 +385,41 @@ class TaskCardService {
   Future<TaskSummary> updateTask(
     String taskId,
     Map<String, Object?> patch,
-  ) async => TaskSummary.fromJson(
-    await api.request('/me/tasks/$taskId', method: 'PATCH', body: patch),
-  );
+  ) async {
+    final body = Map<String, Object?>.from(patch);
+    if (body.containsKey('completed')) {
+      final done = body.remove('completed') == true;
+      body.putIfAbsent('status', () => done ? 'completed' : 'open');
+    }
+    final updated = TaskSummary.fromJson(
+      await api.request('/me/tasks/$taskId', method: 'PATCH', body: body),
+    );
+    for (final entry in _cards.entries.toList()) {
+      if (entry.value.taskId == taskId) {
+        _cards[entry.key] = entry.value.copyWith(
+          cached: updated,
+          unavailable: false,
+          clearPending: true,
+        );
+      }
+    }
+    return updated;
+  }
 
   /// Separate confirmed deletion of the task itself.
-  Future<void> deleteTask(String taskId) async {
+  Future<void> deleteTask(String taskId, {bool isInstant = false}) async {
+    if (isInstant) {
+      throw StateError(
+        'Tasks are allowed in notes only, never in Instant rooms.',
+      );
+    }
     await api.request('/me/tasks/$taskId', method: 'DELETE');
     for (final entry in _cards.entries.toList()) {
       if (entry.value.taskId == taskId) {
-        _cards[entry.key] = entry.value.copyWith(unavailable: true);
+        _cards[entry.key] = entry.value.copyWith(
+          unavailable: true,
+          clearPending: true,
+        );
       }
     }
   }

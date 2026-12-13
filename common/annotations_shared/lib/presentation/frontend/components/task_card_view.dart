@@ -3,6 +3,43 @@ import 'package:flutter/material.dart';
 import '../../../domain/services/task_card_service.dart';
 import 'paper_control.dart';
 import 'scope.dart';
+import 'theme.dart';
+import 'tokens.dart';
+
+/// Visual styling metadata (icon, label key, and badge colors) for [status].
+({IconData icon, String labelKey, Color bg, Color fg, Color border})
+taskStatusStyle(AppColors c, TaskStatus status) {
+  return switch (status) {
+    TaskStatus.open => (
+      icon: Icons.radio_button_unchecked,
+      labelKey: 'taskOpen',
+      bg: c.subtle,
+      fg: c.textSecondary,
+      border: c.border,
+    ),
+    TaskStatus.inProgress => (
+      icon: Icons.timelapse,
+      labelKey: 'taskInProgress',
+      bg: c.isDark ? const Color(0xFF231338) : const Color(0xFFF4EAFF),
+      fg: c.isDark ? const Color(0xFFD58BFF) : c.accent,
+      border: c.isDark ? const Color(0xFF5D2A9E) : const Color(0xFFD4AEFF),
+    ),
+    TaskStatus.completed => (
+      icon: Icons.check_circle_outline,
+      labelKey: 'taskCompleted',
+      bg: c.isDark ? const Color(0xFF17290D) : const Color(0xFFEBF9DE),
+      fg: c.isDark ? const Color(0xFF8DFF3E) : const Color(0xFF1E5C00),
+      border: c.isDark ? const Color(0xFF3A6C17) : const Color(0xFF9ED876),
+    ),
+    TaskStatus.cancelled => (
+      icon: Icons.cancel_outlined,
+      labelKey: 'taskCancelled',
+      bg: c.isDark ? const Color(0xFF34141B) : const Color(0xFFFFEBEE),
+      fg: c.isDark ? const Color(0xFFFF7A93) : const Color(0xFFB00020),
+      border: c.isDark ? const Color(0xFF7D2436) : const Color(0xFFF5B7C1),
+    ),
+  };
+}
 
 /// Shows authorized live or saved task details without copying them into the note.
 /// Text wraps at the card width, so a narrow card grows downward. The status
@@ -96,25 +133,37 @@ class TaskCardView extends StatelessWidget {
             spacing: 12,
             runSpacing: 8,
             children: [
-              // A status, not a button: no border, no surface.
-              Row(
-                key: const Key('task-card-status'),
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    task.completed
-                        ? Icons.check_circle_outline
-                        : Icons.radio_button_unchecked,
-                    size: 16,
-                    color: task.completed ? colors.primary : colors.outline,
+              // A status pill, not a button.
+              () {
+                final c = context.colors;
+                final style = taskStatusStyle(c, task.status);
+                return Container(
+                  key: const Key('task-card-status'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    context.tr(task.completed ? 'taskCompleted' : 'taskOpen'),
-                    style: Theme.of(context).textTheme.bodySmall,
+                  decoration: BoxDecoration(
+                    color: style.bg,
+                    borderRadius: BorderRadius.circular(appRadius),
+                    border: Border.all(color: style.border),
                   ),
-                ],
-              ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(style.icon, size: 15, color: style.fg),
+                      const SizedBox(width: 6),
+                      Text(
+                        context.tr(style.labelKey),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: style.fg,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }(),
               if (onOpen != null)
                 PaperControl(
                   child: OutlinedButton.icon(

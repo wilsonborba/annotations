@@ -52,6 +52,10 @@ class PaperLayerPainter extends CustomPainter {
     required this.height,
     required this.colors,
     this.settings = const PaperSettings(),
+    this.pageMode = PaperPageMode.infinite,
+    this.currentPage = 0,
+    this.a2SingleHeight = 0,
+    this.a2PagesCount = 1,
   });
 
   final PaperView view;
@@ -59,6 +63,10 @@ class PaperLayerPainter extends CustomPainter {
   final double width, height;
   final PaperColors colors;
   final PaperSettings settings;
+  final PaperPageMode pageMode;
+  final int currentPage;
+  final double a2SingleHeight;
+  final int a2PagesCount;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -66,15 +74,88 @@ class PaperLayerPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..color = colors.desk);
     canvas.save();
     _applyView(canvas, view);
-    final paper = Rect.fromLTWH(0, 0, width, height);
-    canvas.drawRect(paper, Paint()..color = colors.paper);
-    final visible = view.visiblePage.intersect(paper);
-    if (!visible.isEmpty) {
-      canvas.clipRect(paper);
+    final pageLogic = PaperPage(settings: settings);
+    if (pageMode == PaperPageMode.infinite || a2SingleHeight <= 0) {
+      final paper = Rect.fromLTWH(0, 0, width, height);
+      canvas.drawRect(paper, Paint()..color = colors.paper);
+      final visible = view.visiblePage.intersect(paper);
+      if (!visible.isEmpty) {
+        canvas.clipRect(paper);
+        paintGuides(
+          canvas,
+          guides,
+          pageLogic.lines(
+            guides,
+            width: width,
+            left: visible.left,
+            top: visible.top,
+            right: visible.right,
+            bottom: visible.bottom,
+          ),
+          zoom: view.zoom,
+          clip: visible,
+          color: colors.guide,
+          settings: settings,
+        );
+      }
+      canvas.restore();
+      return;
+    }
+
+    final borderPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5 / math.max(view.zoom, 0.25)
+      ..color = colors.guide.withValues(alpha: 0.45);
+    if (pageMode == PaperPageMode.a2Horizontal) {
+      final sheet = Rect.fromLTWH(
+        0,
+        currentPage * a2SingleHeight,
+        width,
+        a2SingleHeight,
+      );
+      canvas.drawRect(sheet, Paint()..color = colors.paper);
+      final visible = view.visiblePage.intersect(sheet);
+      if (!visible.isEmpty) {
+        canvas.save();
+        canvas.clipRect(sheet);
+        paintGuides(
+          canvas,
+          guides,
+          pageLogic.lines(
+            guides,
+            width: width,
+            left: visible.left,
+            top: visible.top,
+            right: visible.right,
+            bottom: visible.bottom,
+          ),
+          zoom: view.zoom,
+          clip: visible,
+          color: colors.guide,
+          settings: settings,
+        );
+        canvas.restore();
+      }
+      canvas.drawRect(sheet, borderPaint);
+      canvas.restore();
+      return;
+    }
+
+    // A2 vertical: draw discrete A2 sheets stacked cleanly in canonical coords.
+    final gapPaint = Paint()
+      ..color = colors.desk
+      ..strokeWidth = 4.0 / math.max(view.zoom, 0.25);
+    for (var k = 0; k < a2PagesCount; k++) {
+      final sheet = Rect.fromLTWH(0, k * a2SingleHeight, width, a2SingleHeight);
+      final visible = view.visiblePage.intersect(sheet);
+      if (visible.isEmpty) continue;
+      canvas.drawRect(sheet, Paint()..color = colors.paper);
+      canvas.save();
+      canvas.clipRect(sheet);
       paintGuides(
         canvas,
         guides,
-        PaperPage(settings: settings).lines(
+        pageLogic.lines(
           guides,
           width: width,
           left: visible.left,
@@ -87,6 +168,15 @@ class PaperLayerPainter extends CustomPainter {
         color: colors.guide,
         settings: settings,
       );
+      canvas.restore();
+      canvas.drawRect(sheet, borderPaint);
+      if (k > 0) {
+        canvas.drawLine(
+          Offset(0, k * a2SingleHeight),
+          Offset(width, k * a2SingleHeight),
+          gapPaint,
+        );
+      }
     }
     canvas.restore();
   }
@@ -97,6 +187,10 @@ class PaperLayerPainter extends CustomPainter {
       old.guides != guides ||
       old.width != width ||
       old.height != height ||
+      old.pageMode != pageMode ||
+      old.currentPage != currentPage ||
+      old.a2SingleHeight != a2SingleHeight ||
+      old.a2PagesCount != a2PagesCount ||
       old.colors.paper != colors.paper ||
       old.colors.guide != colors.guide;
 }
@@ -518,6 +612,7 @@ class ContentLayerPainter extends CustomPainter {
     required this.filesVersion,
     this.hidden,
     this.inkOnly,
+    this.pageClip,
   });
 
   final PaperView view;
@@ -533,13 +628,25 @@ class ContentLayerPainter extends CustomPainter {
   final String? hidden;
   final bool? inkOnly;
 
+  /// Optional clip rect in page coordinates (used by `a2Horizontal` mode).
+  final Rect? pageClip;
+
   @override
   void paint(Canvas canvas, Size size) {
     _count('content');
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     _applyView(canvas, view);
-    cache.paint(canvas, view.visiblePage, hidden: hidden, inkOnly: inkOnly);
+    final clip = pageClip;
+    if (clip != null) {
+      canvas.clipRect(clip);
+    }
+    cache.paint(
+      canvas,
+      clip == null ? view.visiblePage : view.visiblePage.intersect(clip),
+      hidden: hidden,
+      inkOnly: inkOnly,
+    );
     canvas.restore();
   }
 
@@ -549,7 +656,8 @@ class ContentLayerPainter extends CustomPainter {
       !identical(old.document, document) ||
       old.filesVersion != filesVersion ||
       old.inkOnly != inkOnly ||
-      old.hidden != hidden;
+      old.hidden != hidden ||
+      old.pageClip != pageClip;
 }
 
 // Active stroke ----------------------------------------------------------

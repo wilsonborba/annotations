@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:super_drag_and_drop/super_drag_and_drop.dart';
@@ -5,6 +7,7 @@ import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 import '../../../../core/platform_profile.dart';
 import '../../../../domain/services/object_selection.dart' show SelectionTool;
 import '../../../../domain/services/draw_tools.dart' show DrawTool;
+import '../../../../domain/services/paper_page.dart' show PaperPageMode;
 import '../../components/task_dialog.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
@@ -108,6 +111,9 @@ class PaperScreen extends StatefulWidget {
 
   /// Saves the changes of a task from its card dialog; null reads only.
   final UpdateOwnerTask? updateTaskCard;
+
+  /// Deletes the task and removes its card from the note.
+  final Future<void> Function(String cardId, String taskId)? deleteTaskCard;
   final Future<QuizSummary?> Function(String quizId)? loadQuizCard;
 
   /// Replaces the save state in the status panel: an Instant room shows its
@@ -132,6 +138,9 @@ class PaperScreen extends StatefulWidget {
 
   /// Extra actions displayed at the top of [MobilePaperOptionsPage].
   final Widget? mobileRoomOptions;
+  final bool autoSyncAvailable;
+  final bool autoSyncEnabled;
+  final ValueChanged<bool>? onAutoSyncChanged;
   const PaperScreen({
     super.key,
     required this.handler,
@@ -153,6 +162,7 @@ class PaperScreen extends StatefulWidget {
     this.onCreateReport,
     this.loadTaskCard,
     this.updateTaskCard,
+    this.deleteTaskCard,
     this.loadQuizCard,
     this.status,
     this.typedOnly = false,
@@ -160,6 +170,9 @@ class PaperScreen extends StatefulWidget {
     this.readOnly = false,
     this.compactMobileOptions = false,
     this.mobileRoomOptions,
+    this.autoSyncAvailable = false,
+    this.autoSyncEnabled = false,
+    this.onAutoSyncChanged,
   });
 
   @override
@@ -643,6 +656,9 @@ class _PaperScreenState extends State<PaperScreen> {
                   widget.handler,
                   attachments,
                 ),
+          autoSyncAvailable: widget.autoSyncAvailable,
+          autoSyncEnabled: widget.autoSyncEnabled,
+          onAutoSyncChanged: widget.onAutoSyncChanged,
         ),
       ),
     );
@@ -857,9 +873,11 @@ class _PaperScreenState extends State<PaperScreen> {
                   language: widget.reportsLanguage,
                   loadTask: widget.loadTaskCard,
                   updateTask: widget.updateTaskCard,
+                  deleteTask: widget.deleteTaskCard,
                   loadQuiz: widget.loadQuizCard,
                   onTaskCardMeasurementChanged:
                       widget.handler.reportTaskCardMeasurement,
+                  visiblePageRange: widget.handler.activePageRange,
                 ),
               ),
             // Floating selection actions must paint and receive presses above
@@ -915,6 +933,30 @@ class _PaperScreenState extends State<PaperScreen> {
           ),
         ),
         // Right of the corner lock; clears docked bottom/side toolbars.
+        if (!_focus)
+          ListenableBuilder(
+            listenable: widget.handler,
+            builder: (context, _) {
+              if (widget.handler.pageMode == PaperPageMode.infinite ||
+                  widget.typedOnly) {
+                return const SizedBox.shrink();
+              }
+              final narrow =
+                  compactFullWriter || MediaQuery.sizeOf(context).width < 720;
+              return Positioned(
+                left: narrow ? null : leftClearance + _lockSide + 12,
+                right: narrow ? rightClearance : null,
+                bottom: narrow ? bottomClearance + 58 : bottomClearance,
+                child: IgnorePointer(
+                  ignoring: widget.handler.controlsLocked,
+                  child: Opacity(
+                    opacity: widget.handler.controlsLocked ? 0.45 : 1,
+                    child: _PaperA2Pager(handler: widget.handler),
+                  ),
+                ),
+              );
+            },
+          ),
         if (!_focus)
           Positioned(
             left: leftClearance + _lockSide + 8,
@@ -1024,6 +1066,8 @@ class PaperStatusPanel extends StatelessWidget {
               onPick: handler.pickPattern,
               onPreview: handler.previewGuides,
               onCommit: handler.setGuides,
+              pageMode: handler.pageMode,
+              onPageMode: handler.setPageMode,
             ),
           ),
         );
@@ -1082,6 +1126,73 @@ class PaperStatusPanel extends StatelessWidget {
         ? null
         : () => onExpandedChanged!(!expanded),
   );
+}
+
+class _PaperA2Pager extends StatelessWidget {
+  const _PaperA2Pager({required this.handler});
+
+  final PaperHandler handler;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text = Theme.of(context).textTheme;
+    return ListenableBuilder(
+      listenable: Listenable.merge([handler, handler.view]),
+      builder: (context, _) {
+        final total = handler.a2PagesCount;
+        final current = handler.currentPage.clamp(0, math.max(0, total - 1));
+        final locked = handler.locked;
+        return Container(
+          key: const Key('paper-a2-pager'),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(appPanelRadius),
+            border: Border.all(color: c.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIconButton(
+                key: const Key('paper-a2-prev'),
+                icon: AppIcons.chevronLeft,
+                label: context.tr('paperPreviousPage'),
+                onPressed: current > 0 && !locked ? handler.previousPage : null,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  context.tr('paperPageBadge', {
+                    'current': '${current + 1}',
+                    'total': '$total',
+                  }),
+                  key: const Key('paper-a2-label'),
+                  style: text.labelMedium,
+                ),
+              ),
+              AppIconButton(
+                key: const Key('paper-a2-next'),
+                icon: AppIcons.chevronRight,
+                label: context.tr('paperNextPage'),
+                onPressed: current < total - 1 && !locked
+                    ? handler.nextPage
+                    : null,
+              ),
+              AppIconButton(
+                key: const Key('paper-a2-add'),
+                icon: AppIcons.add,
+                label: context.tr('paperAddPage'),
+                onPressed: !locked && handler.editingEnabled
+                    ? handler.addA2Page
+                    : null,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// The corner lock (B8): a tap, a click or the keyboard locks or unlocks
