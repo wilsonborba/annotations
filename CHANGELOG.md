@@ -1,3 +1,10 @@
+## 2.8.7: Cross-device note rename, Web cache refresh, and pre-flush editor commits
+
+- Upload trimmed note titles and explicit empty-title clears in `NoteSyncService` across `POST`, `PUT`, `PATCH`, and Typed sync payloads, and pull title-only updates and cleared cloud titles on other devices.
+- Send optional `metadata.title` in `MyNotesService.putNoteRepresentation` so combined Web document and title edits save atomically in one `PUT`, keeping title-only edits on `PATCH`.
+- Always refresh non-conflicting cloud notes from the server when opening in Web `NoteEditorPage`, evict 404 cached entries, and expire refused (`401`/`403`) Web sessions cleanly via `AccountService.expireIfCurrent`.
+- Add `PaperHandler.flushAll()` with pre-flush callbacks for `TypedNoteHandler.commit` and `TextHandler` pending composition so edits within the debounce window flush before Sync, Back, Export, Study Source, Publish, and Dispose.
+
 ## 2.8.6: Quiz preparation loading modal and cross-app Certifications handoff (#51)
 
 - Add an active animated loading state (`Preparing...` with spinner) to the editor `Prepare quiz` / `Continue quiz` toolbar control (`editor-prepare-quiz`) across desktop and mobile while preventing duplicate submissions.
