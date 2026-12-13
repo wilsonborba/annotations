@@ -225,6 +225,12 @@ class NoteSyncService {
     return changed;
   }
 
+  static String? _normalizeTitle(Object? raw) {
+    if (raw is! String) return null;
+    final trimmed = raw.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
+
   Future<Map<String, dynamic>> _serverNote(String serverId) =>
       api.request('/me/notes/${Uri.encodeComponent(serverId)}');
 
@@ -249,7 +255,7 @@ class NoteSyncService {
         provenance: NoteProvenance.fromJson(detail['provenance']),
         schema: schema,
         document: document,
-        title: detail['title'] as String?,
+        title: _normalizeTitle(detail['title']),
         accountId: accountId,
       ),
     );
@@ -271,6 +277,41 @@ class NoteSyncService {
     final revision = (item['revision'] as num?)?.toInt();
     if (isOpen(local.id)) return false;
     if (current.$1 == null || current.$1 == current.$2) {
+      final remoteTitle = _normalizeTitle(item['title']);
+      final localTitle = _normalizeTitle(local.title);
+      if (remoteTitle != localTitle) {
+        final now = await store.load(local.id);
+        if (now != null &&
+            now.syncState == LocalSyncState.synced &&
+            now.revision == local.revision &&
+            !isOpen(local.id)) {
+          await store.save(
+            LocalNoteDraft(
+              id: local.id,
+              imported: true,
+              provenance:
+                  NoteProvenance.fromJson(item['provenance']) ??
+                  local.provenance,
+              schema: local.schema,
+              document: local.document,
+              title: remoteTitle,
+              accountId: accountId,
+              studySource: local.studySource,
+            ),
+          );
+          await store.setSync(
+            local.id,
+            state: LocalSyncState.synced,
+            accountId: accountId,
+            serverNoteId: serverId,
+            serverRevision: revision ?? local.serverRevision,
+            serverOriginalRevisionId:
+                original ?? local.serverOriginalRevisionId,
+            serverTypedRevisionId: typed ?? local.serverTypedRevisionId,
+          );
+          return true;
+        }
+      }
       // The document is the same; only keep the If-Match of the next sync.
       if (revision != null && revision != local.serverRevision) {
         await store.setSync(
@@ -306,7 +347,9 @@ class NoteSyncService {
         provenance: NoteProvenance.fromJson(detail['provenance']),
         schema: schema,
         document: document,
-        title: (detail['title'] as String?) ?? local.title,
+        title: detail.containsKey('title')
+            ? _normalizeTitle(detail['title'])
+            : local.title,
         accountId: accountId,
         studySource: local.studySource,
       ),
@@ -648,11 +691,11 @@ class NoteSyncService {
       path = '/me/notes';
       method = 'POST';
       headers = null;
+      final title = _normalizeTitle(note.title);
       payload = {
         'client_note_id': note.id,
         'main_representation': repKey,
-        if (note.title != null && note.title!.trim().isNotEmpty)
-          'metadata': {'title': note.title},
+        if (title != null) 'metadata': {'title': title},
         if (note.studySource != null)
           'study_source_note_id': note.studySource!.noteId,
         'representations': {
@@ -678,16 +721,17 @@ class NoteSyncService {
       path = '/me/notes/$knownServerNoteId';
       method = usePatch ? 'PATCH' : 'PUT';
       headers = {'if-match': '"$rev"'};
+      final syncTitle = _normalizeTitle(note.title) ?? '';
       payload = usePatch
           ? {
               'original': op,
-              if (note.title != null && note.title!.trim().isNotEmpty)
-                'metadata': {'title': note.title},
+              'metadata': {'title': syncTitle},
             }
           : {
               'representation': repKey,
               'schema_version': note.schema.version,
               'document': note.document.toJson(),
+              'metadata': {'title': syncTitle},
             };
     }
 
@@ -881,6 +925,9 @@ class NoteSyncService {
           'representation': 'typed',
           'schema_version': typed.schema.version,
           'document': typed.document.toJson(),
+          'metadata': {
+            'title': _normalizeTitle(typed.title ?? source.title) ?? '',
+          },
           'transcription_run_id': runId,
           if (typed.provenance?.lastContentEdit case final edit?)
             'provenance': {
