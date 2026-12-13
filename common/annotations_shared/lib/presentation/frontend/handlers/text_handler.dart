@@ -49,6 +49,7 @@ class TextHandler extends ChangeNotifier {
     String Function()? newId,
   }) : newId = newId ?? _randomId {
     paper.addListener(_paperChanged);
+    paper.registerBeforeFlush(_commitPendingComposition);
   }
 
   final PaperHandler paper;
@@ -273,8 +274,10 @@ class TextHandler extends ChangeNotifier {
         _resizeValid = true;
       } else {
         final left =
-            (fixed.dx == start.left ? fixed.dx : fixed.dx - snappedWidth)
-                .clamp(0.0, math.max(0.0, pageWidth - snappedWidth));
+            (fixed.dx == start.left ? fixed.dx : fixed.dx - snappedWidth).clamp(
+              0.0,
+              math.max(0.0, pageWidth - snappedWidth),
+            );
         _resizePreview = Rect.fromLTWH(
           left.toDouble(),
           start.top,
@@ -427,8 +430,11 @@ class TextHandler extends ChangeNotifier {
     SchedulerBinding.instance.ensureVisualUpdate();
   }
 
+  void _commitPendingComposition() => _controller?.commitComposition();
+
   @override
   void dispose() {
+    paper.unregisterBeforeFlush(_commitPendingComposition);
     paper.removeListener(_paperChanged);
     _clearResize();
     final c = _controller;

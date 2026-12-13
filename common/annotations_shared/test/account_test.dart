@@ -187,23 +187,24 @@ class FakeGateway {
           return json({
             'error': {
               'code': 'invalid_purpose',
-              'message': 'purpose must be attachment, transcription or content_job',
+              'message':
+                  'purpose must be attachment, transcription or content_job',
             },
           }, 422);
         }
         final filename = body['filename'];
         if (filename is! String || filename.trim().isEmpty) {
           return json({
-            'error': {'code': 'invalid_filename', 'message': 'filename required'},
+            'error': {
+              'code': 'invalid_filename',
+              'message': 'filename required',
+            },
           }, 422);
         }
         final fid = 'file-${++nextId}';
-        final contentType = '${body['content_type'] ?? 'application/octet-stream'}';
-        files[fid] = (
-          name: filename,
-          type: contentType,
-          bytes: const [],
-        );
+        final contentType =
+            '${body['content_type'] ?? 'application/octet-stream'}';
+        files[fid] = (name: filename, type: contentType, bytes: const []);
         return json({
           'file_id': fid,
           'content_type': contentType,
@@ -294,7 +295,8 @@ class FakeGateway {
           final nextRev = curRev + 1;
           final rep = '${body['representation'] ?? 'original'}';
           final oldReps = [
-            for (final item in (existing['representations'] as List?) ?? const [])
+            for (final item
+                in (existing['representations'] as List?) ?? const [])
               if (item is Map && item['representation'] != rep)
                 Map<String, Object?>.from(item),
           ];
@@ -304,10 +306,17 @@ class FakeGateway {
             'schema_version': body['schema_version'] ?? 1,
             'document': body['document'],
           });
+          final meta = body['metadata'] as Map?;
           final updated = {
             ...existing,
             'revision': nextRev,
             'updated_at': 1796500100,
+            if (meta != null && meta.containsKey('title'))
+              'title':
+                  (meta['title'] is String &&
+                      (meta['title'] as String).trim().isNotEmpty)
+                  ? (meta['title'] as String).trim()
+                  : null,
             if (body['provenance'] != null) 'provenance': body['provenance'],
             'representations': oldReps,
           };
