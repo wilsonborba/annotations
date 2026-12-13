@@ -2478,6 +2478,32 @@ const strings = <String, List<String>>{
     'Os resultados aparecerão aqui.',
     'ผลลัพธ์จะแสดงที่นี่',
   ],
+  'cardTableSizes': [
+    'Row & column sizes',
+    'Tamanhos de linhas e colunas',
+    'ขนาดแถวและคอลัมน์',
+  ],
+  'cardAutoFit': ['Auto-fit table', 'Ajustar tabela', 'ปรับขนาดตารางอัตโนมัติ'],
+  'cardResetSizes': ['Reset sizes', 'Redefinir tamanhos', 'รีเซ็ตขนาด'],
+  'csvTableSizesTitle': [
+    'Row & column sizes',
+    'Tamanhos de linhas e colunas',
+    'ขนาดแถวและคอลัมน์',
+  ],
+  'csvTableColumnsTab': ['Columns', 'Colunas', 'คอลัมน์'],
+  'csvTableRowsTab': ['Rows', 'Linhas', 'แถว'],
+  'csvTableColumnLabel': ['Column {n}', 'Coluna {n}', 'คอลัมน์ {n}'],
+  'csvTableRowHeaderLabel': ['Header row', 'Linha de cabeçalho', 'แถวหัวตาราง'],
+  'csvTableRowLabel': ['Row {n}', 'Linha {n}', 'แถวที่ {n}'],
+  'csvTableWidthHint': ['48 to 800 px', '48 a 800 px', '48 ถึง 800 px'],
+  'csvTableHeightHint': ['22 to 400 px', '22 a 400 px', '22 ถึง 400 px'],
+  'csvTableAutoFitOne': ['Auto-fit', 'Ajustar', 'ปรับอัตโนมัติ'],
+  'csvTableResetAll': ['Reset all', 'Redefinir tudo', 'รีเซ็ตทั้งหมด'],
+  'csvTableSizeRangeError': [
+    'Enter a value from {min} to {max}.',
+    'Digite um valor de {min} a {max}.',
+    'ป้อนค่าระหว่าง {min} ถึง {max}',
+  ],
 };
 String translate(
   String key,
