@@ -1,3 +1,9 @@
+## 2.8.8: Interactive column width and row height resizing for CSV tables
+
+- Validate optional sparse `column_widths` (48 to 800) and `row_heights` (22 to 400) maps on `csv_table` cards across `note-original`, `note-typed`, and `instant-room` schemas, and expose `columnWidths` and `rowHeights` on `CsvTableCard`.
+- Add shared `CsvTableLayout` geometry and update `CardLayout`, `AttachmentCache`, and `PdfExportMapper` to render variable column widths, variable wrapped row heights, live drag previews, and clamped wheel scroll bounds across Web, Linux, and Android.
+- Add `AttachmentHandler` resize, auto-fit, and reset commands backed by undo and redo history, interactive `CsvTableResizeOverlay` column and row dividers with double-tap auto-fit and live pixel pill, `CardBar` and `CardMenu` controls, and the `CsvTableSizesDialog` editor.
+
 ## 2.8.7: Cross-device note rename, Web cache refresh, and pre-flush editor commits
 
 - Upload trimmed note titles and explicit empty-title clears in `NoteSyncService` across `POST`, `PUT`, `PATCH`, and Typed sync payloads, and pull title-only updates and cleared cloud titles on other devices.
