@@ -277,39 +277,41 @@ class NoteSyncService {
     final revision = (item['revision'] as num?)?.toInt();
     if (isOpen(local.id)) return false;
     if (current.$1 == null || current.$1 == current.$2) {
-      final remoteTitle = _normalizeTitle(item['title']);
-      final localTitle = _normalizeTitle(local.title);
-      if (remoteTitle != localTitle) {
-        final now = await store.load(local.id);
-        if (now != null &&
-            now.syncState == LocalSyncState.synced &&
-            now.revision == local.revision &&
-            !isOpen(local.id)) {
-          await store.save(
-            LocalNoteDraft(
-              id: local.id,
-              imported: true,
-              provenance:
-                  NoteProvenance.fromJson(item['provenance']) ??
-                  local.provenance,
-              schema: local.schema,
-              document: local.document,
-              title: remoteTitle,
+      if (item.containsKey('title')) {
+        final remoteTitle = _normalizeTitle(item['title']);
+        final localTitle = _normalizeTitle(local.title);
+        if (remoteTitle != localTitle) {
+          final now = await store.load(local.id);
+          if (now != null &&
+              now.syncState == LocalSyncState.synced &&
+              now.revision == local.revision &&
+              !isOpen(local.id)) {
+            await store.save(
+              LocalNoteDraft(
+                id: local.id,
+                imported: true,
+                provenance:
+                    NoteProvenance.fromJson(item['provenance']) ??
+                    local.provenance,
+                schema: local.schema,
+                document: local.document,
+                title: remoteTitle,
+                accountId: accountId,
+                studySource: local.studySource,
+              ),
+            );
+            await store.setSync(
+              local.id,
+              state: LocalSyncState.synced,
               accountId: accountId,
-              studySource: local.studySource,
-            ),
-          );
-          await store.setSync(
-            local.id,
-            state: LocalSyncState.synced,
-            accountId: accountId,
-            serverNoteId: serverId,
-            serverRevision: revision ?? local.serverRevision,
-            serverOriginalRevisionId:
-                original ?? local.serverOriginalRevisionId,
-            serverTypedRevisionId: typed ?? local.serverTypedRevisionId,
-          );
-          return true;
+              serverNoteId: serverId,
+              serverRevision: revision ?? local.serverRevision,
+              serverOriginalRevisionId:
+                  original ?? local.serverOriginalRevisionId,
+              serverTypedRevisionId: typed ?? local.serverTypedRevisionId,
+            );
+            return true;
+          }
         }
       }
       // The document is the same; only keep the If-Match of the next sync.
