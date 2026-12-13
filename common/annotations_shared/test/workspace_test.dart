@@ -704,4 +704,72 @@ void main() {
     expect(find.textContaining('School'), findsWidgets);
     expect(find.textContaining('#exam'), findsOneWidget);
   });
+
+  test(
+    'WorkspaceHandler slices pages, resets on filter, and clamps after delete',
+    () async {
+      final ws = workspace();
+      final handler = WorkspaceHandler(ws)..setPageSize(12);
+      for (var i = 1; i <= 25; i++) {
+        await saved('note-$i', 'Note $i');
+      }
+      await handler.load();
+      expect(handler.totalNotes, 25);
+      expect(handler.totalPages, 3);
+      expect(handler.currentPage, 1);
+      expect(handler.pageNotes, hasLength(12));
+      expect(handler.rangeStart, 1);
+      expect(handler.rangeEnd, 12);
+
+      handler.setPage(3);
+      expect(handler.currentPage, 3);
+      expect(handler.pageNotes, hasLength(1));
+      expect(handler.rangeStart, 25);
+      expect(handler.rangeEnd, 25);
+
+      // Deleting the sole note on page 3 clamps back to page 2.
+      final last = handler.pageNotes!.first;
+      await handler.removeFromDevice(last);
+      expect(handler.totalNotes, 24);
+      expect(handler.totalPages, 2);
+      expect(handler.currentPage, 2);
+
+      // Filtering resets page back to 1.
+      handler.filter(tag: 'exam');
+      expect(handler.currentPage, 1);
+    },
+  );
+
+  testWidgets(
+    'WorkspacePage paginates 12 notes per page on desktop and 10 on phone',
+    (tester) async {
+      for (var i = 1; i <= 25; i++) {
+        await saved('n-${i.toString().padLeft(2, '0')}', 'Paginated $i');
+      }
+
+      await openApp(tester, workspace(), width: 1280);
+      expect(find.byKey(const Key('workspace-pagination')), findsOneWidget);
+      expect(find.text('Showing 1-12 of 25'), findsOneWidget);
+      expect(find.byKey(const Key('workspace-page-1')), findsOneWidget);
+      expect(find.byKey(const Key('workspace-page-2')), findsOneWidget);
+      expect(find.byKey(const Key('workspace-page-3')), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('workspace-page-next')));
+      await tester.tap(find.byKey(const Key('workspace-page-next')));
+      await settle(tester);
+      expect(find.text('Showing 13-24 of 25'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('workspace-page-3')));
+      await tester.tap(find.byKey(const Key('workspace-page-3')));
+      await settle(tester);
+      expect(find.text('Showing 25-25 of 25'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Phone width uses 10 items per page.
+      await openApp(tester, workspace(), width: 390);
+      expect(find.byKey(const Key('workspace-pagination')), findsOneWidget);
+      expect(find.text('1 / 3 (1-10 of 25)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

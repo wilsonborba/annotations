@@ -10,10 +10,47 @@ library;
 
 import 'dart:math' as math;
 
+import '../../core/note_limits.dart';
 import '../../core/paper_settings.dart';
 import '../models/note_document.dart';
 import 'editor_rules.dart';
 import 'note_history.dart';
+
+/// Visual page geometry modes for paper canvas presentation and paging.
+/// All modes share canonical vertical document coordinates `(x, y)` so
+/// switching modes never mutates stored coordinates or PDF output.
+enum PaperPageMode {
+  infinite('infinite'),
+  a2Vertical('a2_vertical'),
+  a2Horizontal('a2_horizontal');
+
+  const PaperPageMode(this.storageKey);
+  final String storageKey;
+
+  static PaperPageMode fromStorage(String? raw) {
+    for (final mode in values) {
+      if (mode.storageKey == raw) return mode;
+    }
+    return PaperPageMode.infinite;
+  }
+}
+
+/// ISO 216 A2 height/width aspect ratio (`594 / 420`).
+const double a2AspectRatio = 594.0 / 420.0;
+
+/// Snapped height of one A2 sheet in page units for a page [pageWidth] wide.
+double a2PageHeight(double pageWidth) =>
+    EditorGrid.ceil(math.max(1, pageWidth) * a2AspectRatio).toDouble();
+
+/// Number of A2 sheets required to cover [contentBottom] with at least
+/// [minPages] sheets.
+int a2PageCount(double contentBottom, double pageWidth, {int minPages = 1}) {
+  final floorPages = math.max(1, minPages);
+  if (pageWidth <= 0 || contentBottom <= 0) return floorPages;
+  final single = a2PageHeight(pageWidth);
+  if (single <= 0) return floorPages;
+  return math.max(floorPages, (contentBottom / single).ceil());
+}
 
 /// The four backgrounds (B4.1). [code] is the stored `kind`.
 enum PaperPattern {

@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../domain/services/object_selection.dart';
+import '../../../../domain/services/paper_page.dart' show PaperPageMode;
 import '../../components/paper_control.dart';
 import '../../components/paper_guides.dart';
 import '../../components/tokens.dart';
@@ -156,11 +157,21 @@ class _PaperCanvasState extends State<PaperCanvas>
     final v = d.velocity.pixelsPerSecond;
     if (_fingerOff ||
         d.pointerCount > 1 ||
-        v.distance < 50 ||
         handler.navigationBlocked ||
         _blocked) {
       return;
     }
+    if (handler.pageMode == PaperPageMode.a2Horizontal &&
+        v.dx.abs() > 650 &&
+        v.dx.abs() > v.dy.abs() * 1.6) {
+      if (v.dx < 0) {
+        handler.nextPage();
+      } else {
+        handler.previousPage();
+      }
+      return;
+    }
+    if (v.distance < 50) return;
     final friction = handler.settings.flingFriction;
     _flingX = FrictionSimulation(friction, 0, -v.dx);
     _flingY = FrictionSimulation(friction, 0, -v.dy);
@@ -185,10 +196,25 @@ class _PaperCanvasState extends State<PaperCanvas>
       return KeyEventResult.ignored;
     }
     final keys = HardwareKeyboard.instance;
+    final key = event.logicalKey;
+    if (handler.pageMode != PaperPageMode.infinite &&
+        handler.editingText == null &&
+        !keys.isControlPressed &&
+        !keys.isMetaPressed) {
+      if (key == LogicalKeyboardKey.pageDown ||
+          (keys.isAltPressed && key == LogicalKeyboardKey.arrowRight)) {
+        handler.nextPage();
+        return KeyEventResult.handled;
+      }
+      if (key == LogicalKeyboardKey.pageUp ||
+          (keys.isAltPressed && key == LogicalKeyboardKey.arrowLeft)) {
+        handler.previousPage();
+        return KeyEventResult.handled;
+      }
+    }
     if (!keys.isControlPressed && !keys.isMetaPressed) {
       return KeyEventResult.ignored;
     }
-    final key = event.logicalKey;
     if (key == LogicalKeyboardKey.equal ||
         key == LogicalKeyboardKey.add ||
         key == LogicalKeyboardKey.numpadAdd) {
@@ -314,72 +340,87 @@ class _PaperCanvasState extends State<PaperCanvas>
       key: Key('paper-layer-$key'),
       child: CustomPaint(painter: painter, size: view.size),
     );
+    final activeRange = handler.activePageRange;
+    final pageClip = activeRange == null
+        ? null
+        : Rect.fromLTRB(
+            0,
+            activeRange.minY,
+            handler.pageWidth,
+            activeRange.maxY,
+          );
     return ClipRect(
       child: Stack(
         fit: StackFit.expand,
         children: [
-        layer(
-          'paper',
-          PaperLayerPainter(
-            view: view,
-            guides: handler.guides,
-            width: handler.pageWidth,
-            height: handler.pageHeight,
-            colors: paper,
-            settings: handler.settings,
+          layer(
+            'paper',
+            PaperLayerPainter(
+              view: view,
+              guides: handler.guides,
+              width: handler.pageWidth,
+              height: handler.pageHeight,
+              colors: paper,
+              settings: handler.settings,
+              pageMode: handler.pageMode,
+              currentPage: handler.currentPage,
+              a2SingleHeight: handler.a2SinglePageHeight,
+              a2PagesCount: handler.a2PagesCount,
+            ),
           ),
-        ),
-        layer(
-          'content',
-          ContentLayerPainter(
-            view: view,
-            cache: cache,
-            document: handler.document,
-            filesVersion: cache.files?.version ?? 0,
-            hidden: handler.editingText,
-            inkOnly: false,
-          ),
-        ),
-        if (widget.foreground != null) widget.foreground!(context, view),
-        // Stored ink shares the active stroke's plane above live cards. It
-        // never claims a pointer; page input remains responsible for writing.
-        IgnorePointer(
-          child: layer(
-            'ink',
+          layer(
+            'content',
             ContentLayerPainter(
               view: view,
               cache: cache,
               document: handler.document,
               filesVersion: cache.files?.version ?? 0,
-              inkOnly: true,
+              hidden: handler.editingText,
+              inkOnly: false,
+              pageClip: pageClip,
             ),
           ),
-        ),
-        // The layers above the foreground only draw; pointers reach the
-        // live editor and its message below them.
-        IgnorePointer(
-          child: layer(
-            'active',
-            ActiveInkPainter(view: view, ink: handler.activeInk),
-          ),
-        ),
-        IgnorePointer(
-          child: layer(
-            'frame',
-            FrameLayerPainter(
-              view: view,
-              hover: handler.hover,
-              selection: handler.selection,
-              pointer: handler.pointer,
-              handler: handler,
-              cache: cache,
-              document: handler.document,
-              colors: c,
-              settings: handler.settings,
+          if (widget.foreground != null) widget.foreground!(context, view),
+          // Stored ink shares the active stroke's plane above live cards. It
+          // never claims a pointer; page input remains responsible for writing.
+          IgnorePointer(
+            child: layer(
+              'ink',
+              ContentLayerPainter(
+                view: view,
+                cache: cache,
+                document: handler.document,
+                filesVersion: cache.files?.version ?? 0,
+                inkOnly: true,
+                pageClip: pageClip,
+              ),
             ),
           ),
-        ),
-      ],
+          // The layers above the foreground only draw; pointers reach the
+          // live editor and its message below them.
+          IgnorePointer(
+            child: layer(
+              'active',
+              ActiveInkPainter(view: view, ink: handler.activeInk),
+            ),
+          ),
+          IgnorePointer(
+            child: layer(
+              'frame',
+              FrameLayerPainter(
+                view: view,
+                hover: handler.hover,
+                selection: handler.selection,
+                pointer: handler.pointer,
+                handler: handler,
+                cache: cache,
+                document: handler.document,
+                colors: c,
+                settings: handler.settings,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

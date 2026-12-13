@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../dal/local/preferences_adapter.dart';
 import '../models/toolbar_placement.dart';
 import 'draw_tools.dart';
+import 'paper_page.dart';
 
 class Preferences extends ChangeNotifier {
   final PreferencesAdapter storage;
@@ -32,6 +33,10 @@ class Preferences extends ChangeNotifier {
   Offset? pageLockPosition;
   bool lockEditingControls = true;
   bool myNotesGridView = false;
+  PaperPageMode defaultPaperPageMode = PaperPageMode.infinite;
+  final Map<String, PaperPageMode> _notePaperModes = {};
+  final Set<String> autoSyncNoteIds = {};
+
   Preferences({PreferencesAdapter? storage})
     : storage = storage ?? PreferencesAdapter();
   Future<void> load() async {
@@ -48,6 +53,43 @@ class Preferences extends ChangeNotifier {
     fingerNavigation = await storage.read('fingerNavigation') != 'off';
     lockEditingControls = await storage.read('lockEditingControls') != 'off';
     myNotesGridView = await storage.read('myNotesGridView') == 'on';
+    defaultPaperPageMode = PaperPageMode.fromStorage(
+      await storage.read('paperPageMode'),
+    );
+    _notePaperModes.clear();
+    final rawModes = await storage.read('notePaperPageModes');
+    if (rawModes != null) {
+      try {
+        final decoded = jsonDecode(rawModes);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            if (entry.key is String && entry.value is String) {
+              _notePaperModes[entry.key as String] = PaperPageMode.fromStorage(
+                entry.value as String,
+              );
+            }
+          }
+        }
+      } on FormatException {
+        _notePaperModes.clear();
+      }
+    }
+    autoSyncNoteIds.clear();
+    final rawAutoSync = await storage.read('autoSyncNoteIds');
+    if (rawAutoSync != null) {
+      try {
+        final decoded = jsonDecode(rawAutoSync);
+        if (decoded is List) {
+          for (final item in decoded) {
+            if (item is String && item.isNotEmpty) {
+              autoSyncNoteIds.add(item);
+            }
+          }
+        }
+      } on FormatException {
+        autoSyncNoteIds.clear();
+      }
+    }
     final lockPosition = await storage.read('pageLockPosition');
     if (lockPosition != null) {
       try {
@@ -129,6 +171,48 @@ class Preferences extends ChangeNotifier {
     notifyListeners();
     await storage.write('myNotesGridView', value ? 'on' : 'off');
   }
+
+  /// Active paper page mode for [noteId], falling back to the last chosen default.
+  PaperPageMode paperPageModeFor(String noteId) =>
+      _notePaperModes[noteId] ?? defaultPaperPageMode;
+
+  /// Persists the paper page mode for [noteId] and updates the device default.
+  Future<void> setPaperPageMode(String noteId, PaperPageMode mode) async {
+    final sameDefault = defaultPaperPageMode == mode;
+    final sameNote = _notePaperModes[noteId] == mode;
+    if (sameDefault && sameNote) return;
+    defaultPaperPageMode = mode;
+    _notePaperModes[noteId] = mode;
+    notifyListeners();
+    await storage.write('paperPageMode', mode.storageKey);
+    await storage.write(
+      'notePaperPageModes',
+      jsonEncode({
+        for (final entry in _notePaperModes.entries)
+          entry.key: entry.value.storageKey,
+      }),
+    );
+  }
+
+  /// Whether opt-in automatic cloud sync is enabled on this device for [noteId].
+  bool isAutoSyncEnabled(String noteId) => autoSyncNoteIds.contains(noteId);
+
+  /// Enables or disables opt-in automatic cloud sync for [noteId] (off by default).
+  Future<void> setAutoSyncEnabled(String noteId, bool enabled) async {
+    final changed = enabled
+        ? autoSyncNoteIds.add(noteId)
+        : autoSyncNoteIds.remove(noteId);
+    if (!changed) return;
+    notifyListeners();
+    await storage.write(
+      'autoSyncNoteIds',
+      jsonEncode(autoSyncNoteIds.toList()..sort()),
+    );
+  }
+
+  /// Clears stored auto-sync opt-in for [noteId] (for example when removed).
+  Future<void> clearAutoSyncForNote(String noteId) =>
+      setAutoSyncEnabled(noteId, false);
 
   Future<void> saveToolbar(ToolbarPlacement value) async {
     toolbar = value;

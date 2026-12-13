@@ -58,6 +58,12 @@ class NoteScreen extends StatelessWidget {
 
   /// Saves the changes of a task from its card dialog; null reads only.
   final UpdateOwnerTask? updateTaskCard;
+
+  /// Deletes the task and removes its card from the note.
+  final Future<void> Function(String cardId, String taskId)? deleteTaskCard;
+  final bool autoSyncAvailable;
+  final bool autoSyncEnabled;
+  final ValueChanged<bool>? onAutoSyncChanged;
   final ReportsEmbedSource? reportsSource;
   final String? trustedReportsAccountId;
   final String reportsLanguage;
@@ -92,6 +98,10 @@ class NoteScreen extends StatelessWidget {
     this.loadQuizCard,
     this.loadTaskCard,
     this.updateTaskCard,
+    this.deleteTaskCard,
+    this.autoSyncAvailable = false,
+    this.autoSyncEnabled = false,
+    this.onAutoSyncChanged,
     this.reportsSource,
     this.trustedReportsAccountId,
     this.reportsLanguage = 'en',
@@ -119,6 +129,10 @@ class NoteScreen extends StatelessWidget {
         loadQuizCard: loadQuizCard,
         loadTaskCard: loadTaskCard,
         updateTaskCard: updateTaskCard,
+        deleteTaskCard: deleteTaskCard,
+        autoSyncAvailable: autoSyncAvailable,
+        autoSyncEnabled: autoSyncEnabled,
+        onAutoSyncChanged: onAutoSyncChanged,
       ),
       NoteView.typed => TypedNoteEditor(paper: handler),
       NoteView.readOnly => NoteReader(
@@ -259,67 +273,67 @@ class _NoteReaderState extends State<NoteReader> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-        PaperCanvas(
-          key: const Key('note-reader'),
-          handler: widget.handler,
-          onTap: _tap,
-          onWheel: cards.wheel,
-        ),
-        if (document is PaperDocument &&
-            (widget.publicProjection ||
-                widget.reportsSource != null ||
-                widget.loadTaskCard != null ||
-                widget.loadQuizCard != null))
-          ValueListenableBuilder<PaperView?>(
-            valueListenable: widget.handler.view,
-            builder: (context, view, _) => view == null
-                ? const SizedBox.shrink()
-                : NoteEmbeddedCardsLayer(
-                    key: const Key('reader-embedded-cards'),
-                    document: document,
-                    view: view,
-                    publicProjection: widget.publicProjection,
-                    reportsSource: widget.reportsSource,
-                    trustedAccountId: widget.trustedReportsAccountId,
-                    language: widget.reportsLanguage,
-                    loadTask: widget.loadTaskCard,
-                    updateTask: widget.updateTaskCard,
-                    loadQuiz: widget.loadQuizCard,
-                  ),
+          PaperCanvas(
+            key: const Key('note-reader'),
+            handler: widget.handler,
+            onTap: _tap,
+            onWheel: cards.wheel,
           ),
-        Positioned(
-          left: 12,
-          bottom: 12,
-          child: ViewLockButton(handler: widget.handler),
-        ),
-        Positioned(
-          right: 12,
-          bottom: 12,
-          child: Container(
-            key: const Key('reader-panel'),
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(appPanelRadius),
-              border: Border.all(color: c.border),
+          if (document is PaperDocument &&
+              (widget.publicProjection ||
+                  widget.reportsSource != null ||
+                  widget.loadTaskCard != null ||
+                  widget.loadQuizCard != null))
+            ValueListenableBuilder<PaperView?>(
+              valueListenable: widget.handler.view,
+              builder: (context, view, _) => view == null
+                  ? const SizedBox.shrink()
+                  : NoteEmbeddedCardsLayer(
+                      key: const Key('reader-embedded-cards'),
+                      document: document,
+                      view: view,
+                      publicProjection: widget.publicProjection,
+                      reportsSource: widget.reportsSource,
+                      trustedAccountId: widget.trustedReportsAccountId,
+                      language: widget.reportsLanguage,
+                      loadTask: widget.loadTaskCard,
+                      updateTask: widget.updateTaskCard,
+                      loadQuiz: widget.loadQuizCard,
+                    ),
             ),
-            child: ListenableBuilder(
-              listenable: Listenable.merge([
-                widget.handler.view,
-                widget.handler,
-              ]),
-              builder: (context, _) {
-                final h = widget.handler;
-                return ZoomControls(
-                  zoom: h.view.value?.zoom ?? 1,
-                  onZoomIn: h.canZoomIn && !h.locked ? h.zoomIn : null,
-                  onZoomOut: h.canZoomOut && !h.locked ? h.zoomOut : null,
-                );
-              },
+          Positioned(
+            left: 12,
+            bottom: 12,
+            child: ViewLockButton(handler: widget.handler),
+          ),
+          Positioned(
+            right: 12,
+            bottom: 12,
+            child: Container(
+              key: const Key('reader-panel'),
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(appPanelRadius),
+                border: Border.all(color: c.border),
+              ),
+              child: ListenableBuilder(
+                listenable: Listenable.merge([
+                  widget.handler.view,
+                  widget.handler,
+                ]),
+                builder: (context, _) {
+                  final h = widget.handler;
+                  return ZoomControls(
+                    zoom: h.view.value?.zoom ?? 1,
+                    onZoomIn: h.canZoomIn && !h.locked ? h.zoomIn : null,
+                    onZoomOut: h.canZoomOut && !h.locked ? h.zoomOut : null,
+                  );
+                },
+              ),
             ),
           ),
-        ),
-      ],
+        ],
       ),
     );
   }

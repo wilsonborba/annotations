@@ -33,6 +33,7 @@ import '../../../../domain/services/note_history.dart'
 import '../../../../domain/services/note_sync_service.dart';
 import '../../../../domain/services/note_reports_service.dart';
 import '../../../../domain/services/native_auth_service.dart';
+import '../../../../domain/services/preferences.dart';
 import '../../../../domain/services/prepared_certification_service.dart';
 import '../../../../domain/services/quiz_card_service.dart';
 import '../../../../domain/services/reports_embed_source.dart';
@@ -45,6 +46,7 @@ import '../../components/account_menu.dart' show signInOrOpen;
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/scope.dart';
+import '../../components/theme.dart' show appRadius;
 import '../../components/tokens.dart';
 import '../../handlers/attachment_handler.dart';
 import '../../handlers/paper_handler.dart';
@@ -58,6 +60,7 @@ import '../../components/task_card_picker.dart';
 import '../typed/note_screen.dart';
 import 'content_job_review_page.dart';
 import 'quiz_prepare_widgets.dart';
+import 'tasks_workspace_page.dart';
 import 'transcription_review_page.dart';
 import 'workspace_page.dart' show showNoteProjectDialog;
 
@@ -104,11 +107,16 @@ class NoteEditorPage extends StatefulWidget {
     this.transcriptionReviewForTesting,
     this.contentJobsForTesting,
     this.certificationsLauncherForTesting,
+    this.autoSyncDelay = const Duration(seconds: 2),
   });
 
   final String noteId;
   final String workspacePath;
   final String backLabelKey;
+
+  /// Debounce delay before opt-in auto-sync uploads a newly saved edit.
+  @visibleForTesting
+  final Duration autoSyncDelay;
 
   /// Fixture-only injection while no reviewed runtime is released. The
   /// production entry remains hidden with [FeatureSwitches.transcription].
@@ -142,6 +150,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   bool _preparingQuiz = false;
   bool _quizToolbarSpinning = false;
   bool _syncing = false;
+  Timer? _autoSyncTimer;
+  bool _autoSyncQueued = false;
   SaveState? _lastAutosaveState;
   PaperHandler? _observedAutosaveHandler;
   InstalledAccount? _installed;
@@ -415,12 +425,32 @@ class _NoteEditorPageState extends State<NoteEditorPage>
               if (!current()) throw StateError('The active note changed.');
               return created;
             },
+        createTaskWithStatus:
+            ({required title, description, dueDate, required status}) async {
+              if (!current()) throw StateError('The active note changed.');
+              final created = await service.createTask(
+                title: title,
+                description: description,
+                dueDate: dueDate,
+                status: status,
+                isInstant: false,
+              );
+              if (!current()) throw StateError('The active note changed.');
+              return created;
+            },
         loadTaskPage: ({String? cursor}) async {
           if (!current()) throw StateError('The active note changed.');
           final refreshed = await service.listOwnTaskPage(cursor: cursor);
           if (!current()) throw StateError('The active note changed.');
           return refreshed;
         },
+        onOpenFullScreen: () => showTasksWorkspaceScreen(
+          dialogContext,
+          service: service,
+          isOwnerScopeCurrent: current,
+          ownerScopeRevision: _reportsOwnerScopeRevision,
+          expectedOwnerScopeRevision: generation,
+        ),
         isOwnerScopeCurrent: current,
         ownerScopeRevision: _reportsOwnerScopeRevision,
         expectedOwnerScopeRevision: generation,
@@ -738,8 +768,80 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     context.go('/v1/notes/${Uri.encodeComponent(sourceNoteId)}?view=typed');
   }
 
+  void _cancelAutoSyncTimer() {
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = null;
+    _autoSyncQueued = false;
+  }
+
+  bool _isAutoSyncEligible(LocalWorkspace? workspace, LocalNote? note) {
+    if (workspace == null || workspace.store is WebCloudNoteStore) {
+      return false;
+    }
+    if (note == null ||
+        note.serverNoteId == null ||
+        note.serverNoteId!.isEmpty) {
+      return false;
+    }
+    final installed = _installed;
+    if (installed == null ||
+        !installed.signedIn ||
+        installed.userUuidId.isEmpty) {
+      return false;
+    }
+    final ownerId = installed.localOwnerId;
+    return note.accountId == null || note.accountId == ownerId;
+  }
+
+  bool _isAutoSyncEnabledFor(
+    LocalWorkspace? workspace,
+    LocalNote? note,
+    Preferences prefs,
+  ) =>
+      _isAutoSyncEligible(workspace, note) && prefs.isAutoSyncEnabled(note!.id);
+
+  void _scheduleAutoSyncIfNeeded(LocalNote latest) {
+    if (!mounted) return;
+    final scope = AppScope.of(context);
+    if (!_isAutoSyncEnabledFor(scope.workspace, latest, scope.preferences) ||
+        latest.syncState != LocalSyncState.changed) {
+      return;
+    }
+    if (_syncing) {
+      _autoSyncQueued = true;
+      return;
+    }
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = Timer(widget.autoSyncDelay, () {
+      _autoSyncTimer = null;
+      if (mounted) unawaited(_syncNote(silent: true));
+    });
+  }
+
+  Future<void> _toggleAutoSync(bool enabled) async {
+    final note = _note;
+    final scope = AppScope.of(context);
+    if (!_isAutoSyncEligible(scope.workspace, note)) return;
+    await scope.preferences.setAutoSyncEnabled(note!.id, enabled);
+    if (!mounted) return;
+    setState(() {});
+    showAppToast(
+      context,
+      context.tr(enabled ? 'autoSyncEnabled' : 'autoSyncDisabled'),
+    );
+    if (enabled) {
+      if (note.syncState == LocalSyncState.changed) {
+        _cancelAutoSyncTimer();
+        unawaited(_syncNote(silent: true));
+      }
+    } else {
+      _cancelAutoSyncTimer();
+    }
+  }
+
   Future<void> _open() async {
     final generation = ++_openGeneration;
+    _cancelAutoSyncTimer();
     _reportsOwnerScopeRevision.value = generation;
     _pendingQuizReturn = null;
     final reportsSource = _reportsSource;
@@ -833,6 +935,13 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         resolvedNote,
         NoteAutosave(workspace.store),
       );
+      opened.setPageMode(
+        scope.preferences.paperPageModeFor(resolvedNote.id),
+        preserveViewportPage: false,
+        notifyExternal: false,
+      );
+      opened.onPageModeChanged = (mode) =>
+          unawaited(scope.preferences.setPaperPageMode(resolvedNote.id, mode));
       _handler = opened;
       _attachAutosaveListener(opened, generation);
       if (!_titleFocus.hasFocus) {
@@ -874,10 +983,16 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final latest = await workspace.loadNoteForAccount(widget.noteId, accountId);
     if (!mounted || generation != _openGeneration || latest == null) return;
     setState(() => _note = latest);
+    _scheduleAutoSyncIfNeeded(latest);
   }
 
-  Future<void> _syncNote() async {
-    if (_syncing) return;
+  Future<void> _syncNote({bool silent = false}) async {
+    if (_syncing) {
+      if (silent) _autoSyncQueued = true;
+      return;
+    }
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = null;
     final scope = AppScope.of(context);
     final workspace = scope.workspace;
     final handler = _handler;
@@ -979,13 +1094,15 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           _typedRepresentation = representations?.typed;
         }
       });
-      showAppToast(
-        context,
-        result.isConflict
-            ? context.tr('syncConflictSaved')
-            : context.tr('stateSynced'),
-        tone: result.isConflict ? AppToastTone.warning : AppToastTone.neutral,
-      );
+      if (!silent || result.isConflict) {
+        showAppToast(
+          context,
+          result.isConflict
+              ? context.tr('syncConflictSaved')
+              : context.tr('stateSynced'),
+          tone: result.isConflict ? AppToastTone.warning : AppToastTone.neutral,
+        );
+      }
     } catch (error) {
       if (!mounted || generation != _openGeneration) return;
       final failure = describeCloudFailure(error);
@@ -996,7 +1113,25 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         tone: AppToastTone.danger,
       );
     } finally {
-      if (mounted) setState(() => _syncing = false);
+      if (mounted) {
+        setState(() => _syncing = false);
+      } else {
+        _syncing = false;
+      }
+      final queued = _autoSyncQueued;
+      _autoSyncQueued = false;
+      if (queued && mounted) {
+        final latestScope = AppScope.of(context);
+        final latestNote = _note;
+        if (_isAutoSyncEnabledFor(
+              latestScope.workspace,
+              latestNote,
+              latestScope.preferences,
+            ) &&
+            latestNote?.syncState == LocalSyncState.changed) {
+          unawaited(_syncNote(silent: true));
+        }
+      }
     }
   }
 
@@ -2030,6 +2165,30 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     ).updateTask(taskId, changes);
   }
 
+  Future<void> _deleteTaskCard(String cardId, String taskId) async {
+    final note = _note;
+    final scope = mounted ? AppScope.of(context) : null;
+    final client = scope != null ? _ownerHttpClient(scope) : null;
+    final handler = _handler;
+    if (!mounted ||
+        note == null ||
+        scope == null ||
+        client == null ||
+        !_ownerMatchesCurrent(note)) {
+      throw StateError('The task belongs to another session.');
+    }
+    await TaskCardService(
+      ApiAdapter(client: client, base: scope.service.api.base),
+    ).deleteTask(taskId, isInstant: false);
+    if (!mounted || handler == null || handler.isDisposed) return;
+    if (handler.document is PaperDocument) {
+      handler.apply(
+        HistoryCommand(CommandKind.remove),
+        (rules, doc) => rules.remove(doc, [cardId]),
+      );
+    }
+  }
+
   Future<List<QuizSourceOption>> _quizSources(
     PreparedCertificationNoteSourceCatalog catalog,
     LocalNoteStore store,
@@ -2256,6 +2415,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   @override
   void dispose() {
     _openGeneration++;
+    _cancelAutoSyncTimer();
     _pendingQuizReturn = null;
     _activeExport?.invalidate();
     _activeExport = null;
@@ -2309,419 +2469,476 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final reportsSource = note == null
         ? null
         : _reportsSourceFor(note, _installed);
-    return PopScope(
-      canPop: !_pageLocked,
-      child: Focus(
-        onKeyEvent: (_, event) {
-          if (_pageLocked &&
-              event is KeyDownEvent &&
-              (event.logicalKey == LogicalKeyboardKey.escape ||
-                  event.logicalKey == LogicalKeyboardKey.goBack ||
-                  (HardwareKeyboard.instance.isAltPressed &&
-                      event.logicalKey == LogicalKeyboardKey.arrowLeft) ||
-                  (HardwareKeyboard.instance.isMetaPressed &&
-                      event.logicalKey == LogicalKeyboardKey.bracketLeft))) {
-            return KeyEventResult.handled;
-          }
-          return KeyEventResult.ignored;
-        },
-        child: Scaffold(
-          body: SafeArea(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!_focusMode)
-                  ExcludeFocus(
-                    excluding: _pageLocked,
-                    child: IgnorePointer(
-                      ignoring: _pageLocked,
-                      child: Opacity(
-                        opacity: _pageLocked ? 0.45 : 1,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final useCompactActions =
-                                  constraints.maxWidth < 480;
-                              final showInlineRepresentations =
-                                  constraints.maxWidth >= 720;
-                              final useWrappedActions =
-                                  MediaQuery.textScalerOf(context).scale(14) >
-                                  14.5;
-                              final hasBothRepresentations =
-                                  _originalRepresentation != null &&
-                                  _typedRepresentation != null;
+    return ListenableBuilder(
+      listenable: scope.preferences,
+      builder: (context, _) => PopScope(
+        canPop: !_pageLocked,
+        child: Focus(
+          onKeyEvent: (_, event) {
+            if (_pageLocked &&
+                event is KeyDownEvent &&
+                (event.logicalKey == LogicalKeyboardKey.escape ||
+                    event.logicalKey == LogicalKeyboardKey.goBack ||
+                    (HardwareKeyboard.instance.isAltPressed &&
+                        event.logicalKey == LogicalKeyboardKey.arrowLeft) ||
+                    (HardwareKeyboard.instance.isMetaPressed &&
+                        event.logicalKey == LogicalKeyboardKey.bracketLeft))) {
+              return KeyEventResult.handled;
+            }
+            return KeyEventResult.ignored;
+          },
+          child: Scaffold(
+            body: SafeArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!_focusMode)
+                    ExcludeFocus(
+                      excluding: _pageLocked,
+                      child: IgnorePointer(
+                        ignoring: _pageLocked,
+                        child: Opacity(
+                          opacity: _pageLocked ? 0.45 : 1,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final useCompactActions =
+                                    constraints.maxWidth < 480;
+                                final showInlineRepresentations =
+                                    constraints.maxWidth >= 720;
+                                final useWrappedActions =
+                                    MediaQuery.textScalerOf(context).scale(14) >
+                                    14.5;
+                                final hasBothRepresentations =
+                                    _originalRepresentation != null &&
+                                    _typedRepresentation != null;
 
-                              final cloudStore =
-                                  workspace?.store is WebCloudNoteStore
-                                  ? workspace!.store as WebCloudNoteStore
-                                  : null;
-                              final overflowEntries = <AppMenuEntry>[
-                                if (workspace != null && note != null)
-                                  AppMenuEntry(
-                                    key: const Key('editor-project'),
-                                    label: cloudStore != null
-                                        ? context.tr('assignGroupAndTags')
-                                        : workspace.catalog.projects[workspace
-                                                  .catalog
-                                                  .projectForNote(note.id)] ??
-                                              context.tr('setProject'),
-                                    icon: AppIcons.project,
-                                    onSelected: () async {
-                                      if (cloudStore != null) {
-                                        await _showWebGroupAndTagsDialog(
-                                          context,
-                                          cloudStore,
-                                          note,
-                                        );
-                                      } else {
-                                        await showNoteProjectDialog(
-                                          context,
-                                          workspace: workspace,
-                                          note: note,
-                                          onUpdated: () {
-                                            if (mounted) setState(() {});
-                                          },
-                                        );
-                                      }
-                                    },
-                                  ),
-                                if (cloudStore != null && note != null) ...[
-                                  AppMenuEntry(
-                                    key: const Key('editor-web-publish'),
-                                    label: context.tr(
-                                      cloudStore.isPublished(note.id)
-                                          ? 'unpublish'
-                                          : 'publish',
+                                final cloudStore =
+                                    workspace?.store is WebCloudNoteStore
+                                    ? workspace!.store as WebCloudNoteStore
+                                    : null;
+                                final overflowEntries = <AppMenuEntry>[
+                                  if (workspace != null && note != null)
+                                    AppMenuEntry(
+                                      key: const Key('editor-project'),
+                                      label: cloudStore != null
+                                          ? context.tr('assignGroupAndTags')
+                                          : workspace.catalog.projects[workspace
+                                                    .catalog
+                                                    .projectForNote(note.id)] ??
+                                                context.tr('setProject'),
+                                      icon: AppIcons.project,
+                                      onSelected: () async {
+                                        if (cloudStore != null) {
+                                          await _showWebGroupAndTagsDialog(
+                                            context,
+                                            cloudStore,
+                                            note,
+                                          );
+                                        } else {
+                                          await showNoteProjectDialog(
+                                            context,
+                                            workspace: workspace,
+                                            note: note,
+                                            onUpdated: () {
+                                              if (mounted) setState(() {});
+                                            },
+                                          );
+                                        }
+                                      },
                                     ),
-                                    icon: cloudStore.isPublished(note.id)
-                                        ? AppIcons.lock
-                                        : AppIcons.openIn,
-                                    onSelected: () =>
-                                        _toggleWebPublication(cloudStore, note),
-                                  ),
-                                  AppMenuEntry(
-                                    key: const Key('editor-web-delete'),
-                                    label: context.tr('delete'),
-                                    icon: AppIcons.delete,
-                                    onSelected: () => _deleteWebNote(
-                                      cloudStore,
-                                      workspace!,
-                                      note,
-                                    ),
-                                  ),
-                                ],
-                                if (!showInlineRepresentations &&
-                                    hasBothRepresentations) ...[
-                                  AppMenuEntry(
-                                    key: const Key('editor-view-original'),
-                                    label: context.tr('noteOriginalView'),
-                                    icon: AppIcons.fileText,
-                                    checked:
-                                        _note?.id ==
-                                        _originalRepresentation!.id,
-                                    dividerBefore: true,
-                                    onSelected:
-                                        _note?.id == _originalRepresentation!.id
-                                        ? null
-                                        : () => _switchRepresentation(
-                                            _originalRepresentation!,
-                                          ),
-                                  ),
-                                  AppMenuEntry(
-                                    key: const Key('editor-view-typed'),
-                                    label: context.tr('noteTypedView'),
-                                    icon: AppIcons.type,
-                                    checked:
-                                        _note?.id == _typedRepresentation!.id,
-                                    onSelected:
-                                        _note?.id == _typedRepresentation!.id
-                                        ? null
-                                        : () => _switchRepresentation(
-                                            _typedRepresentation!,
-                                          ),
-                                  ),
-                                ],
-                                if (transcriptionEntryVisible)
-                                  AppMenuEntry(
-                                    key: const Key(
-                                      'editor-convert-handwriting',
-                                    ),
-                                    label: context.tr('transcriptionConvert'),
-                                    icon: AppIcons.edit,
-                                    dividerBefore:
-                                        showInlineRepresentations ||
-                                        !hasBothRepresentations,
-                                    onSelected: _openTranscriptionReview,
-                                  ),
-                                if (handler != null && workspace != null)
-                                  AppMenuEntry(
-                                    key: const Key('editor-export'),
-                                    label: context.tr('exportPdf'),
-                                    icon: AppIcons.download,
-                                    dividerBefore: true,
-                                    onSelected: () =>
-                                        _openExportPdf(handler, workspace),
-                                  ),
-                                if (note != null &&
-                                    (_installed != null ||
-                                        _browserAccount != null))
-                                  AppMenuEntry(
-                                    key: const Key('editor-sync-menu'),
-                                    label: _hasTrustedOwnerSession()
-                                        ? context.tr('syncNow')
-                                        : context.tr('signInToSync'),
-                                    icon: AppIcons.cloud,
-                                    onSelected: _syncing
-                                        ? null
-                                        : () {
-                                            trackChoice(
-                                              context,
-                                              'workspace.note.sync',
-                                              _hasTrustedOwnerSession()
-                                                  ? 'sync'
-                                                  : 'sign_in',
-                                            );
-                                            _syncNote();
-                                          },
-                                  ),
-                              ];
-
-                              final backControl = track(
-                                'workspace.note.back',
-                                useCompactActions
-                                    ? AppIconButton.navigation(
-                                        key: const Key('editor-back'),
-                                        icon: AppIcons.chevronLeft,
-                                        label: context.tr(widget.backLabelKey),
-                                        onPressed: () async {
-                                          await _handler?.flushAll();
-                                          if (context.mounted) {
-                                            context.go(widget.workspacePath);
-                                          }
-                                        },
-                                      )
-                                    : AppButton.subtle(
-                                        key: const Key('editor-back'),
-                                        label: context.tr(widget.backLabelKey),
-                                        icon: AppIcons.chevronLeft,
-                                        onPressed: () async {
-                                          await _handler?.flushAll();
-                                          if (context.mounted) {
-                                            context.go(widget.workspacePath);
-                                          }
-                                        },
+                                  if (cloudStore != null && note != null) ...[
+                                    AppMenuEntry(
+                                      key: const Key('editor-web-publish'),
+                                      label: context.tr(
+                                        cloudStore.isPublished(note.id)
+                                            ? 'unpublish'
+                                            : 'publish',
                                       ),
-                              );
-
-                              Widget buildTitleField() => TextField(
-                                key: const Key('editor-note-title'),
-                                controller: _titleController,
-                                focusNode: _titleFocus,
-                                textInputAction: TextInputAction.done,
-                                style: Theme.of(context).textTheme.titleSmall,
-                                decoration: InputDecoration(
-                                  hintText: context.tr('noteTitle'),
-                                  isDense: true,
-                                  filled: false,
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 8,
-                                  ),
-                                ),
-                                onChanged: (value) => _handler?.rename(value),
-                              );
-
-                              final children = <Widget>[
-                                backControl,
-                                if (_handler != null) ...[
-                                  const SizedBox(width: 4),
-                                  if (useWrappedActions)
-                                    SizedBox(
-                                      width: useCompactActions ? 132 : 200,
-                                      child: buildTitleField(),
-                                    )
-                                  else
-                                    Expanded(
-                                      child: Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: ConstrainedBox(
-                                          constraints: const BoxConstraints(
-                                            maxWidth: 280,
-                                          ),
-                                          child: buildTitleField(),
+                                      icon: cloudStore.isPublished(note.id)
+                                          ? AppIcons.lock
+                                          : AppIcons.openIn,
+                                      onSelected: () => _toggleWebPublication(
+                                        cloudStore,
+                                        note,
+                                      ),
+                                    ),
+                                    AppMenuEntry(
+                                      key: const Key('editor-web-delete'),
+                                      label: context.tr('delete'),
+                                      icon: AppIcons.delete,
+                                      onSelected: () => _deleteWebNote(
+                                        cloudStore,
+                                        workspace!,
+                                        note,
+                                      ),
+                                    ),
+                                  ],
+                                  if (!showInlineRepresentations &&
+                                      hasBothRepresentations) ...[
+                                    AppMenuEntry(
+                                      key: const Key('editor-view-original'),
+                                      label: context.tr('noteOriginalView'),
+                                      icon: AppIcons.fileText,
+                                      checked:
+                                          _note?.id ==
+                                          _originalRepresentation!.id,
+                                      dividerBefore: true,
+                                      onSelected:
+                                          _note?.id ==
+                                              _originalRepresentation!.id
+                                          ? null
+                                          : () => _switchRepresentation(
+                                              _originalRepresentation!,
+                                            ),
+                                    ),
+                                    AppMenuEntry(
+                                      key: const Key('editor-view-typed'),
+                                      label: context.tr('noteTypedView'),
+                                      icon: AppIcons.type,
+                                      checked:
+                                          _note?.id == _typedRepresentation!.id,
+                                      onSelected:
+                                          _note?.id == _typedRepresentation!.id
+                                          ? null
+                                          : () => _switchRepresentation(
+                                              _typedRepresentation!,
+                                            ),
+                                    ),
+                                  ],
+                                  if (transcriptionEntryVisible)
+                                    AppMenuEntry(
+                                      key: const Key(
+                                        'editor-convert-handwriting',
+                                      ),
+                                      label: context.tr('transcriptionConvert'),
+                                      icon: AppIcons.edit,
+                                      dividerBefore:
+                                          showInlineRepresentations ||
+                                          !hasBothRepresentations,
+                                      onSelected: _openTranscriptionReview,
+                                    ),
+                                  if (handler != null && workspace != null)
+                                    AppMenuEntry(
+                                      key: const Key('editor-export'),
+                                      label: context.tr('exportPdf'),
+                                      icon: AppIcons.download,
+                                      dividerBefore: true,
+                                      onSelected: () =>
+                                          _openExportPdf(handler, workspace),
+                                    ),
+                                  if (note != null &&
+                                      (_installed != null ||
+                                          _browserAccount != null))
+                                    AppMenuEntry(
+                                      key: const Key('editor-sync-menu'),
+                                      label: _hasTrustedOwnerSession()
+                                          ? context.tr('syncNow')
+                                          : context.tr('signInToSync'),
+                                      icon: AppIcons.cloud,
+                                      onSelected: _syncing
+                                          ? null
+                                          : () {
+                                              trackChoice(
+                                                context,
+                                                'workspace.note.sync',
+                                                _hasTrustedOwnerSession()
+                                                    ? 'sync'
+                                                    : 'sign_in',
+                                              );
+                                              _syncNote();
+                                            },
+                                    ),
+                                  if (_isAutoSyncEligible(workspace, note))
+                                    AppMenuEntry(
+                                      key: const Key('editor-auto-sync-menu'),
+                                      label: context.tr('autoSync'),
+                                      icon: AppIcons.cloud,
+                                      checked: scope.preferences
+                                          .isAutoSyncEnabled(note!.id),
+                                      onSelected: () => _toggleAutoSync(
+                                        !scope.preferences.isAutoSyncEnabled(
+                                          note.id,
                                         ),
                                       ),
                                     ),
-                                ] else if (!useWrappedActions)
-                                  const Spacer(),
-                                if (showInlineRepresentations &&
-                                    hasBothRepresentations) ...[
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      AppButton(
-                                        key: const Key('editor-view-original'),
-                                        label: context.tr('noteOriginalView'),
-                                        onPressed:
-                                            _note?.id ==
-                                                _originalRepresentation!.id
-                                            ? null
-                                            : () => _switchRepresentation(
-                                                _originalRepresentation!,
-                                              ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      AppButton(
-                                        key: const Key('editor-view-typed'),
-                                        label: context.tr('noteTypedView'),
-                                        onPressed:
-                                            _note?.id ==
-                                                _typedRepresentation!.id
-                                            ? null
-                                            : () => _switchRepresentation(
-                                                _typedRepresentation!,
-                                              ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(width: 6),
-                                ],
-                                if (contentJobsVisible) ...[
-                                  track(
-                                    'workspace.note.content_jobs',
-                                    useCompactActions
-                                        ? AppIconButton(
-                                            key: const Key(
-                                              'editor-content-jobs',
-                                            ),
-                                            icon: AppIcons.chat,
-                                            label: context.tr(
-                                              'noteQuestionTitle',
-                                            ),
-                                            onPressed: _openContentJobs,
-                                          )
-                                        : AppButton(
-                                            key: const Key(
-                                              'editor-content-jobs',
-                                            ),
-                                            label: context.tr(
-                                              'noteQuestionOpen',
-                                            ),
-                                            icon: AppIcons.chat,
-                                            accessibilityLabel: context.tr(
-                                              'noteQuestionTitle',
-                                            ),
-                                            onPressed: _openContentJobs,
+                                ];
+
+                                final backControl = track(
+                                  'workspace.note.back',
+                                  useCompactActions
+                                      ? AppIconButton.navigation(
+                                          key: const Key('editor-back'),
+                                          icon: AppIcons.chevronLeft,
+                                          label: context.tr(
+                                            widget.backLabelKey,
                                           ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                ],
-                                if (workspace != null &&
-                                    Features(
-                                      workspace.profile,
-                                    ).isAvailable(Feature.quizPreparation)) ...[
-                                  track(
-                                    'workspace.note.prepare_quiz',
-                                    QuizPrepareToolbarButton(
-                                      key: const Key('editor-prepare-quiz'),
-                                      compact: useCompactActions,
-                                      busy: _preparingQuiz,
-                                      animateSpinner: _quizToolbarSpinning,
-                                      isContinue:
-                                          _note?.preparedStudyId != null,
-                                      onPressed: _preparingQuiz
-                                          ? null
-                                          : _prepareQuiz,
+                                          onPressed: () async {
+                                            await _handler?.flushAll();
+                                            if (context.mounted) {
+                                              context.go(widget.workspacePath);
+                                            }
+                                          },
+                                        )
+                                      : AppButton.subtle(
+                                          key: const Key('editor-back'),
+                                          label: context.tr(
+                                            widget.backLabelKey,
+                                          ),
+                                          icon: AppIcons.chevronLeft,
+                                          onPressed: () async {
+                                            await _handler?.flushAll();
+                                            if (context.mounted) {
+                                              context.go(widget.workspacePath);
+                                            }
+                                          },
+                                        ),
+                                );
+
+                                Widget buildTitleField() => TextField(
+                                  key: const Key('editor-note-title'),
+                                  controller: _titleController,
+                                  focusNode: _titleFocus,
+                                  textInputAction: TextInputAction.done,
+                                  style: Theme.of(context).textTheme.titleSmall,
+                                  decoration: InputDecoration(
+                                    hintText: context.tr('noteTitle'),
+                                    isDense: true,
+                                    filled: false,
+                                    border: InputBorder.none,
+                                    enabledBorder: InputBorder.none,
+                                    focusedBorder: InputBorder.none,
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 8,
                                     ),
                                   ),
-                                  const SizedBox(width: 4),
-                                ],
-                                if (overflowEntries.isNotEmpty)
-                                  AppMenuButton(
-                                    buttonKey: const Key('editor-more'),
-                                    icon: AppIcons.more,
-                                    label: context.tr('editorMoreActions'),
-                                    entries: overflowEntries,
-                                  ),
-                              ];
-                              if (useWrappedActions) {
-                                return Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: children,
+                                  onChanged: (value) => _handler?.rename(value),
                                 );
-                              }
-                              return Row(children: children);
-                            },
+
+                                final children = <Widget>[
+                                  backControl,
+                                  if (_handler != null) ...[
+                                    const SizedBox(width: 4),
+                                    if (useWrappedActions)
+                                      SizedBox(
+                                        width: useCompactActions ? 132 : 200,
+                                        child: buildTitleField(),
+                                      )
+                                    else
+                                      Expanded(
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              maxWidth: 280,
+                                            ),
+                                            child: buildTitleField(),
+                                          ),
+                                        ),
+                                      ),
+                                  ] else if (!useWrappedActions)
+                                    const Spacer(),
+                                  if (showInlineRepresentations &&
+                                      hasBothRepresentations) ...[
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        AppButton(
+                                          key: const Key(
+                                            'editor-view-original',
+                                          ),
+                                          label: context.tr('noteOriginalView'),
+                                          onPressed:
+                                              _note?.id ==
+                                                  _originalRepresentation!.id
+                                              ? null
+                                              : () => _switchRepresentation(
+                                                  _originalRepresentation!,
+                                                ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        AppButton(
+                                          key: const Key('editor-view-typed'),
+                                          label: context.tr('noteTypedView'),
+                                          onPressed:
+                                              _note?.id ==
+                                                  _typedRepresentation!.id
+                                              ? null
+                                              : () => _switchRepresentation(
+                                                  _typedRepresentation!,
+                                                ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  if (showInlineRepresentations &&
+                                      _isAutoSyncEligible(workspace, note)) ...[
+                                    _AutoSyncPill(
+                                      key: const Key('editor-auto-sync-toggle'),
+                                      enabled: scope.preferences
+                                          .isAutoSyncEnabled(note!.id),
+                                      syncing: _syncing,
+                                      label: context.tr('autoSync'),
+                                      onPressed: () => _toggleAutoSync(
+                                        !scope.preferences.isAutoSyncEnabled(
+                                          note.id,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  if (contentJobsVisible) ...[
+                                    track(
+                                      'workspace.note.content_jobs',
+                                      useCompactActions
+                                          ? AppIconButton(
+                                              key: const Key(
+                                                'editor-content-jobs',
+                                              ),
+                                              icon: AppIcons.chat,
+                                              label: context.tr(
+                                                'noteQuestionTitle',
+                                              ),
+                                              onPressed: _openContentJobs,
+                                            )
+                                          : AppButton(
+                                              key: const Key(
+                                                'editor-content-jobs',
+                                              ),
+                                              label: context.tr(
+                                                'noteQuestionOpen',
+                                              ),
+                                              icon: AppIcons.chat,
+                                              accessibilityLabel: context.tr(
+                                                'noteQuestionTitle',
+                                              ),
+                                              onPressed: _openContentJobs,
+                                            ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  if (workspace != null &&
+                                      Features(workspace.profile).isAvailable(
+                                        Feature.quizPreparation,
+                                      )) ...[
+                                    track(
+                                      'workspace.note.prepare_quiz',
+                                      QuizPrepareToolbarButton(
+                                        key: const Key('editor-prepare-quiz'),
+                                        compact: useCompactActions,
+                                        busy: _preparingQuiz,
+                                        animateSpinner: _quizToolbarSpinning,
+                                        isContinue:
+                                            _note?.preparedStudyId != null,
+                                        onPressed: _preparingQuiz
+                                            ? null
+                                            : _prepareQuiz,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
+                                  if (overflowEntries.isNotEmpty)
+                                    AppMenuButton(
+                                      buttonKey: const Key('editor-more'),
+                                      icon: AppIcons.more,
+                                      label: context.tr('editorMoreActions'),
+                                      entries: overflowEntries,
+                                    ),
+                                ];
+                                if (useWrappedActions) {
+                                  return Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: children,
+                                  );
+                                }
+                                return Row(children: children);
+                              },
+                            ),
                           ),
                         ),
                       ),
                     ),
+                  if (note != null &&
+                      workspace?.store is WebCloudNoteStore &&
+                      (workspace!.store as WebCloudNoteStore).conflictFor(
+                            note.id,
+                          ) !=
+                          null)
+                    _buildWebConflictBanner(
+                      context,
+                      workspace.store as WebCloudNoteStore,
+                      note,
+                    ),
+                  Expanded(
+                    child: _missing
+                        ? Center(
+                            key: const Key('editor-missing'),
+                            child: Text(context.tr('notFound')),
+                          )
+                        : handler == null || workspace == null || note == null
+                        ? const Center(child: CircularProgressIndicator())
+                        : NoteScreen(
+                            handler: handler,
+                            onFocusChanged: (value) =>
+                                setState(() => _focusMode = value),
+                            onLockChanged: (value) =>
+                                setState(() => _pageLocked = value),
+                            focusMode: _focusMode,
+                            profile: workspace.profile,
+                            studySource: note.studySource,
+                            onOpenStudySource: note.studySource == null
+                                ? null
+                                : _openStudySource,
+                            reportsSource: reportsSource,
+                            trustedReportsAccountId: reportsSource == null
+                                ? null
+                                : (note.accountId ?? _activeLocalOwnerId()),
+                            reportsLanguage: scope.preferences.locale,
+                            onAddReport:
+                                reportsSource != null &&
+                                    _hasTrustedOwnerSession()
+                                ? _addReportsCard
+                                : null,
+                            onAddTaskCard: _hasTrustedOwnerSession()
+                                ? _addTaskCard
+                                : null,
+                            onCreateReport:
+                                reportsSource != null &&
+                                    _hasTrustedOwnerSession()
+                                ? _createReportsChart
+                                : null,
+                            loadQuizCard: _hasTrustedOwnerSession()
+                                ? _loadQuizCard
+                                : null,
+                            loadTaskCard: _hasTrustedOwnerSession()
+                                ? _loadTaskCard
+                                : null,
+                            updateTaskCard: _hasTrustedOwnerSession()
+                                ? _updateTaskCard
+                                : null,
+                            deleteTaskCard: _hasTrustedOwnerSession()
+                                ? _deleteTaskCard
+                                : null,
+                            autoSyncAvailable: _isAutoSyncEligible(
+                              workspace,
+                              note,
+                            ),
+                            autoSyncEnabled: scope.preferences
+                                .isAutoSyncEnabled(note.id),
+                            onAutoSyncChanged:
+                                _isAutoSyncEligible(workspace, note)
+                                ? _toggleAutoSync
+                                : null,
+                          ),
                   ),
-                if (note != null &&
-                    workspace?.store is WebCloudNoteStore &&
-                    (workspace!.store as WebCloudNoteStore).conflictFor(
-                          note.id,
-                        ) !=
-                        null)
-                  _buildWebConflictBanner(
-                    context,
-                    workspace.store as WebCloudNoteStore,
-                    note,
-                  ),
-                Expanded(
-                  child: _missing
-                      ? Center(
-                          key: const Key('editor-missing'),
-                          child: Text(context.tr('notFound')),
-                        )
-                      : handler == null || workspace == null || note == null
-                      ? const Center(child: CircularProgressIndicator())
-                      : NoteScreen(
-                          handler: handler,
-                          onFocusChanged: (value) =>
-                              setState(() => _focusMode = value),
-                          onLockChanged: (value) =>
-                              setState(() => _pageLocked = value),
-                          focusMode: _focusMode,
-                          profile: workspace.profile,
-                          studySource: note.studySource,
-                          onOpenStudySource: note.studySource == null
-                              ? null
-                              : _openStudySource,
-                          reportsSource: reportsSource,
-                          trustedReportsAccountId: reportsSource == null
-                              ? null
-                              : (note.accountId ?? _activeLocalOwnerId()),
-                          reportsLanguage: scope.preferences.locale,
-                          onAddReport:
-                              reportsSource != null && _hasTrustedOwnerSession()
-                              ? _addReportsCard
-                              : null,
-                          onAddTaskCard: _hasTrustedOwnerSession()
-                              ? _addTaskCard
-                              : null,
-                          onCreateReport:
-                              reportsSource != null && _hasTrustedOwnerSession()
-                              ? _createReportsChart
-                              : null,
-                          loadQuizCard: _hasTrustedOwnerSession()
-                              ? _loadQuizCard
-                              : null,
-                          loadTaskCard: _hasTrustedOwnerSession()
-                              ? _loadTaskCard
-                              : null,
-                          updateTaskCard: _hasTrustedOwnerSession()
-                              ? _updateTaskCard
-                              : null,
-                        ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -3158,4 +3375,83 @@ final class _PreparedQuizReturn {
   final int serverRevision;
   final int localRevision;
   final int generation;
+}
+
+class _AutoSyncPill extends StatelessWidget {
+  const _AutoSyncPill({
+    super.key,
+    required this.enabled,
+    required this.syncing,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final bool enabled;
+  final bool syncing;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final bg = enabled
+        ? (c.isDark ? const Color(0xFF17290D) : const Color(0xFFEBF9DE))
+        : c.subtle;
+    final border = enabled
+        ? (c.isDark ? const Color(0xFF3A6C17) : const Color(0xFF9ED876))
+        : c.border;
+    final fg = enabled
+        ? (c.isDark ? const Color(0xFF8DFF3E) : const Color(0xFF1E5C00))
+        : c.textSecondary;
+    return Tooltip(
+      message: context.tr('autoSyncSubtitle'),
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(appRadius),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(appRadius),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(appRadius),
+              border: Border.all(color: border),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (syncing && enabled)
+                  SizedBox(
+                    width: 10,
+                    height: 10,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 1.8,
+                      color: fg,
+                    ),
+                  )
+                else
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: enabled ? fg : c.control,
+                    ),
+                  ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart';
 
@@ -56,6 +58,55 @@ class WorkspaceHandler extends ChangeNotifier {
   List<LocalNote> _accountNotes = const [];
   Object? error;
   int _loadGeneration = 0;
+  int _page = 1;
+  int _pageSize = 12;
+
+  /// Current 1-based pagination page for the Workspace list.
+  int get currentPage => _page;
+
+  /// Active page size (12 on wide layouts, 10 on compact layouts).
+  int get pageSize => _pageSize;
+
+  /// Total notes matching current filters.
+  int get totalNotes => notes?.length ?? 0;
+
+  /// Total pages (>= 1) for [totalNotes] at [pageSize].
+  int get totalPages =>
+      totalNotes == 0 ? 1 : ((totalNotes - 1) ~/ _pageSize) + 1;
+
+  /// Notes sliced for [currentPage], or null while loading.
+  List<LocalNote>? get pageNotes {
+    final all = notes;
+    if (all == null) return null;
+    if (all.isEmpty) return const [];
+    final safePage = _page.clamp(1, totalPages);
+    final start = (safePage - 1) * _pageSize;
+    final end = math.min(start + _pageSize, all.length);
+    return all.sublist(start, end);
+  }
+
+  /// 1-based start index of the current page range (0 when empty).
+  int get rangeStart =>
+      totalNotes == 0 ? 0 : ((_page.clamp(1, totalPages) - 1) * _pageSize) + 1;
+
+  /// 1-based end index of the current page range (0 when empty).
+  int get rangeEnd => totalNotes == 0
+      ? 0
+      : math.min(_page.clamp(1, totalPages) * _pageSize, totalNotes);
+
+  void setPage(int page) {
+    final clamped = page.clamp(1, totalPages);
+    if (clamped == _page) return;
+    _page = clamped;
+    notifyListeners();
+  }
+
+  void setPageSize(int size) {
+    if (size < 1 || size == _pageSize) return;
+    _pageSize = size;
+    _page = _page.clamp(1, totalPages);
+    notifyListeners();
+  }
 
   Map<String, String> get visibleProjects =>
       workspace.catalog.projectsForNotes(_accountNotes);
@@ -65,6 +116,7 @@ class WorkspaceHandler extends ChangeNotifier {
   void accountChanged() {
     projectId = null;
     tag = null;
+    _page = 1;
     load();
   }
 
@@ -128,6 +180,7 @@ class WorkspaceHandler extends ChangeNotifier {
     if (generation != _loadGeneration) return false;
     _accountNotes = accountNotes;
     notes = logicalNotes;
+    _page = _page.clamp(1, totalPages);
     error = null;
     notifyListeners();
     return true;
@@ -136,6 +189,7 @@ class WorkspaceHandler extends ChangeNotifier {
   void filter({String? project, String? tag}) {
     projectId = project;
     this.tag = tag;
+    _page = 1;
     load();
   }
 
