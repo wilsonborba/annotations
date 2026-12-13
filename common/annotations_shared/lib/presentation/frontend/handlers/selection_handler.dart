@@ -141,6 +141,9 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
       paper.editingText == null &&
       cardTarget != null;
 
+  /// Whether a drag move, box selection, or corner resize is active.
+  bool get isDragging => _dragging;
+
   /// The small menu near the selection shows for touch.
   bool get menuShown =>
       paper.pointer.value == PointerDeviceKind.touch &&
