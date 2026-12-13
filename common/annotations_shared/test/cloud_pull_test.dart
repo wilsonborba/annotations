@@ -77,6 +77,8 @@ final class _Cloud {
   final files = FakeServerFiles();
   final notes = <String, Map<String, dynamic>>{};
   final calls = <String>[];
+  final putBodies = <Map<String, dynamic>>[];
+  final patchBodies = <Map<String, dynamic>>[];
   var _seq = 0;
 
   /// Runs while the detail of a note is on its way down.
@@ -159,17 +161,54 @@ final class _Cloud {
         if (req.headers['if-match'] != '"${n['revision']}"') {
           return _json({'error': 'revision_mismatch'}, 409);
         }
+        putBodies.add(Map<String, dynamic>.from(body!));
         n['revision'] = (n['revision'] as int) + 1;
         n['revision_id'] = 'rev_${++_seq}';
-        n['document'] = body!['document'];
+        n['document'] = body['document'];
+        final meta = body['metadata'];
+        if (meta is Map && meta.containsKey('title')) {
+          final raw = meta['title'];
+          n['title'] = raw is String && raw.trim().isNotEmpty
+              ? raw.trim()
+              : null;
+        }
+        return _saved(id);
+      }
+      if (req.method == 'PATCH' && detail != null) {
+        final id = detail.group(1)!;
+        final n = notes[id]!;
+        if (req.headers['if-match'] != '"${n['revision']}"') {
+          return _json({'error': 'revision_mismatch'}, 409);
+        }
+        patchBodies.add(Map<String, dynamic>.from(body!));
+        n['revision'] = (n['revision'] as int) + 1;
+        final meta = body['metadata'];
+        if (meta is Map && meta.containsKey('title')) {
+          final raw = meta['title'];
+          n['title'] = raw is String && raw.trim().isNotEmpty
+              ? raw.trim()
+              : null;
+        }
         return _saved(id);
       }
       return _json({'error': 'unexpected ${req.method} $path'}, 500);
     },
   ).toMockClient();
 
+  /// A title-only change made in the cloud (revision bumps, revision_id same).
+  void renameNote(String serverId, String? title) {
+    final n = notes[serverId]!;
+    n['title'] = title;
+    n['revision'] = (n['revision'] as int) + 1;
+  }
+
   /// A change made on another device: a new text in the stored document.
-  void changeText(String serverId, String text) {
+  void changeText(
+    String serverId,
+    String text, {
+    String? title,
+    bool clearTitle = false,
+  }) {
     final n = notes[serverId]!;
     final doc = Map<String, dynamic>.from(n['document'] as Map);
     final items = [
@@ -184,6 +223,11 @@ final class _Cloud {
             : item,
     ];
     n['document'] = {...doc, 'items': items};
+    if (clearTitle) {
+      n['title'] = null;
+    } else if (title != null) {
+      n['title'] = title;
+    }
     n['revision'] = (n['revision'] as int) + 1;
     n['revision_id'] = 'rev_${++_seq}';
   }
@@ -491,4 +535,114 @@ void main() {
     expect(cloud.calls, isEmpty);
     handler.dispose();
   });
+
+  test(
+    'syncNote PUT and PATCH send metadata.title on rename and clear',
+    () async {
+      final cloud = _Cloud();
+      final made = await syncedOnLinux(cloud, 'Initial Title');
+      final syncer = device(linux, cloud);
+
+      // Rename on already-synced note without baseDocument (PUT).
+      await linux.save(
+        LocalNoteDraft(
+          id: made.id,
+          schema: _schema,
+          document: made.document,
+          title: '  Renamed Title  ',
+          accountId: _account,
+        ),
+      );
+      final renamed = (await linux.load(made.id))!;
+      await syncer.syncNote(renamed, accountId: _account);
+      expect(cloud.putBodies.last['metadata'], {'title': 'Renamed Title'});
+      expect(cloud.notes[made.serverNoteId!]!['title'], 'Renamed Title');
+
+      // Clear title to null on PUT -> sends empty string.
+      await linux.save(
+        LocalNoteDraft(
+          id: made.id,
+          schema: _schema,
+          document: made.document,
+          title: null,
+          accountId: _account,
+        ),
+      );
+      final clearedPut = (await linux.load(made.id))!;
+      await syncer.syncNote(clearedPut, accountId: _account);
+      expect(cloud.putBodies.last['metadata'], {'title': ''});
+      expect(cloud.notes[made.serverNoteId!]!['title'], isNull);
+
+      // Rename back, then clear title with baseDocument (PATCH) -> sends empty string.
+      await linux.save(
+        LocalNoteDraft(
+          id: made.id,
+          schema: _schema,
+          document: _paper('With base'),
+          title: 'Temp Title',
+          accountId: _account,
+        ),
+      );
+      final reTitled = (await linux.load(made.id))!;
+      await syncer.syncNote(reTitled, accountId: _account);
+
+      await linux.save(
+        LocalNoteDraft(
+          id: made.id,
+          schema: _schema,
+          document: _paper('Patched body'),
+          title: '   ',
+          accountId: _account,
+        ),
+      );
+      final clearedPatch = (await linux.load(made.id))!;
+      await syncer.syncNote(
+        clearedPatch,
+        accountId: _account,
+        baseDocument: reTitled.document,
+      );
+      expect(cloud.patchBodies.last['metadata'], {'title': ''});
+      expect(cloud.notes[made.serverNoteId!]!['title'], isNull);
+    },
+  );
+
+  test(
+    'pullAccountNotes updates title-only cloud changes and clears removed titles',
+    () async {
+      final cloud = _Cloud();
+      final made = await syncedOnLinux(cloud, 'Original Title');
+      final phone = device(android, cloud);
+      expect(await phone.pullAccountNotes(_account), 1);
+      var copy = (await android.load(made.id))!;
+      expect(copy.title, 'Original Title');
+
+      // 1. Title-only rename in cloud (revision bumped, revision_id unchanged).
+      cloud.renameNote(made.serverNoteId!, 'Cloud Renamed Title');
+      expect(await phone.pullAccountNotes(_account), 1);
+      copy = (await android.load(made.id))!;
+      expect(copy.title, 'Cloud Renamed Title');
+      expect(copy.syncState, LocalSyncState.synced);
+      expect(copy.serverRevision, cloud.notes[made.serverNoteId!]!['revision']);
+
+      // 2. Title-only clear in cloud -> local.title becomes null.
+      cloud.renameNote(made.serverNoteId!, '');
+      expect(await phone.pullAccountNotes(_account), 1);
+      copy = (await android.load(made.id))!;
+      expect(copy.title, isNull);
+      expect(copy.syncState, LocalSyncState.synced);
+
+      // 3. Document + title pull where title was cleared in cloud.
+      cloud.renameNote(made.serverNoteId!, 'Restored Title');
+      expect(await phone.pullAccountNotes(_account), 1);
+      copy = (await android.load(made.id))!;
+      expect(copy.title, 'Restored Title');
+
+      cloud.changeText(made.serverNoteId!, 'New body too', clearTitle: true);
+      expect(await phone.pullAccountNotes(_account), 1);
+      copy = (await android.load(made.id))!;
+      expect(_text(copy), 'New body too');
+      expect(copy.title, isNull);
+      expect(copy.syncState, LocalSyncState.synced);
+    },
+  );
 }

@@ -101,6 +101,7 @@ void main() {
       'representation': 'typed',
       'schema_version': 1,
       'document': typed.document.toJson(),
+      'metadata': {'title': 'Typed'},
       'transcription_run_id': 'run-1',
       'provenance': {
         'last_content_edit': {

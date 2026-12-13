@@ -719,7 +719,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       return;
     }
     try {
-      await handler.autosave.flush();
+      await handler.flushAll();
     } on Object {
       // The save indicator remains the retry surface for the open note.
     }
@@ -773,7 +773,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       await reportsSourceToClear.clearRestrictedCache();
     }
     if (prior != null) {
-      await prior.autosave.flush();
+      await prior.flushAll();
       prior.autosave.dispose();
       prior.dispose();
     }
@@ -787,26 +787,32 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       workspace.hold(widget.noteId);
       _heldIn = workspace;
     }
-    var note = await workspace?.loadNoteForAccount(widget.noteId, accountId);
-    if (note == null &&
-        workspace?.store is WebCloudNoteStore &&
+    LocalNote? note;
+    if (workspace?.store is WebCloudNoteStore &&
         _browserAccount?.signedIn == true) {
-      final acct = _browserAccount!;
-      final guard = acct.captureSessionGuard();
-      try {
-        note = await (workspace!.store as WebCloudNoteStore).openCloudNote(
-          widget.noteId,
-        );
-      } on MyNotesError catch (error) {
-        if (!acct.isCurrentSession(guard)) {
-          unawaited(acct.check());
-        } else if (error.refused) {
-          acct.expireIfCurrent(guard);
+      await Future<void>.value();
+      if (!mounted || generation != _openGeneration) return;
+      final cloudStore = workspace!.store as WebCloudNoteStore;
+      if (cloudStore.conflictFor(widget.noteId) == null) {
+        try {
+          note = await cloudStore.openCloudNote(widget.noteId);
+        } on MyNotesError catch (error) {
+          if (error.missing) {
+            cloudStore.evictCachedNote(widget.noteId);
+            note = null;
+          } else if (error.status == 0) {
+            note = await workspace.loadNoteForAccount(widget.noteId, accountId);
+          } else {
+            note = null;
+          }
+        } on Object {
+          note = null;
         }
-        note = null;
-      } on Object {
-        note = null;
+      } else {
+        note = await workspace.loadNoteForAccount(widget.noteId, accountId);
       }
+    } else {
+      note = await workspace?.loadNoteForAccount(widget.noteId, accountId);
     }
     if (!mounted || generation != _openGeneration) return;
     final resolvedNote = note;
@@ -890,7 +896,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       setState(() => _syncing = true);
       final generation = _openGeneration;
       try {
-        await handler.autosave.flush();
+        await handler.flushAll();
         if (!mounted || generation != _openGeneration) return;
         if (cloudStore.conflictFor(note.id) != null) {
           showAppToast(
@@ -939,7 +945,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final localOwnerId = installed.localOwnerId;
     setState(() => _syncing = true);
     try {
-      await handler.autosave.flush();
+      await handler.flushAll();
       if (!mounted || generation != _openGeneration) return;
       final latest = await workspace.loadNoteForAccount(
         widget.noteId,
@@ -2133,7 +2139,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     }
 
     if (!exportEntryIsCurrent()) return;
-    await handler.autosave.flush();
+    await handler.flushAll();
     if (!exportEntryIsCurrent()) return;
     final note = await workspace.store.load(exportNoteId);
     if (!exportEntryIsCurrent()) return;
@@ -2270,7 +2276,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     if (handler == null) {
       heldIn?.release(widget.noteId);
     } else {
-      handler.autosave.flush().whenComplete(() {
+      handler.flushAll().whenComplete(() {
         handler.autosave.dispose();
         heldIn?.release(widget.noteId);
       });
@@ -2489,7 +2495,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                         icon: AppIcons.chevronLeft,
                                         label: context.tr(widget.backLabelKey),
                                         onPressed: () async {
-                                          await _handler?.autosave.flush();
+                                          await _handler?.flushAll();
                                           if (context.mounted) {
                                             context.go(widget.workspacePath);
                                           }
@@ -2500,7 +2506,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                         label: context.tr(widget.backLabelKey),
                                         icon: AppIcons.chevronLeft,
                                         onPressed: () async {
-                                          await _handler?.autosave.flush();
+                                          await _handler?.flushAll();
                                           if (context.mounted) {
                                             context.go(widget.workspacePath);
                                           }
@@ -2822,7 +2828,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     final serverId = note.serverNoteId;
     if (serverId == null) return;
     try {
-      await _handler?.autosave.flush();
+      await _handler?.flushAll();
       final pub = await cloudStore.myNotes.getPublication(serverId);
       final pubRev = (pub?['revision'] as num?)?.toInt() ?? 0;
       if (cloudStore.isPublished(note.id)) {

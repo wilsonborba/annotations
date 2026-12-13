@@ -69,6 +69,20 @@ class WebCloudNoteStore
 
   WebCloudConflictState? conflictFor(String noteId) => _conflicts[noteId];
 
+  bool hasInFlightSave(String noteId) => _inFlightSaves.containsKey(noteId);
+
+  void evictCachedNote(String noteId) {
+    _notes.remove(noteId);
+    _notes.remove('$noteId::original');
+    _notes.remove('$noteId::typed');
+    _noteProjectIds.remove(noteId);
+    _notePublished.remove(noteId);
+    _noteTags.remove(noteId);
+    if (_conflicts.remove(noteId) != null) {
+      conflictsRevision.value++;
+    }
+  }
+
   bool isPublished(String noteId) => _notePublished[noteId] == true;
 
   List<String> projectIdsFor(String noteId) =>
@@ -80,6 +94,15 @@ class WebCloudNoteStore
   void _requireSignedIn() {
     if (!account.signedIn || _accountId.isEmpty) {
       throw const MyNotesError(401, message: 'Sign in required.');
+    }
+  }
+
+  void _handleRefused(AccountSessionGuard guard, MyNotesError error) {
+    if (!error.refused) return;
+    if (!account.isCurrentSession(guard)) {
+      unawaited(account.check());
+    } else {
+      account.expireIfCurrent(guard);
     }
   }
 
@@ -135,6 +158,7 @@ class WebCloudNoteStore
   /// directly, including both `original` and optional `typed` representations.
   Future<LocalNote> openCloudNote(String noteOrRepId) async {
     _requireSignedIn();
+    final guard = account.captureSessionGuard();
     syncTracker.markSyncing();
     var baseId = noteOrRepId;
     if (baseId.endsWith('::typed')) {
@@ -148,6 +172,7 @@ class WebCloudNoteStore
       syncTracker.markSynced();
       return _notes[noteOrRepId] ?? stored;
     } on MyNotesError catch (error) {
+      _handleRefused(guard, error);
       syncTracker.markError(error, offline: error.status == 0);
       rethrow;
     } on Object catch (error) {
@@ -175,11 +200,7 @@ class WebCloudNoteStore
     final mainRaw = detail.documents[mainRep];
     final mainDoc = mainRaw == null
         ? _emptyDocument(mainRep)
-        : _decodeNoteDocument(
-            mainRep,
-            mainRaw.schemaVersion,
-            mainRaw.document,
-          );
+        : _decodeNoteDocument(mainRep, mainRaw.schemaVersion, mainRaw.document);
     final originalId = mainRep == 'original'
         ? summary.id
         : '${summary.id}::original';
@@ -271,6 +292,7 @@ class WebCloudNoteStore
     String mainRepresentation = 'original',
   }) async {
     _requireSignedIn();
+    final guard = account.captureSessionGuard();
     syncTracker.markSyncing();
     final now = DateTime.now();
     final clientNoteId =
@@ -295,13 +317,17 @@ class WebCloudNoteStore
       );
       final serverId = '${created['note_id'] ?? created['id'] ?? ''}';
       if (serverId.isEmpty) {
-        throw const MyNotesError(500, message: 'Server did not return note_id.');
+        throw const MyNotesError(
+          500,
+          message: 'Server did not return note_id.',
+        );
       }
       final detail = await myNotes.detail(serverId);
       final hydrated = await _hydrateDetail(detail);
       syncTracker.markSynced();
       return hydrated;
     } on MyNotesError catch (error) {
+      _handleRefused(guard, error);
       syncTracker.markError(error, offline: error.status == 0);
       rethrow;
     } on Object catch (error) {
@@ -371,6 +397,7 @@ class WebCloudNoteStore
     String? projectId,
   }) async {
     _requireSignedIn();
+    final guard = account.captureSessionGuard();
     final current = _notes[noteId];
     if (current == null || current.serverNoteId == null) return;
     final serverId = current.serverNoteId!;
@@ -388,7 +415,8 @@ class WebCloudNoteStore
           current.provenance,
         ).toJson(forSync: true, accountId: _accountId),
       );
-      final newRev = (patched['revision'] as num?)?.toInt() ??
+      final newRev =
+          (patched['revision'] as num?)?.toInt() ??
           ((current.serverRevision ?? 1) + 1);
       final oldProjectIds = List<String>.of(
         _noteProjectIds[noteId] ?? const [],
@@ -404,8 +432,9 @@ class WebCloudNoteStore
         await myNotes.assignNoteToProject(projectId, serverId);
       }
       _noteTags[noteId] = cleanTags;
-      _noteProjectIds[noteId] =
-          projectId != null && projectId.isNotEmpty ? [projectId] : const [];
+      _noteProjectIds[noteId] = projectId != null && projectId.isNotEmpty
+          ? [projectId]
+          : const [];
       _notes[noteId] = LocalNote(
         id: current.id,
         schema: current.schema,
@@ -441,6 +470,7 @@ class WebCloudNoteStore
       syncTracker.markError(conflict);
       rethrow;
     } on MyNotesError catch (error) {
+      _handleRefused(guard, error);
       syncTracker.markError(error, offline: error.status == 0);
       rethrow;
     }
@@ -491,10 +521,12 @@ class WebCloudNoteStore
 
   Future<LocalNote> _saveInternal(LocalNoteDraft draft) async {
     _requireSignedIn();
+    final guard = account.captureSessionGuard();
     final existing = _notes[draft.id];
     final provenance = _webProvenance(draft.provenance ?? existing?.provenance);
-    final representation =
-        draft.schema.family == DocumentFamily.typed ? 'typed' : 'original';
+    final representation = draft.schema.family == DocumentFamily.typed
+        ? 'typed'
+        : 'original';
 
     // Validate all referenced files exist locally or on server.
     final refs = referencedFiles(draft.document);
@@ -579,26 +611,20 @@ class WebCloudNoteStore
             schemaVersion: uploadedDoc.schema.version,
             document: docJson,
             ifMatchRevision: serverRevision,
-            provenance: provenance.toJson(
-              forSync: true,
-              accountId: _accountId,
-            ),
+            title: titleChanged ? (draft.title?.trim() ?? '') : null,
+            provenance: provenance.toJson(forSync: true, accountId: _accountId),
           );
           serverRevision =
               (putResp['revision'] as num?)?.toInt() ?? (serverRevision + 1);
           final (o, t) = _extractRevisions(putResp);
           origRevId = o ?? origRevId;
           typedRevId = t ?? typedRevId;
-        }
-        if (titleChanged) {
+        } else if (titleChanged) {
           final patchResp = await myNotes.patchNoteMetadata(
             serverNoteId,
             title: draft.title ?? '',
             ifMatchRevision: serverRevision,
-            provenance: provenance.toJson(
-              forSync: true,
-              accountId: _accountId,
-            ),
+            provenance: provenance.toJson(forSync: true, accountId: _accountId),
           );
           serverRevision =
               (patchResp['revision'] as num?)?.toInt() ?? (serverRevision + 1);
@@ -622,7 +648,8 @@ class WebCloudNoteStore
         serverTypedRevisionId: typedRevId,
         preparedStudyId: existing?.preparedStudyId,
         transcriptionSourceNoteId:
-            draft.transcriptionSourceNoteId ?? existing?.transcriptionSourceNoteId,
+            draft.transcriptionSourceNoteId ??
+            existing?.transcriptionSourceNoteId,
         transcriptionRunId:
             draft.transcriptionRunId ?? existing?.transcriptionRunId,
         transcriptionSourceRevisionId:
@@ -669,6 +696,7 @@ class WebCloudNoteStore
       _notes[draft.id] = local;
       return local;
     } on MyNotesError catch (error) {
+      _handleRefused(guard, error);
       syncTracker.markError(error, offline: error.status == 0);
       rethrow;
     } on Object catch (error) {
@@ -818,7 +846,10 @@ class WebCloudNoteStore
   }
 
   @override
-  Future<LocalAttachment> importFile(String sourcePath, {required String type}) {
+  Future<LocalAttachment> importFile(
+    String sourcePath, {
+    required String type,
+  }) {
     throw UnsupportedError('Use importBytes on the Web store.');
   }
 
@@ -887,10 +918,16 @@ class WebCloudNoteStore
     _conflicts.remove(id);
     final serverId = note?.serverNoteId;
     if (serverId != null) {
-      await myNotes.deleteNote(
-        serverId,
-        ifMatchRevision: note?.serverRevision ?? 1,
-      );
+      final guard = account.captureSessionGuard();
+      try {
+        await myNotes.deleteNote(
+          serverId,
+          ifMatchRevision: note?.serverRevision ?? 1,
+        );
+      } on MyNotesError catch (error) {
+        _handleRefused(guard, error);
+        rethrow;
+      }
     }
   }
 
