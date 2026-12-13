@@ -31,10 +31,12 @@ class NoteEmbeddedCardsLayer extends StatefulWidget {
     this.language = 'en',
     this.loadTask,
     this.updateTask,
+    this.deleteTask,
     this.loadQuiz,
     this.quizOnly = false,
     this.onSignIn,
     this.onTaskCardMeasurementChanged,
+    this.visiblePageRange,
   });
 
   final NoteDocument document;
@@ -47,10 +49,16 @@ class NoteEmbeddedCardsLayer extends StatefulWidget {
 
   /// Saves the changes of a task from its card dialog; null reads only.
   final UpdateOwnerTask? updateTask;
+
+  /// Deletes the task from the owner account and removes its card.
+  final Future<void> Function(String cardId, String taskId)? deleteTask;
   final Future<QuizSummary?> Function(String quizId)? loadQuiz;
   final bool quizOnly;
   final VoidCallback? onSignIn;
   final TaskCardMeasurementChanged? onTaskCardMeasurementChanged;
+
+  /// Vertical `[minY, maxY]` clip range in page units (for `a2Horizontal` mode).
+  final ({double minY, double maxY})? visiblePageRange;
 
   /// How often the live cards load again by themselves (annotations#90).
   static const refreshEvery = Duration(minutes: 15);
@@ -326,6 +334,9 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
       context,
       task: task,
       update: widget.updateTask,
+      onDelete: widget.deleteTask == null
+          ? null
+          : () => widget.deleteTask!(id, task.taskId),
     );
     if (saved != null && mounted && _sources[id] == source) {
       setState(() {
@@ -340,119 +351,124 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
   @override
   Widget build(BuildContext context) {
     final items = _items;
+    final range = widget.visiblePageRange;
     return Stack(
       fit: StackFit.expand,
       children: [
         for (final item in items)
           if (item['id'] is String)
             if (_bounds(item) case final Rect rect)
-              if (item['kind'] == 'reports_embed')
-                Positioned.fromRect(
-                  rect: widget.view.rectToScreen(rect),
-                  child: PageCardTransform(
-                    width: rect.width,
-                    height: rect.height,
-                    zoom: widget.view.zoom,
-                    child: ReportsEmbedCard(
-                      data: _reports[item['id']],
+              if (range == null ||
+                  (rect.bottom >= range.minY && rect.top <= range.maxY))
+                if (item['kind'] == 'reports_embed')
+                  Positioned.fromRect(
+                    rect: widget.view.rectToScreen(rect),
+                    child: PageCardTransform(
+                      width: rect.width,
+                      height: rect.height,
+                      zoom: widget.view.zoom,
+                      child: ReportsEmbedCard(
+                        data: _reports[item['id']],
+                        loading: _loading.contains(item['id']),
+                        snapshot: item['mode'] == 'snapshot',
+                        onRetry: widget.publicProjection
+                            ? null
+                            : () => _loadReport(item, item['id'] as String),
+                        onRefresh: widget.publicProjection
+                            ? null
+                            : () => _loadReport(item, item['id'] as String),
+                        updatedAt: _updatedAt[item['id']],
+                        onSignIn: widget.onSignIn,
+                        onOpen: _openReports(_reports[item['id']]),
+                        onMagnify: _reports[item['id']]?.canRender == true
+                            ? () => showDialog<void>(
+                                context: context,
+                                builder: (_) => ReportMagnifierDialog(
+                                  data: _reports[item['id']]!,
+                                  snapshot: item['mode'] == 'snapshot',
+                                ),
+                              )
+                            : null,
+                      ),
+                    ),
+                  )
+                else if (item['kind'] == 'task_card')
+                  Positioned(
+                    key: ValueKey('embedded-task-card-position-${item['id']}'),
+                    left: widget.view.toScreen(Offset(rect.left, rect.top)).dx,
+                    top: widget.view.toScreen(Offset(rect.left, rect.top)).dy,
+                    width: rect.width * widget.view.zoom,
+                    // The card fills at least its stored frame, so the frame
+                    // that the editor rules and a move outline use is the
+                    // card that the user sees (annotations#72). The reporter
+                    // stays inside: its dry height is the natural height.
+                    child: PageCardTransform(
+                      width: rect.width,
+                      height: rect.height,
+                      zoom: widget.view.zoom,
+                      fixedHeight: false,
+                      child: _TaskCardSizeReporter(
+                        key: _taskCardReporterKeys.putIfAbsent(
+                          item['id'] as String,
+                          () => GlobalKey<_TaskCardSizeReporterState>(),
+                        ),
+                        id: item['id'] as String,
+                        width: rect.width,
+                        onMeasurementChanged:
+                            widget.onTaskCardMeasurementChanged,
+                        child: TaskCardView(
+                          key: Key('embedded-task-card-${item['id']}'),
+                          task: _tasks[item['id']],
+                          loading: _loading.contains(item['id']),
+                          restricted: widget.publicProjection,
+                          unavailable:
+                              !widget.publicProjection &&
+                              !_loading.contains(item['id']) &&
+                              _tasks[item['id']] == null,
+                          onOpen: _tasks[item['id']] == null
+                              ? null
+                              : () => _openTask(item['id'] as String),
+                          onRetry:
+                              widget.publicProjection || widget.loadTask == null
+                              ? null
+                              : () => _loadTask(item, item['id'] as String),
+                        ),
+                      ),
+                    ),
+                  )
+                else if (item['kind'] == 'quiz_card')
+                  Positioned(
+                    left: widget.view.toScreen(Offset(rect.left, rect.top)).dx,
+                    top: widget.view.toScreen(Offset(rect.left, rect.top)).dy,
+                    width: rect.width * widget.view.zoom,
+                    child: QuizCardView(
+                      quiz: _quizzes[item['id']],
                       loading: _loading.contains(item['id']),
-                      snapshot: item['mode'] == 'snapshot',
-                      onRetry: widget.publicProjection
+                      restricted: widget.publicProjection,
+                      unavailable:
+                          !widget.publicProjection &&
+                          !_loading.contains(item['id']) &&
+                          (_quizFailures.contains(item['id']) ||
+                              _quizzes[item['id']] == null),
+                      onRetry:
+                          widget.publicProjection || widget.loadQuiz == null
                           ? null
-                          : () => _loadReport(item, item['id'] as String),
-                      onRefresh: widget.publicProjection
-                          ? null
-                          : () => _loadReport(item, item['id'] as String),
-                      updatedAt: _updatedAt[item['id']],
-                      onSignIn: widget.onSignIn,
-                      onOpen: _openReports(_reports[item['id']]),
-                      onMagnify: _reports[item['id']]?.canRender == true
-                          ? () => showDialog<void>(
-                              context: context,
-                              builder: (_) => ReportMagnifierDialog(
-                                data: _reports[item['id']]!,
-                                snapshot: item['mode'] == 'snapshot',
-                              ),
-                            )
+                          : () => _loadQuiz(item, item['id'] as String),
+                      onOpen:
+                          item['quiz_id'] is String &&
+                              (item['quiz_id'] as String).trim().isNotEmpty
+                          ? () {
+                              final uri = Uri.parse(
+                                '${LandingSettings.certifications}/v1/quizzes/${Uri.encodeComponent((item['quiz_id'] as String).trim())}',
+                              );
+                              launchUrl(
+                                uri,
+                                mode: LaunchMode.externalApplication,
+                              );
+                            }
                           : null,
                     ),
                   ),
-                )
-              else if (item['kind'] == 'task_card')
-                Positioned(
-                  key: ValueKey('embedded-task-card-position-${item['id']}'),
-                  left: widget.view.toScreen(Offset(rect.left, rect.top)).dx,
-                  top: widget.view.toScreen(Offset(rect.left, rect.top)).dy,
-                  width: rect.width * widget.view.zoom,
-                  // The card fills at least its stored frame, so the frame
-                  // that the editor rules and a move outline use is the
-                  // card that the user sees (annotations#72). The reporter
-                  // stays inside: its dry height is the natural height.
-                  child: PageCardTransform(
-                    width: rect.width,
-                    height: rect.height,
-                    zoom: widget.view.zoom,
-                    fixedHeight: false,
-                    child: _TaskCardSizeReporter(
-                      key: _taskCardReporterKeys.putIfAbsent(
-                        item['id'] as String,
-                        () => GlobalKey<_TaskCardSizeReporterState>(),
-                      ),
-                      id: item['id'] as String,
-                      width: rect.width,
-                      onMeasurementChanged: widget.onTaskCardMeasurementChanged,
-                      child: TaskCardView(
-                        key: Key('embedded-task-card-${item['id']}'),
-                        task: _tasks[item['id']],
-                        loading: _loading.contains(item['id']),
-                        restricted: widget.publicProjection,
-                        unavailable:
-                            !widget.publicProjection &&
-                            !_loading.contains(item['id']) &&
-                            _tasks[item['id']] == null,
-                        onOpen: _tasks[item['id']] == null
-                            ? null
-                            : () => _openTask(item['id'] as String),
-                        onRetry:
-                            widget.publicProjection || widget.loadTask == null
-                            ? null
-                            : () => _loadTask(item, item['id'] as String),
-                      ),
-                    ),
-                  ),
-                )
-              else if (item['kind'] == 'quiz_card')
-                Positioned(
-                  left: widget.view.toScreen(Offset(rect.left, rect.top)).dx,
-                  top: widget.view.toScreen(Offset(rect.left, rect.top)).dy,
-                  width: rect.width * widget.view.zoom,
-                  child: QuizCardView(
-                    quiz: _quizzes[item['id']],
-                    loading: _loading.contains(item['id']),
-                    restricted: widget.publicProjection,
-                    unavailable:
-                        !widget.publicProjection &&
-                        !_loading.contains(item['id']) &&
-                        (_quizFailures.contains(item['id']) ||
-                            _quizzes[item['id']] == null),
-                    onRetry: widget.publicProjection || widget.loadQuiz == null
-                        ? null
-                        : () => _loadQuiz(item, item['id'] as String),
-                    onOpen:
-                        item['quiz_id'] is String &&
-                            (item['quiz_id'] as String).trim().isNotEmpty
-                        ? () {
-                            final uri = Uri.parse(
-                              '${LandingSettings.certifications}/v1/quizzes/${Uri.encodeComponent((item['quiz_id'] as String).trim())}',
-                            );
-                            launchUrl(
-                              uri,
-                              mode: LaunchMode.externalApplication,
-                            );
-                          }
-                        : null,
-                  ),
-                ),
       ],
     );
   }

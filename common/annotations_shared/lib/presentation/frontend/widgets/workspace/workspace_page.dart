@@ -11,9 +11,11 @@ import '../../../../domain/services/installed_account.dart';
 import '../../../../domain/services/linux_app_updater.dart';
 import '../../../../domain/services/local_workspace.dart';
 import '../../../../domain/services/note_sync_service.dart';
+import '../../../../domain/services/preferences.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/scope.dart';
+import '../../components/theme.dart' show appRadius;
 import '../../components/tokens.dart';
 import '../../handlers/workspace_handler.dart';
 import '../landing/landing_blocks.dart' show isPhone;
@@ -199,9 +201,16 @@ class _WorkspacePageState extends State<WorkspacePage> {
   Widget build(BuildContext context) {
     final handler = _handler;
     if (handler == null) return const SizedBox.shrink();
+    final prefs = AppScope.of(context).preferences;
     final text = Theme.of(context).textTheme;
+    final desiredPageSize = MediaQuery.sizeOf(context).width >= 720 ? 12 : 10;
+    if (handler.pageSize != desiredPageSize) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) handler.setPageSize(desiredPageSize);
+      });
+    }
     return ListenableBuilder(
-      listenable: handler,
+      listenable: Listenable.merge([handler, prefs]),
       builder: (context, _) => Padding(
         padding: EdgeInsets.symmetric(
           horizontal: isPhone(context) ? 20 : 48,
@@ -253,6 +262,13 @@ class _WorkspacePageState extends State<WorkspacePage> {
                         label: context.tr('instant'),
                         icon: AppIcons.peopleGroup,
                         onPressed: () => context.go('/v1/instant'),
+                      ),
+                    if (handler.canSync)
+                      AppButton(
+                        key: const Key('workspace-tasks'),
+                        label: context.tr('tasksTitle'),
+                        icon: AppIcons.checkmarkCircle,
+                        onPressed: () => context.go('/v1/tasks'),
                       ),
                     if (_updater.supported)
                       _updatingApp
@@ -329,14 +345,24 @@ class _WorkspacePageState extends State<WorkspacePage> {
                     key: const Key('workspace-empty'),
                     style: text.bodyLarge,
                   )
-                else
-                  for (final note in handler.notes!)
+                else ...[
+                  for (final note in handler.pageNotes!)
                     _NoteRow(
                       note: note,
                       handler: handler,
+                      prefs: prefs,
                       onExport: () =>
                           _run(() => handler.exportBackup(note), 'backupSaved'),
                     ),
+                  if (handler.totalPages > 1) ...[
+                    const SizedBox(height: 16),
+                    _WorkspacePaginationBar(
+                      key: const Key('workspace-pagination'),
+                      handler: handler,
+                      compact: isPhone(context),
+                    ),
+                  ],
+                ],
               ],
             ),
           ),
@@ -387,12 +413,22 @@ class _NoteRow extends StatelessWidget {
   const _NoteRow({
     required this.note,
     required this.handler,
+    required this.prefs,
     required this.onExport,
   });
 
   final LocalNote note;
   final WorkspaceHandler handler;
+  final Preferences prefs;
   final VoidCallback onExport;
+
+  bool get _autoSyncEligible {
+    if (!handler.canSync) return false;
+    final serverId = note.serverNoteId;
+    if (serverId == null || serverId.isEmpty) return false;
+    final ownerId = handler.account?.localOwnerId;
+    return note.accountId == null || note.accountId == ownerId;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -468,6 +504,12 @@ class _NoteRow extends StatelessWidget {
                           context.tr('statePublished'),
                         ),
                       ],
+                      if (_autoSyncEligible && prefs.isAutoSyncEnabled(note.id))
+                        _chip(
+                          context,
+                          Key('auto-sync-badge-${note.id}'),
+                          context.tr('autoSync'),
+                        ),
                     ],
                   ),
                 ],
@@ -492,6 +534,17 @@ class _NoteRow extends StatelessWidget {
                     icon: AppIcons.cloud,
                     onSelected: () => handler.syncNote(note),
                   ),
+                  if (_autoSyncEligible)
+                    AppMenuEntry(
+                      key: Key('auto-sync-${note.id}'),
+                      label: context.tr('autoSync'),
+                      icon: AppIcons.cloud,
+                      checked: prefs.isAutoSyncEnabled(note.id),
+                      onSelected: () => prefs.setAutoSyncEnabled(
+                        note.id,
+                        !prefs.isAutoSyncEnabled(note.id),
+                      ),
+                    ),
                   AppMenuEntry(
                     key: Key('publish-${note.id}'),
                     label: context.tr('publish'),
@@ -875,4 +928,181 @@ class _TagDialogState extends State<_TagDialog> {
       ),
     ],
   );
+}
+
+class _WorkspacePaginationBar extends StatelessWidget {
+  const _WorkspacePaginationBar({
+    super.key,
+    required this.handler,
+    required this.compact,
+  });
+
+  final WorkspaceHandler handler;
+  final bool compact;
+
+  List<int?> _pageTokens(int current, int total) {
+    if (total <= 7) {
+      return [for (var i = 1; i <= total; i++) i];
+    }
+    final set = <int>{
+      1,
+      total,
+      current,
+      if (current > 1) current - 1,
+      if (current < total) current + 1,
+    };
+    final sorted = set.toList()..sort();
+    final tokens = <int?>[];
+    for (var i = 0; i < sorted.length; i++) {
+      if (i > 0 && sorted[i] - sorted[i - 1] > 1) {
+        tokens.add(null);
+      }
+      tokens.add(sorted[i]);
+    }
+    return tokens;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text = Theme.of(context).textTheme;
+    final page = handler.currentPage;
+    final totalPages = handler.totalPages;
+    if (compact) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          AppButton(
+            key: const Key('workspace-page-prev'),
+            label: context.tr('tasksPrevious'),
+            icon: AppIcons.chevronLeft,
+            onPressed: page > 1 ? () => handler.setPage(page - 1) : null,
+          ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                context.tr('workspacePageRatio', {
+                  'page': '$page',
+                  'total': '$totalPages',
+                  'start': '${handler.rangeStart}',
+                  'end': '${handler.rangeEnd}',
+                  'count': '${handler.totalNotes}',
+                }),
+                key: const Key('workspace-page-summary'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: text.labelMedium?.copyWith(color: c.textSecondary),
+              ),
+            ),
+          ),
+          AppButton(
+            key: const Key('workspace-page-next'),
+            label: context.tr('tasksNext'),
+            trailingIcon: AppIcons.chevronRight,
+            onPressed: page < totalPages
+                ? () => handler.setPage(page + 1)
+                : null,
+          ),
+        ],
+      );
+    }
+
+    final tokens = _pageTokens(page, totalPages);
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          context.tr('workspaceShowingRange', {
+            'start': '${handler.rangeStart}',
+            'end': '${handler.rangeEnd}',
+            'total': '${handler.totalNotes}',
+          }),
+          key: const Key('workspace-page-summary'),
+          style: text.bodySmall?.copyWith(color: c.textSecondary),
+        ),
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            AppButton(
+              key: const Key('workspace-page-prev'),
+              label: context.tr('tasksPrevious'),
+              icon: AppIcons.chevronLeft,
+              onPressed: page > 1 ? () => handler.setPage(page - 1) : null,
+            ),
+            for (final token in tokens)
+              if (token == null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text('…', style: text.bodySmall),
+                )
+              else
+                _PageNumberButton(
+                  key: Key('workspace-page-$token'),
+                  page: token,
+                  selected: token == page,
+                  onTap: () => handler.setPage(token),
+                ),
+            AppButton(
+              key: const Key('workspace-page-next'),
+              label: context.tr('tasksNext'),
+              trailingIcon: AppIcons.chevronRight,
+              onPressed: page < totalPages
+                  ? () => handler.setPage(page + 1)
+                  : null,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _PageNumberButton extends StatelessWidget {
+  const _PageNumberButton({
+    super.key,
+    required this.page,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final int page;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Material(
+      color: selected ? c.selection : c.surface,
+      borderRadius: BorderRadius.circular(appRadius),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(appRadius),
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 34),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(appRadius),
+            border: Border.all(color: selected ? c.selectionOutline : c.border),
+          ),
+          child: Text(
+            '$page',
+            style: TextStyle(
+              color: selected ? c.onSelection : c.text,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              fontSize: 13,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
