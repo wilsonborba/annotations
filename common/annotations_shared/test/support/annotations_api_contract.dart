@@ -132,10 +132,15 @@ class AnnotationsApiContract {
         'representation',
         'schema_version',
         'document',
+        'metadata',
         'transcription_run_id',
         'provenance',
       }, '');
       if (unknown != null) return unknown;
+      if (b['metadata'] != null) {
+        final metaCheck = _validateMetadata(b['metadata']);
+        if (metaCheck != null) return metaCheck;
+      }
       final rep = b['representation'];
       if (rep != 'original' && rep != 'typed') {
         return _err(

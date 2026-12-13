@@ -832,8 +832,28 @@ class PaperHandler extends ChangeNotifier {
   /// Saves again after a failure.
   Future<void> retrySave() => autosave.retry();
 
+  final List<VoidCallback> _beforeFlush = [];
+
+  /// Registers a callback that commits pending UI/editor state before flush.
+  void registerBeforeFlush(VoidCallback callback) {
+    if (!_beforeFlush.contains(callback)) _beforeFlush.add(callback);
+  }
+
+  /// Unregisters a previously registered pre-flush callback.
+  void unregisterBeforeFlush(VoidCallback callback) {
+    _beforeFlush.remove(callback);
+  }
+
+  /// Commits pending editor buffers and flushes autosave.
+  Future<void> flushAll() async {
+    for (final callback in List<VoidCallback>.of(_beforeFlush)) {
+      callback();
+    }
+    await autosave.flush();
+  }
+
   /// Saves the pending edit before the note closes.
-  Future<void> close() => autosave.flush();
+  Future<void> close() => flushAll();
 
   // View -----------------------------------------------------------------
 
@@ -986,6 +1006,7 @@ class PaperHandler extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _beforeFlush.clear();
     lifetimeRevision.value++;
     lifetimeRevision.dispose();
     _taskCardWidthMeasurements.clear();

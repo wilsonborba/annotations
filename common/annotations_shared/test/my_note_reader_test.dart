@@ -753,5 +753,153 @@ void main() {
         expect(g.files[savedImg['file_id']]?.bytes, png);
       },
     );
+
+    testWidgets(
+      'reopening a cached cloud note fetches fresh cloud title and document',
+      (tester) async {
+        final g = withNote();
+        await openApp(tester, g, '/v1/me/notes');
+        await tester.tap(find.byKey(const Key('my-note-n1')));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('editor-note-title')))
+              .controller
+              ?.text,
+          'Biology',
+        );
+        expect(g.count('GET /apps/annotations/v1/me/notes/n1'), 1);
+
+        // Go back to My notes; another device updates the cloud note.
+        await tester.tap(find.byKey(const Key('editor-back')));
+        await tester.pumpAndSettle();
+        g.details['n1'] = detail('n1', title: 'Updated From Desktop')
+          ..['revision'] = 5;
+        ((g.details['n1']!['representations'] as List).first
+            as Map)['document'] = {
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'ruled', 'spacing': 32, 'visibility': 0.5},
+          },
+          'items': [
+            {
+              'id': 't-fresh',
+              'kind': 'text',
+              'x': 40,
+              'y': 64,
+              'width': 320,
+              'height': 40,
+              'spans': [
+                {'text': 'Fresh cloud body'},
+              ],
+            },
+          ],
+        };
+
+        await tester.tap(find.byKey(const Key('my-note-n1')));
+        await tester.pumpAndSettle();
+        expect(g.count('GET /apps/annotations/v1/me/notes/n1'), 2);
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const Key('editor-note-title')))
+              .controller
+              ?.text,
+          'Updated From Desktop',
+        );
+        final paper = tester.widget<PaperScreen>(find.byType(PaperScreen));
+        expect(
+          jsonEncode(paper.handler.document.toJson()),
+          contains('Fresh cloud body'),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    test(
+      '401 on WebCloudNoteStore.save expires the browser session cleanly',
+      () async {
+        final g = withNote();
+        await g.account.check();
+        expect(g.account.signedIn, isTrue);
+        final store =
+            openWebCloudWorkspace(account: g.account, myNotes: g.myNotes).store
+                as WebCloudNoteStore;
+        final loaded = await store.openCloudNote('n1');
+        g.alive = false;
+
+        await expectLater(
+          store.save(
+            LocalNoteDraft(
+              id: loaded.id,
+              schema: loaded.schema,
+              document: loaded.document,
+              title: 'Will fail 401',
+            ),
+          ),
+          throwsA(isA<MyNotesError>().having((e) => e.status, 'status', 401)),
+        );
+        expect(g.account.signedIn, isFalse);
+        expect(g.account.status, AccountStatus.signedOut);
+      },
+    );
+
+    test(
+      'WebCloudNoteStore combined doc + title edit uses one atomic PUT while title-only uses PATCH',
+      () async {
+        final g = withNote();
+        await g.account.check();
+        final store =
+            openWebCloudWorkspace(account: g.account, myNotes: g.myNotes).store
+                as WebCloudNoteStore;
+        final loaded = await store.openCloudNote('n1');
+
+        final nextDoc = NoteDocument.fromJson({
+          ...loaded.document.toJson(),
+          'items': [
+            {
+              'id': 't-edited',
+              'kind': 'text',
+              'x': 40,
+              'y': 64,
+              'width': 320,
+              'height': 40,
+              'spans': [
+                {'text': 'Atomic doc update'},
+              ],
+            },
+          ],
+        }, schema: loaded.schema);
+        final savedCombined = await store.save(
+          LocalNoteDraft(
+            id: loaded.id,
+            schema: loaded.schema,
+            document: nextDoc,
+            title: 'Atomic Title',
+          ),
+        );
+        expect(savedCombined.title, 'Atomic Title');
+        expect(g.recordedNotePuts, hasLength(1));
+        expect(g.recordedNotePatches, isEmpty);
+        expect(g.recordedNotePuts.single['metadata'], {
+          'title': 'Atomic Title',
+        });
+
+        // Title-only edit must still use PATCH.
+        final savedTitleOnly = await store.save(
+          LocalNoteDraft(
+            id: loaded.id,
+            schema: loaded.schema,
+            document: savedCombined.document,
+            title: 'Patched Only Title',
+          ),
+        );
+        expect(savedTitleOnly.title, 'Patched Only Title');
+        expect(g.recordedNotePuts, hasLength(1));
+        expect(g.recordedNotePatches, hasLength(1));
+        expect(g.recordedNotePatches.single['metadata'], {
+          'title': 'Patched Only Title',
+        });
+      },
+    );
   });
 }

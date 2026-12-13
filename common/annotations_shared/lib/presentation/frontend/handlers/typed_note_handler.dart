@@ -27,6 +27,7 @@ class TypedNoteHandler extends ChangeNotifier {
     : newId = newId ?? _randomId {
     _load();
     paper.addListener(_paperChanged);
+    paper.registerBeforeFlush(commit);
   }
 
   final PaperHandler paper;
@@ -166,6 +167,7 @@ class TypedNoteHandler extends ChangeNotifier {
 
   @override
   void dispose() {
+    paper.unregisterBeforeFlush(commit);
     commit();
     paper.removeListener(_paperChanged);
     controller.dispose();
