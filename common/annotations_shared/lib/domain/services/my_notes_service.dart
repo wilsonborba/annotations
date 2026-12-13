@@ -233,8 +233,9 @@ class MyNotesError implements Exception {
   bool get missing => status == 404;
   bool get conflict => status == 409;
   @override
-  String toString() =>
-      message != null ? 'MyNotesError($status): $message' : 'MyNotesError($status)';
+  String toString() => message != null
+      ? 'MyNotesError($status): $message'
+      : 'MyNotesError($status)';
 }
 
 /// HTTP 409 optimistic locking conflict returned by `annotations_api`.
@@ -308,8 +309,7 @@ class MyNotesService {
     final items = (body['items'] as List?) ?? const [];
     return [
       for (final raw in items)
-        if (raw is Map)
-          CloudProject.fromJson(Map<String, dynamic>.from(raw)),
+        if (raw is Map) CloudProject.fromJson(Map<String, dynamic>.from(raw)),
     ];
   }
 
@@ -379,7 +379,7 @@ class MyNotesService {
     required String title,
     List<String> tags = const [],
     required Map<String, ({int schemaVersion, Map<String, dynamic> document})>
-        representations,
+    representations,
     Map<String, dynamic>? provenance,
     List<String>? projectIds,
     StudySourceReference? studySource,
@@ -413,6 +413,7 @@ class MyNotesService {
     required int schemaVersion,
     required Map<String, dynamic> document,
     required int ifMatchRevision,
+    String? title,
     Map<String, dynamic>? provenance,
   }) => _mutateJson(
     Uri.parse('$apiBase/me/notes/${Uri.encodeComponent(noteId)}'),
@@ -422,6 +423,7 @@ class MyNotesService {
       'representation': representation,
       'schema_version': schemaVersion,
       'document': document,
+      if (title != null) 'metadata': {'title': title},
       if (provenance != null && provenance.isNotEmpty) 'provenance': provenance,
     },
   );
@@ -543,7 +545,10 @@ class MyNotesService {
     );
     final fileId = '${created['file_id'] ?? created['id'] ?? ''}';
     if (fileId.isEmpty) {
-      throw const MyNotesError(500, message: 'Server did not return a file id.');
+      throw const MyNotesError(
+        500,
+        message: 'Server did not return a file id.',
+      );
     }
     final csrf = csrfProvider?.call()?.trim();
     final putUri = Uri.parse(
@@ -583,18 +588,22 @@ class MyNotesService {
     final http.Response res;
     try {
       res = switch (method.toUpperCase()) {
-        'POST' => await client
-            .post(uri, headers: headers, body: encoded)
-            .timeout(const Duration(seconds: 30)),
-        'PUT' => await client
-            .put(uri, headers: headers, body: encoded)
-            .timeout(const Duration(seconds: 30)),
-        'PATCH' => await client
-            .patch(uri, headers: headers, body: encoded)
-            .timeout(const Duration(seconds: 30)),
-        'DELETE' => await client
-            .delete(uri, headers: headers, body: encoded)
-            .timeout(const Duration(seconds: 30)),
+        'POST' =>
+          await client
+              .post(uri, headers: headers, body: encoded)
+              .timeout(const Duration(seconds: 30)),
+        'PUT' =>
+          await client
+              .put(uri, headers: headers, body: encoded)
+              .timeout(const Duration(seconds: 30)),
+        'PATCH' =>
+          await client
+              .patch(uri, headers: headers, body: encoded)
+              .timeout(const Duration(seconds: 30)),
+        'DELETE' =>
+          await client
+              .delete(uri, headers: headers, body: encoded)
+              .timeout(const Duration(seconds: 30)),
         _ => throw ArgumentError('Unsupported mutation method: $method'),
       };
     } on TimeoutException {

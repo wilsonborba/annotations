@@ -13,9 +13,12 @@ import 'package:annotations_shared/domain/services/content_job_service.dart';
 import 'package:annotations_shared/domain/services/installed_account.dart';
 import 'package:annotations_shared/domain/services/local_workspace.dart';
 import 'package:annotations_shared/domain/services/native_auth_service.dart';
+import 'package:annotations_shared/domain/services/note_autosave.dart';
 import 'package:annotations_shared/domain/services/note_sync_service.dart';
 import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
+import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
+import 'package:annotations_shared/presentation/frontend/handlers/typed_note_handler.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/content_job_review_page.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/note_editor_page.dart';
 import 'package:flutter/material.dart';
@@ -90,7 +93,8 @@ void main() {
 
       final client = MockClient((request) async {
         calls.add('${request.method} ${request.url.path}');
-        if (request.method == 'POST' && request.url.path.endsWith('/me/notes')) {
+        if (request.method == 'POST' &&
+            request.url.path.endsWith('/me/notes')) {
           return http.Response(
             jsonEncode({
               'note_id': 'srv-note-1',
@@ -144,7 +148,9 @@ void main() {
           child: MaterialApp(home: NoteEditorPage(noteId: noteId)),
         ),
       );
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
       await _pumpEditorFrames(tester);
 
       expect(find.byKey(const Key('editor-sync')), findsNothing);
@@ -333,6 +339,58 @@ void main() {
           (item) => '${item['id']}'.startsWith('content-job-'),
         ),
         hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'PaperHandler.flushAll commits pending TypedNoteHandler edits within debounce window before autosave.flush',
+    () async {
+      final root = await Directory.systemTemp.createTemp('typed_flush_all_');
+      final store = await SqliteNoteStore.open(root.path);
+      addTearDown(() async {
+        await store.close();
+        await root.delete(recursive: true);
+      });
+
+      final typedSchema = DocumentSchema(DocumentFamily.typed.schemaName, 1);
+      final initialDoc = NoteDocument.fromJson({
+        'blocks': [
+          {
+            'id': 'b1',
+            'kind': 'paragraph',
+            'spans': [
+              {'text': 'Initial'},
+            ],
+          },
+        ],
+      }, schema: typedSchema);
+      final created = await store.save(
+        LocalNoteDraft(
+          id: 'n-typed-flush',
+          schema: typedSchema,
+          document: initialDoc,
+          title: 'Typed Flush',
+        ),
+      );
+
+      final paper = PaperHandler.open(created, NoteAutosave(store));
+      final typed = TypedNoteHandler(paper: paper);
+      addTearDown(() {
+        typed.dispose();
+        paper.autosave.dispose();
+        paper.dispose();
+      });
+
+      // Edit controller without waiting for the 500ms TypedNoteHandler debounce timer.
+      typed.controller.document.insert(7, ' extra text');
+      await paper.flushAll();
+
+      final persisted = await store.load('n-typed-flush');
+      expect(persisted, isNotNull);
+      expect(
+        jsonEncode(persisted!.document.toJson()),
+        contains('Initial extra text'),
       );
     },
   );
