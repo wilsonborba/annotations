@@ -39,6 +39,9 @@ class MobilePaperOptionsPage extends StatelessWidget {
     this.onAddReport,
     this.onAddTaskCard,
     this.onCreateReport,
+    this.autoSyncAvailable = false,
+    this.autoSyncEnabled = false,
+    this.onAutoSyncChanged,
   });
 
   final PaperHandler paper;
@@ -55,6 +58,9 @@ class MobilePaperOptionsPage extends StatelessWidget {
   final VoidCallback? onAddReport;
   final VoidCallback? onAddTaskCard;
   final VoidCallback? onCreateReport;
+  final bool autoSyncAvailable;
+  final bool autoSyncEnabled;
+  final ValueChanged<bool>? onAutoSyncChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -367,6 +373,8 @@ class MobilePaperOptionsPage extends StatelessWidget {
                       onPick: paper.pickPattern,
                       onPreview: paper.previewGuides,
                       onCommit: paper.setGuides,
+                      pageMode: paper.pageMode,
+                      onPageMode: paper.setPageMode,
                     ),
                     const Divider(height: 24),
                     Row(
@@ -411,6 +419,11 @@ class MobilePaperOptionsPage extends StatelessWidget {
                         title: Text(context.tr('fingerDrawing')),
                         value: preferences.fingerDrawing,
                         onChanged: preferences.setFingerDrawing,
+                      ),
+                    if (autoSyncAvailable && onAutoSyncChanged != null)
+                      _AutoSyncOptionSwitch(
+                        initialValue: autoSyncEnabled,
+                        onChanged: onAutoSyncChanged!,
                       ),
                     const SizedBox(height: 8),
                     AppButton(
@@ -459,6 +472,52 @@ class _SectionCard extends StatelessWidget {
           child,
         ],
       ),
+    );
+  }
+}
+
+class _AutoSyncOptionSwitch extends StatefulWidget {
+  const _AutoSyncOptionSwitch({
+    required this.initialValue,
+    required this.onChanged,
+  });
+
+  final bool initialValue;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  State<_AutoSyncOptionSwitch> createState() => _AutoSyncOptionSwitchState();
+}
+
+class _AutoSyncOptionSwitchState extends State<_AutoSyncOptionSwitch> {
+  late bool _value = widget.initialValue;
+
+  @override
+  void didUpdateWidget(_AutoSyncOptionSwitch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialValue != widget.initialValue) {
+      _value = widget.initialValue;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return SwitchListTile(
+      key: const Key('mobile-opt-auto-sync'),
+      contentPadding: EdgeInsets.zero,
+      title: Text(context.tr('autoSync')),
+      subtitle: Text(
+        context.tr('autoSyncSubtitle'),
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: c.textSecondary),
+      ),
+      value: _value,
+      onChanged: (next) {
+        setState(() => _value = next);
+        widget.onChanged(next);
+      },
     );
   }
 }
