@@ -22,6 +22,7 @@ import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart' as fs;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -30,6 +31,7 @@ import '../../../dal/local/native_open.dart';
 import '../../../domain/models/local_note.dart';
 import '../../../domain/models/note_document.dart';
 import '../../../domain/services/card_content.dart';
+import '../../../domain/services/csv_table_layout.dart';
 import '../../../domain/services/editor_rules.dart';
 import '../../../domain/services/note_history.dart';
 import '../../../domain/services/object_selection.dart';
@@ -529,9 +531,277 @@ class AttachmentHandler extends ChangeNotifier {
         it['file_id'] as String,
         r.size,
         delta / v.zoom,
+        layout: CsvTableLayout.fromItem(it),
       );
     }
     return false;
+  }
+
+  /// Whether [id] refers to a `csv_table` item in the current document.
+  bool isCsvTable(String id) => _json(id)?['kind'] == 'csv_table';
+
+  /// Raw JSON of the `csv_table` item [id], or null if missing/other kind.
+  Map<String, Object?>? csvTableItem(String id) {
+    final it = _json(id);
+    return it != null && it['kind'] == 'csv_table' ? it : null;
+  }
+
+  /// Whether `csv_table` [id] has any persisted custom column or row sizes.
+  bool hasCustomCsvSizes(String id) {
+    final it = csvTableItem(id);
+    if (it == null) return false;
+    final layout = CsvTableLayout.fromItem(it);
+    return layout.columnWidths.isNotEmpty || layout.rowHeights.isNotEmpty;
+  }
+
+  static bool _sameSizeMaps(Object? a, Object? b) {
+    if (a == null && b == null) return true;
+    if (a is! Map || b is! Map || a.length != b.length) return false;
+    for (final entry in a.entries) {
+      final bv = b[entry.key];
+      if (entry.value is! num || bv is! num) return false;
+      if (((entry.value as num).toDouble() - bv.toDouble()).abs() >= 0.05) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool _commitCsvTableSizes(
+    String id, {
+    required Map<int, double> columnWidths,
+    required Map<int, double> rowHeights,
+  }) {
+    if (!paper.editingEnabled) return false;
+    final old = csvTableItem(id);
+    if (old == null) return false;
+    final next = Map<String, Object?>.of(old);
+    final colsJson = CsvTableLayout.serializeSizes(
+      columnWidths,
+      defaultValue: defaultCsvColumnWidth,
+      min: minCsvColumnWidth,
+      max: maxCsvColumnWidth,
+    );
+    final rowsJson = CsvTableLayout.serializeSizes(
+      rowHeights,
+      defaultValue: defaultCsvRowHeight,
+      min: minCsvRowHeight,
+      max: maxCsvRowHeight,
+    );
+    if (colsJson == null) {
+      next.remove('column_widths');
+    } else {
+      next['column_widths'] = colsJson;
+    }
+    if (rowsJson == null) {
+      next.remove('row_heights');
+    } else {
+      next['row_heights'] = rowsJson;
+    }
+    if (_sameSizeMaps(old['column_widths'], next['column_widths']) &&
+        _sameSizeMaps(old['row_heights'], next['row_heights'])) {
+      paper.files.clearTablePreview(id);
+      return false;
+    }
+    final accepted = paper
+        .apply(
+          HistoryCommand(CommandKind.resize),
+          (rules, doc) => rules.check(doc, {'op': 'replace', 'item': next}),
+        )
+        .accepted;
+    paper.files.clearTablePreview(id);
+    if (accepted) {
+      final fileId = old['file_id'] as String?;
+      final w = (old['width'] as num?)?.toDouble();
+      final h = (old['height'] as num?)?.toDouble();
+      if (fileId != null && w != null && h != null) {
+        paper.files.clampTableScroll(
+          id,
+          fileId,
+          Size(math.max(0.0, w - 2.0), math.max(0.0, h - 2.0)),
+          CsvTableLayout.fromItem(next),
+        );
+      }
+    }
+    return accepted;
+  }
+
+  /// Persists a custom width for column [col] of CSV table [id].
+  bool setCsvColumnWidth(String id, int col, double width) {
+    if (col < 0 || col > 100000 || !width.isFinite) return false;
+    final old = csvTableItem(id);
+    if (old == null) return false;
+    final current = CsvTableLayout.fromItem(old);
+    final nextCols = Map<int, double>.of(current.columnWidths)
+      ..[col] = width.clamp(minCsvColumnWidth, maxCsvColumnWidth).toDouble();
+    return _commitCsvTableSizes(
+      id,
+      columnWidths: nextCols,
+      rowHeights: current.rowHeights,
+    );
+  }
+
+  /// Persists a custom height for row [row] (0 is header) of CSV table [id].
+  bool setCsvRowHeight(String id, int row, double height) {
+    if (row < 0 || row > 100000 || !height.isFinite) return false;
+    final old = csvTableItem(id);
+    if (old == null) return false;
+    final current = CsvTableLayout.fromItem(old);
+    final nextRows = Map<int, double>.of(current.rowHeights)
+      ..[row] = height.clamp(minCsvRowHeight, maxCsvRowHeight).toDouble();
+    return _commitCsvTableSizes(
+      id,
+      columnWidths: current.columnWidths,
+      rowHeights: nextRows,
+    );
+  }
+
+  /// Atomically replaces custom column widths and row heights on CSV table [id].
+  bool setCsvTableSizes(
+    String id, {
+    Map<int, double>? columnWidths,
+    Map<int, double>? rowHeights,
+  }) {
+    final old = csvTableItem(id);
+    if (old == null) return false;
+    final current = CsvTableLayout.fromItem(old);
+    return _commitCsvTableSizes(
+      id,
+      columnWidths: columnWidths ?? current.columnWidths,
+      rowHeights: rowHeights ?? current.rowHeights,
+    );
+  }
+
+  /// Resets all custom column widths and row heights on CSV table [id].
+  bool resetCsvTableSizes(String id) =>
+      _commitCsvTableSizes(id, columnWidths: const {}, rowHeights: const {});
+
+  double _measureAutoFitColumnWidth(List<List<String>> rows, int col) {
+    var maxTextWidth = 0.0;
+    final limit = math.min(rows.length, maxCsvSizedEntries);
+    for (var r = 0; r < limit; r++) {
+      final cells = rows[r];
+      if (col >= cells.length) continue;
+      final text = cells[col];
+      if (text.isEmpty) continue;
+      final p = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: (r == 0 ? _style.title : _style.secondary).copyWith(
+            fontSize: 13,
+          ),
+        ),
+        maxLines: 1,
+        textDirection: TextDirection.ltr,
+        textScaler: TextScaler.noScaling,
+      )..layout();
+      if (p.width > maxTextWidth) maxTextWidth = p.width;
+      p.dispose();
+    }
+    return (maxTextWidth + 2 * csvCellPadX + 4.0)
+        .clamp(minCsvColumnWidth, maxCsvColumnWidth)
+        .toDouble();
+  }
+
+  double _measureAutoFitRowHeight(
+    List<List<String>> rows,
+    int row,
+    CsvTableLayout layout,
+  ) {
+    var maxTextHeight = 0.0;
+    final cells = rows[row];
+    for (var col = 0; col < cells.length; col++) {
+      final text = cells[col];
+      final avail = math.max(1.0, layout.columnWidth(col) - 2 * csvCellPadX);
+      final p = TextPainter(
+        text: TextSpan(
+          text: text.isEmpty ? ' ' : text,
+          style: (row == 0 ? _style.title : _style.secondary).copyWith(
+            fontSize: 13,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+        textScaler: TextScaler.noScaling,
+      )..layout(maxWidth: avail);
+      if (p.height > maxTextHeight) maxTextHeight = p.height;
+      p.dispose();
+    }
+    return (maxTextHeight + 2 * csvCellPadY + 4.0)
+        .clamp(minCsvRowHeight, maxCsvRowHeight)
+        .toDouble();
+  }
+
+  /// Computes the auto-fit column width for [col] of CSV table [id] without committing.
+  double? measureCsvAutoFitColumnWidth(String id, int col) {
+    final old = csvTableItem(id);
+    if (old == null || col < 0 || col > 100000) return null;
+    final rows = paper.files.csv(old['file_id'] as String? ?? '');
+    if (rows == null || rows.isEmpty) return null;
+    return _measureAutoFitColumnWidth(rows, col);
+  }
+
+  /// Computes the auto-fit row height for [row] of CSV table [id] without committing.
+  double? measureCsvAutoFitRowHeight(
+    String id,
+    int row, {
+    Map<int, double>? columnWidths,
+  }) {
+    final old = csvTableItem(id);
+    if (old == null || row < 0 || row > 100000) return null;
+    final rows = paper.files.csv(old['file_id'] as String? ?? '');
+    if (rows == null || row >= rows.length) return null;
+    final layout = columnWidths != null
+        ? CsvTableLayout(columnWidths: columnWidths)
+        : CsvTableLayout.fromItem(old);
+    return _measureAutoFitRowHeight(rows, row, layout);
+  }
+
+  /// Auto-fits column [col] of CSV table [id] to its widest cell content.
+  bool autoFitCsvColumn(String id, int col) {
+    final old = csvTableItem(id);
+    if (old == null || col < 0 || col > 100000) return false;
+    final rows = paper.files.csv(old['file_id'] as String? ?? '');
+    if (rows == null || rows.isEmpty) return false;
+    return setCsvColumnWidth(id, col, _measureAutoFitColumnWidth(rows, col));
+  }
+
+  /// Auto-fits row [row] of CSV table [id] to its tallest wrapped cell.
+  bool autoFitCsvRow(String id, int row) {
+    final old = csvTableItem(id);
+    if (old == null || row < 0 || row > 100000) return false;
+    final rows = paper.files.csv(old['file_id'] as String? ?? '');
+    if (rows == null || row >= rows.length) return false;
+    final layout = CsvTableLayout.fromItem(old);
+    return setCsvRowHeight(
+      id,
+      row,
+      _measureAutoFitRowHeight(rows, row, layout),
+    );
+  }
+
+  /// Auto-fits all visible/loaded columns and rows of CSV table [id] atomically.
+  bool autoFitCsvTable(String id) {
+    final old = csvTableItem(id);
+    if (old == null) return false;
+    final rows = paper.files.csv(old['file_id'] as String? ?? '');
+    if (rows == null || rows.isEmpty) return false;
+    final columnCount = rows.fold<int>(0, (n, r) => math.max(n, r.length));
+    final colLimit = math.min(columnCount, maxCsvSizedEntries);
+    final nextCols = <int, double>{};
+    for (var col = 0; col < colLimit; col++) {
+      nextCols[col] = _measureAutoFitColumnWidth(rows, col);
+    }
+    final fittedLayout = CsvTableLayout(columnWidths: nextCols);
+    final rowLimit = math.min(rows.length, maxCsvSizedEntries);
+    final nextRows = <int, double>{};
+    for (var row = 0; row < rowLimit; row++) {
+      nextRows[row] = _measureAutoFitRowHeight(rows, row, fittedLayout);
+    }
+    return _commitCsvTableSizes(
+      id,
+      columnWidths: nextCols,
+      rowHeights: nextRows,
+    );
   }
 
   // Actions --------------------------------------------------------------

@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../domain/models/local_note.dart';
 import '../../../domain/services/card_content.dart';
+import '../../../domain/services/csv_table_layout.dart';
 import '../../../domain/services/editor_files.dart';
 import 'pdf_page_renderer.dart';
 
@@ -46,21 +47,84 @@ class AttachmentCache extends ChangeNotifier {
   int _version = 0;
 
   final _scroll = <String, Offset>{};
+  final _colPreview = <String, Map<int, double>>{};
+  final _rowPreview = <String, Map<int, double>>{};
 
   /// The scroll offset of the CSV table [itemId] (page units).
   Offset tableScroll(String itemId) => _scroll[itemId] ?? Offset.zero;
 
+  /// Active transient column width overrides during drag preview for [itemId].
+  Map<int, double>? tableColumnPreview(String itemId) => _colPreview[itemId];
+
+  /// Active transient row height overrides during drag preview for [itemId].
+  Map<int, double>? tableRowPreview(String itemId) => _rowPreview[itemId];
+
+  /// Updates transient column/row preview overrides for [itemId] without
+  /// modifying the persisted document, triggering a canvas repaint.
+  void setTablePreview(
+    String itemId, {
+    Map<int, double>? columns,
+    Map<int, double>? rows,
+  }) {
+    if (columns != null && columns.isNotEmpty) {
+      _colPreview[itemId] = Map<int, double>.unmodifiable(columns);
+    } else {
+      _colPreview.remove(itemId);
+    }
+    if (rows != null && rows.isNotEmpty) {
+      _rowPreview[itemId] = Map<int, double>.unmodifiable(rows);
+    } else {
+      _rowPreview.remove(itemId);
+    }
+    _version++;
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Clears any transient column/row preview overrides for [itemId].
+  void clearTablePreview(String itemId) {
+    final removedCol = _colPreview.remove(itemId) != null;
+    final removedRow = _rowPreview.remove(itemId) != null;
+    if (!removedCol && !removedRow) return;
+    _version++;
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Clamps the stored scroll offset of [itemId] against [layout] bounds.
+  void clampTableScroll(
+    String itemId,
+    String fileId,
+    Size size,
+    CsvTableLayout layout,
+  ) {
+    final rows = csv(fileId);
+    if (rows == null) return;
+    final max = layout.maxScroll(rows, size);
+    final now = tableScroll(itemId);
+    final next = Offset(now.dx.clamp(0.0, max.dx), now.dy.clamp(0.0, max.dy));
+    if (next == now) return;
+    _scroll[itemId] = next;
+    _version++;
+    if (!_disposed) notifyListeners();
+  }
+
   /// Scrolls the CSV table [itemId] of [fileId] in a box of [size] by
   /// [delta]. Returns false when it is already at that end.
-  bool scrollTable(String itemId, String fileId, Size size, Offset delta) {
+  bool scrollTable(
+    String itemId,
+    String fileId,
+    Size size,
+    Offset delta, {
+    CsvTableLayout? layout,
+  }) {
     final rows = csv(fileId);
     if (rows == null) return false;
-    const cell = Size(120, 28);
-    final columns = rows.fold<int>(0, (n, r) => r.length > n ? r.length : n);
-    final max = Offset(
-      (columns * cell.width - size.width).clamp(0, double.infinity),
-      (rows.length * cell.height - size.height).clamp(0, double.infinity),
-    );
+    final effectiveLayout =
+        layout ??
+        CsvTableLayout(
+          columnWidths: tableColumnPreview(itemId) ?? const {},
+          rowHeights: tableRowPreview(itemId) ?? const {},
+        );
+    final max = effectiveLayout.maxScroll(rows, size);
     final now = tableScroll(itemId);
     final next = Offset(
       (now.dx + delta.dx).clamp(0, max.dx),

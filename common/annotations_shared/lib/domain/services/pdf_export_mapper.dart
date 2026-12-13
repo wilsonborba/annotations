@@ -9,6 +9,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../models/ink.dart';
 import '../models/note_document.dart';
+import 'csv_table_layout.dart';
 import 'editor_rules.dart';
 import 'ink_outline.dart';
 import 'krilla_pdf_backend.dart';
@@ -2470,6 +2471,7 @@ class PdfExportMapper {
       final visibleRows = rows.take(rowCapacity).toList(growable: false);
       final omitted =
           rows.length > visibleRows.length || maxColumns > columnCount;
+      final layout = CsvTableLayout.fromItem(item);
       return pw.Container(
         width: width,
         height: height,
@@ -2488,7 +2490,7 @@ class PdfExportMapper {
                 ),
                 columnWidths: {
                   for (var column = 0; column < columnCount; column++)
-                    column: const pw.FlexColumnWidth(),
+                    column: pw.FlexColumnWidth(layout.columnWidth(column)),
                 },
                 children: [
                   for (
@@ -2496,31 +2498,44 @@ class PdfExportMapper {
                     rowIndex < visibleRows.length;
                     rowIndex++
                   )
-                    pw.TableRow(
-                      decoration: rowIndex == 0
-                          ? const pw.BoxDecoration(color: PdfColors.grey200)
-                          : null,
-                      children: [
-                        for (var column = 0; column < columnCount; column++)
-                          pw.Padding(
-                            padding: const pw.EdgeInsets.all(2),
-                            child: pw.Text(
-                              column < visibleRows[rowIndex].length
-                                  ? _pdfCellPreview(
-                                      visibleRows[rowIndex][column],
-                                    )
-                                  : '',
-                              maxLines: 1,
-                              style: pw.TextStyle(
-                                fontSize: 6.5,
-                                fontWeight: rowIndex == 0
-                                    ? pw.FontWeight.bold
-                                    : pw.FontWeight.normal,
+                    () {
+                      final rowH = layout.rowHeight(rowIndex);
+                      final maxLines = math.max(
+                        1,
+                        ((rowH - 2 * csvCellPadY) / 17.0).floor(),
+                      );
+                      final hasCustomHeight = layout.rowHeights.containsKey(
+                        rowIndex,
+                      );
+                      return pw.TableRow(
+                        decoration: rowIndex == 0
+                            ? const pw.BoxDecoration(color: PdfColors.grey200)
+                            : null,
+                        children: [
+                          for (var column = 0; column < columnCount; column++)
+                            pw.Container(
+                              constraints: hasCustomHeight
+                                  ? pw.BoxConstraints(minHeight: rowH * 0.45)
+                                  : null,
+                              padding: const pw.EdgeInsets.all(2),
+                              child: pw.Text(
+                                column < visibleRows[rowIndex].length
+                                    ? _pdfCellPreview(
+                                        visibleRows[rowIndex][column],
+                                      )
+                                    : '',
+                                maxLines: maxLines,
+                                style: pw.TextStyle(
+                                  fontSize: 6.5,
+                                  fontWeight: rowIndex == 0
+                                      ? pw.FontWeight.bold
+                                      : pw.FontWeight.normal,
+                                ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
+                        ],
+                      );
+                    }(),
                 ],
               ),
             if (omitted)

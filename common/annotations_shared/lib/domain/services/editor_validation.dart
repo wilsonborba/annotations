@@ -284,9 +284,24 @@ final class _Ctx {
 
   void card(_Obj item, String kind, List<String> base) {
     switch (kind) {
-      case 'file_card' || 'csv_table' || 'pdf_preview':
+      case 'file_card' || 'pdf_preview':
         item.allow([...base, 'file_id']);
         file(item, 'file_id');
+      case 'csv_table':
+        item.allow([...base, 'file_id', 'column_widths', 'row_heights']);
+        file(item, 'file_id');
+        _csvTableSizes(
+          item,
+          'column_widths',
+          min: minCsvColumnWidth,
+          max: maxCsvColumnWidth,
+        );
+        _csvTableSizes(
+          item,
+          'row_heights',
+          min: minCsvRowHeight,
+          max: maxCsvRowHeight,
+        );
       case 'link_card':
         item.allow([...base, 'url', 'title', 'site_name']);
         _url(item, 'url', youtube: false);
@@ -731,6 +746,30 @@ void _spans(_Obj item, String key) {
     if (s.opt('size') != null && s.number('size') <= 0) {
       _fail('invalid_size', s.at('size'));
     }
+  }
+}
+
+void _csvTableSizes(
+  _Obj item,
+  String field, {
+  required double min,
+  required double max,
+}) {
+  if (!item.map.containsKey(field)) return;
+  final path = item.at(field);
+  final raw = item.map[field];
+  if (raw is! Map<String, Object?>) _fail('invalid_type', path);
+  if (raw.length > maxCsvSizedEntries) _fail('invalid_count', path);
+  for (final MapEntry(:key, :value) in raw.entries) {
+    final entryPath = '$path.$key';
+    if (!CsvTableLayout.isCanonicalCsvIndex(key)) {
+      _fail('invalid_type', entryPath);
+    }
+    if (value is! num) _fail('invalid_type', entryPath);
+    if (!value.isFinite) _fail('non_finite_number', entryPath);
+    final n = value.toDouble();
+    if (n <= 0) _fail('invalid_size', entryPath);
+    if (n < min || n > max) _fail('out_of_range', entryPath);
   }
 }
 
