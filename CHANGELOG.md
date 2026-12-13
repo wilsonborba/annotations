@@ -1,3 +1,11 @@
+## 2.9.0: Tasks workspace, A2 paper modes, opt-in auto-sync, and workspace pagination
+
+- Add `TaskStatus` (`open`, `in_progress`, `completed`, `cancelled`), paginated task queries (`listOwnTaskPage`), confirmed task deletion (`deleteTask`), 4-status styling in `TaskCardView`, 4-status editing and deletion in `TaskDialog`, and the `"Open full tasks screen"` picker bridge across Web, Linux, and Android.
+- Add the responsive `TasksWorkspacePage` (`/v1/tasks` on Linux/Android, `/v1/me/tasks` on Web) with split master-detail on desktop, bottom-sheet editing on mobile, text search, status filter chips, cursor pagination, and workspace/top-bar entry points.
+- Add three lossless paper layout modes (`infinite`, `a2Vertical`, and `a2Horizontal`) with ISO 216 A2 geometry (`a2PageHeight`, `a2PageCount`), `Preferences` persistence, docked `_PaperA2Pager`, keyboard and swipe page stepping, and identical PDF export across all modes.
+- Add opt-in per-note automatic cloud sync (`Preferences.autoSyncNoteIds`, OFF by default) for signed-in Linux and Android apps after first sync, with 2s debounced silent sync on autosave completion, editor pill/menu controls, mobile options switch, and Workspace menu/badge.
+- Add paginated Workspace note lists (`WorkspaceHandler` and `_WorkspacePaginationBar`, 12 items on desktop / 10 on phone) and guard `_pullUpdate` title synchronization when summary items omit the `title` key.
+
 ## 2.8.8: Interactive column width and row height resizing for CSV tables
 
 - Validate optional sparse `column_widths` (48 to 800) and `row_heights` (22 to 400) maps on `csv_table` cards across `note-original`, `note-typed`, and `instant-room` schemas, and expose `columnWidths` and `rowHeights` on `CsvTableCard`.
