@@ -3,9 +3,12 @@
 /// dialogs to confirm Remove and to type a link.
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../domain/models/note_document.dart';
+import '../../../../domain/services/csv_table_layout.dart';
 import '../../components/standalone_table_editor.dart';
 
 import '../../../../domain/services/card_content.dart'
@@ -100,6 +103,8 @@ class CardMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final link = attachments.isLink(id);
+    final csv = attachments.isCsvTable(id);
+    final editable = attachments.paper.editingEnabled;
     AppMenuEntry entry(String key, VoidCallback action) => AppMenuEntry(
       key: Key('card-$key'),
       label: context.tr(
@@ -119,6 +124,15 @@ class CardMenu extends StatelessWidget {
         ] else ...[
           entry('save-copy', () => attachments.saveCopy(id)),
           entry('replace', () => attachments.replace(id)),
+          if (csv && editable) ...[
+            entry(
+              'table-sizes',
+              () => editCsvTableSizes(context, attachments, id),
+            ),
+            entry('auto-fit', () => attachments.autoFitCsvTable(id)),
+            if (attachments.hasCustomCsvSizes(id))
+              entry('reset-sizes', () => attachments.resetCsvTableSizes(id)),
+          ],
         ],
         entry('remove', () async {
           if (await confirmRemove(context)) attachments.remove(id);
@@ -129,8 +143,7 @@ class CardMenu extends StatelessWidget {
 }
 
 /// The buttons next to the one selected card [id] (annotations#88): Open,
-/// and Edit link for a link. A tap on the card only selects it; these
-/// buttons open and edit it.
+/// Edit link for a link, and CSV table size controls for a CSV table.
 List<Widget> cardActions(
   BuildContext context,
   AttachmentHandler attachments,
@@ -149,7 +162,452 @@ List<Widget> cardActions(
       icon: AppIcons.edit,
       onPressed: () => editLinkCard(context, attachments, id),
     ),
+  if (attachments.paper.editingEnabled && attachments.isCsvTable(id)) ...[
+    AppIconButton(
+      key: const Key('card-bar-table-sizes'),
+      icon: AppIcons.table,
+      label: context.tr('cardTableSizes'),
+      onPressed: () => editCsvTableSizes(context, attachments, id),
+    ),
+    AppIconButton(
+      key: const Key('card-bar-auto-fit'),
+      icon: AppIcons.expand,
+      label: context.tr('cardAutoFit'),
+      onPressed: () => attachments.autoFitCsvTable(id),
+    ),
+  ],
 ];
+
+/// Opens the row & column sizes dialog for CSV table [id].
+Future<bool> editCsvTableSizes(
+  BuildContext context,
+  AttachmentHandler attachments,
+  String id,
+) async {
+  final item = attachments.csvTableItem(id);
+  if (item == null) return false;
+  final rows = attachments.paper.files.csv(item['file_id'] as String? ?? '');
+  if (rows == null || rows.isEmpty) return false;
+  return await showAppDialog<bool>(
+        context,
+        (context) => CsvTableSizesDialog(
+          attachments: attachments,
+          id: id,
+          item: item,
+          rows: rows,
+        ),
+      ) ??
+      false;
+}
+
+/// Dialog for inspecting and adjusting CSV table column widths and row heights.
+class CsvTableSizesDialog extends StatefulWidget {
+  const CsvTableSizesDialog({
+    super.key,
+    required this.attachments,
+    required this.id,
+    required this.item,
+    required this.rows,
+  });
+
+  final AttachmentHandler attachments;
+  final String id;
+  final Map<String, Object?> item;
+  final List<List<String>> rows;
+
+  @override
+  State<CsvTableSizesDialog> createState() => _CsvTableSizesDialogState();
+}
+
+class _CsvTableSizesDialogState extends State<CsvTableSizesDialog> {
+  bool _showColumns = true;
+  late final int _columnCount;
+  late final int _rowCount;
+  late final List<TextEditingController> _colControllers;
+  late final List<TextEditingController> _rowControllers;
+  final _colErrors = <int, String>{};
+  final _rowErrors = <int, String>{};
+
+  static String _formatSize(double value) => value == value.roundToDouble()
+      ? '${value.round()}'
+      : '${(value * 10).round() / 10}';
+
+  @override
+  void initState() {
+    super.initState();
+    final layout = CsvTableLayout.fromItem(widget.item);
+    final rawCols = widget.rows.fold<int>(0, (n, r) => math.max(n, r.length));
+    _columnCount = math.min(rawCols, maxCsvSizedEntries);
+    _rowCount = math.min(widget.rows.length, maxCsvSizedEntries);
+    _colControllers = List.generate(
+      _columnCount,
+      (c) => TextEditingController(text: _formatSize(layout.columnWidth(c))),
+      growable: false,
+    );
+    _rowControllers = List.generate(
+      _rowCount,
+      (r) => TextEditingController(text: _formatSize(layout.rowHeight(r))),
+      growable: false,
+    );
+  }
+
+  @override
+  void dispose() {
+    for (final c in _colControllers) {
+      c.dispose();
+    }
+    for (final r in _rowControllers) {
+      r.dispose();
+    }
+    super.dispose();
+  }
+
+  double? _parseInRange(String raw, double min, double max) {
+    final parsed = double.tryParse(raw.trim());
+    if (parsed == null || !parsed.isFinite || parsed < min || parsed > max) {
+      return null;
+    }
+    return parsed;
+  }
+
+  Map<int, double> _validColumnWidths() {
+    final out = <int, double>{};
+    for (var i = 0; i < _colControllers.length; i++) {
+      final v = _parseInRange(
+        _colControllers[i].text,
+        minCsvColumnWidth,
+        maxCsvColumnWidth,
+      );
+      if (v != null) out[i] = v;
+    }
+    return out;
+  }
+
+  void _resetAll() {
+    setState(() {
+      _colErrors.clear();
+      _rowErrors.clear();
+      for (final c in _colControllers) {
+        c.text = _formatSize(defaultCsvColumnWidth);
+      }
+      for (final r in _rowControllers) {
+        r.text = _formatSize(defaultCsvRowHeight);
+      }
+    });
+  }
+
+  void _apply() {
+    final nextColErrors = <int, String>{};
+    final nextRowErrors = <int, String>{};
+    final colWidths = <int, double>{};
+    final rowHeights = <int, double>{};
+    final colMsg = context.tr('csvTableSizeRangeError', {
+      'min': '${minCsvColumnWidth.round()}',
+      'max': '${maxCsvColumnWidth.round()}',
+    });
+    final rowMsg = context.tr('csvTableSizeRangeError', {
+      'min': '${minCsvRowHeight.round()}',
+      'max': '${maxCsvRowHeight.round()}',
+    });
+    for (var i = 0; i < _colControllers.length; i++) {
+      final parsed = _parseInRange(
+        _colControllers[i].text,
+        minCsvColumnWidth,
+        maxCsvColumnWidth,
+      );
+      if (parsed == null) {
+        nextColErrors[i] = colMsg;
+      } else {
+        colWidths[i] = parsed;
+      }
+    }
+    for (var i = 0; i < _rowControllers.length; i++) {
+      final parsed = _parseInRange(
+        _rowControllers[i].text,
+        minCsvRowHeight,
+        maxCsvRowHeight,
+      );
+      if (parsed == null) {
+        nextRowErrors[i] = rowMsg;
+      } else {
+        rowHeights[i] = parsed;
+      }
+    }
+    if (nextColErrors.isNotEmpty || nextRowErrors.isNotEmpty) {
+      setState(() {
+        _colErrors
+          ..clear()
+          ..addAll(nextColErrors);
+        _rowErrors
+          ..clear()
+          ..addAll(nextRowErrors);
+        if (nextColErrors.isNotEmpty && _showColumns == false) {
+          _showColumns = true;
+        } else if (nextColErrors.isEmpty &&
+            nextRowErrors.isNotEmpty &&
+            _showColumns == true) {
+          _showColumns = false;
+        }
+      });
+      return;
+    }
+    widget.attachments.setCsvTableSizes(
+      widget.id,
+      columnWidths: colWidths,
+      rowHeights: rowHeights,
+    );
+    Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return AppDialog(
+      key: const Key('csv-table-sizes-dialog'),
+      title: context.tr('csvTableSizesTitle'),
+      content: SizedBox(
+        width: 360,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 340),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _SizeTabButton(
+                      key: const Key('csv-sizes-tab-columns'),
+                      label: context.tr('csvTableColumnsTab'),
+                      selected: _showColumns,
+                      onTap: () => setState(() => _showColumns = true),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _SizeTabButton(
+                      key: const Key('csv-sizes-tab-rows'),
+                      label: context.tr('csvTableRowsTab'),
+                      selected: !_showColumns,
+                      onTap: () => setState(() => _showColumns = false),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (
+                        var index = 0;
+                        index < (_showColumns ? _columnCount : _rowCount);
+                        index++
+                      ) ...[
+                        if (index > 0) const SizedBox(height: 8),
+                        if (_showColumns)
+                          _SizeEditorRow(
+                            label: context.tr('csvTableColumnLabel', {
+                              'n': '${index + 1}',
+                            }),
+                            hint: context.tr('csvTableWidthHint'),
+                            controller: _colControllers[index],
+                            inputKey: Key('csv-col-input-$index'),
+                            autoFitKey: Key('csv-col-auto-fit-$index'),
+                            autoFitLabel: context.tr('csvTableAutoFitOne'),
+                            errorText: _colErrors[index],
+                            borderColor: c.border,
+                            onChanged: () {
+                              if (_colErrors.containsKey(index)) {
+                                setState(() => _colErrors.remove(index));
+                              }
+                            },
+                            onAutoFit: () {
+                              final fitted = widget.attachments
+                                  .measureCsvAutoFitColumnWidth(
+                                    widget.id,
+                                    index,
+                                  );
+                              if (fitted == null) return;
+                              setState(() {
+                                _colErrors.remove(index);
+                                _colControllers[index].text = _formatSize(
+                                  fitted,
+                                );
+                              });
+                            },
+                          )
+                        else
+                          _SizeEditorRow(
+                            label: index == 0
+                                ? context.tr('csvTableRowHeaderLabel')
+                                : context.tr('csvTableRowLabel', {
+                                    'n': '$index',
+                                  }),
+                            hint: context.tr('csvTableHeightHint'),
+                            controller: _rowControllers[index],
+                            inputKey: Key('csv-row-input-$index'),
+                            autoFitKey: Key('csv-row-auto-fit-$index'),
+                            autoFitLabel: context.tr('csvTableAutoFitOne'),
+                            errorText: _rowErrors[index],
+                            borderColor: c.border,
+                            onChanged: () {
+                              if (_rowErrors.containsKey(index)) {
+                                setState(() => _rowErrors.remove(index));
+                              }
+                            },
+                            onAutoFit: () {
+                              final fitted = widget.attachments
+                                  .measureCsvAutoFitRowHeight(
+                                    widget.id,
+                                    index,
+                                    columnWidths: _validColumnWidths(),
+                                  );
+                              if (fitted == null) return;
+                              setState(() {
+                                _rowErrors.remove(index);
+                                _rowControllers[index].text = _formatSize(
+                                  fitted,
+                                );
+                              });
+                            },
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        AppButton.subtle(
+          key: const Key('csv-sizes-reset'),
+          label: context.tr('csvTableResetAll'),
+          onPressed: _resetAll,
+        ),
+        AppButton(
+          key: const Key('csv-sizes-cancel'),
+          label: context.tr('cancel'),
+          onPressed: () => Navigator.pop(context, false),
+        ),
+        AppButton.primary(
+          key: const Key('csv-sizes-apply'),
+          label: context.tr('apply'),
+          onPressed: _apply,
+        ),
+      ],
+    );
+  }
+}
+
+class _SizeTabButton extends StatelessWidget {
+  const _SizeTabButton({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Material(
+      color: selected ? c.selection : c.subtle,
+      borderRadius: BorderRadius.circular(appRadius),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(appRadius),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(appRadius),
+            border: Border.all(color: selected ? c.selectionOutline : c.border),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? c.onSelection : c.text,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SizeEditorRow extends StatelessWidget {
+  const _SizeEditorRow({
+    required this.label,
+    required this.hint,
+    required this.controller,
+    required this.inputKey,
+    required this.autoFitKey,
+    required this.autoFitLabel,
+    required this.errorText,
+    required this.borderColor,
+    required this.onChanged,
+    required this.onAutoFit,
+  });
+
+  final String label;
+  final String hint;
+  final TextEditingController controller;
+  final Key inputKey;
+  final Key autoFitKey;
+  final String autoFitLabel;
+  final String? errorText;
+  final Color borderColor;
+  final VoidCallback onChanged;
+  final VoidCallback onAutoFit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 5,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(label, overflow: TextOverflow.ellipsis),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 112,
+          child: TextField(
+            key: inputKey,
+            controller: controller,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => onChanged(),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: hint,
+              suffixText: 'px',
+              errorText: errorText,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(appRadius),
+                borderSide: BorderSide(color: borderColor),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        AppButton(key: autoFitKey, label: autoFitLabel, onPressed: onAutoFit),
+      ],
+    );
+  }
+}
 
 /// Opens the card [id] in a device app; a message when nothing opens it.
 Future<void> openCard(
