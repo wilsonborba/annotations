@@ -24,6 +24,7 @@ import 'presentation/frontend/widgets/account/sync_page.dart';
 import 'presentation/frontend/widgets/workspace/installed_sign_in_page.dart';
 import 'presentation/frontend/widgets/workspace/intro_page.dart';
 import 'presentation/frontend/widgets/workspace/note_editor_page.dart';
+import 'presentation/frontend/widgets/workspace/tasks_workspace_page.dart';
 import 'presentation/frontend/widgets/workspace/transcription_review_page.dart';
 import 'presentation/frontend/widgets/workspace/content_job_review_page.dart';
 import 'presentation/frontend/widgets/workspace/workspace_page.dart';
@@ -214,11 +215,19 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
             builder: (_, _) =>
                 const WriterShell(child: InstantPage(backToWorkspace: true)),
           ),
+          GoRoute(
+            path: '/v1/tasks',
+            builder: (_, _) => const TasksWorkspacePage(),
+          ),
         ],
         if (widget.workspace == null) ...[
           GoRoute(
             path: AccountService.myNotesPath,
             builder: (_, _) => const MyNotesPage(),
+          ),
+          GoRoute(
+            path: '/v1/me/tasks',
+            builder: (_, _) => const TasksWorkspacePage(),
           ),
           GoRoute(
             path: '${AccountService.myNotesPath}/:id',

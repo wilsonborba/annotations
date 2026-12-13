@@ -194,9 +194,7 @@ class _MyNotesPageState extends State<MyNotesPage> {
   ) {
     final workspace = AppScope.of(context).workspace;
     if (workspace == null) return;
-    final projNames = <String, String>{
-      for (final p in projects) p.id: p.name,
-    };
+    final projNames = <String, String>{for (final p in projects) p.id: p.name};
     final projByNote = <String, String>{};
     final tagsByNote = <String, Set<String>>{};
     for (final note in notes) {
@@ -228,8 +226,8 @@ class _MyNotesPageState extends State<MyNotesPage> {
       setState(() => _creatingNote = true);
       try {
         final created = await store.createCloudNote(
-          projectIds: _section == _SidebarSection.groups &&
-                  _selectedGroupId != null
+          projectIds:
+              _section == _SidebarSection.groups && _selectedGroupId != null
               ? [_selectedGroupId!]
               : const [],
         );
@@ -276,10 +274,9 @@ class _MyNotesPageState extends State<MyNotesPage> {
       };
       if (!matchesFilter) return false;
       if (query.isEmpty) return true;
-      final title = (note.title.isEmpty
-              ? context.tr('untitledNote')
-              : note.title)
-          .toLowerCase();
+      final title =
+          (note.title.isEmpty ? context.tr('untitledNote') : note.title)
+              .toLowerCase();
       if (title.contains(query)) return true;
       if (note.tags.any((t) => t.toLowerCase().contains(query))) return true;
       for (final pid in note.projectIds) {
@@ -422,26 +419,24 @@ class _MyNotesPageState extends State<MyNotesPage> {
         ),
       );
 
-  Future<void> _renameGroupDialog(
-    MyNotesService service,
-    CloudProject group,
-  ) => showAppDialog<void>(
-    context,
-    (_) => _GroupNameDialog(
-      titleKey: 'renameGroup',
-      initialValue: group.name,
-      inputKey: const Key('group-rename-input'),
-      confirmKey: const Key('group-rename-confirm'),
-      onSubmit: (name) async {
-        await service.renameProject(
-          group.id,
-          name,
-          revision: group.revision,
-        );
-        _refresh();
-      },
-    ),
-  );
+  Future<void> _renameGroupDialog(MyNotesService service, CloudProject group) =>
+      showAppDialog<void>(
+        context,
+        (_) => _GroupNameDialog(
+          titleKey: 'renameGroup',
+          initialValue: group.name,
+          inputKey: const Key('group-rename-input'),
+          confirmKey: const Key('group-rename-confirm'),
+          onSubmit: (name) async {
+            await service.renameProject(
+              group.id,
+              name,
+              revision: group.revision,
+            );
+            _refresh();
+          },
+        ),
+      );
 
   Future<void> _deleteGroup(MyNotesService service, CloudProject group) async {
     final confirm = await showAppDialog<bool>(
@@ -512,10 +507,7 @@ class _MyNotesPageState extends State<MyNotesPage> {
     final account = AppScope.of(context).account;
     if (account == null) return const Scaffold(body: SizedBox.shrink());
     return ListenableBuilder(
-      listenable: Listenable.merge([
-        account,
-        AppScope.of(context).preferences,
-      ]),
+      listenable: Listenable.merge([account, AppScope.of(context).preferences]),
       builder: (context, _) {
         final size = MediaQuery.sizeOf(context);
         final desktop = size.width >= 1024;
@@ -526,106 +518,103 @@ class _MyNotesPageState extends State<MyNotesPage> {
           ({List<MyNoteSummary> notes, List<CloudProject> projects})
         >(
           future: future,
-            builder: (context, snapshot) {
-              final notes = snapshot.data?.notes ?? const <MyNoteSummary>[];
-              final projects = snapshot.data?.projects ?? const <CloudProject>[];
-              final totalCount = notes.length;
+          builder: (context, snapshot) {
+            final notes = snapshot.data?.notes ?? const <MyNoteSummary>[];
+            final projects = snapshot.data?.projects ?? const <CloudProject>[];
+            final totalCount = notes.length;
 
-              Widget buildSidebar({required bool closeDrawerOnSelect}) =>
-                  Builder(
-                    builder: (sidebarContext) => _WorkspaceSidebar(
-                      width: desktop
-                          ? (size.width * 0.185).clamp(220.0, 280.0)
-                          : 264.0,
-                      section: _section,
-                      noteCount: totalCount,
-                      syncTitle: sidebarContext.tr('cloudSyncStatusLabel'),
-                      syncDetail: _syncDetailLabel(sidebarContext),
-                      syncStatus:
-                          _syncTracker?.status ?? CloudSyncStatus.idle,
-                      onSelectSection: (next) {
-                        setState(() {
-                          _section = next;
-                          _page = 0;
-                          if (next != _SidebarSection.groups) {
-                            _selectedGroupId = null;
-                          }
-                          if (next != _SidebarSection.tags) {
-                            _selectedTag = null;
-                          }
-                          if (next == _SidebarSection.published) {
-                            _filter = _NotesFilter.published;
-                          } else if (_filter == _NotesFilter.published &&
-                              next == _SidebarSection.myNotes) {
-                            _filter = _NotesFilter.all;
-                          }
-                        });
-                        if (closeDrawerOnSelect) {
-                          Navigator.of(sidebarContext).pop();
-                        }
-                      },
-                      onNavigateRoute: (route) {
-                        if (closeDrawerOnSelect) {
-                          Navigator.of(sidebarContext).pop();
-                        }
-                        context.go(route);
-                      },
+            Widget buildSidebar({required bool closeDrawerOnSelect}) => Builder(
+              builder: (sidebarContext) => _WorkspaceSidebar(
+                width: desktop
+                    ? (size.width * 0.185).clamp(220.0, 280.0)
+                    : 264.0,
+                section: _section,
+                noteCount: totalCount,
+                syncTitle: sidebarContext.tr('cloudSyncStatusLabel'),
+                syncDetail: _syncDetailLabel(sidebarContext),
+                syncStatus: _syncTracker?.status ?? CloudSyncStatus.idle,
+                onSelectSection: (next) {
+                  setState(() {
+                    _section = next;
+                    _page = 0;
+                    if (next != _SidebarSection.groups) {
+                      _selectedGroupId = null;
+                    }
+                    if (next != _SidebarSection.tags) {
+                      _selectedTag = null;
+                    }
+                    if (next == _SidebarSection.published) {
+                      _filter = _NotesFilter.published;
+                    } else if (_filter == _NotesFilter.published &&
+                        next == _SidebarSection.myNotes) {
+                      _filter = _NotesFilter.all;
+                    }
+                  });
+                  if (closeDrawerOnSelect) {
+                    Navigator.of(sidebarContext).pop();
+                  }
+                },
+                onNavigateRoute: (route) {
+                  if (closeDrawerOnSelect) {
+                    Navigator.of(sidebarContext).pop();
+                  }
+                  context.go(route);
+                },
+              ),
+            );
+
+            return Scaffold(
+              backgroundColor: c.page,
+              drawer: desktop
+                  ? null
+                  : Drawer(
+                      width: 264,
+                      backgroundColor: c.surface,
+                      shape: const RoundedRectangleBorder(),
+                      child: SafeArea(
+                        child: buildSidebar(closeDrawerOnSelect: true),
+                      ),
                     ),
-                  );
-
-              return Scaffold(
-                backgroundColor: c.page,
-                drawer: desktop
-                    ? null
-                    : Drawer(
-                        width: 264,
-                        backgroundColor: c.surface,
-                        shape: const RoundedRectangleBorder(),
-                        child: SafeArea(
-                          child: buildSidebar(closeDrawerOnSelect: true),
-                        ),
+              body: SafeArea(
+                child: Column(
+                  children: [
+                    Builder(
+                      builder: (barContext) => _WorkspaceTopBar(
+                        width: size.width,
+                        desktop: desktop,
+                        searchController: _search,
+                        searchFocus: _searchFocus,
+                        shortcutBadge: _shortcutLabel(),
+                        onSearchChanged: () => setState(() => _page = 0),
+                        onOpenDrawer: () =>
+                            Scaffold.of(barContext).openDrawer(),
                       ),
-                body: SafeArea(
-                  child: Column(
-                    children: [
-                      Builder(
-                        builder: (barContext) => _WorkspaceTopBar(
-                          width: size.width,
-                          desktop: desktop,
-                          searchController: _search,
-                          searchFocus: _searchFocus,
-                          shortcutBadge: _shortcutLabel(),
-                          onSearchChanged: () => setState(() => _page = 0),
-                          onOpenDrawer: () =>
-                              Scaffold.of(barContext).openDrawer(),
-                        ),
-                      ),
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (desktop)
-                              buildSidebar(closeDrawerOnSelect: false),
-                            Expanded(
-                              child: _buildMainRegion(
-                                context,
-                                account: account,
-                                desktop: desktop,
-                                width: size.width,
-                                snapshot: snapshot,
-                                notes: notes,
-                                projects: projects,
-                              ),
+                    ),
+                    Expanded(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (desktop) buildSidebar(closeDrawerOnSelect: false),
+                          Expanded(
+                            child: _buildMainRegion(
+                              context,
+                              account: account,
+                              desktop: desktop,
+                              width: size.width,
+                              snapshot: snapshot,
+                              notes: notes,
+                              projects: projects,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              );
-            },
-          );
+              ),
+            );
+          },
+        );
       },
     );
   }
@@ -830,14 +819,18 @@ class _MyNotesPageState extends State<MyNotesPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (var i = 0; i < pageItems.length; i++) ...[
-                      if (i > 0) Divider(height: 1, thickness: 1, color: c.border),
+                      if (i > 0)
+                        Divider(height: 1, thickness: 1, color: c.border),
                       _AlignedNoteRow(
                         note: pageItems[i],
                         projectMap: projectMap,
                         onPublishToggle: () =>
                             _togglePublishNote(service!, pageItems[i]),
-                        onEditGroupTags: () =>
-                            _editRowGroupAndTags(service!, pageItems[i], projects),
+                        onEditGroupTags: () => _editRowGroupAndTags(
+                          service!,
+                          pageItems[i],
+                          projects,
+                        ),
                         onDelete: () => _deleteNoteRow(service!, pageItems[i]),
                       ),
                     ],
@@ -883,7 +876,12 @@ class _MyNotesPageState extends State<MyNotesPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: EdgeInsets.fromLTRB(horizontalPad, 24, horizontalPad, 0),
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPad,
+                  24,
+                  horizontalPad,
+                  0,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1100,8 +1098,17 @@ class _WorkspaceTopBar extends StatelessWidget {
             ),
           ] else
             const Spacer(),
-          const SizedBox(width: 12),
+          SizedBox(width: width < 420 ? 4 : 12),
           if (width >= 520) ...[
+            track(
+              'shell.navigation.tasks',
+              AppButton.subtle(
+                key: const Key('bar-tasks'),
+                label: context.tr('tasksTitle'),
+                onPressed: () => context.go('/v1/me/tasks'),
+              ),
+            ),
+            const SizedBox(width: 6),
             track(
               'shell.navigation.instant',
               AppButton.subtle(
@@ -1111,6 +1118,17 @@ class _WorkspaceTopBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
+          ] else if (width >= 380) ...[
+            track(
+              'shell.navigation.tasks',
+              AppIconButton.navigation(
+                key: const Key('bar-tasks'),
+                icon: AppIcons.checkmarkCircle,
+                label: context.tr('tasksTitle'),
+                onPressed: () => context.go('/v1/me/tasks'),
+              ),
+            ),
+            const SizedBox(width: 4),
           ],
           if (width < 940)
             CompactLanguageSwitch(
@@ -1122,7 +1140,7 @@ class _WorkspaceTopBar extends StatelessWidget {
               selected: prefs.locale,
               onChanged: prefs.language,
             ),
-          const SizedBox(width: 6),
+          SizedBox(width: width < 420 ? 2 : 6),
           track(
             'shell.theme.toggle',
             AppIconButton.navigation(
@@ -1132,10 +1150,10 @@ class _WorkspaceTopBar extends StatelessWidget {
               onPressed: () => prefs.toggle(dark),
             ),
           ),
-          const SizedBox(width: 6),
+          SizedBox(width: width < 420 ? 2 : 6),
           AccountControl(
             location: AccountService.myNotesPath,
-            compact: width < 320,
+            compact: width < 400,
           ),
         ],
       ),
@@ -1199,7 +1217,9 @@ class _WorkspaceLanguageSwitch extends StatelessWidget {
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(appRadius),
                         border: Border.all(
-                          color: code == selected ? c.control : Colors.transparent,
+                          color: code == selected
+                              ? c.control
+                              : Colors.transparent,
                         ),
                       ),
                       child: Text(
@@ -1248,12 +1268,18 @@ class _GlobalSearchField extends StatelessWidget {
         hintText: context.tr('globalSearchHint'),
         filled: true,
         fillColor: c.subtle,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 10,
+        ),
         prefixIcon: Padding(
           padding: const EdgeInsets.all(10),
           child: AppIcon(AppIcons.search, size: 16, color: c.iconSecondary),
         ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 36,
+          minHeight: 36,
+        ),
         suffixIcon: controller.text.isNotEmpty
             ? AppIconButton(
                 key: const Key('my-notes-search-clear'),
@@ -1332,7 +1358,10 @@ class _CompactSearchField extends StatelessWidget {
           padding: const EdgeInsets.all(10),
           child: AppIcon(AppIcons.search, size: 16, color: c.iconSecondary),
         ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 36,
+          minHeight: 36,
+        ),
         suffixIcon: controller.text.isEmpty
             ? null
             : AppIconButton(
@@ -1460,7 +1489,8 @@ class _WorkspaceSidebar extends StatelessWidget {
                       height: 7,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: syncStatus == CloudSyncStatus.error ||
+                        color:
+                            syncStatus == CloudSyncStatus.error ||
                                 syncStatus == CloudSyncStatus.offline
                             ? c.danger
                             : syncStatus == CloudSyncStatus.syncing
@@ -1547,9 +1577,7 @@ class _SidebarItem extends StatelessWidget {
       color: selected ? tint.background : Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(appRadius),
-        side: selected
-            ? BorderSide(color: tint.border)
-            : BorderSide.none,
+        side: selected ? BorderSide(color: tint.border) : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1765,7 +1793,9 @@ class _StatTile extends StatelessWidget {
               children: [
                 Text(
                   '$count',
-                  style: text.titleMedium!.copyWith(fontWeight: FontWeight.w700),
+                  style: text.titleMedium!.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 if (subtitle != null) ...[
                   const SizedBox(width: 5),
@@ -1982,11 +2012,7 @@ class _NotesToolbar extends StatelessWidget {
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            pills,
-            const SizedBox(height: 10),
-            controls,
-          ],
+          children: [pills, const SizedBox(height: 10), controls],
         );
       },
     );
@@ -2057,9 +2083,7 @@ class _FilterPill extends StatelessWidget {
         color: selected ? tint.background : c.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(appRadius),
-          side: BorderSide(
-            color: selected ? tint.border : c.border,
-          ),
+          side: BorderSide(color: selected ? tint.border : c.border),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -2427,7 +2451,10 @@ class _NotesGridView extends StatelessWidget {
                                       isGroup: true,
                                     ),
                                 for (final tag in note.tags)
-                                  _MetaLabelChip(label: '#$tag', isGroup: false),
+                                  _MetaLabelChip(
+                                    label: '#$tag',
+                                    isGroup: false,
+                                  ),
                               ],
                             ),
                           ],
@@ -2659,11 +2686,7 @@ class _PaginationBar extends StatelessWidget {
           }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              summary,
-              const SizedBox(height: 8),
-              controls,
-            ],
+            children: [summary, const SizedBox(height: 8), controls],
           );
         },
       ),
@@ -2843,7 +2866,10 @@ class _WebNoteEditorPageState extends State<WebNoteEditorPage> {
     if (account == null) {
       return Scaffold(
         body: Center(
-          child: Text(context.tr('notFound'), key: const Key('my-note-missing')),
+          child: Text(
+            context.tr('notFound'),
+            key: const Key('my-note-missing'),
+          ),
         ),
       );
     }
@@ -2938,9 +2964,7 @@ class _GroupNameDialogState extends State<_GroupNameDialog> {
             key: widget.inputKey,
             controller: _controller,
             autofocus: true,
-            decoration: InputDecoration(
-              hintText: context.tr('groupNameHint'),
-            ),
+            decoration: InputDecoration(hintText: context.tr('groupNameHint')),
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
@@ -3025,10 +3049,9 @@ class _RowGroupTagsDialogState extends State<_RowGroupTagsDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DropdownButtonFormField<String?>(
-              initialValue:
-                  widget.projects.any((p) => p.id == _selectedGroup)
-                      ? _selectedGroup
-                      : null,
+              initialValue: widget.projects.any((p) => p.id == _selectedGroup)
+                  ? _selectedGroup
+                  : null,
               decoration: InputDecoration(labelText: context.tr('navGroups')),
               items: [
                 DropdownMenuItem<String?>(
@@ -3073,8 +3096,9 @@ class _RowGroupTagsDialogState extends State<_RowGroupTagsDialog> {
                   onPressed: _busy
                       ? null
                       : () {
-                          final clean =
-                              _tagController.text.trim().toLowerCase();
+                          final clean = _tagController.text
+                              .trim()
+                              .toLowerCase();
                           if (clean.isEmpty || _tags.contains(clean)) return;
                           setState(() {
                             _tags.add(clean);
