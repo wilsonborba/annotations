@@ -288,9 +288,123 @@ class PaperHandler extends ChangeNotifier {
 
   double? _height;
   DocumentLayout? _layout;
+  PaperPageMode _pageMode = PaperPageMode.infinite;
+  int _currentPage = 0;
+  int _extraMinPages = 1;
+
+  /// Optional callback invoked when [setPageMode] changes the active page mode.
+  ValueChanged<PaperPageMode>? onPageModeChanged;
+
+  /// Active visual page presentation mode (`infinite`, `a2Vertical`, `a2Horizontal`).
+  PaperPageMode get pageMode => _pageMode;
+
+  /// 0-based active sheet index when browsing discrete A2 pages.
+  int get currentPage => _currentPage;
+
+  /// Minimum sheet count requested via [addA2Page].
+  int get extraMinPages => _extraMinPages;
+
+  /// Height of a single ISO 216 A2 sheet in page units for [pageWidth].
+  double get a2SinglePageHeight =>
+      pageWidth <= 0 ? 0.0 : a2PageHeight(pageWidth);
+
+  /// Total A2 sheet count covering all content and user-added blank pages.
+  int get a2PagesCount {
+    if (pageWidth <= 0) return math.max(1, _extraMinPages);
+    return a2PageCount(
+      page.contentBottom(document),
+      pageWidth,
+      minPages: _extraMinPages,
+    );
+  }
+
+  /// Vertical `(minY, maxY)` range in page units when viewing a single sheet
+  /// horizontally, or null in continuous modes.
+  ({double minY, double maxY})? get activePageRange {
+    if (_pageMode != PaperPageMode.a2Horizontal) return null;
+    final single = a2SinglePageHeight;
+    if (single <= 0) return null;
+    final top = _currentPage * single;
+    return (minY: top, maxY: top + single);
+  }
 
   /// The page length for the current content (not stored).
-  double get pageHeight => _height ??= page.pageHeight(document, pageWidth);
+  double get pageHeight {
+    if (_pageMode == PaperPageMode.infinite) {
+      return _height ??= page.pageHeight(document, pageWidth);
+    }
+    return a2PagesCount * a2SinglePageHeight;
+  }
+
+  /// Switches the visual page layout mode losslessly (coordinates never change).
+  void setPageMode(
+    PaperPageMode mode, {
+    bool preserveViewportPage = true,
+    bool notifyExternal = true,
+  }) {
+    if (_pageMode == mode) return;
+    final single = a2SinglePageHeight;
+    if (mode == PaperPageMode.a2Horizontal &&
+        preserveViewportPage &&
+        single > 0) {
+      final v = view.value;
+      final topInset = v != null
+          ? (settings.deskMargin + _insets.top) / v.zoom
+          : 0.0;
+      final sampleY = ((v?.scroll.dy ?? 0) + topInset + 1.0).clamp(
+        0.0,
+        double.infinity,
+      );
+      _currentPage = (sampleY / single).floor().clamp(
+        0,
+        math.max(0, a2PagesCount - 1),
+      );
+    }
+    _pageMode = mode;
+    _height = null;
+    _currentPage = _currentPage.clamp(0, math.max(0, a2PagesCount - 1)).toInt();
+    final v = view.value;
+    if (v != null && !_locked) {
+      view.value = _clamped(v.scroll, v.zoom, v.size);
+    }
+    if (notifyExternal) onPageModeChanged?.call(mode);
+    notifyListeners();
+  }
+
+  /// Navigates to 0-based A2 sheet [index].
+  void goToPage(int index) {
+    final total = a2PagesCount;
+    final target = index.clamp(0, math.max(0, total - 1)).toInt();
+    _currentPage = target;
+    final v = view.value;
+    final single = a2SinglePageHeight;
+    if (v != null && single > 0 && !_locked) {
+      final topInset = (settings.deskMargin + _insets.top) / v.zoom;
+      view.value = _clamped(
+        Offset(v.scroll.dx, target * single - topInset),
+        v.zoom,
+        v.size,
+      );
+    }
+    notifyListeners();
+  }
+
+  /// Moves to the next A2 sheet if available.
+  void nextPage() {
+    if (_currentPage < a2PagesCount - 1) goToPage(_currentPage + 1);
+  }
+
+  /// Moves to the previous A2 sheet if available.
+  void previousPage() {
+    if (_currentPage > 0) goToPage(_currentPage - 1);
+  }
+
+  /// Appends a new blank A2 sheet and navigates to it.
+  void addA2Page() {
+    _extraMinPages = math.max(_extraMinPages, a2PagesCount) + 1;
+    _height = null;
+    goToPage(a2PagesCount - 1);
+  }
 
   /// The layout of the current document state, kept for hover.
   DocumentLayout? get layout => _layout ??= DocumentLayout.of(document);
@@ -787,6 +901,7 @@ class PaperHandler extends ChangeNotifier {
   void _changed() {
     _height = null;
     _layout = null;
+    _currentPage = _currentPage.clamp(0, math.max(0, a2PagesCount - 1)).toInt();
     selection.value = selector.prune(document, selection.value);
     if (hover.value != null && layout?.unitOf(hover.value!) == null) {
       hover.value = null;
@@ -821,6 +936,7 @@ class PaperHandler extends ChangeNotifier {
     editor.receive(next);
     _height = null;
     _layout = null;
+    _currentPage = _currentPage.clamp(0, math.max(0, a2PagesCount - 1)).toInt();
     selection.value = selector.prune(document, selection.value);
     if (hover.value != null && layout?.unitOf(hover.value!) == null) {
       hover.value = null;
@@ -893,8 +1009,9 @@ class PaperHandler extends ChangeNotifier {
     final v = view.value;
     if (v == null) {
       final zoom = fitZoom(size);
+      final minY = activePageRange?.minY ?? 0.0;
       return _clamped(
-        Offset(0, -(settings.deskMargin + _insets.top) / zoom),
+        Offset(0, minY - (settings.deskMargin + _insets.top) / zoom),
         zoom,
         size,
       );
@@ -948,6 +1065,15 @@ class PaperHandler extends ChangeNotifier {
   void revealRect(Rect rect) {
     final v = view.value;
     if (v == null || _locked) return;
+    if (_pageMode == PaperPageMode.a2Horizontal && a2SinglePageHeight > 0) {
+      final targetPage = (rect.top / a2SinglePageHeight)
+          .floor()
+          .clamp(0, math.max(0, a2PagesCount - 1))
+          .toInt();
+      if (targetPage != _currentPage) {
+        _currentPage = targetPage;
+      }
+    }
     final visible = v.visiblePage;
     const margin = 24.0;
     var dx = 0.0;
@@ -972,11 +1098,17 @@ class PaperHandler extends ChangeNotifier {
     final left = (d + _insets.left) / zoom, right = (d + _insets.right) / zoom;
     final top = (d + _insets.top) / zoom, bottom = (d + _insets.bottom) / zoom;
     final vw = size.width / zoom, vh = size.height / zoom;
-    final w = pageWidth, h = pageHeight;
+    final w = pageWidth;
+    final range = activePageRange;
+    final minY = range?.minY ?? 0.0;
+    final maxY = range?.maxY ?? pageHeight;
     final double x = w + left + right <= vw
         ? -(left + (vw - left - right - w) / 2)
         : scroll.dx.clamp(-left, w + right - vw);
-    final double y = scroll.dy.clamp(-top, math.max(-top, h + bottom - vh));
+    final double y = scroll.dy.clamp(
+      minY - top,
+      math.max(minY - top, maxY + bottom - vh),
+    );
     return PaperView(zoom: zoom, scroll: Offset(x, y), size: size);
   }
 
