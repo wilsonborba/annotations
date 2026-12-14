@@ -1,3 +1,10 @@
+## 2.9.1: Cross-device auto-sync, in-place conflict resolution, and Delete everywhere
+
+- Sync `auto_sync_enabled` across Linux, Android, and Web via `PATCH /me/notes/{id}/auto-sync`, SQLite schema version 11 persistence, `pullAccountNotes` state propagation, and bidirectional open-note polling and lifecycle checks in `NoteEditorPage`.
+- Resolve `409 Conflict` sync collisions in place without creating duplicate conflict copies, adding `SyncConflictPolicy` (`mostRecent` default, `ask`, `overrideCloud`, `pullCloud`), `Preferences` persistence, and `showSyncConflictDialog` with a remember choice option.
+- Replace the top-bar auto-sync pill with the interactive corner Sync Status pill (`EditorSyncStatusPill` and `SyncStatusPanel`) across Draw and Typed editors, opening a desktop popover or mobile bottom sheet with status summary, Sync now, Auto-sync, conflict policy selection, and Delete everywhere.
+- Fix Delete everywhere across `NoteSyncService`, `WorkspaceHandler`, `MyNotesService`, `WebCloudNoteStore`, and `NoteEditorPage` with `409` revision retry, `404` tolerance, paired Typed cleanup, `dispose()` safety, and full-sweep remote delete propagation.
+
 ## 2.9.0: Tasks workspace, A2 paper modes, opt-in auto-sync, and workspace pagination
 
 - Add `TaskStatus` (`open`, `in_progress`, `completed`, `cancelled`), paginated task queries (`listOwnTaskPage`), confirmed task deletion (`deleteTask`), 4-status styling in `TaskCardView`, 4-status editing and deletion in `TaskDialog`, and the `"Open full tasks screen"` picker bridge across Web, Linux, and Android.
