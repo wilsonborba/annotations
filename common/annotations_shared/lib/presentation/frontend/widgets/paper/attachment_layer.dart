@@ -12,7 +12,10 @@ import '../../../../domain/services/csv_table_layout.dart';
 import '../../components/standalone_table_editor.dart';
 
 import '../../../../domain/services/card_content.dart'
-    show normalizeWebLinkInput;
+    show encodeCsvBytes, normalizeWebLinkInput, parseCsvBytes;
+import '../../../../domain/services/chart_table_draft.dart';
+import '../../../../domain/services/reports_xlsx_data.dart';
+import '../../components/chart_table_page.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/paper_control.dart';
@@ -105,6 +108,10 @@ class CardMenu extends StatelessWidget {
     final link = attachments.isLink(id);
     final csv = attachments.isCsvTable(id);
     final editable = attachments.paper.editingEnabled;
+    final canEditTable =
+        editable &&
+        (kIsWeb || defaultTargetPlatform == TargetPlatform.linux) &&
+        attachments.isEditableTableAttachment(id);
     AppMenuEntry entry(String key, VoidCallback action) => AppMenuEntry(
       key: Key('card-$key'),
       label: context.tr(
@@ -124,6 +131,11 @@ class CardMenu extends StatelessWidget {
         ] else ...[
           entry('save-copy', () => attachments.saveCopy(id)),
           entry('replace', () => attachments.replace(id)),
+          if (canEditTable)
+            entry(
+              'edit-table',
+              () => editAttachmentTable(context, attachments, id),
+            ),
           if (csv && editable) ...[
             entry(
               'table-sizes',
@@ -162,6 +174,15 @@ List<Widget> cardActions(
       icon: AppIcons.edit,
       onPressed: () => editLinkCard(context, attachments, id),
     ),
+  if (attachments.paper.editingEnabled &&
+      (kIsWeb || defaultTargetPlatform == TargetPlatform.linux) &&
+      attachments.isEditableTableAttachment(id))
+    AppIconButton(
+      key: const Key('card-bar-edit-table'),
+      icon: AppIcons.edit,
+      label: context.tr('cardEditTable'),
+      onPressed: () => editAttachmentTable(context, attachments, id),
+    ),
   if (attachments.paper.editingEnabled && attachments.isCsvTable(id)) ...[
     AppIconButton(
       key: const Key('card-bar-table-sizes'),
@@ -198,6 +219,110 @@ Future<bool> editCsvTableSizes(
         ),
       ) ??
       false;
+}
+
+/// Opens [ChartTablePage] to edit the attached CSV or `.xlsx` file of card [id].
+Future<bool> editAttachmentTable(
+  BuildContext context,
+  AttachmentHandler attachments,
+  String id,
+) async {
+  if (!attachments.paper.editingEnabled ||
+      !(kIsWeb || defaultTargetPlatform == TargetPlatform.linux) ||
+      !attachments.isEditableTableAttachment(id)) {
+    return false;
+  }
+  final item = attachments.attachmentItem(id);
+  final fileId = item?['file_id'] as String?;
+  if (fileId == null || fileId.isEmpty) return false;
+  final store = attachments.paper.autosave.files;
+  final info = await store.attachment(fileId);
+  final bytes = await store.readAttachment(fileId);
+  if (!context.mounted || info == null || bytes == null) return false;
+
+  if (attachments.isCsvTable(id)) {
+    final matrix = parseCsvBytes(bytes, maxRows: 1001);
+    final draft = ChartTableDraft.fromRawMatrix(matrix, sourceId: fileId);
+    final saved = await showAttachmentTableEditorPage(
+      context,
+      initialDraft: draft,
+      title: info.name,
+      onSave: (edited) async {
+        final encoded = encodeCsvBytes(edited.headers, edited.cells);
+        final ok = await attachments.replaceAttachmentBytes(
+          id,
+          encoded,
+          name: info.name,
+          type: info.type,
+        );
+        if (!ok) throw const FormatException('tableSaveFailed');
+      },
+    );
+    return saved ?? false;
+  }
+
+  final List<({String name, List<List<String>> rows})> sheets;
+  try {
+    sheets = ReportsXlsxData.readRawSheets(bytes);
+  } on Object {
+    if (context.mounted) {
+      showAppToast(
+        context,
+        context.tr('chartImportFailed'),
+        tone: AppToastTone.danger,
+      );
+    }
+    return false;
+  }
+  if (!context.mounted || sheets.isEmpty) return false;
+
+  var sheetIndex = 0;
+  if (sheets.length > 1) {
+    final picked = await showAppDialog<int>(
+      context,
+      (dialogContext) => SimpleDialog(
+        title: Text(dialogContext.tr('chartSelectSheet')),
+        children: [
+          for (var i = 0; i < sheets.length; i++)
+            SimpleDialogOption(
+              key: Key('attachment-sheet-$i'),
+              onPressed: () => Navigator.of(dialogContext).pop(i),
+              child: Text(sheets[i].name),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || !context.mounted) return false;
+    sheetIndex = picked;
+  }
+
+  final chosen = sheets[sheetIndex];
+  final draft = ChartTableDraft.fromRawMatrix(
+    chosen.rows,
+    sourceId: '$fileId::${chosen.name}',
+  );
+  final saved = await showAttachmentTableEditorPage(
+    context,
+    initialDraft: draft,
+    title: '${info.name} · ${chosen.name}',
+    onSave: (edited) async {
+      final updatedSheets = [
+        for (var i = 0; i < sheets.length; i++)
+          i == sheetIndex
+              ? (name: chosen.name, rows: [edited.headers, ...edited.cells])
+              : sheets[i],
+      ];
+      final encoded = ReportsXlsxData.encodeWorkbook(updatedSheets);
+      final ok = await attachments.replaceAttachmentBytes(
+        id,
+        encoded,
+        name: info.name,
+        type: info.type,
+      );
+      if (!ok) throw const FormatException('tableSaveFailed');
+    },
+  );
+  return saved ?? false;
 }
 
 /// Dialog for inspecting and adjusting CSV table column widths and row heights.
