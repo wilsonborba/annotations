@@ -1,3 +1,9 @@
+## 2.9.2: Edit CSV and Excel attachments in ChartTablePage on Linux and Web
+
+- Add lenient raw matrix loading (`ChartTableDraft.fromRawMatrix` and `ReportsXlsxData.readRawSheets`), RFC 4180 CSV serialization (`encodeCsvBytes`), and minimal OOXML `.xlsx` workbook encoding (`ReportsXlsxData.encodeWorkbook`) so messy or unprepared CSV and `.xlsx` attachments open cleanly and round-trip with preserved sheets.
+- Reuse `ChartTablePage` via `showAttachmentTableEditorPage` with read-only attachment titles, `Save` action, and in-place replacement via `AttachmentHandler.replaceAttachmentBytes`.
+- Expose `Edit table` (`Key('card-bar-edit-table')` and `Key('card-edit-table')`) on `csv_table` and `.xlsx` `file_card` attachments on Linux and Web only, keeping Android and the Web Add menu unchanged.
+
 ## 2.9.1: Cross-device auto-sync, in-place conflict resolution, and Delete everywhere
 
 - Sync `auto_sync_enabled` across Linux, Android, and Web via `PATCH /me/notes/{id}/auto-sync`, SQLite schema version 11 persistence, `pullAccountNotes` state propagation, and bidirectional open-note polling and lifecycle checks in `NoteEditorPage`.
