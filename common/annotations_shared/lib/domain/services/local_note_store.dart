@@ -69,6 +69,7 @@ abstract interface class LocalNoteStore implements EditorFiles {
     int? serverRevision,
     String? serverOriginalRevisionId,
     String? serverTypedRevisionId,
+    bool? autoSyncEnabled,
   });
 
   /// Saves a prepared study reference only while this note still belongs to
@@ -123,6 +124,11 @@ abstract interface class LocalNoteStore implements EditorFiles {
 /// Store extension for deleting a local note copy without affecting cloud state.
 abstract interface class DeletableLocalNoteStore implements LocalNoteStore {
   Future<void> deleteNote(String id);
+}
+
+/// Optional store capability for persisting cross-device auto-sync state.
+abstract interface class AutoSyncMetadataStore {
+  Future<void> setAutoSync(String id, bool enabled);
 }
 
 /// A local store that can atomically verify Typed-pair ownership and persist

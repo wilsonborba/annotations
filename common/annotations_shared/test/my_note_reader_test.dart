@@ -243,16 +243,27 @@ void main() {
   );
 
   testWidgets(
-    'HTTP 409 conflict surfaces banner and recovers via reload or overwrite',
+    'HTTP 409 conflict prompts under Ask policy and recovers via banner overwrite',
     (tester) async {
       final g = withNote()..conflictNextPutRevision = 9;
       await openApp(tester, g, '/v1/me/notes/n1', width: 1440);
+      await tester.tap(find.byKey(const Key('editor-sync-status-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sync-policy-ask')));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
       final paper = tester.widget<PaperScreen>(find.byType(PaperScreen));
       expect(
         paper.handler.insertContentJobText('job-1', 'New paragraph from web'),
         isTrue,
       );
       await tester.runAsync(() => paper.handler.autosave.flush());
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('sync-conflict-dialog')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('sync-conflict-cancel')));
       await tester.pumpAndSettle();
 
       expect(

@@ -105,6 +105,7 @@ final class LocalNoteDraft {
     this.studySource,
     this.provenance,
     this.imported = false,
+    this.autoSyncEnabled = false,
   });
 
   final String id;
@@ -135,6 +136,9 @@ final class LocalNoteDraft {
   /// Preserved source history for cloud/backup imports, never a local edit.
   final NoteProvenance? provenance;
   final bool imported;
+
+  /// Cross-device automatic sync preference (`notes.auto_sync_enabled`).
+  final bool autoSyncEnabled;
 }
 
 /// A saved note: the last complete state in the store.
@@ -162,6 +166,7 @@ final class LocalNote {
     this.studySource,
     this.isConflictCopy = false,
     this.provenance,
+    this.autoSyncEnabled = false,
   });
 
   final NoteProvenance? provenance;
@@ -212,6 +217,9 @@ final class LocalNote {
   /// True when this is an owner-bound local copy of a server conflict.
   final bool isConflictCopy;
 
+  /// Whether cross-device automatic sync is enabled for this note.
+  final bool autoSyncEnabled;
+
   /// List projection only; storage revision and source identity are unchanged.
   LocalNote withLatestChange(DateTime latest, {LocalSyncState? state}) =>
       LocalNote(
@@ -236,6 +244,8 @@ final class LocalNote {
         transcriptionSourceLocalRevision: transcriptionSourceLocalRevision,
         studySource: studySource,
         isConflictCopy: isConflictCopy,
+        provenance: provenance,
+        autoSyncEnabled: autoSyncEnabled,
       );
 }
 

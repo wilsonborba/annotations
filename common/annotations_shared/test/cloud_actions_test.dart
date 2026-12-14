@@ -538,56 +538,62 @@ void main() {
     expect(find.byKey(const Key('unpublish-a')), findsOneWidget);
   });
 
-  testWidgets('Delete everywhere asks first and keeps the device copy', (
-    tester,
-  ) async {
-    final cloud = FakeCloud();
-    await signIn(cloud);
-    await tester.runAsync(() async {
-      await note('a', 'Plan');
-      await store.save(
-        LocalNoteDraft(
-          id: 'a',
-          schema: typed,
-          document: NoteDocument.fromJson({
-            'blocks': <Object>[],
-          }, schema: typed),
-          title: 'Plan',
-        ),
+  testWidgets(
+    'Delete everywhere asks first and removes both cloud and device copies',
+    (tester) async {
+      final cloud = FakeCloud();
+      await signIn(cloud);
+      await tester.runAsync(() async {
+        await note('a', 'Plan');
+        await store.save(
+          LocalNoteDraft(
+            id: 'a',
+            schema: typed,
+            document: NoteDocument.fromJson({
+              'blocks': <Object>[],
+            }, schema: typed),
+            title: 'Plan',
+          ),
+        );
+        cloud.serverIds['a'] = 'srv-existing';
+        cloud.serverTypedRevisionIds['srv-existing'] = 'typed-existing';
+        await store.setSync(
+          'a',
+          state: LocalSyncState.synced,
+          accountId: 'user-1',
+          serverNoteId: 'srv-existing',
+          serverRevision: 1,
+          serverTypedRevisionId: 'typed-existing',
+        );
+      });
+      await openApp(tester, cloud);
+      await tester.tap(find.byKey(const Key('actions-a')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delete-everywhere-a')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(translate('deleteEverywhereText', 'en')),
+        findsOneWidget,
       );
-      cloud.serverIds['a'] = 'srv-existing';
-      cloud.serverTypedRevisionIds['srv-existing'] = 'typed-existing';
-      await store.setSync(
-        'a',
-        state: LocalSyncState.synced,
-        accountId: 'user-1',
-        serverNoteId: 'srv-existing',
-        serverRevision: 1,
-        serverTypedRevisionId: 'typed-existing',
+      await tester.tap(find.byKey(const Key('delete-cancel')));
+      await settle(tester);
+      expect(cloud.calls.where((c) => c.startsWith('DELETE')), isEmpty);
+      expect(find.text('Plan'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('actions-a')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delete-everywhere-a')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delete-confirm')));
+      await settle(tester);
+      expect(
+        cloud
+            .ifMatchHeaders['DELETE /apps/annotations/v1/me/notes/srv-existing'],
+        '"1"',
       );
-    });
-    await openApp(tester, cloud);
-    await tester.tap(find.byKey(const Key('actions-a')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('delete-everywhere-a')));
-    await tester.pumpAndSettle();
-    expect(find.text(translate('deleteEverywhereText', 'en')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('delete-cancel')));
-    await settle(tester);
-    expect(cloud.calls.where((c) => c.startsWith('DELETE')), isEmpty);
-    expect(find.text('Plan'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('actions-a')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('delete-everywhere-a')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('delete-confirm')));
-    await settle(tester);
-    expect(
-      cloud.ifMatchHeaders['DELETE /apps/annotations/v1/me/notes/srv-existing'],
-      '"1"',
-    );
-    expect(await tester.runAsync(() => store.load('a')), isNotNull);
-  });
+      expect(await tester.runAsync(() => store.load('a')), isNull);
+      expect(find.text('Plan'), findsNothing);
+    },
+  );
 
   testWidgets('a refused cloud call signs out once', (tester) async {
     final cloud = FakeCloud();

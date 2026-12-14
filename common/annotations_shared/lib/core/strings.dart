@@ -860,9 +860,9 @@ const strings = <String, List<String>>{
   'unpublish': ['Unpublish', 'Despublicar', 'ยกเลิกการเผยแพร่'],
   'deleteEverywhere': ['Delete everywhere', 'Apagar em todo lugar', 'ลบทุกที่'],
   'deleteEverywhereText': [
-    'The copy in your account and its publication are deleted. This device keeps its copy as a local note.',
-    'A cópia na sua conta e a publicação são apagadas. Este dispositivo mantém a cópia como anotação local.',
-    'สำเนาในบัญชีและการเผยแพร่จะถูกลบ อุปกรณ์นี้ยังเก็บสำเนาไว้เป็นบันทึกในเครื่อง',
+    'This note is permanently deleted from your account, its publication, this device, and your other synced devices.',
+    'Esta anotação é apagada permanentemente da sua conta, da publicação, deste dispositivo e dos outros dispositivos sincronizados.',
+    'บันทึกนี้จะถูกลบอย่างถาวรจากบัญชีของคุณ การเผยแพร่ อุปกรณ์นี้ และอุปกรณ์อื่นที่ซิงก์ไว้',
   ],
   'delete': ['Delete', 'Apagar', 'ลบ'],
   'stateWorking': ['Working...', 'Em andamento...', 'กำลังทำงาน...'],
@@ -2295,9 +2295,9 @@ const strings = <String, List<String>>{
   'addTagHint': ['Add tag', 'Adicionar tag', 'เพิ่มแท็ก'],
   'groupNotesCount': ['{count} notes', '{count} anotações', '{count} บันทึก'],
   'syncConflictSaved': [
-    'Cloud copy changed first. A conflict copy was saved on this device.',
-    'A cópia na nuvem mudou primeiro. Uma cópia de conflito foi salva neste dispositivo.',
-    'สำเนาบนคลาวด์มีการแก้ไขก่อน ระบบบันทึกสำเนาที่ขัดแย้งไว้ในอุปกรณ์นี้แล้ว',
+    'Sync conflict resolved with the newest version.',
+    'Conflito de sincronização resolvido com a versão mais recente.',
+    'แก้ไขความขัดแย้งของการซิงก์ด้วยฉบับล่าสุดแล้ว',
   ],
   'askCortexNoteSubtitle': [
     'Ask a question using your note and selected sources.',
@@ -2572,19 +2572,19 @@ const strings = <String, List<String>>{
   'autoSync': ['Auto-sync', 'Sincronização automática', 'ซิงก์อัตโนมัติ'],
   'autoSyncShort': ['Auto', 'Auto', 'อัตโนมัติ'],
   'autoSyncEnabled': [
-    'Auto-sync enabled for this note.',
-    'Sincronização automática ativada para esta anotação.',
-    'เปิดการซิงก์อัตโนมัติสำหรับบันทึกนี้แล้ว',
+    'Auto-sync enabled across your synced devices.',
+    'Sincronização automática ativada nos dispositivos sincronizados.',
+    'เปิดการซิงก์อัตโนมัติในทุกอุปกรณ์ที่ซิงก์แล้ว',
   ],
   'autoSyncDisabled': [
-    'Auto-sync turned off. Use Sync now for manual updates.',
-    'Sincronização automática desativada. Use Sincronizar para atualizar.',
-    'ปิดการซิงก์อัตโนมัติแล้ว ใช้ซิงก์ทันทีเพื่ออัปเดตด้วยตนเอง',
+    'Auto-sync turned off across devices. Use Sync now for manual updates.',
+    'Sincronização automática desativada nos dispositivos. Use Sincronizar agora para atualizar.',
+    'ปิดการซิงก์อัตโนมัติในทุกอุปกรณ์แล้ว ใช้ซิงก์ทันทีเพื่ออัปเดตด้วยตนเอง',
   ],
   'autoSyncSubtitle': [
-    'Automatically upload changes after saving on this device.',
-    'Enviar alterações automaticamente após salvar neste dispositivo.',
-    'อัปโหลดการแก้ไขโดยอัตโนมัติหลังจากบันทึกบนอุปกรณ์นี้',
+    'Automatically sync changes across your devices.',
+    'Sincronizar alterações automaticamente entre seus dispositivos.',
+    'ซิงก์การเปลี่ยนแปลงข้ามอุปกรณ์ของคุณโดยอัตโนมัติ',
   ],
   'workspaceShowingRange': [
     'Showing {start}-{end} of {total}',
@@ -2595,6 +2595,109 @@ const strings = <String, List<String>>{
     '{page} / {total} ({start}-{end} of {count})',
     '{page} / {total} ({start}-{end} de {count})',
     '{page} / {total} ({start}-{end} จาก {count})',
+  ],
+  'syncStatusTitle': [
+    'Sync & note status',
+    'Status da nota e sincronização',
+    'สถานะบันทึกและการซิงก์',
+  ],
+  'syncMenuSyncing': ['Syncing...', 'Sincronizando...', 'กำลังซิงก์...'],
+  'syncMenuAutoSyncAllDevices': [
+    'Auto-sync (all devices)',
+    'Sincronização automática (todos os dispositivos)',
+    'ซิงก์อัตโนมัติ (ทุกอุปกรณ์)',
+  ],
+  'syncMenuAutoSyncNeedsFirstSync': [
+    'Sync once first to enable auto-sync across devices',
+    'Sincronize uma vez primeiro para ativar a sincronização automática entre dispositivos',
+    'ซิงก์ก่อนหนึ่งครั้งเพื่อเปิดซิงก์อัตโนมัติข้ามอุปกรณ์',
+  ],
+  'syncMenuAutoMode': [
+    'Auto-sync on (all devices)',
+    'Sincronização automática ativada (todos os dispositivos)',
+    'เปิดซิงก์อัตโนมัติ (ทุกอุปกรณ์)',
+  ],
+  'syncMenuManualMode': [
+    'Manual sync',
+    'Sincronização manual',
+    'ซิงก์ด้วยตนเอง',
+  ],
+  'syncMenuLocalOnly': ['Local only', 'Somente local', 'ในเครื่องเท่านั้น'],
+  'syncMenuUnsynced': ['Unsynced', 'Não sincronizada', 'ยังไม่ซิงก์'],
+  'syncMenuCloudRevision': [
+    'Cloud v{revision}',
+    'Nuvem v{revision}',
+    'คลาวด์ v{revision}',
+  ],
+  'syncConflictPolicyHeading': [
+    'On sync conflict',
+    'Em conflito de sincronização',
+    'เมื่อซิงก์ขัดแย้ง',
+  ],
+  'syncPolicyMostRecent': [
+    'Most recent wins (default)',
+    'Mais recente vence (padrão)',
+    'ฉบับล่าสุดชนะ (ค่าเริ่มต้น)',
+  ],
+  'syncPolicyAsk': [
+    'Ask before overriding',
+    'Perguntar antes de sobrescrever',
+    'ถามก่อนเขียนทับ',
+  ],
+  'syncPolicyAskHint': [
+    'Choose to override cloud or pull latest cloud changes (discards local changes).',
+    'Escolha sobrescrever a nuvem ou puxar as alterações mais recentes (descarta alterações locais).',
+    'เลือกว่าจะเขียนทับคลาวด์หรือดึงฉบับคลาวด์ล่าสุด (ยกเลิกการแก้ไขในเครื่อง)',
+  ],
+  'syncPolicyAlwaysOverride': [
+    'Always override cloud',
+    'Sempre sobrescrever a nuvem',
+    'เขียนทับคลาวด์เสมอ',
+  ],
+  'syncPolicyAlwaysPull': [
+    'Always pull latest cloud',
+    'Sempre puxar a versão da nuvem',
+    'ดึงฉบับคลาวด์ล่าสุดเสมอ',
+  ],
+  'syncConflictDialogTitle': [
+    'Sync conflict',
+    'Conflito de sincronização',
+    'การซิงก์ขัดแย้ง',
+  ],
+  'syncConflictDialogBody': [
+    '"{title}" was modified in the cloud (revision {revision}). Pull latest cloud changes will discard unsynced changes made on this device. Override cloud will replace the cloud copy with your changes here.',
+    '"{title}" foi alterada na nuvem (revisão {revision}). Puxar as alterações da nuvem descartará alterações não sincronizadas feitas neste dispositivo. Sobrescrever a nuvem substituirá a cópia na nuvem pelas suas alterações aqui.',
+    '"{title}" ถูกแก้ไขบนคลาวด์แล้ว (ฉบับ {revision}) การดึงการเปลี่ยนแปลงล่าสุดจากคลาวด์จะละทิ้งการแก้ไขที่ยังไม่ซิงก์ในเครื่องนี้ การเขียนทับคลาวด์จะแทนที่ฉบับคลาวด์ด้วยข้อมูลจากเครื่องนี้',
+  ],
+  'syncConflictDialogRemember': [
+    'Do this for next sync',
+    'Fazer isso na próxima sincronização',
+    'ทำแบบนี้ในการซิงก์ครั้งถัดไป',
+  ],
+  'syncConflictPullLatest': [
+    'Pull latest cloud changes',
+    'Puxar alterações da nuvem',
+    'ดึงข้อมูลล่าสุดจากคลาวด์',
+  ],
+  'syncConflictOverrideCloud': [
+    'Override cloud',
+    'Sobrescrever nuvem',
+    'เขียนทับคลาวด์',
+  ],
+  'syncConflictPulledToast': [
+    'Pulled latest cloud changes.',
+    'Alterações mais recentes da nuvem aplicadas.',
+    'ดึงการเปลี่ยนแปลงล่าสุดจากคลาวด์แล้ว',
+  ],
+  'syncConflictOverriddenToast': [
+    'Cloud copy updated with this device version.',
+    'Cópia na nuvem atualizada com a versão deste dispositivo.',
+    'อัปเดตคลาวด์ด้วยฉบับของอุปกรณ์นี้แล้ว',
+  ],
+  'syncDeletedOnCloudToast': [
+    'This note was deleted from the cloud.',
+    'Esta anotação foi apagada da nuvem.',
+    'บันทึกนี้ถูกลบจากคลาวด์แล้ว',
   ],
 };
 String translate(
