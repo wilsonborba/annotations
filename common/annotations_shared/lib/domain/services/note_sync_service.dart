@@ -14,7 +14,8 @@ import 'installed_account.dart';
 import 'local_note_store.dart';
 import 'sync_operation.dart';
 
-export 'local_note_store.dart' show DeletableLocalNoteStore;
+export 'local_note_store.dart'
+    show AutoSyncMetadataStore, DeletableLocalNoteStore;
 
 class AccountOwnershipException implements Exception {
   final String message;
@@ -39,21 +40,77 @@ enum PublicationRepresentation {
   final String code;
 }
 
+/// Policy controlling how `409 Conflict` sync collisions are resolved.
+enum SyncConflictPolicy {
+  mostRecent('most_recent'),
+  ask('ask'),
+  overrideCloud('override_cloud'),
+  pullCloud('pull_cloud');
+
+  const SyncConflictPolicy(this.storageKey);
+
+  final String storageKey;
+
+  static SyncConflictPolicy fromStorage(String? raw) => values.firstWhere(
+    (v) => v.storageKey == raw,
+    orElse: () => SyncConflictPolicy.mostRecent,
+  );
+}
+
+/// Resolution chosen for a single sync conflict.
+enum SyncConflictResolution { overrideCloud, pullCloud }
+
+/// Metadata presented to the user when [SyncConflictPolicy.ask] prompts.
+final class SyncConflictInfo {
+  const SyncConflictInfo({
+    required this.noteTitle,
+    required this.localUpdatedAt,
+    this.serverUpdatedAt,
+    required this.serverRevision,
+  });
+
+  final String noteTitle;
+  final DateTime localUpdatedAt;
+  final DateTime? serverUpdatedAt;
+  final int serverRevision;
+}
+
+/// User selection returned by the sync conflict dialog.
+final class SyncConflictChoice {
+  const SyncConflictChoice({
+    required this.resolution,
+    this.rememberForNextSync = false,
+  });
+
+  final SyncConflictResolution resolution;
+  final bool rememberForNextSync;
+}
+
+/// Optional handler invoked when [SyncConflictPolicy.ask] hits a conflict.
+typedef SyncConflictPrompter =
+    Future<SyncConflictChoice?> Function(SyncConflictInfo info);
+
 final class SyncResult {
   final bool isConflict;
+  final bool isCancelled;
+  final SyncConflictResolution? resolution;
   final LocalNote localNote;
   final LocalNote? conflictCopy;
   final int? serverRevision;
 
-  const SyncResult.synced({required this.localNote, this.serverRevision})
-    : isConflict = false,
-      conflictCopy = null;
-
-  const SyncResult.conflict({
+  const SyncResult.synced({
     required this.localNote,
-    required this.conflictCopy,
     this.serverRevision,
-  }) : isConflict = true;
+    this.resolution,
+    this.isConflict = false,
+  }) : isCancelled = false,
+       conflictCopy = null;
+
+  const SyncResult.cancelled({required this.localNote, this.serverRevision})
+    : isConflict = true,
+      isCancelled = true,
+      resolution = null,
+      conflictCopy = null;
 }
 
 final class PublicationResult {
@@ -195,6 +252,7 @@ class NoteSyncService {
       }
     }
     var changed = 0;
+    final seenServerIds = <String>{};
     String? cursor;
     do {
       final page = await api.request('/me/notes', query: {'cursor': ?cursor});
@@ -203,6 +261,7 @@ class NoteSyncService {
         final item = Map<String, dynamic>.from(raw);
         final serverId = '${item['note_id'] ?? ''}';
         if (serverId.isEmpty) continue;
+        seenServerIds.add(serverId);
         final local = held[serverId];
         if (local == null) {
           // Removed from this device: it stays removed here.
@@ -214,14 +273,46 @@ class NoteSyncService {
           await _pullNew(serverId, clientId, accountId);
           ids.add(clientId);
           changed++;
-        } else if (local.syncState == LocalSyncState.synced &&
-            await _pullUpdate(local, item, accountId, isOpen)) {
-          changed++;
+        } else {
+          final serverAutoSync = item.containsKey('auto_sync_enabled')
+              ? item['auto_sync_enabled'] == true
+              : null;
+          if (serverAutoSync != null &&
+              serverAutoSync != local.autoSyncEnabled &&
+              store is AutoSyncMetadataStore) {
+            await (store as AutoSyncMetadataStore).setAutoSync(
+              local.id,
+              serverAutoSync,
+            );
+            changed++;
+          }
+          if (local.syncState == LocalSyncState.synced &&
+              await _pullUpdate(local, item, accountId, isOpen)) {
+            changed++;
+          }
         }
       }
       final next = page['next_cursor'];
       cursor = next is String && next.isNotEmpty ? next : null;
     } while (cursor != null);
+
+    // Propagate cloud deletions (Delete everywhere) to other synced devices
+    // only after the complete unfiltered list sweep succeeded cleanly.
+    if (store is DeletableLocalNoteStore) {
+      final deletable = store as DeletableLocalNoteStore;
+      for (final entry in held.entries) {
+        final serverId = entry.key;
+        final local = entry.value;
+        if (seenServerIds.contains(serverId)) continue;
+        if (local.isConflictCopy ||
+            local.syncState != LocalSyncState.synced ||
+            isOpen(local.id)) {
+          continue;
+        }
+        await deletable.deleteNote(local.id);
+        changed++;
+      }
+    }
     return changed;
   }
 
@@ -257,6 +348,7 @@ class NoteSyncService {
         document: document,
         title: _normalizeTitle(detail['title']),
         accountId: accountId,
+        autoSyncEnabled: detail['auto_sync_enabled'] == true,
       ),
     );
     await _markPulled(clientId, detail, accountId, serverId);
@@ -298,6 +390,9 @@ class NoteSyncService {
                 title: remoteTitle,
                 accountId: accountId,
                 studySource: local.studySource,
+                autoSyncEnabled: item.containsKey('auto_sync_enabled')
+                    ? item['auto_sync_enabled'] == true
+                    : now.autoSyncEnabled,
               ),
             );
             await store.setSync(
@@ -309,21 +404,29 @@ class NoteSyncService {
               serverOriginalRevisionId:
                   original ?? local.serverOriginalRevisionId,
               serverTypedRevisionId: typed ?? local.serverTypedRevisionId,
+              autoSyncEnabled: item.containsKey('auto_sync_enabled')
+                  ? item['auto_sync_enabled'] == true
+                  : null,
             );
             return true;
           }
         }
       }
       // The document is the same; only keep the If-Match of the next sync.
-      if (revision != null && revision != local.serverRevision) {
+      final serverAutoSync = item.containsKey('auto_sync_enabled')
+          ? item['auto_sync_enabled'] == true
+          : null;
+      if ((revision != null && revision != local.serverRevision) ||
+          (serverAutoSync != null && serverAutoSync != local.autoSyncEnabled)) {
         await store.setSync(
           local.id,
           state: LocalSyncState.synced,
           accountId: accountId,
           serverNoteId: serverId,
-          serverRevision: revision,
+          serverRevision: revision ?? local.serverRevision,
           serverOriginalRevisionId: local.serverOriginalRevisionId,
           serverTypedRevisionId: local.serverTypedRevisionId,
+          autoSyncEnabled: serverAutoSync,
         );
       }
       return false;
@@ -354,6 +457,9 @@ class NoteSyncService {
             : local.title,
         accountId: accountId,
         studySource: local.studySource,
+        autoSyncEnabled: detail.containsKey('auto_sync_enabled')
+            ? detail['auto_sync_enabled'] == true
+            : now.autoSyncEnabled,
       ),
     );
     await _markPulled(local.id, detail, accountId, serverId);
@@ -375,6 +481,9 @@ class NoteSyncService {
       serverRevision: (detail['revision'] as num?)?.toInt(),
       serverOriginalRevisionId: original,
       serverTypedRevisionId: typed,
+      autoSyncEnabled: detail.containsKey('auto_sync_enabled')
+          ? detail['auto_sync_enabled'] == true
+          : null,
     );
   }
 
@@ -418,7 +527,7 @@ class NoteSyncService {
     Map<String, dynamic> serverResp,
     DocumentSchema fallbackSchema,
   ) {
-    final rawReps = serverResp['representations'];
+    final rawReps = serverResp['representations'] ?? serverResp['revisions'];
     if (rawReps is List && rawReps.isNotEmpty) {
       final preferredRep = fallbackSchema.family == DocumentFamily.typed
           ? 'typed'
@@ -428,7 +537,7 @@ class NoteSyncService {
       for (final item in rawReps) {
         if (item is! Map) continue;
         final map = Map<String, dynamic>.from(item);
-        if (map['document'] is! Map) continue;
+        if (map['document'] is! Map && map['payload'] is! Map) continue;
         if (map['representation'] == preferredRep) {
           chosen = map;
           break;
@@ -441,10 +550,11 @@ class NoteSyncService {
           .whereType<Map>()
           .map(Map<String, dynamic>.from)
           .firstWhere(
-            (m) => m['document'] is Map,
+            (m) => m['document'] is Map || m['payload'] is Map,
             orElse: () => <String, dynamic>{},
           );
-      if (chosen['document'] is Map) {
+      final rawChosenDoc = chosen['document'] ?? chosen['payload'];
+      if (rawChosenDoc is Map) {
         final rep = '${chosen['representation'] ?? 'original'}';
         final schemaName = rep == 'typed'
             ? DocumentFamily.typed.schemaName
@@ -454,7 +564,7 @@ class NoteSyncService {
             fallbackSchema.version;
         final serverSchema = DocumentSchema(schemaName, schemaVersion);
         final serverDoc = NoteDocument.fromJson(
-          Map<String, dynamic>.from(chosen['document'] as Map),
+          Map<String, dynamic>.from(rawChosenDoc),
           schema: serverSchema,
         );
         return (serverSchema, serverDoc);
@@ -614,6 +724,9 @@ class NoteSyncService {
       serverRevision: serverRevision,
       serverOriginalRevisionId: serverOriginalRevisionId,
       serverTypedRevisionId: serverTypedRevisionId,
+      autoSyncEnabled: detail.containsKey('auto_sync_enabled')
+          ? detail['auto_sync_enabled'] == true
+          : null,
     );
     return (await store.load(current.id)) ??
         LocalNote(
@@ -632,7 +745,127 @@ class NoteSyncService {
           serverTypedRevisionId: serverTypedRevisionId,
           preparedStudyId: current.preparedStudyId,
           isConflictCopy: current.isConflictCopy,
+          autoSyncEnabled: detail.containsKey('auto_sync_enabled')
+              ? detail['auto_sync_enabled'] == true
+              : current.autoSyncEnabled,
         );
+  }
+
+  /// Extracts authoritative UTC update timestamp from a server note payload.
+  static DateTime? serverUpdatedAtFromDetail(Map<String, dynamic> detail) {
+    final prov = NoteProvenance.fromJson(detail['provenance']);
+    if (prov?.lastContentEdit != null) {
+      return prov!.lastContentEdit!.at.toUtc();
+    }
+    final raw = detail['updated_at'];
+    if (raw is num && raw > 0) {
+      final ms = raw > 1000000000000 ? raw.toInt() : raw.toInt() * 1000;
+      return DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+    }
+    if (raw is String) return DateTime.tryParse(raw)?.toUtc();
+    return null;
+  }
+
+  /// Updates the account-wide `auto_sync_enabled` flag on the server and in
+  /// the local store without changing revisions or `If-Match`.
+  Future<LocalNote> setNoteAutoSync(
+    LocalNote note, {
+    required String accountId,
+    required bool enabled,
+  }) async {
+    final bound = await _resolveBoundIdentity(note, accountId);
+    final serverId = bound.serverNoteId!;
+    if (store is AutoSyncMetadataStore) {
+      await (store as AutoSyncMetadataStore).setAutoSync(bound.id, enabled);
+    }
+    final resp = await api.request(
+      '/me/notes/$serverId/auto-sync',
+      method: 'PATCH',
+      body: {'auto_sync_enabled': enabled},
+    );
+    final confirmed = resp.containsKey('auto_sync_enabled')
+        ? resp['auto_sync_enabled'] == true
+        : enabled;
+    if (store is AutoSyncMetadataStore) {
+      await (store as AutoSyncMetadataStore).setAutoSync(bound.id, confirmed);
+      for (final other in await store.notes()) {
+        if (other.id != bound.id &&
+            other.serverNoteId == serverId &&
+            other.accountId == accountId) {
+          await (store as AutoSyncMetadataStore).setAutoSync(
+            other.id,
+            confirmed,
+          );
+        }
+      }
+    }
+    return (await store.load(bound.id)) ?? (await store.load(note.id)) ?? bound;
+  }
+
+  /// Checks `GET /me/notes/{serverNoteId}` for an open note, propagating
+  /// `auto_sync_enabled` and pulling newer cloud revisions in-place when
+  /// auto-sync is enabled.
+  Future<({LocalNote? note, bool deletedOnServer, bool pulledCloud})>
+  refreshOpenNoteState(
+    LocalNote local, {
+    required String accountId,
+    SyncConflictPolicy conflictPolicy = SyncConflictPolicy.mostRecent,
+    SyncConflictPrompter? onConflict,
+  }) async {
+    _requireOwner(local, accountId);
+    final serverId = local.serverNoteId;
+    if (serverId == null || serverId.isEmpty || local.isConflictCopy) {
+      return (note: local, deletedOnServer: false, pulledCloud: false);
+    }
+    final Map<String, dynamic> detail;
+    try {
+      detail = await _serverNote(serverId);
+    } on ApiError catch (err) {
+      if (err.status == 404) {
+        return (note: null, deletedOnServer: true, pulledCloud: false);
+      }
+      rethrow;
+    }
+    final serverAutoSync = detail.containsKey('auto_sync_enabled')
+        ? detail['auto_sync_enabled'] == true
+        : local.autoSyncEnabled;
+    if (serverAutoSync != local.autoSyncEnabled &&
+        store is AutoSyncMetadataStore) {
+      await (store as AutoSyncMetadataStore).setAutoSync(
+        local.id,
+        serverAutoSync,
+      );
+    }
+    final serverRev = (detail['revision'] as num?)?.toInt();
+    var current = (await store.load(local.id)) ?? local;
+    if (!serverAutoSync ||
+        serverRev == null ||
+        serverRev <= (current.serverRevision ?? 0)) {
+      return (note: current, deletedOnServer: false, pulledCloud: false);
+    }
+    if (current.syncState == LocalSyncState.synced) {
+      final pulled = await _applyPulledDetailInPlace(
+        current,
+        detail,
+        accountId,
+        serverId,
+      );
+      return (note: pulled, deletedOnServer: false, pulledCloud: true);
+    }
+    final resolved = await _resolveConflictInPlace(
+      current,
+      accountId: accountId,
+      serverNoteId: serverId,
+      serverResp: detail,
+      requestApi: api,
+      conflictPolicy: conflictPolicy,
+      onConflict: onConflict,
+    );
+    return (
+      note: resolved.localNote,
+      deletedOnServer: false,
+      pulledCloud: resolved.resolution == SyncConflictResolution.pullCloud,
+    );
   }
 
   /// Explicitly syncs [note] for [accountId].
@@ -643,13 +876,16 @@ class NoteSyncService {
   ///   then sends `PATCH /me/notes/{serverNoteId}` or `PUT /me/notes/{serverNoteId}`
   ///   with `If-Match`. Never uses the local note id or local save counter.
   /// - Uses `gzipBody` (`compress: true`).
-  /// - On `409 Conflict`, fetches the SERVER version via `GET /me/notes/{serverNoteId}`,
-  ///   keeps the LOCAL note unchanged, and saves the SERVER document as a separate conflict copy.
+  /// - On `409 Conflict`, resolves IN-PLACE on [note.id] according to
+  ///   [conflictPolicy] (defaulting to [SyncConflictPolicy.mostRecent]), never
+  ///   creating duplicate conflict copy notes.
   Future<SyncResult> syncNote(
     LocalNote note, {
     required String accountId,
     NoteDocument? baseDocument,
     int? baseRevision,
+    SyncConflictPolicy conflictPolicy = SyncConflictPolicy.mostRecent,
+    SyncConflictPrompter? onConflict,
   }) async {
     _requireOwner(note, accountId);
     if (note.schema.family == DocumentFamily.typed &&
@@ -802,6 +1038,9 @@ class NoteSyncService {
         serverRevision: serverRev,
         serverOriginalRevisionId: origRevId,
         serverTypedRevisionId: typedRevId,
+        autoSyncEnabled: resp.containsKey('auto_sync_enabled')
+            ? resp['auto_sync_enabled'] == true
+            : null,
       );
       if (isFirstUpload && note.studySource != null) {
         final responseSource = resp['study_source'];
@@ -820,46 +1059,185 @@ class NoteSyncService {
       return SyncResult.synced(localNote: updated, serverRevision: serverRev);
     } on ApiError catch (err) {
       if (err.status != 409 || knownServerNoteId == null) rethrow;
-      // Fetch the authoritative server version; never overwrite the local note.
       final serverResp = await api.request(
         '/me/notes/$knownServerNoteId',
         method: 'GET',
       );
-      final serverRev = (serverResp['revision'] as num?)?.toInt() ?? 1;
-      final (serverSchema, serverFileDoc) = _extractServerConflictDocument(
-        serverResp,
-        note.schema,
-      );
-      final serverDoc = await _withLocalFiles(
-        serverFileDoc,
+      return _resolveConflictInPlace(
+        (await store.load(note.id)) ?? note,
         accountId: accountId,
-      );
-      final conflictIdBase = '${note.id}__conflict_$serverRev';
-      var conflictId = conflictIdBase;
-      var conflictSuffix = 1;
-      while (await store.load(conflictId) != null) {
-        conflictId = '${conflictIdBase}_$conflictSuffix';
-        conflictSuffix++;
-      }
-      final savedCopy = await store.save(
-        LocalNoteDraft(
-          id: conflictId,
-          imported: true,
-          provenance: NoteProvenance.fromJson(serverResp['provenance']),
-          schema: serverSchema,
-          document: serverDoc,
-          title:
-              '${serverResp['title'] ?? note.title ?? 'Untitled note'} (server v$serverRev)',
-          accountId: accountId,
-          isConflictCopy: true,
-        ),
-      );
-      return SyncResult.conflict(
-        localNote: note,
-        conflictCopy: savedCopy,
-        serverRevision: serverRev,
+        serverNoteId: knownServerNoteId,
+        serverResp: serverResp,
+        requestApi: requestApi,
+        conflictPolicy: conflictPolicy,
+        onConflict: onConflict,
       );
     }
+  }
+
+  Future<LocalNote> _applyPulledDetailInPlace(
+    LocalNote local,
+    Map<String, dynamic> detail,
+    String accountId,
+    String serverId,
+  ) async {
+    final (serverSchema, serverFileDoc) = _extractServerConflictDocument(
+      detail,
+      local.schema,
+    );
+    final serverDoc = await _withLocalFiles(
+      serverFileDoc,
+      accountId: accountId,
+    );
+    await store.save(
+      LocalNoteDraft(
+        id: local.id,
+        imported: true,
+        provenance: NoteProvenance.fromJson(detail['provenance']),
+        schema: serverSchema,
+        document: serverDoc,
+        title: detail.containsKey('title')
+            ? _normalizeTitle(detail['title'])
+            : local.title,
+        accountId: accountId,
+        studySource: local.studySource,
+        autoSyncEnabled: detail.containsKey('auto_sync_enabled')
+            ? detail['auto_sync_enabled'] == true
+            : local.autoSyncEnabled,
+      ),
+    );
+    await _markPulled(local.id, detail, accountId, serverId);
+    return (await store.load(local.id)) ?? local;
+  }
+
+  Future<SyncResult> _resolveConflictInPlace(
+    LocalNote local, {
+    required String accountId,
+    required String serverNoteId,
+    required Map<String, dynamic> serverResp,
+    required ApiAdapter requestApi,
+    required SyncConflictPolicy conflictPolicy,
+    SyncConflictPrompter? onConflict,
+  }) async {
+    final serverRev = (serverResp['revision'] as num?)?.toInt() ?? 1;
+    final serverAutoSync = serverResp.containsKey('auto_sync_enabled')
+        ? serverResp['auto_sync_enabled'] == true
+        : null;
+    if (serverAutoSync != null &&
+        serverAutoSync != local.autoSyncEnabled &&
+        store is AutoSyncMetadataStore) {
+      await (store as AutoSyncMetadataStore).setAutoSync(
+        local.id,
+        serverAutoSync,
+      );
+    }
+    final localUpdatedAt =
+        (local.provenance?.lastContentEdit?.at ?? local.updatedAt).toUtc();
+    final serverUpdatedAt = serverUpdatedAtFromDetail(serverResp);
+
+    SyncConflictResolution mostRecentChoice() =>
+        (serverUpdatedAt != null && serverUpdatedAt.isAfter(localUpdatedAt))
+        ? SyncConflictResolution.pullCloud
+        : SyncConflictResolution.overrideCloud;
+
+    final SyncConflictResolution resolution;
+    switch (conflictPolicy) {
+      case SyncConflictPolicy.overrideCloud:
+        resolution = SyncConflictResolution.overrideCloud;
+      case SyncConflictPolicy.pullCloud:
+        resolution = SyncConflictResolution.pullCloud;
+      case SyncConflictPolicy.mostRecent:
+        resolution = mostRecentChoice();
+      case SyncConflictPolicy.ask:
+        if (onConflict == null) {
+          resolution = mostRecentChoice();
+        } else {
+          final choice = await onConflict(
+            SyncConflictInfo(
+              noteTitle:
+                  _normalizeTitle(local.title) ??
+                  _normalizeTitle(serverResp['title']) ??
+                  'Untitled note',
+              localUpdatedAt: localUpdatedAt,
+              serverUpdatedAt: serverUpdatedAt,
+              serverRevision: serverRev,
+            ),
+          );
+          if (choice == null) {
+            return SyncResult.cancelled(
+              localNote: (await store.load(local.id)) ?? local,
+              serverRevision: serverRev,
+            );
+          }
+          resolution = choice.resolution;
+        }
+    }
+
+    if (resolution == SyncConflictResolution.pullCloud) {
+      final pulled = await _applyPulledDetailInPlace(
+        local,
+        serverResp,
+        accountId,
+        serverNoteId,
+      );
+      return SyncResult.synced(
+        localNote: pulled,
+        serverRevision: serverRev,
+        resolution: SyncConflictResolution.pullCloud,
+        isConflict: true,
+      );
+    }
+
+    final repKey = local.schema.family == DocumentFamily.typed
+        ? 'typed'
+        : 'original';
+    final syncTitle = _normalizeTitle(local.title) ?? '';
+    final overridePayload = <String, dynamic>{
+      'representation': repKey,
+      'schema_version': local.schema.version,
+      'document': local.document.toJson(),
+      'metadata': {'title': syncTitle},
+    };
+    if (local.provenance != null) {
+      final history = local.provenance!.toJson(
+        forSync: true,
+        accountId: accountId,
+      )..remove('origin');
+      if (history.isNotEmpty) overridePayload['provenance'] = history;
+    }
+    final overrideBody = await _withServerFiles(
+      overridePayload,
+      accountId: accountId,
+      requestApi: requestApi,
+    );
+    final putResp = await requestApi.request(
+      '/me/notes/$serverNoteId',
+      method: 'PUT',
+      headers: {'if-match': '"$serverRev"'},
+      body: overrideBody,
+      compress: true,
+    );
+    final newRev = (putResp['revision'] as num?)?.toInt() ?? (serverRev + 1);
+    final (origRevId, typedRevId) = _parseRevisions(putResp);
+    await store.setSync(
+      local.id,
+      state: LocalSyncState.synced,
+      accountId: accountId,
+      serverNoteId: serverNoteId,
+      serverRevision: newRev,
+      serverOriginalRevisionId: origRevId,
+      serverTypedRevisionId: typedRevId,
+      autoSyncEnabled: putResp.containsKey('auto_sync_enabled')
+          ? putResp['auto_sync_enabled'] == true
+          : serverAutoSync,
+    );
+    final updated = (await store.load(local.id)) ?? local;
+    return SyncResult.synced(
+      localNote: updated,
+      serverRevision: newRev,
+      resolution: SyncConflictResolution.overrideCloud,
+      isConflict: true,
+    );
   }
 
   Future<SyncResult> _syncTranscribedTyped(
@@ -1308,8 +1686,50 @@ class NoteSyncService {
     }
   }
 
+  Future<void> _deleteCloudRevisionWithRetry(
+    String serverNoteId, {
+    required int initialRevision,
+    bool deleteOwnedReports = false,
+  }) async {
+    final path = '/me/notes/$serverNoteId';
+    final query = deleteOwnedReports ? {'delete_owned_reports': 'true'} : null;
+    try {
+      await api.request(
+        path,
+        method: 'DELETE',
+        headers: {'if-match': '"$initialRevision"'},
+        query: query,
+      );
+    } on ApiError catch (err) {
+      if (err.status == 404) return;
+      if (err.status != 409) rethrow;
+      var freshRev = (err.details?['current_revision'] as num?)?.toInt();
+      if (freshRev == null) {
+        try {
+          final detail = await _serverNote(serverNoteId);
+          freshRev = (detail['revision'] as num?)?.toInt();
+        } on ApiError catch (detailErr) {
+          if (detailErr.status == 404) return;
+          rethrow;
+        }
+      }
+      if (freshRev == null) rethrow;
+      try {
+        await api.request(
+          path,
+          method: 'DELETE',
+          headers: {'if-match': '"$freshRev"'},
+          query: query,
+        );
+      } on ApiError catch (retryErr) {
+        if (retryErr.status == 404) return;
+        rethrow;
+      }
+    }
+  }
+
   /// Deletion scope 2: deletes the cloud note via `DELETE /me/notes/{serverNoteId}`
-  /// with `If-Match` and `?delete_owned_reports=true` when requested.
+  /// with `If-Match` (retrying once on `409`, tolerating `404`) and unbinds local copy.
   Future<void> deleteCloudNote(
     String noteId, {
     required String accountId,
@@ -1333,13 +1753,47 @@ class NoteSyncService {
         'Missing authoritative server revision for ${existing.id}.',
       );
     }
-    await api.request(
-      '/me/notes/${identity.serverNoteId}',
-      method: 'DELETE',
-      headers: {'if-match': '"$rev"'},
-      query: deleteOwnedReports ? {'delete_owned_reports': 'true'} : null,
+    await _deleteCloudRevisionWithRetry(
+      identity.serverNoteId!,
+      initialRevision: rev,
+      deleteOwnedReports: deleteOwnedReports,
     );
     await store.setSync(noteId, state: LocalSyncState.local, accountId: null);
+  }
+
+  /// Deletes both the cloud note (with `409` revision retry and `404` tolerance)
+  /// and the local copy on this device (including any paired local Typed copy).
+  Future<void> deleteEverywhere(
+    String noteId, {
+    required String accountId,
+    bool deleteOwnedReports = false,
+  }) async {
+    final existing = await store.load(noteId);
+    if (existing == null) return;
+    if (existing.serverNoteId != null &&
+        existing.serverNoteId!.isNotEmpty &&
+        !existing.isConflictCopy) {
+      final identity = await _resolveBoundIdentity(
+        existing,
+        accountId,
+        requireRevision: existing.serverRevision == null,
+      );
+      final rev = identity.serverRevision ?? 1;
+      await _deleteCloudRevisionWithRetry(
+        identity.serverNoteId!,
+        initialRevision: rev,
+        deleteOwnedReports: deleteOwnedReports,
+      );
+    }
+    final companions = [
+      for (final other in await store.notes())
+        if (other.id != noteId && other.transcriptionSourceNoteId == noteId)
+          other.id,
+    ];
+    for (final companionId in companions) {
+      await deleteLocalCopy(companionId);
+    }
+    await deleteLocalCopy(noteId);
   }
 
   /// Deletion scope 3: unpublishes via `DELETE /me/notes/{serverNoteId}/publication`.

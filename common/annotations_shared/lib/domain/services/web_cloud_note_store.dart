@@ -37,6 +37,7 @@ final class WebCloudConflictState {
 class WebCloudNoteStore
     implements
         DeletableLocalNoteStore,
+        AutoSyncMetadataStore,
         ServerFileStore,
         StudySourceMetadataStore {
   WebCloudNoteStore({
@@ -44,12 +45,17 @@ class WebCloudNoteStore
     required this.account,
     required this.catalog,
     CloudSyncTracker? syncTracker,
-  }) : syncTracker = syncTracker ?? myNotes.syncTracker ?? CloudSyncTracker();
+    SyncConflictPolicy Function()? conflictPolicyReader,
+  }) : syncTracker = syncTracker ?? myNotes.syncTracker ?? CloudSyncTracker(),
+       _conflictPolicyReader =
+           conflictPolicyReader ?? (() => SyncConflictPolicy.mostRecent);
 
   final MyNotesService myNotes;
   final AccountService account;
   final ProjectTagCatalog catalog;
   final CloudSyncTracker syncTracker;
+  final SyncConflictPolicy Function() _conflictPolicyReader;
+  final ValueNotifier<int> remoteSyncRevision = ValueNotifier<int>(0);
 
   final Map<String, LocalNote> _notes = {};
   final Map<String, List<String>> _noteProjectIds = {};
@@ -228,6 +234,7 @@ class WebCloudNoteStore
           : null,
       studySource: detail.studySource,
       provenance: summary.provenance,
+      autoSyncEnabled: summary.autoSyncEnabled,
     );
     _notes[primary.id] = primary;
     _notePublished[primary.id] = summary.published;
@@ -259,6 +266,7 @@ class WebCloudNoteStore
         transcriptionSourceNoteId: altRep == 'typed' ? originalId : null,
         transcriptionSourceRevisionId: altRep == 'typed' ? origRevId : null,
         provenance: summary.provenance,
+        autoSyncEnabled: summary.autoSyncEnabled,
       );
       _notePublished[altId] = summary.published;
       _noteTags[altId] = List.of(summary.tags);
@@ -374,6 +382,7 @@ class WebCloudNoteStore
         transcriptionSourceRevisionId: current.transcriptionSourceRevisionId,
         studySource: current.studySource,
         provenance: current.provenance,
+        autoSyncEnabled: current.autoSyncEnabled,
       );
     }
     _conflicts.remove(noteId);
@@ -386,8 +395,119 @@ class WebCloudNoteStore
           document: current.document,
           title: current.title,
           accountId: _accountId,
+          autoSyncEnabled: current.autoSyncEnabled,
         );
     return save(draft);
+  }
+
+  /// Updates account-wide `auto_sync_enabled` on the server (`PATCH /me/notes/{id}/auto-sync`)
+  /// and propagates the confirmed value to cached representations.
+  Future<LocalNote> setNoteAutoSync(String noteId, bool enabled) async {
+    _requireSignedIn();
+    final current = _notes[noteId];
+    if (current == null || current.serverNoteId == null) {
+      throw const MyNotesError(404, message: 'Note is not synced to cloud.');
+    }
+    final guard = account.captureSessionGuard();
+    await setAutoSync(noteId, enabled);
+    try {
+      final confirmed = await myNotes.setNoteAutoSync(
+        current.serverNoteId!,
+        enabled,
+      );
+      for (final entry in _notes.entries.toList()) {
+        if (entry.value.serverNoteId == current.serverNoteId) {
+          _notes[entry.key] = _copyWithAutoSync(entry.value, confirmed);
+        }
+      }
+      return _notes[noteId] ?? _copyWithAutoSync(current, confirmed);
+    } on MyNotesError catch (error) {
+      _handleRefused(guard, error);
+      rethrow;
+    }
+  }
+
+  /// Checks `GET /me/notes/{serverNoteId}` to propagate `auto_sync_enabled`
+  /// and hydrate any newer cloud revision when auto-sync is enabled.
+  Future<({LocalNote? note, bool deletedOnServer, bool pulledCloud})>
+  refreshOpenCloudNote(String noteId) async {
+    _requireSignedIn();
+    final current = _notes[noteId];
+    if (current == null || current.serverNoteId == null) {
+      return (note: current, deletedOnServer: false, pulledCloud: false);
+    }
+    final guard = account.captureSessionGuard();
+    final MyNoteDetail detail;
+    try {
+      detail = await myNotes.detail(current.serverNoteId!);
+    } on MyNotesError catch (error) {
+      _handleRefused(guard, error);
+      if (error.missing) {
+        return (note: null, deletedOnServer: true, pulledCloud: false);
+      }
+      rethrow;
+    }
+    final serverAutoSync = detail.summary.autoSyncEnabled;
+    if (serverAutoSync != current.autoSyncEnabled) {
+      for (final entry in _notes.entries.toList()) {
+        if (entry.value.serverNoteId == current.serverNoteId) {
+          _notes[entry.key] = _copyWithAutoSync(entry.value, serverAutoSync);
+        }
+      }
+    }
+    final serverRev = detail.summary.revision ?? 0;
+    if (!serverAutoSync || serverRev <= (current.serverRevision ?? 0)) {
+      return (
+        note: _notes[noteId] ?? current,
+        deletedOnServer: false,
+        pulledCloud: false,
+      );
+    }
+    if (current.syncState == LocalSyncState.synced &&
+        !hasInFlightSave(noteId) &&
+        _conflicts[noteId] == null) {
+      await _hydrateDetail(detail);
+      remoteSyncRevision.value++;
+      return (note: _notes[noteId], deletedOnServer: false, pulledCloud: true);
+    }
+    return (
+      note: _notes[noteId] ?? current,
+      deletedOnServer: false,
+      pulledCloud: false,
+    );
+  }
+
+  static LocalNote _copyWithAutoSync(LocalNote n, bool enabled) => LocalNote(
+    id: n.id,
+    schema: n.schema,
+    document: n.document,
+    title: n.title,
+    revision: n.revision,
+    createdAt: n.createdAt,
+    updatedAt: n.updatedAt,
+    syncState: n.syncState,
+    accountId: n.accountId,
+    serverNoteId: n.serverNoteId,
+    serverRevision: n.serverRevision,
+    serverOriginalRevisionId: n.serverOriginalRevisionId,
+    serverTypedRevisionId: n.serverTypedRevisionId,
+    preparedStudyId: n.preparedStudyId,
+    transcriptionSourceNoteId: n.transcriptionSourceNoteId,
+    transcriptionRunId: n.transcriptionRunId,
+    transcriptionSourceRevisionId: n.transcriptionSourceRevisionId,
+    transcriptionSourceHash: n.transcriptionSourceHash,
+    transcriptionSourceLocalRevision: n.transcriptionSourceLocalRevision,
+    studySource: n.studySource,
+    isConflictCopy: n.isConflictCopy,
+    provenance: n.provenance,
+    autoSyncEnabled: enabled,
+  );
+
+  @override
+  Future<void> setAutoSync(String id, bool enabled) async {
+    final existing = _notes[id];
+    if (existing == null) return;
+    _notes[id] = _copyWithAutoSync(existing, enabled);
   }
 
   /// Updates tags (`PATCH /me/notes/{id}`) and project membership (`/me/projects`).
@@ -452,6 +572,7 @@ class WebCloudNoteStore
         preparedStudyId: current.preparedStudyId,
         studySource: current.studySource,
         provenance: current.provenance,
+        autoSyncEnabled: current.autoSyncEnabled,
       );
       syncTracker.markSynced();
     } on MyNotesConflictError catch (conflict) {
@@ -662,6 +783,7 @@ class WebCloudNoteStore
             existing?.transcriptionSourceLocalRevision,
         studySource: draft.studySource ?? existing?.studySource,
         provenance: provenance,
+        autoSyncEnabled: existing?.autoSyncEnabled ?? draft.autoSyncEnabled,
       );
       _notes[saved.id] = saved;
       _conflicts.remove(saved.id);
@@ -670,10 +792,93 @@ class WebCloudNoteStore
       return saved;
     } on MyNotesConflictError catch (conflict) {
       final serverId = existing?.serverNoteId ?? draft.id;
+      final policy = _conflictPolicyReader();
+      if (policy != SyncConflictPolicy.ask && existing?.serverNoteId != null) {
+        try {
+          final latest = await myNotes.detail(serverId);
+          final localUpdatedAt =
+              (existing?.provenance?.lastContentEdit?.at ??
+                      existing?.updatedAt ??
+                      DateTime.now())
+                  .toUtc();
+          final serverUpdatedAt =
+              (latest.summary.provenance?.lastContentEdit?.at ??
+                      latest.summary.updatedAt)
+                  .toUtc();
+          final shouldPull = switch (policy) {
+            SyncConflictPolicy.pullCloud => true,
+            SyncConflictPolicy.overrideCloud => false,
+            SyncConflictPolicy.mostRecent => serverUpdatedAt.isAfter(
+              localUpdatedAt,
+            ),
+            SyncConflictPolicy.ask => false,
+          };
+          if (shouldPull) {
+            final pulled = await _hydrateDetail(latest);
+            _conflicts.remove(draft.id);
+            conflictsRevision.value++;
+            remoteSyncRevision.value++;
+            syncTracker.markSynced();
+            return _notes[draft.id] ?? pulled;
+          }
+          // Override cloud automatically with fresh server revision.
+          final freshRev =
+              latest.summary.revision ?? conflict.serverRevision ?? 1;
+          final repName = draft.schema.family == DocumentFamily.typed
+              ? 'typed'
+              : 'original';
+          final uploaded = fileReplacements.isEmpty
+              ? draft.document
+              : _rewriteFileIds(draft.document, fileReplacements);
+          final putResp = await myNotes.putNoteRepresentation(
+            serverId,
+            representation: repName,
+            schemaVersion: uploaded.schema.version,
+            document: uploaded.toJson(),
+            ifMatchRevision: freshRev,
+            title: draft.title?.trim() ?? '',
+            provenance: provenance.toJson(forSync: true, accountId: _accountId),
+          );
+          final newRev =
+              (putResp['revision'] as num?)?.toInt() ?? (freshRev + 1);
+          final (o, t) = _extractRevisions(putResp);
+          final now = DateTime.now();
+          final updated = LocalNote(
+            id: draft.id,
+            schema: uploaded.schema,
+            document: uploaded,
+            title: draft.title,
+            revision: newRev,
+            createdAt: existing?.createdAt ?? now,
+            updatedAt: now,
+            syncState: LocalSyncState.synced,
+            accountId: _accountId,
+            serverNoteId: serverId,
+            serverRevision: newRev,
+            serverOriginalRevisionId: o ?? existing?.serverOriginalRevisionId,
+            serverTypedRevisionId: t ?? existing?.serverTypedRevisionId,
+            preparedStudyId: existing?.preparedStudyId,
+            studySource: draft.studySource ?? existing?.studySource,
+            provenance: provenance,
+            autoSyncEnabled: latest.summary.autoSyncEnabled,
+          );
+          _notes[draft.id] = updated;
+          _conflicts.remove(draft.id);
+          conflictsRevision.value++;
+          syncTracker.markSynced(now);
+          return updated;
+        } on MyNotesError catch (resolveErr) {
+          _handleRefused(guard, resolveErr);
+          if (resolveErr.refused) {
+            syncTracker.markError(resolveErr, offline: false);
+            rethrow;
+          }
+        }
+      }
       _recordConflict(draft.id, serverId, conflict.serverRevision, draft);
       syncTracker.markError(conflict);
       // Update local in-memory note optimistically so editor stays intact while
-      // conflict banner is shown.
+      // conflict dialog or banner is shown.
       final now = DateTime.now();
       final local = LocalNote(
         id: draft.id,
@@ -692,6 +897,7 @@ class WebCloudNoteStore
         preparedStudyId: existing?.preparedStudyId,
         studySource: draft.studySource ?? existing?.studySource,
         provenance: provenance,
+        autoSyncEnabled: existing?.autoSyncEnabled ?? draft.autoSyncEnabled,
       );
       _notes[draft.id] = local;
       return local;
@@ -757,6 +963,7 @@ class WebCloudNoteStore
     int? serverRevision,
     String? serverOriginalRevisionId,
     String? serverTypedRevisionId,
+    bool? autoSyncEnabled,
   }) async {
     final existing = _notes[id];
     if (existing == null) return;
@@ -779,6 +986,9 @@ class WebCloudNoteStore
       preparedStudyId: accountId == null ? null : existing.preparedStudyId,
       studySource: existing.studySource,
       provenance: existing.provenance,
+      autoSyncEnabled: accountId == null
+          ? false
+          : (autoSyncEnabled ?? existing.autoSyncEnabled),
     );
   }
 
@@ -813,6 +1023,7 @@ class WebCloudNoteStore
       preparedStudyId: studyId,
       studySource: existing.studySource,
       provenance: existing.provenance,
+      autoSyncEnabled: existing.autoSyncEnabled,
     );
   }
 
@@ -842,6 +1053,7 @@ class WebCloudNoteStore
       preparedStudyId: null,
       studySource: existing.studySource,
       provenance: existing.provenance,
+      autoSyncEnabled: existing.autoSyncEnabled,
     );
   }
 
@@ -911,24 +1123,27 @@ class WebCloudNoteStore
 
   @override
   Future<void> deleteNote(String id) async {
-    final note = _notes.remove(id);
-    _notePublished.remove(id);
-    _noteTags.remove(id);
-    _noteProjectIds.remove(id);
-    _conflicts.remove(id);
-    final serverId = note?.serverNoteId;
+    final existing = _notes[id];
+    final serverId = existing?.serverNoteId;
     if (serverId != null) {
       final guard = account.captureSessionGuard();
       try {
         await myNotes.deleteNote(
           serverId,
-          ifMatchRevision: note?.serverRevision ?? 1,
+          ifMatchRevision: existing?.serverRevision ?? 1,
         );
       } on MyNotesError catch (error) {
         _handleRefused(guard, error);
         rethrow;
       }
     }
+    _notes.remove(id);
+    _notes.remove('$id::original');
+    _notes.remove('$id::typed');
+    _notePublished.remove(id);
+    _noteTags.remove(id);
+    _noteProjectIds.remove(id);
+    _conflicts.remove(id);
   }
 
   @override
@@ -974,6 +1189,7 @@ class WebCloudNoteStore
       preparedStudyId: existing.preparedStudyId,
       studySource: existing.studySource!.copyWith(relationAttached: attached),
       provenance: existing.provenance,
+      autoSyncEnabled: existing.autoSyncEnabled,
     );
   }
 
@@ -986,6 +1202,7 @@ LocalWorkspace openWebCloudWorkspace({
   required AccountService account,
   required MyNotesService myNotes,
   CloudSyncTracker? syncTracker,
+  SyncConflictPolicy Function()? conflictPolicyReader,
 }) {
   final catalog = ProjectTagCatalog();
   final store = WebCloudNoteStore(
@@ -993,6 +1210,7 @@ LocalWorkspace openWebCloudWorkspace({
     account: account,
     catalog: catalog,
     syncTracker: syncTracker,
+    conflictPolicyReader: conflictPolicyReader,
   );
   return LocalWorkspace(
     store: store,
