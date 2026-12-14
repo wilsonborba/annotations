@@ -134,6 +134,7 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
               account: account!,
               myNotes: myNotes!,
               syncTracker: myNotes!.syncTracker ?? _cloudSyncTracker,
+              conflictPolicyReader: () => preferences.syncConflictPolicy,
             )
           : null);
   late final ContentJobReviewAccess? _effectiveContentJobs =
