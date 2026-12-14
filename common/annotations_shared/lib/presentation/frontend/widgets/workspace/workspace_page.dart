@@ -11,7 +11,6 @@ import '../../../../domain/services/installed_account.dart';
 import '../../../../domain/services/linux_app_updater.dart';
 import '../../../../domain/services/local_workspace.dart';
 import '../../../../domain/services/note_sync_service.dart';
-import '../../../../domain/services/preferences.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/scope.dart';
@@ -201,7 +200,6 @@ class _WorkspacePageState extends State<WorkspacePage> {
   Widget build(BuildContext context) {
     final handler = _handler;
     if (handler == null) return const SizedBox.shrink();
-    final prefs = AppScope.of(context).preferences;
     final text = Theme.of(context).textTheme;
     final desiredPageSize = MediaQuery.sizeOf(context).width >= 720 ? 12 : 10;
     if (handler.pageSize != desiredPageSize) {
@@ -210,7 +208,7 @@ class _WorkspacePageState extends State<WorkspacePage> {
       });
     }
     return ListenableBuilder(
-      listenable: Listenable.merge([handler, prefs]),
+      listenable: handler,
       builder: (context, _) => Padding(
         padding: EdgeInsets.symmetric(
           horizontal: isPhone(context) ? 20 : 48,
@@ -350,7 +348,6 @@ class _WorkspacePageState extends State<WorkspacePage> {
                     _NoteRow(
                       note: note,
                       handler: handler,
-                      prefs: prefs,
                       onExport: () =>
                           _run(() => handler.exportBackup(note), 'backupSaved'),
                     ),
@@ -413,13 +410,11 @@ class _NoteRow extends StatelessWidget {
   const _NoteRow({
     required this.note,
     required this.handler,
-    required this.prefs,
     required this.onExport,
   });
 
   final LocalNote note;
   final WorkspaceHandler handler;
-  final Preferences prefs;
   final VoidCallback onExport;
 
   bool get _autoSyncEligible {
@@ -504,7 +499,7 @@ class _NoteRow extends StatelessWidget {
                           context.tr('statePublished'),
                         ),
                       ],
-                      if (_autoSyncEligible && prefs.isAutoSyncEnabled(note.id))
+                      if (_autoSyncEligible && note.autoSyncEnabled)
                         _chip(
                           context,
                           Key('auto-sync-badge-${note.id}'),
@@ -539,11 +534,9 @@ class _NoteRow extends StatelessWidget {
                       key: Key('auto-sync-${note.id}'),
                       label: context.tr('autoSync'),
                       icon: AppIcons.cloud,
-                      checked: prefs.isAutoSyncEnabled(note.id),
-                      onSelected: () => prefs.setAutoSyncEnabled(
-                        note.id,
-                        !prefs.isAutoSyncEnabled(note.id),
-                      ),
+                      checked: note.autoSyncEnabled,
+                      onSelected: () =>
+                          handler.setAutoSync(note, !note.autoSyncEnabled),
                     ),
                   AppMenuEntry(
                     key: Key('publish-${note.id}'),
