@@ -2483,6 +2483,7 @@ const strings = <String, List<String>>{
     'Tamanhos de linhas e colunas',
     'ขนาดแถวและคอลัมน์',
   ],
+  'cardEditTable': ['Edit table', 'Editar tabela', 'แก้ไขตาราง'],
   'cardAutoFit': ['Auto-fit table', 'Ajustar tabela', 'ปรับขนาดตารางอัตโนมัติ'],
   'cardResetSizes': ['Reset sizes', 'Redefinir tamanhos', 'รีเซ็ตขนาด'],
   'csvTableSizesTitle': [

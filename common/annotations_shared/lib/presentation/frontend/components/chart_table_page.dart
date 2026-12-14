@@ -51,6 +51,30 @@ Future<Map<String, Object?>?> showStandaloneTablePage(
   ),
 );
 
+/// Opens [ChartTablePage] to edit an existing CSV or `.xlsx` attachment.
+Future<bool?> showAttachmentTableEditorPage(
+  BuildContext context, {
+  required ChartTableDraft initialDraft,
+  required String title,
+  required Future<void> Function(ChartTableDraft draft) onSave,
+  bool Function()? isOwnerScopeCurrent,
+  ValueListenable<int>? ownerScopeRevision,
+  int? expectedOwnerScopeRevision,
+}) => Navigator.of(context).push<bool>(
+  MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (_) => ChartTablePage(
+      initialDraft: initialDraft,
+      initialTitle: title,
+      allowTitleEdit: false,
+      saveDraft: onSave,
+      isOwnerScopeCurrent: isOwnerScopeCurrent,
+      ownerScopeRevision: ownerScopeRevision,
+      expectedOwnerScopeRevision: expectedOwnerScopeRevision,
+    ),
+  ),
+);
+
 enum _SelectionScope { cell, range, row, column }
 
 /// Linux's chart data editing screen. The chart is still saved by Reports;
@@ -66,12 +90,20 @@ class ChartTablePage extends StatefulWidget {
     this.initialItem,
     this.saveStandalone,
     this.saveStandaloneAtEnd,
+    this.initialDraft,
+    this.initialTitle,
+    this.allowTitleEdit = true,
+    this.saveDraft,
   });
   final ReportsChartSourceTable? source;
   final bool standalone;
   final Map<String, Object?>? initialItem;
   final Future<void> Function(Map<String, Object?> item)? saveStandalone;
   final Future<void> Function(Map<String, Object?> item)? saveStandaloneAtEnd;
+  final ChartTableDraft? initialDraft;
+  final String? initialTitle;
+  final bool allowTitleEdit;
+  final Future<void> Function(ChartTableDraft draft)? saveDraft;
   final bool Function()? isOwnerScopeCurrent;
   final ValueListenable<int>? ownerScopeRevision;
   final int? expectedOwnerScopeRevision;
@@ -80,11 +112,14 @@ class ChartTablePage extends StatefulWidget {
 }
 
 class _ChartTablePageState extends State<ChartTablePage> {
-  late ChartTableDraft draft = widget.initialItem == null
-      ? ChartTableDraft(source: widget.source)
-      : ChartTableDraft.fromItem(widget.initialItem!);
+  late ChartTableDraft draft =
+      widget.initialDraft ??
+      (widget.initialItem == null
+          ? ChartTableDraft(source: widget.source)
+          : ChartTableDraft.fromItem(widget.initialItem!));
   late final TextEditingController title = TextEditingController(
     text:
+        widget.initialTitle ??
         widget.initialItem?['title'] as String? ??
         widget.source?.name ??
         'New table',
@@ -455,6 +490,21 @@ class _ChartTablePageState extends State<ChartTablePage> {
       return;
     }
     try {
+      if (widget.saveDraft != null) {
+        draft.validateForSave();
+        setState(() {
+          saving = true;
+          error = null;
+        });
+        await widget.saveDraft!(draft);
+        if (!mounted ||
+            expired ||
+            widget.isOwnerScopeCurrent?.call() == false) {
+          return;
+        }
+        Navigator.of(context).pop(true);
+        return;
+      }
       final Object result = widget.standalone
           ? {...draft.toItem(id: tableItemId), 'title': title.text.trim()}
           : useSelection
@@ -573,7 +623,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
                     ),
                 ],
               ),
-              if (!widget.standalone)
+              if (!widget.standalone && widget.saveDraft == null)
                 FilterChip(
                   key: const Key('table-use-selection'),
                   label: Text(
@@ -728,7 +778,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
                       if (MediaQuery.sizeOf(context).width >= 1000) ...[
                         Text(
                           context.tr(
-                            widget.standalone
+                            widget.standalone || widget.saveDraft != null
                                 ? 'tableEditor'
                                 : 'chartTableEditor',
                           ),
@@ -736,17 +786,23 @@ class _ChartTablePageState extends State<ChartTablePage> {
                         const SizedBox(width: 16),
                       ],
                       Expanded(
-                        child: TextField(
-                          key: const Key('table-title'),
-                          controller: title,
-                          decoration: InputDecoration(
-                            hintText: context.tr('title'),
-                            isDense: true,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                          ),
-                        ),
+                        child: widget.allowTitleEdit
+                            ? TextField(
+                                key: const Key('table-title'),
+                                controller: title,
+                                decoration: InputDecoration(
+                                  hintText: context.tr('title'),
+                                  isDense: true,
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                ),
+                              )
+                            : Text(
+                                title.text,
+                                key: const Key('table-title-readonly'),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                       ),
                     ],
                   ),
@@ -774,6 +830,8 @@ class _ChartTablePageState extends State<ChartTablePage> {
                         context.tr(
                           saving
                               ? 'tableSaving'
+                              : widget.saveDraft != null
+                              ? 'save'
                               : widget.standalone
                               ? (widget.initialItem == null
                                     ? 'tableInsert'
