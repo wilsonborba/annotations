@@ -85,10 +85,12 @@ class NoteScreen extends StatelessWidget {
     AttachmentHandler attachments,
   )?
   onCreateReport;
+  final Widget? status;
   const NoteScreen({
     super.key,
     required this.handler,
     required this.profile,
+    this.status,
     this.onFocusChanged,
     this.onLockChanged,
     this.focusMode = false,
@@ -133,8 +135,9 @@ class NoteScreen extends StatelessWidget {
         autoSyncAvailable: autoSyncAvailable,
         autoSyncEnabled: autoSyncEnabled,
         onAutoSyncChanged: onAutoSyncChanged,
+        status: status,
       ),
-      NoteView.typed => TypedNoteEditor(paper: handler),
+      NoteView.typed => TypedNoteEditor(paper: handler, status: status),
       NoteView.readOnly => NoteReader(
         handler: handler,
         publicProjection: publicProjection,
@@ -352,7 +355,8 @@ class _NoteReaderState extends State<NoteReader> {
 /// text formatting, Undo and Redo, and the text.
 class TypedNoteEditor extends StatefulWidget {
   final PaperHandler paper;
-  const TypedNoteEditor({super.key, required this.paper});
+  final Widget? status;
+  const TypedNoteEditor({super.key, required this.paper, this.status});
 
   @override
   State<TypedNoteEditor> createState() => _TypedNoteEditorState();
@@ -454,10 +458,11 @@ class _TypedNoteEditorState extends State<TypedNoteEditor> {
                               ),
                             ),
                           const SizedBox(width: 8),
-                          SaveStateIndicator(
-                            state: paper.saveState,
-                            onRetry: paper.retrySave,
-                          ),
+                          widget.status ??
+                              SaveStateIndicator(
+                                state: paper.saveState,
+                                onRetry: paper.retrySave,
+                              ),
                         ],
                       ),
                       const SizedBox(height: 12),

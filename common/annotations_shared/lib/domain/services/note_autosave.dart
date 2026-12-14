@@ -115,6 +115,13 @@ final class NoteAutosave implements PaperSaver {
     if (_pending == null && _timer == null) state.value = SaveState.saved;
   }
 
+  /// Cancels any pending timer or queued write without disposing [state].
+  void cancelPending() {
+    _timer?.cancel();
+    _timer = null;
+    _pending = null;
+  }
+
   /// Stops the timer. Call [flush] first to keep the pending edit.
   @override
   void dispose() {

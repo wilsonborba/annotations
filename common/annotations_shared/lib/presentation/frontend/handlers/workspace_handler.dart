@@ -306,11 +306,27 @@ class WorkspaceHandler extends ChangeNotifier {
     published.remove(note.id);
   });
 
-  /// Deletes the cloud copy; the device copy stays, unbound (D1.4).
+  /// Deletes both the cloud note and the local device copy.
   Future<void> deleteEverywhere(LocalNote note) => _cloud(note.id, () {
     _requireLiveAccount();
-    return sync!.deleteCloudNote(note.id, accountId: account!.userUuidId);
+    return sync!.deleteEverywhere(note.id, accountId: account!.userUuidId);
   });
+
+  /// Updates account-wide `auto_sync_enabled` on cloud and device; if turned on
+  /// while dirty, syncs immediately, or if clean, pulls newer cloud changes.
+  Future<void> setAutoSync(LocalNote note, bool enabled) =>
+      _cloud(note.id, () async {
+        _requireLiveAccount();
+        final accountId = account!.userUuidId;
+        final updated = await sync!.setNoteAutoSync(
+          note,
+          accountId: accountId,
+          enabled: enabled,
+        );
+        if (enabled && updated.syncState == LocalSyncState.changed) {
+          await sync!.syncNote(updated, accountId: accountId);
+        }
+      });
 
   /// Puts the note in a project; [newName] creates the project first.
   /// Returns false when a project with [newName] exists.
