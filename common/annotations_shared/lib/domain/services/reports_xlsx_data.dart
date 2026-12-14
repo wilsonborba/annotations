@@ -122,6 +122,421 @@ final class ReportsXlsxData {
     return List.unmodifiable(tables);
   }
 
+  /// Leniently reads all visible sheets from an `.xlsx` package into raw string
+  /// matrices without failing on blank/duplicate headers or ragged rows.
+  static List<({String name, List<List<String>> rows})> readRawSheets(
+    Uint8List bytes,
+  ) {
+    if (bytes.isEmpty || bytes.length > maxWorkbookBytes) {
+      throw const FormatException(
+        'The selected workbook is empty or too large.',
+      );
+    }
+    final entries = _validateZipDirectory(bytes);
+    final archive = ZipDecoder().decodeBytes(bytes);
+    final parts = <String, Uint8List>{};
+    for (final entry in archive.files) {
+      if (!entry.isFile) continue;
+      final metadata = entries[entry.name];
+      if (metadata == null) {
+        throw const FormatException('The workbook package is malformed.');
+      }
+      if (!_neededPart(entry.name)) continue;
+      final raw = entry.rawContent;
+      if (raw == null) continue;
+      final output = _LimitedOutputStream(maxEntryBytes);
+      try {
+        raw.decompress(output);
+      } on Object {
+        throw const FormatException(
+          'A workbook part could not be decompressed.',
+        );
+      }
+      final content = output.getBytes();
+      if (output.length != metadata.uncompressedSize ||
+          getCrc32(content) != metadata.crc32) {
+        throw const FormatException(
+          'A workbook part failed its integrity check.',
+        );
+      }
+      parts[entry.name] = content;
+    }
+
+    final workbook = _document(parts['xl/workbook.xml']);
+    final relationships = _document(parts['xl/_rels/workbook.xml.rels']);
+    final relTargets = <String, String>{};
+    for (final rel in relationships.findAllElements(
+      'Relationship',
+      namespace: '*',
+    )) {
+      final id = rel.getAttribute('Id');
+      final target = rel.getAttribute('Target');
+      if (id == null || target == null) continue;
+      if (rel.getAttribute('TargetMode') == 'External') {
+        throw const FormatException(
+          'External workbook references are unsupported.',
+        );
+      }
+      if (!(rel.getAttribute('Type') ?? '').endsWith('/worksheet')) continue;
+      if (relTargets.containsKey(id)) {
+        throw const FormatException(
+          'The workbook has duplicate relationships.',
+        );
+      }
+      relTargets[id] = _worksheetPath(target);
+    }
+
+    final sharedStrings = _readSharedStrings(parts['xl/sharedStrings.xml']);
+    final dateStyles = _dateStyles(parts['xl/styles.xml']);
+    final result = <({String name, List<List<String>> rows})>[];
+    final visibleSheetNames = <String>{};
+    for (final sheet in workbook.findAllElements('sheet', namespace: '*')) {
+      final state = sheet.getAttribute('state');
+      if (state != null && state != 'visible') continue;
+      final sheetName = sheet.getAttribute('name')?.trim();
+      final relId = sheet.attributes
+          .where((attribute) => attribute.name.local == 'id')
+          .map((attribute) => attribute.value)
+          .firstOrNull;
+      if (sheetName == null || sheetName.isEmpty || relId == null) {
+        throw const FormatException('A workbook sheet reference is invalid.');
+      }
+      if (!visibleSheetNames.add(sheetName.toLowerCase())) {
+        throw const FormatException('The workbook has duplicate sheet names.');
+      }
+      final path = relTargets[relId];
+      if (path == null) {
+        throw const FormatException('A workbook sheet is missing.');
+      }
+      final rows = _readRawSheet(
+        _document(parts[path]),
+        sharedStrings: sharedStrings,
+        dateStyles: dateStyles,
+      );
+      result.add((name: sheetName, rows: rows));
+    }
+    if (result.isEmpty) {
+      throw const FormatException('The workbook has no visible sheets.');
+    }
+    return List.unmodifiable(result);
+  }
+
+  /// Encodes one or more worksheets as a minimal valid OOXML `.xlsx` archive
+  /// compatible with both [readRawSheets] and strict [parse].
+  static Uint8List encodeWorkbook(
+    List<({String name, List<List<String>> rows})> sheets,
+  ) {
+    if (sheets.isEmpty) {
+      throw const FormatException('At least one sheet is required.');
+    }
+    final archive = Archive();
+    void addXml(String path, XmlNode doc) {
+      final bytes = utf8.encode(doc.toXmlString());
+      archive.addFile(ArchiveFile(path, bytes.length, bytes));
+    }
+
+    final usedNames = <String>{};
+    final normalizedSheets = <({String name, List<List<String>> rows})>[];
+    for (var i = 0; i < sheets.length; i++) {
+      var base = sheets[i].name.trim().replaceAll(RegExp(r'[:\\/?*\[\]]'), ' ');
+      if (base.isEmpty) base = 'Sheet ${i + 1}';
+      if (base.length > 31) base = base.substring(0, 31).trim();
+      var candidate = base;
+      var suffix = 2;
+      while (!usedNames.add(candidate.toLowerCase())) {
+        final tag = ' ($suffix)';
+        final head = base.length + tag.length > 31
+            ? base.substring(0, 31 - tag.length).trim()
+            : base;
+        candidate = '$head$tag';
+        suffix++;
+      }
+      normalizedSheets.add((name: candidate, rows: sheets[i].rows));
+    }
+
+    // Build each OOXML XML document cleanly using XmlBuilder.
+    XmlDocument buildDoc(void Function(XmlBuilder b) body) {
+      final b = XmlBuilder();
+      b.processing('xml', 'version="1.0" encoding="UTF-8" standalone="yes"');
+      body(b);
+      return b.buildDocument();
+    }
+
+    const pkgRelNs =
+        'http://schemas.openxmlformats.org/package/2006/relationships';
+    const officeDocType =
+        'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
+    const worksheetRelType =
+        'http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet';
+    const stylesRelType =
+        'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
+    const mainNs = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const relNs =
+        'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+    addXml(
+      '[Content_Types].xml',
+      buildDoc((b) {
+        b.element(
+          'Types',
+          namespaces: const {
+            'http://schemas.openxmlformats.org/package/2006/content-types':
+                null,
+          },
+          nest: () {
+            b.element(
+              'Default',
+              attributes: {
+                'Extension': 'rels',
+                'ContentType':
+                    'application/vnd.openxmlformats-package.relationships+xml',
+              },
+            );
+            b.element(
+              'Default',
+              attributes: {
+                'Extension': 'xml',
+                'ContentType': 'application/xml',
+              },
+            );
+            b.element(
+              'Override',
+              attributes: {
+                'PartName': '/xl/workbook.xml',
+                'ContentType':
+                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml',
+              },
+            );
+            b.element(
+              'Override',
+              attributes: {
+                'PartName': '/xl/styles.xml',
+                'ContentType':
+                    'application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml',
+              },
+            );
+            for (var i = 0; i < normalizedSheets.length; i++) {
+              b.element(
+                'Override',
+                attributes: {
+                  'PartName': '/xl/worksheets/sheet${i + 1}.xml',
+                  'ContentType':
+                      'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml',
+                },
+              );
+            }
+          },
+        );
+      }),
+    );
+
+    addXml(
+      '_rels/.rels',
+      buildDoc((b) {
+        b.element(
+          'Relationships',
+          namespaces: const {pkgRelNs: null},
+          nest: () {
+            b.element(
+              'Relationship',
+              attributes: {
+                'Id': 'rId1',
+                'Type': officeDocType,
+                'Target': 'xl/workbook.xml',
+              },
+            );
+          },
+        );
+      }),
+    );
+
+    addXml(
+      'xl/workbook.xml',
+      buildDoc((b) {
+        b.element(
+          'workbook',
+          namespaces: const {mainNs: null, relNs: 'r'},
+          nest: () {
+            b.element(
+              'sheets',
+              nest: () {
+                for (var i = 0; i < normalizedSheets.length; i++) {
+                  b.element(
+                    'sheet',
+                    attributes: {
+                      'name': normalizedSheets[i].name,
+                      'sheetId': '${i + 1}',
+                      'r:id': 'rId${i + 1}',
+                    },
+                  );
+                }
+              },
+            );
+          },
+        );
+      }),
+    );
+
+    addXml(
+      'xl/_rels/workbook.xml.rels',
+      buildDoc((b) {
+        b.element(
+          'Relationships',
+          namespaces: const {pkgRelNs: null},
+          nest: () {
+            for (var i = 0; i < normalizedSheets.length; i++) {
+              b.element(
+                'Relationship',
+                attributes: {
+                  'Id': 'rId${i + 1}',
+                  'Type': worksheetRelType,
+                  'Target': 'worksheets/sheet${i + 1}.xml',
+                },
+              );
+            }
+            b.element(
+              'Relationship',
+              attributes: {
+                'Id': 'rId${normalizedSheets.length + 1}',
+                'Type': stylesRelType,
+                'Target': 'styles.xml',
+              },
+            );
+          },
+        );
+      }),
+    );
+
+    addXml(
+      'xl/styles.xml',
+      buildDoc((b) {
+        b.element(
+          'styleSheet',
+          namespaces: const {mainNs: null},
+          nest: () {
+            b.element(
+              'fonts',
+              attributes: {'count': '1'},
+              nest: () => b.element('font'),
+            );
+            b.element(
+              'fills',
+              attributes: {'count': '1'},
+              nest: () => b.element('fill'),
+            );
+            b.element(
+              'borders',
+              attributes: {'count': '1'},
+              nest: () => b.element('border'),
+            );
+            b.element(
+              'cellXfs',
+              attributes: {'count': '1'},
+              nest: () => b.element(
+                'xf',
+                attributes: {
+                  'numFmtId': '0',
+                  'fontId': '0',
+                  'fillId': '0',
+                  'borderId': '0',
+                },
+              ),
+            );
+          },
+        );
+      }),
+    );
+
+    for (var i = 0; i < normalizedSheets.length; i++) {
+      final rows = normalizedSheets[i].rows;
+      addXml(
+        'xl/worksheets/sheet${i + 1}.xml',
+        buildDoc((b) {
+          b.element(
+            'worksheet',
+            namespaces: const {mainNs: null},
+            nest: () {
+              b.element(
+                'sheetData',
+                nest: () {
+                  final rowLimit = rows.length > maxRows
+                      ? maxRows
+                      : rows.length;
+                  for (var r = 0; r < rowLimit; r++) {
+                    final row = rows[r];
+                    final colLimit = row.length > maxColumns
+                        ? maxColumns
+                        : row.length;
+                    b.element(
+                      'row',
+                      attributes: {'r': '${r + 1}'},
+                      nest: () {
+                        for (var c = 0; c < colLimit; c++) {
+                          final raw = row[c];
+                          if (raw.isEmpty) continue;
+                          final ref = '${_columnLabel(c)}${r + 1}';
+                          final isNumeric =
+                              r > 0 &&
+                              raw.trim() == raw &&
+                              !(raw.startsWith('0') &&
+                                  raw.length > 1 &&
+                                  !raw.startsWith('0.') &&
+                                  !raw.startsWith('-0.')) &&
+                              !(raw.startsWith('+')) &&
+                              _parsesCleanNumber(raw);
+                          if (isNumeric) {
+                            b.element(
+                              'c',
+                              attributes: {'r': ref, 't': 'n'},
+                              nest: () => b.element('v', nest: raw),
+                            );
+                          } else {
+                            b.element(
+                              'c',
+                              attributes: {'r': ref, 't': 'inlineStr'},
+                              nest: () => b.element(
+                                'is',
+                                nest: () => b.element(
+                                  't',
+                                  attributes: raw.trim() != raw
+                                      ? {'xml:space': 'preserve'}
+                                      : const {},
+                                  nest: raw,
+                                ),
+                              ),
+                            );
+                          }
+                        }
+                      },
+                    );
+                  }
+                },
+              );
+            },
+          );
+        }),
+      );
+    }
+
+    return Uint8List.fromList(ZipEncoder().encode(archive));
+  }
+
+  static bool _parsesCleanNumber(String raw) {
+    final parsed = num.tryParse(raw);
+    return parsed != null && parsed.isFinite;
+  }
+
+  static String _columnLabel(int index) {
+    var result = '';
+    var value = index + 1;
+    while (value > 0) {
+      value--;
+      result = String.fromCharCode(65 + value % 26) + result;
+      value ~/= 26;
+    }
+    return result;
+  }
+
   static bool _neededPart(String name) =>
       name == 'xl/workbook.xml' ||
       name == 'xl/_rels/workbook.xml.rels' ||
@@ -377,6 +792,96 @@ final class ReportsXlsxData {
     return List.generate(maxRow, (rowIndex) {
       final row = rows[rowIndex + 1] ?? const <int, Object?>{};
       return List.generate(maxColumn, (columnIndex) => row[columnIndex + 1]);
+    }, growable: false);
+  }
+
+  static List<List<String>> _readRawSheet(
+    XmlDocument doc, {
+    required List<String> sharedStrings,
+    required ({Set<int> dateStyleIds, int styleCount}) dateStyles,
+  }) {
+    final rows = <int, Map<int, String>>{};
+    var implicitRow = 0;
+    for (final row in doc.findAllElements('row', namespace: '*')) {
+      final rowIndex =
+          int.tryParse(row.getAttribute('r') ?? '') ?? ++implicitRow;
+      implicitRow = rowIndex;
+      if (rowIndex < 1 || rowIndex > maxRows) {
+        throw const FormatException(
+          'A worksheet exceeds the 1000-row chart limit.',
+        );
+      }
+      final values = rows.putIfAbsent(rowIndex, () => <int, String>{});
+      var implicitColumn = 0;
+      for (final cell in row.findElements('c', namespace: '*')) {
+        final address = cell.getAttribute('r');
+        final column = address == null
+            ? ++implicitColumn
+            : _columnNumber(address);
+        if (column < 1 || column > maxColumns) {
+          throw const FormatException(
+            'A worksheet exceeds the 64-column chart limit.',
+          );
+        }
+        implicitColumn = column;
+        final type = cell.getAttribute('t');
+        final style = int.tryParse(cell.getAttribute('s') ?? '0') ?? 0;
+        final valueNode = cell.findElements('v', namespace: '*').firstOrNull;
+        final inlineText = cell
+            .findElements('is', namespace: '*')
+            .map(_richText)
+            .join();
+        final raw = valueNode?.innerText ?? '';
+        String text = '';
+        if (type == 'inlineStr') {
+          text = inlineText;
+        } else if (type == 'e') {
+          text = raw;
+        } else if (type == 'str' || type == 'd') {
+          text = raw;
+        } else if (raw.isEmpty) {
+          text = '';
+        } else if (type == 's') {
+          final index = int.tryParse(raw);
+          if (index != null && index >= 0 && index < sharedStrings.length) {
+            text = sharedStrings[index];
+          }
+        } else if (type == 'b') {
+          text = raw == '1' ? 'true' : 'false';
+        } else if (type == null || type == 'n') {
+          if (dateStyles.dateStyleIds.contains(style)) {
+            final serial = double.tryParse(raw);
+            if (serial != null && serial.isFinite) {
+              final dt = DateTime.utc(
+                1899,
+                12,
+                30,
+              ).add(Duration(days: serial.round()));
+              text = dt.toIso8601String().substring(0, 10);
+            } else {
+              text = raw;
+            }
+          } else {
+            text = raw;
+          }
+        } else {
+          text = raw.isNotEmpty ? raw : inlineText;
+        }
+        if (text.isNotEmpty) values[column] = text;
+      }
+      if (values.isEmpty) rows.remove(rowIndex);
+    }
+    if (rows.isEmpty) return const [];
+    final maxColumn = rows.values
+        .expand((row) => row.keys)
+        .fold<int>(0, (max, column) => column > max ? column : max);
+    final maxRow = rows.keys.reduce((a, b) => a > b ? a : b);
+    return List.generate(maxRow, (rowIndex) {
+      final row = rows[rowIndex + 1] ?? const <int, String>{};
+      return List.generate(
+        maxColumn,
+        (columnIndex) => row[columnIndex + 1] ?? '',
+      );
     }, growable: false);
   }
 

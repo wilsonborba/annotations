@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'reports_chart_data.dart';
 import '../models/note_document.dart';
 
@@ -23,9 +25,11 @@ final class ChartTableDraft {
     ).editableSource(name.isEmpty ? fallbackName : name);
   }
 
-  ChartTableDraft({ReportsChartSourceTable? source}) {
-    sourceId =
-        source?.selectionId ?? 'draft-${DateTime.now().microsecondsSinceEpoch}';
+  ChartTableDraft({ReportsChartSourceTable? source, String? sourceId}) {
+    this.sourceId =
+        source?.selectionId ??
+        sourceId ??
+        'draft-${DateTime.now().microsecondsSinceEpoch}';
     if (source == null) {
       headers.addAll(['Category', 'Value']);
       types.addAll([ChartColumnType.text, ChartColumnType.number]);
@@ -117,6 +121,78 @@ final class ChartTableDraft {
       ],
     );
     return ChartTableDraft(source: source);
+  }
+
+  /// Leniently loads any raw CSV or Excel matrix, keeping messy/empty headers
+  /// and ragged rows editable without throwing.
+  factory ChartTableDraft.fromRawMatrix(
+    List<List<String>> matrix, {
+    String? sourceId,
+  }) {
+    final rawCols = matrix.fold<int>(0, (m, r) => math.max(m, r.length));
+    final colCount = rawCols.clamp(1, 52);
+    final rawHeader = matrix.isEmpty ? const <String>[] : matrix.first;
+    final draft = ChartTableDraft(
+      sourceId: sourceId ?? 'raw-${DateTime.now().microsecondsSinceEpoch}',
+    );
+    draft.headers
+      ..clear()
+      ..addAll([
+        for (var c = 0; c < colCount; c++)
+          c < rawHeader.length ? rawHeader[c].trim() : '',
+      ]);
+    final bodyRows = matrix.length <= 1
+        ? const <List<String>>[]
+        : matrix.skip(1).take(1000).toList(growable: false);
+    draft.cells
+      ..clear()
+      ..addAll(
+        bodyRows.isEmpty
+            ? [List<String>.filled(colCount, '', growable: true)]
+            : [
+                for (final row in bodyRows)
+                  [
+                    for (var c = 0; c < colCount; c++)
+                      c < row.length ? row[c] : '',
+                  ],
+              ],
+      );
+    draft.types
+      ..clear()
+      ..addAll([
+        for (var c = 0; c < colCount; c++)
+          _inferColumnType([for (final row in draft.cells) row[c]]),
+      ]);
+    return draft;
+  }
+
+  static ChartColumnType _inferColumnType(List<String> values) {
+    final nonEmpty = [
+      for (final v in values)
+        if (v.trim().isNotEmpty) v.trim(),
+    ];
+    if (nonEmpty.isEmpty) return ChartColumnType.text;
+    if (nonEmpty.every((v) {
+      if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(v)) return false;
+      final parsed = DateTime.tryParse(v);
+      return parsed != null && parsed.toIso8601String().substring(0, 10) == v;
+    })) {
+      return ChartColumnType.date;
+    }
+    if (nonEmpty.every((v) {
+      if (!v.endsWith('%')) return false;
+      final n = double.tryParse(v.substring(0, v.length - 1).trim());
+      return n != null && n.isFinite;
+    })) {
+      return ChartColumnType.percentage;
+    }
+    if (nonEmpty.every((v) {
+      final n = double.tryParse(v);
+      return n != null && n.isFinite;
+    })) {
+      return ChartColumnType.number;
+    }
+    return ChartColumnType.text;
   }
 
   late final String sourceId;
@@ -288,6 +364,8 @@ final class ChartTableDraft {
     }
     return selected.toTable(name);
   }
+
+  void validateForSave() => _validateStandalone();
 
   void _validateStandalone() {
     final names = headers.map((name) => name.trim()).toList();
