@@ -231,7 +231,7 @@ void main() {
       expect(recorded.last.path, '/apps/annotations/v1/me/notes/n1');
       expect(recorded.last.ifMatch, '"3"');
 
-      // 5. 409 Conflict fetches server doc via GET, keeps local note unchanged, saves server copy.
+      // 5. 409 Conflict resolves in-place via GET without spawning a duplicate copy.
       final unrelated = await store.save(
         LocalNoteDraft(
           id: 'n1__conflict_9',
@@ -241,14 +241,20 @@ void main() {
         ),
       );
       failConflict = true;
+      final noteCountBeforeConflict = (await store.notes()).length;
       final conflict = await service.syncNote(
         updated,
         accountId: 'acc_1',
         baseDocument: baseDoc,
         baseRevision: 3,
+        conflictPolicy: SyncConflictPolicy.ask,
+        onConflict: (_) async => const SyncConflictChoice(
+          resolution: SyncConflictResolution.pullCloud,
+        ),
       );
       expect(conflict.isConflict, isTrue);
-      expect(conflict.conflictCopy?.id, 'n1__conflict_9_1');
+      expect(conflict.conflictCopy, isNull);
+      expect(conflict.resolution, SyncConflictResolution.pullCloud);
       expect(
         recorded.any(
           (r) =>
@@ -256,58 +262,22 @@ void main() {
         ),
         isTrue,
       );
+      expect((await store.notes()).length, noteCountBeforeConflict);
       final localAfter = await store.load('n1');
-      final serverAfter = await store.load(conflict.conflictCopy!.id);
       expect(localAfter, isNotNull);
-      expect(serverAfter, isNotNull);
-      expect(jsonEncode(localAfter!.document.toJson()), contains('local v2'));
-      expect(jsonEncode(serverAfter!.document.toJson()), contains('server v9'));
+      expect(jsonEncode(localAfter!.document.toJson()), contains('server v9'));
+      expect(localAfter.syncState, LocalSyncState.synced);
+      expect(localAfter.serverNoteId, 'n1');
+      expect(localAfter.serverRevision, 9);
+      expect(localAfter.isConflictCopy, isFalse);
       expect(
         jsonEncode((await store.load(unrelated.id))!.document.toJson()),
         contains('unrelated local note'),
       );
-      final conflictCopy = conflict.conflictCopy!;
-      expect(conflictCopy.accountId, 'acc_1');
-      expect(conflictCopy.syncState, LocalSyncState.local);
-      expect(conflictCopy.isConflictCopy, isTrue);
-      expect(conflictCopy.serverNoteId, isNull);
-      expect(conflictCopy.serverRevision, isNull);
-      expect(conflictCopy.serverOriginalRevisionId, isNull);
-      expect(conflictCopy.serverTypedRevisionId, isNull);
-      expect(
-        (await service.notesForAccount('acc_1')).map((n) => n.id),
-        contains(conflictCopy.id),
-      );
-      expect(
-        (await service.notesForAccount('acc_2')).map((n) => n.id),
-        isNot(contains(conflictCopy.id)),
-      );
-      expect(
-        (await service.notesForAccount(null)).map((n) => n.id),
-        isNot(contains(conflictCopy.id)),
-      );
-
-      // Owner edits stay bound, while the conflict copy has no inherited cloud identity.
-      final editedCopy = await store.save(
-        LocalNoteDraft(
-          id: conflictCopy.id,
-          schema: conflictCopy.schema,
-          document: _paperWithTextAndFile('owner edit', att.id),
-          title: 'Owner edit',
-        ),
-      );
-      expect(editedCopy.accountId, 'acc_1');
-      expect(editedCopy.serverNoteId, isNull);
-      final callsBeforeRetry = recorded.length;
-      await expectLater(
-        service.syncNote(editedCopy, accountId: 'acc_1'),
-        throwsA(isA<CloudIdentityException>()),
-      );
-      expect(recorded, hasLength(callsBeforeRetry));
 
       await store.close();
       store = await SqliteNoteStore.open(tempDir.path);
-      final persistedCopy = (await store.load(conflictCopy.id))!;
+      final persisted = (await store.load('n1'))!;
       final reloadedService = NoteSyncService(
         store: store,
         api: ApiAdapter(
@@ -315,25 +285,25 @@ void main() {
           base: 'https://api.asodya.com/apps/annotations/v1',
         ),
       );
-      expect(persistedCopy.accountId, 'acc_1');
-      expect(persistedCopy.syncState, LocalSyncState.local);
-      expect(persistedCopy.isConflictCopy, isTrue);
-      expect(persistedCopy.serverNoteId, isNull);
+      expect(persisted.accountId, 'acc_1');
+      expect(persisted.syncState, LocalSyncState.synced);
+      expect(persisted.isConflictCopy, isFalse);
+      expect(persisted.serverNoteId, 'n1');
       expect(
         (await reloadedService.notesForAccount('acc_2')).map((n) => n.id),
-        isNot(contains(conflictCopy.id)),
+        isNot(contains('n1')),
       );
 
       final backup = NoteBackupService();
       final package = await backup.exportPackage(
         store,
-        conflictCopy.id,
+        persisted.id,
         accountId: 'acc_1',
       );
       final restored = await backup.restorePackage(
         store,
         package,
-        newNoteId: 'restored_conflict',
+        newNoteId: 'restored_note',
       );
       expect(restored.accountId, isNull);
       expect(restored.serverNoteId, isNull);
@@ -1091,37 +1061,36 @@ void main() {
       expect(calls.last.method, 'DELETE');
       expect(calls.last.path, '/me/notes/srv_note_1/publication');
 
-      // 6. Conflict 409 calls GET /me/notes/srv_note_1 and parses representations[].
+      // 6. Conflict 409 calls GET /me/notes/srv_note_1 and resolves in-place without duplicate copies.
       forceNextSyncConflict = true;
-      final conflict = await serviceFor(
-        store,
-      ).syncNote(third.localNote, accountId: 'acc_1');
+      final conflict = await serviceFor(store).syncNote(
+        third.localNote,
+        accountId: 'acc_1',
+        conflictPolicy: SyncConflictPolicy.ask,
+        onConflict: (_) async => const SyncConflictChoice(
+          resolution: SyncConflictResolution.pullCloud,
+        ),
+      );
       expect(conflict.isConflict, isTrue);
+      expect(conflict.conflictCopy, isNull);
+      expect(conflict.resolution, SyncConflictResolution.pullCloud);
       expect(calls.last.method, 'GET');
       expect(calls.last.path, '/me/notes/srv_note_1');
-      expect(conflict.conflictCopy!.accountId, 'acc_1');
-      expect(conflict.conflictCopy!.isConflictCopy, isTrue);
-      expect(conflict.conflictCopy!.serverNoteId, isNull);
+      expect(conflict.localNote.accountId, 'acc_1');
+      expect(conflict.localNote.isConflictCopy, isFalse);
+      expect(conflict.localNote.serverNoteId, 'srv_note_1');
+      expect(conflict.localNote.serverRevision, 4);
       expect(
         (await serviceFor(store).notesForAccount('acc_2')).map((n) => n.id),
-        isNot(contains(conflict.conflictCopy!.id)),
+        isNot(contains(conflict.localNote.id)),
       );
       expect(
         (await serviceFor(store).notesForAccount(null)).map((n) => n.id),
-        isNot(contains(conflict.conflictCopy!.id)),
+        isNot(contains(conflict.localNote.id)),
       );
       expect(
-        jsonEncode(conflict.conflictCopy!.document.toJson()),
+        jsonEncode(conflict.localNote.document.toJson()),
         contains('server concurrent edit'),
-      );
-
-      // Update stored serverRevision to server's new revision 4 before deleting, simulating sync/refresh:
-      await store.setSync(
-        'local_only_1',
-        state: LocalSyncState.changed,
-        accountId: 'acc_1',
-        serverNoteId: 'srv_note_1',
-        serverRevision: 4,
       );
 
       // 7. Switching account cannot reuse acc_1 mapping.

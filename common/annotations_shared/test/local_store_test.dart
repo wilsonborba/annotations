@@ -463,13 +463,12 @@ void main() {
   test('schema steps run once and a newer store is not opened', () async {
     await store.close();
     final db = sqlite3.open('${root.path}/notes.sqlite3');
-    // Version 9 keeps the cloud notes removed from this device
-    // (annotations#85); keep this explicit so adding a migration updates this
-    // contract.
-    expect(db.userVersion, 9);
+    // Version 11 keeps removed cloud notes and cross-device auto_sync_enabled
+    // state; keep this explicit so adding a migration updates this contract.
+    expect(db.userVersion, 11);
     expect(
       db.select('PRAGMA table_info(notes)').map((row) => row['name']),
-      contains('study_source'),
+      containsAll(['study_source', 'provenance', 'auto_sync_enabled']),
     );
     expect(
       db
@@ -491,7 +490,7 @@ void main() {
       storeError('newer_store'),
     );
     final again = sqlite3.open('${root.path}/notes.sqlite3')
-      ..userVersion = 9
+      ..userVersion = 11
       ..close();
     expect(again, isNotNull);
     store = await SqliteNoteStore.open(root.path);

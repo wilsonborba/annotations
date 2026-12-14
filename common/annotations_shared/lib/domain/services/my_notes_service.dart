@@ -91,6 +91,7 @@ class MyNoteSummary {
     this.clientNoteId,
     this.mainRepresentation,
     this.preparedStudyId,
+    this.autoSyncEnabled = false,
   });
 
   factory MyNoteSummary.fromJson(Map<String, dynamic> json) => MyNoteSummary(
@@ -119,6 +120,7 @@ class MyNoteSummary {
     clientNoteId: json['client_note_id'] as String?,
     mainRepresentation: json['main_representation'] as String?,
     preparedStudyId: json['prepared_study_id'] as String?,
+    autoSyncEnabled: json['auto_sync_enabled'] == true,
   );
 
   static List<String> _parseRepresentationNames(Object? raw) {
@@ -151,6 +153,7 @@ class MyNoteSummary {
   final String? clientNoteId;
   final String? mainRepresentation;
   final String? preparedStudyId;
+  final bool autoSyncEnabled;
 }
 
 /// One representation of an own note: `original` or `typed`, with its
@@ -444,20 +447,56 @@ class MyNotesService {
     },
   );
 
+  Future<bool> setNoteAutoSync(String noteId, bool enabled) async {
+    final res = await _mutateJson(
+      Uri.parse('$apiBase/me/notes/${Uri.encodeComponent(noteId)}/auto-sync'),
+      method: 'PATCH',
+      body: {'auto_sync_enabled': enabled},
+    );
+    if (res.containsKey('auto_sync_enabled')) {
+      return res['auto_sync_enabled'] == true;
+    }
+    return enabled;
+  }
+
   Future<void> deleteNote(
     String noteId, {
     required int ifMatchRevision,
     bool deleteOwnedReports = false,
   }) async {
-    await _mutateJson(
-      Uri.parse('$apiBase/me/notes/${Uri.encodeComponent(noteId)}').replace(
-        queryParameters: deleteOwnedReports
-            ? const {'delete_owned_reports': 'true'}
-            : null,
-      ),
-      method: 'DELETE',
-      ifMatchRevision: ifMatchRevision,
-    );
+    final uri = Uri.parse('$apiBase/me/notes/${Uri.encodeComponent(noteId)}')
+        .replace(
+          queryParameters: deleteOwnedReports
+              ? const {'delete_owned_reports': 'true'}
+              : null,
+        );
+    try {
+      await _mutateJson(
+        uri,
+        method: 'DELETE',
+        ifMatchRevision: ifMatchRevision,
+      );
+    } on MyNotesConflictError catch (conflict) {
+      int? freshRev = conflict.serverRevision;
+      if (freshRev == null) {
+        try {
+          freshRev = (await detail(noteId)).summary.revision;
+        } on MyNotesError catch (detailError) {
+          if (detailError.missing) return;
+          rethrow;
+        }
+      }
+      if (freshRev == null) rethrow;
+      try {
+        await _mutateJson(uri, method: 'DELETE', ifMatchRevision: freshRev);
+      } on MyNotesError catch (retryError) {
+        if (retryError.missing) return;
+        rethrow;
+      }
+    } on MyNotesError catch (error) {
+      if (error.missing) return;
+      rethrow;
+    }
   }
 
   Future<Map<String, dynamic>?> getPublication(String noteId) async {

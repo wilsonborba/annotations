@@ -33,7 +33,6 @@ import '../../../../domain/services/note_history.dart'
 import '../../../../domain/services/note_sync_service.dart';
 import '../../../../domain/services/note_reports_service.dart';
 import '../../../../domain/services/native_auth_service.dart';
-import '../../../../domain/services/preferences.dart';
 import '../../../../domain/services/prepared_certification_service.dart';
 import '../../../../domain/services/quiz_card_service.dart';
 import '../../../../domain/services/reports_embed_source.dart';
@@ -46,7 +45,6 @@ import '../../components/account_menu.dart' show signInOrOpen;
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/scope.dart';
-import '../../components/theme.dart' show appRadius;
 import '../../components/tokens.dart';
 import '../../handlers/attachment_handler.dart';
 import '../../handlers/paper_handler.dart';
@@ -56,6 +54,8 @@ import '../export/export_dialog.dart';
 import '../../components/reports_search_dialog.dart';
 import '../../components/reports_discovery_page.dart';
 import '../../components/reports_create_dialog.dart';
+import '../../components/sync_conflict_dialog.dart';
+import '../../components/sync_status_control.dart';
 import '../../components/task_card_picker.dart';
 import '../typed/note_screen.dart';
 import 'content_job_review_page.dart';
@@ -108,6 +108,7 @@ class NoteEditorPage extends StatefulWidget {
     this.contentJobsForTesting,
     this.certificationsLauncherForTesting,
     this.autoSyncDelay = const Duration(seconds: 2),
+    this.autoSyncPollIntervalForTesting,
   });
 
   final String noteId;
@@ -132,6 +133,9 @@ class NoteEditorPage extends StatefulWidget {
   @visibleForTesting
   final CertificationsHandoffLauncher? certificationsLauncherForTesting;
 
+  @visibleForTesting
+  final Duration? autoSyncPollIntervalForTesting;
+
   @override
   State<NoteEditorPage> createState() => _NoteEditorPageState();
 }
@@ -150,7 +154,13 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   bool _preparingQuiz = false;
   bool _quizToolbarSpinning = false;
   bool _syncing = false;
+  bool _deleted = false;
+  bool _pollingCloud = false;
+  bool _askingConflict = false;
+  int? _promptedWebConflictRevision;
+  int _editorGeneration = 0;
   Timer? _autoSyncTimer;
+  Timer? _inboundPollTimer;
   bool _autoSyncQueued = false;
   SaveState? _lastAutosaveState;
   PaperHandler? _observedAutosaveHandler;
@@ -693,9 +703,11 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     final pending = _pendingQuizReturn;
-    if (pending == null) return;
-    _pendingQuizReturn = null;
-    unawaited(_checkPreparedQuizReturn(pending));
+    if (pending != null) {
+      _pendingQuizReturn = null;
+      unawaited(_checkPreparedQuizReturn(pending));
+    }
+    unawaited(_pollOpenNoteFromCloud());
   }
 
   @override
@@ -711,8 +723,12 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       _observedCloudStore?.conflictsRevision.removeListener(
         _cloudConflictChanged,
       );
+      _observedCloudStore?.remoteSyncRevision.removeListener(
+        _onCloudRemoteSync,
+      );
       _observedCloudStore = cloudStore;
       _observedCloudStore?.conflictsRevision.addListener(_cloudConflictChanged);
+      _observedCloudStore?.remoteSyncRevision.addListener(_onCloudRemoteSync);
     }
     if (_hasOpened &&
         identical(installed, _installed) &&
@@ -725,16 +741,66 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     _observedCloudStore?.conflictsRevision.removeListener(
       _cloudConflictChanged,
     );
+    _observedCloudStore?.remoteSyncRevision.removeListener(_onCloudRemoteSync);
     _installed = installed;
     _installed?.addListener(_accountChanged);
     _browserAccount?.removeListener(_accountChanged);
     _browserAccount = browserAccount;
     _browserAccount?.addListener(_accountChanged);
+    _observedCloudStore?.conflictsRevision.addListener(_cloudConflictChanged);
+    _observedCloudStore?.remoteSyncRevision.addListener(_onCloudRemoteSync);
     _open();
   }
 
   void _cloudConflictChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    final cloudStore = _observedCloudStore;
+    final note = _note;
+    if (cloudStore == null || note == null) return;
+    final conflict = cloudStore.conflictFor(note.id);
+    if (conflict == null) {
+      _promptedWebConflictRevision = null;
+      return;
+    }
+    final scope = AppScope.of(context);
+    if (scope.preferences.syncConflictPolicy == SyncConflictPolicy.ask &&
+        !_askingConflict &&
+        _promptedWebConflictRevision != (conflict.serverRevision ?? -1)) {
+      _promptedWebConflictRevision = conflict.serverRevision ?? -1;
+      unawaited(_promptWebConflictDialog(cloudStore, note, conflict));
+    }
+  }
+
+  void _onCloudRemoteSync() {
+    if (!mounted || _deleted) return;
+    final cloudStore = _observedCloudStore;
+    final note = _note;
+    if (cloudStore == null || note == null) return;
+    unawaited(_applyRemoteWebStoreUpdate(cloudStore));
+  }
+
+  Future<void> _applyRemoteWebStoreUpdate(WebCloudNoteStore cloudStore) async {
+    final generation = _openGeneration;
+    final latest = await cloudStore.load(widget.noteId);
+    if (!mounted ||
+        generation != _openGeneration ||
+        _deleted ||
+        latest == null) {
+      return;
+    }
+    final current = _note;
+    if (current != null &&
+        (latest.serverRevision != current.serverRevision ||
+            latest.title != current.title ||
+            latest.document != current.document)) {
+      await _reloadEditorNoteInPlace(latest);
+      return;
+    }
+    if (mounted) {
+      setState(() => _note = latest);
+      _syncInboundPollTimer(latest);
+    }
   }
 
   void _accountChanged() => _open();
@@ -774,14 +840,17 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     _autoSyncQueued = false;
   }
 
+  void _cancelInboundPollTimer() {
+    _inboundPollTimer?.cancel();
+    _inboundPollTimer = null;
+  }
+
   bool _isAutoSyncEligible(LocalWorkspace? workspace, LocalNote? note) {
-    if (workspace == null || workspace.store is WebCloudNoteStore) {
-      return false;
-    }
-    if (note == null ||
-        note.serverNoteId == null ||
-        note.serverNoteId!.isEmpty) {
-      return false;
+    if (workspace == null || note == null) return false;
+    final serverId = note.serverNoteId;
+    if (serverId == null || serverId.isEmpty) return false;
+    if (workspace.store is WebCloudNoteStore) {
+      return _browserAccount?.signedIn == true;
     }
     final installed = _installed;
     if (installed == null ||
@@ -793,17 +862,44 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     return note.accountId == null || note.accountId == ownerId;
   }
 
-  bool _isAutoSyncEnabledFor(
-    LocalWorkspace? workspace,
-    LocalNote? note,
-    Preferences prefs,
-  ) =>
-      _isAutoSyncEligible(workspace, note) && prefs.isAutoSyncEnabled(note!.id);
+  bool _isAutoSyncEnabledFor(LocalWorkspace? workspace, LocalNote? note) =>
+      _isAutoSyncEligible(workspace, note) && (note?.autoSyncEnabled ?? false);
+
+  bool _canDeleteEverywhere(LocalWorkspace? workspace, LocalNote? note) {
+    if (workspace == null || note == null || !_hasTrustedOwnerSession()) {
+      return false;
+    }
+    if (workspace.store is WebCloudNoteStore) return true;
+    final serverId = note.serverNoteId;
+    return note.accountId != null && serverId != null && serverId.isNotEmpty;
+  }
+
+  void _syncInboundPollTimer(LocalNote? note) {
+    if (!mounted || _deleted) {
+      _cancelInboundPollTimer();
+      return;
+    }
+    final workspace = AppScope.of(context).workspace;
+    if (!_isAutoSyncEnabledFor(workspace, note)) {
+      _cancelInboundPollTimer();
+      return;
+    }
+    if (_inboundPollTimer != null) return;
+    final interval =
+        widget.autoSyncPollIntervalForTesting ?? const Duration(seconds: 12);
+    _inboundPollTimer = Timer.periodic(interval, (_) {
+      if (mounted && !_deleted) {
+        unawaited(_pollOpenNoteFromCloud());
+      }
+    });
+  }
 
   void _scheduleAutoSyncIfNeeded(LocalNote latest) {
-    if (!mounted) return;
+    if (!mounted || _deleted) return;
     final scope = AppScope.of(context);
-    if (!_isAutoSyncEnabledFor(scope.workspace, latest, scope.preferences) ||
+    final workspace = scope.workspace;
+    if (workspace == null || workspace.store is WebCloudNoteStore) return;
+    if (!_isAutoSyncEnabledFor(workspace, latest) ||
         latest.syncState != LocalSyncState.changed) {
       return;
     }
@@ -814,34 +910,275 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     _autoSyncTimer?.cancel();
     _autoSyncTimer = Timer(widget.autoSyncDelay, () {
       _autoSyncTimer = null;
-      if (mounted) unawaited(_syncNote(silent: true));
+      if (mounted && !_deleted) unawaited(_syncNote(silent: true));
     });
   }
 
   Future<void> _toggleAutoSync(bool enabled) async {
     final note = _note;
     final scope = AppScope.of(context);
-    if (!_isAutoSyncEligible(scope.workspace, note)) return;
-    await scope.preferences.setAutoSyncEnabled(note!.id, enabled);
+    final workspace = scope.workspace;
+    if (!_isAutoSyncEligible(workspace, note) ||
+        workspace == null ||
+        note == null) {
+      return;
+    }
+    final generation = _openGeneration;
+    try {
+      final LocalNote updated;
+      if (workspace.store is WebCloudNoteStore) {
+        final cloudStore = workspace.store as WebCloudNoteStore;
+        updated = await cloudStore.setNoteAutoSync(note.id, enabled);
+      } else {
+        final installed = _installed;
+        if (installed == null ||
+            !installed.signedIn ||
+            installed.userUuidId.isEmpty) {
+          return;
+        }
+        updated =
+            await NoteSyncService(
+              store: workspace.store,
+              api: ApiAdapter(
+                client: SessionClient(installed, installed.client),
+              ),
+            ).setNoteAutoSync(
+              note,
+              accountId: installed.userUuidId,
+              enabled: enabled,
+            );
+      }
+      if (!mounted || generation != _openGeneration || _deleted) return;
+      setState(() => _note = updated);
+      _syncInboundPollTimer(updated);
+      showAppToast(
+        context,
+        context.tr(enabled ? 'autoSyncEnabled' : 'autoSyncDisabled'),
+      );
+      if (enabled) {
+        if (workspace.store is! WebCloudNoteStore &&
+            updated.syncState == LocalSyncState.changed) {
+          _cancelAutoSyncTimer();
+          unawaited(_syncNote(silent: true));
+        } else {
+          unawaited(_pollOpenNoteFromCloud());
+        }
+      } else {
+        _cancelAutoSyncTimer();
+      }
+    } on Object catch (error) {
+      if (!mounted || generation != _openGeneration) return;
+      showAppToast(
+        context,
+        error is MyNotesError && error.message != null
+            ? error.message!
+            : context.tr('cloudFailed'),
+        tone: AppToastTone.danger,
+      );
+    }
+  }
+
+  Future<void> _setConflictPolicy(SyncConflictPolicy policy) async {
+    await AppScope.of(context).preferences.setSyncConflictPolicy(policy);
+    if (mounted) setState(() {});
+  }
+
+  Future<SyncConflictChoice?> _promptSyncConflict(SyncConflictInfo info) async {
+    if (!mounted || _askingConflict) return null;
+    _askingConflict = true;
+    try {
+      final choice = await showSyncConflictDialog(context, info);
+      if (choice != null && choice.rememberForNextSync && mounted) {
+        final remembered =
+            choice.resolution == SyncConflictResolution.overrideCloud
+            ? SyncConflictPolicy.overrideCloud
+            : SyncConflictPolicy.pullCloud;
+        await AppScope.of(
+          context,
+        ).preferences.setSyncConflictPolicy(remembered);
+      }
+      return choice;
+    } finally {
+      _askingConflict = false;
+    }
+  }
+
+  Future<void> _promptWebConflictDialog(
+    WebCloudNoteStore cloudStore,
+    LocalNote note,
+    WebCloudConflictState conflict,
+  ) async {
+    final choice = await _promptSyncConflict(
+      SyncConflictInfo(
+        noteTitle: note.title ?? '',
+        localUpdatedAt: note.updatedAt,
+        serverRevision: conflict.serverRevision ?? (note.serverRevision ?? 1),
+      ),
+    );
+    if (!mounted || _deleted || choice == null) return;
+    if (choice.resolution == SyncConflictResolution.pullCloud) {
+      final reloaded = await cloudStore.reloadNoteFromCloud(note.id);
+      if (!mounted || reloaded == null) return;
+      await _reloadEditorNoteInPlace(reloaded);
+      if (mounted) {
+        showAppToast(context, context.tr('syncConflictPulledToast'));
+      }
+      return;
+    }
+    final saved = await cloudStore.overwriteCloudNote(note.id);
     if (!mounted) return;
-    setState(() {});
+    setState(() => _note = saved);
+    showAppToast(context, context.tr('syncConflictOverriddenToast'));
+  }
+
+  Future<void> _reloadEditorNoteInPlace(LocalNote updated) async {
+    final scope = AppScope.of(context);
+    final workspace = scope.workspace;
+    if (workspace == null || !mounted || _deleted) return;
+    final generation = _openGeneration;
+    final representations = await workspace.representations(
+      updated,
+      _activeLocalOwnerId(),
+    );
+    if (!mounted || generation != _openGeneration || _deleted) return;
+    final prior = _handler;
+    _detachAutosaveListener();
+    final opened = PaperHandler.open(updated, NoteAutosave(workspace.store));
+    opened.setPageMode(
+      scope.preferences.paperPageModeFor(updated.id),
+      preserveViewportPage: false,
+      notifyExternal: false,
+    );
+    opened.onPageModeChanged = (mode) =>
+        unawaited(scope.preferences.setPaperPageMode(updated.id, mode));
+    setState(() {
+      _note = updated;
+      _originalRepresentation = representations.original;
+      _typedRepresentation = representations.typed;
+      _handler = opened;
+      _editorGeneration++;
+      _attachAutosaveListener(opened, generation);
+      if (!_titleFocus.hasFocus) {
+        _titleController.text = updated.title ?? '';
+      }
+    });
+    if (prior != null) {
+      prior.autosave.dispose();
+      prior.dispose();
+    }
+    _syncInboundPollTimer(updated);
+  }
+
+  Future<void> _pollOpenNoteFromCloud() async {
+    if (!mounted || _deleted || _pollingCloud || _syncing) return;
+    final scope = AppScope.of(context);
+    final workspace = scope.workspace;
+    final note = _note;
+    final handler = _handler;
+    if (workspace == null ||
+        note == null ||
+        handler == null ||
+        note.serverNoteId == null ||
+        note.serverNoteId!.isEmpty ||
+        note.isConflictCopy ||
+        !_hasTrustedOwnerSession()) {
+      return;
+    }
+    final generation = _openGeneration;
+    _pollingCloud = true;
+    try {
+      if (workspace.store is WebCloudNoteStore) {
+        final cloudStore = workspace.store as WebCloudNoteStore;
+        if (cloudStore.hasInFlightSave(note.id) ||
+            cloudStore.conflictFor(note.id) != null) {
+          return;
+        }
+        final result = await cloudStore.refreshOpenCloudNote(note.id);
+        if (!mounted || generation != _openGeneration || _deleted) return;
+        if (result.deletedOnServer) {
+          await _handleDeletedOnCloud(cloudStore: cloudStore, noteId: note.id);
+          return;
+        }
+        final next = result.note;
+        if (next != null) {
+          if (result.pulledCloud) {
+            await _reloadEditorNoteInPlace(next);
+          } else if (next.autoSyncEnabled != note.autoSyncEnabled ||
+              next.serverRevision != note.serverRevision) {
+            setState(() => _note = next);
+            _syncInboundPollTimer(next);
+          }
+        }
+        return;
+      }
+      if (handler.autosave.state.value == SaveState.saving) return;
+      final installed = _installed;
+      if (installed == null ||
+          !installed.signedIn ||
+          installed.userUuidId.isEmpty) {
+        return;
+      }
+      final result =
+          await NoteSyncService(
+            store: workspace.store,
+            api: ApiAdapter(client: SessionClient(installed, installed.client)),
+          ).refreshOpenNoteState(
+            note,
+            accountId: installed.userUuidId,
+            conflictPolicy: scope.preferences.syncConflictPolicy,
+            onConflict: _promptSyncConflict,
+          );
+      if (!mounted || generation != _openGeneration || _deleted) return;
+      if (result.deletedOnServer) {
+        await _handleDeletedOnCloud(store: workspace.store, noteId: note.id);
+        return;
+      }
+      final next = result.note;
+      if (next != null) {
+        if (result.pulledCloud) {
+          await _reloadEditorNoteInPlace(next);
+        } else if (next.autoSyncEnabled != note.autoSyncEnabled ||
+            next.serverRevision != note.serverRevision) {
+          setState(() => _note = next);
+          _syncInboundPollTimer(next);
+        }
+      }
+    } on Object {
+      // Transient background poll failures remain silent so editing is never interrupted.
+    } finally {
+      _pollingCloud = false;
+    }
+  }
+
+  Future<void> _handleDeletedOnCloud({
+    WebCloudNoteStore? cloudStore,
+    LocalNoteStore? store,
+    required String noteId,
+  }) async {
+    _deleted = true;
+    _cancelAutoSyncTimer();
+    _cancelInboundPollTimer();
+    final saver = _handler?.autosave;
+    if (saver is NoteAutosave) saver.cancelPending();
+    if (cloudStore != null) {
+      cloudStore.evictCachedNote(noteId);
+    } else if (store is DeletableLocalNoteStore) {
+      await store.deleteNote(noteId);
+    }
+    if (!mounted) return;
     showAppToast(
       context,
-      context.tr(enabled ? 'autoSyncEnabled' : 'autoSyncDisabled'),
+      context.tr('syncDeletedOnCloudToast'),
+      tone: AppToastTone.warning,
     );
-    if (enabled) {
-      if (note.syncState == LocalSyncState.changed) {
-        _cancelAutoSyncTimer();
-        unawaited(_syncNote(silent: true));
-      }
-    } else {
-      _cancelAutoSyncTimer();
-    }
+    context.go(widget.workspacePath);
   }
 
   Future<void> _open() async {
     final generation = ++_openGeneration;
+    _deleted = false;
     _cancelAutoSyncTimer();
+    _cancelInboundPollTimer();
     _reportsOwnerScopeRevision.value = generation;
     _pendingQuizReturn = null;
     final reportsSource = _reportsSource;
@@ -943,11 +1280,21 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       opened.onPageModeChanged = (mode) =>
           unawaited(scope.preferences.setPaperPageMode(resolvedNote.id, mode));
       _handler = opened;
+      _editorGeneration++;
       _attachAutosaveListener(opened, generation);
       if (!_titleFocus.hasFocus) {
         _titleController.text = resolvedNote.title ?? '';
       }
     });
+    _syncInboundPollTimer(resolvedNote);
+    _scheduleAutoSyncIfNeeded(resolvedNote);
+    if (workspace.store is! WebCloudNoteStore &&
+        resolvedNote.serverNoteId != null &&
+        resolvedNote.serverNoteId!.isNotEmpty &&
+        !resolvedNote.isConflictCopy &&
+        _hasTrustedOwnerSession()) {
+      unawaited(_pollOpenNoteFromCloud());
+    }
   }
 
   void _attachAutosaveListener(PaperHandler handler, int generation) {
@@ -1075,10 +1422,26 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           installed.userUuidId != accountId) {
         return;
       }
-      final result = await NoteSyncService(
-        store: workspace.store,
-        api: ApiAdapter(client: SessionClient(installed, installed.client)),
-      ).syncNote(target ?? latest ?? note, accountId: accountId);
+      final result =
+          await NoteSyncService(
+            store: workspace.store,
+            api: ApiAdapter(client: SessionClient(installed, installed.client)),
+          ).syncNote(
+            target ?? latest ?? note,
+            accountId: accountId,
+            conflictPolicy: scope.preferences.syncConflictPolicy,
+            onConflict: _promptSyncConflict,
+          );
+      if (result.isCancelled) {
+        final reloaded = await workspace.loadNoteForAccount(
+          widget.noteId,
+          accountId,
+        );
+        if (mounted && generation == _openGeneration && reloaded != null) {
+          setState(() => _note = reloaded);
+        }
+        return;
+      }
       final refreshed = await workspace.loadNoteForAccount(
         widget.noteId,
         accountId,
@@ -1087,21 +1450,30 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           ? null
           : await workspace.representations(refreshed, accountId);
       if (!mounted || generation != _openGeneration) return;
-      setState(() {
-        if (refreshed != null) {
-          _note = refreshed;
-          _originalRepresentation = representations?.original;
-          _typedRepresentation = representations?.typed;
-        }
-      });
+      if (result.resolution == SyncConflictResolution.pullCloud &&
+          refreshed != null) {
+        await _reloadEditorNoteInPlace(refreshed);
+        if (!mounted || generation != _openGeneration) return;
+      } else {
+        setState(() {
+          if (refreshed != null) {
+            _note = refreshed;
+            _originalRepresentation = representations?.original;
+            _typedRepresentation = representations?.typed;
+          }
+        });
+        _syncInboundPollTimer(refreshed);
+      }
       if (!silent || result.isConflict) {
-        showAppToast(
-          context,
-          result.isConflict
-              ? context.tr('syncConflictSaved')
-              : context.tr('stateSynced'),
-          tone: result.isConflict ? AppToastTone.warning : AppToastTone.neutral,
-        );
+        final String toastMessage;
+        if (result.resolution == SyncConflictResolution.pullCloud) {
+          toastMessage = context.tr('syncConflictPulledToast');
+        } else if (result.resolution == SyncConflictResolution.overrideCloud) {
+          toastMessage = context.tr('syncConflictOverriddenToast');
+        } else {
+          toastMessage = context.tr('stateSynced');
+        }
+        showAppToast(context, toastMessage, tone: AppToastTone.neutral);
       }
     } catch (error) {
       if (!mounted || generation != _openGeneration) return;
@@ -1120,14 +1492,10 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       }
       final queued = _autoSyncQueued;
       _autoSyncQueued = false;
-      if (queued && mounted) {
+      if (queued && mounted && !_deleted) {
         final latestScope = AppScope.of(context);
         final latestNote = _note;
-        if (_isAutoSyncEnabledFor(
-              latestScope.workspace,
-              latestNote,
-              latestScope.preferences,
-            ) &&
+        if (_isAutoSyncEnabledFor(latestScope.workspace, latestNote) &&
             latestNote?.syncState == LocalSyncState.changed) {
           unawaited(_syncNote(silent: true));
         }
@@ -2422,18 +2790,24 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     WidgetsBinding.instance.removeObserver(this);
     _detachAutosaveListener();
     _reportsOwnerScopeRevision.dispose();
+    _cancelAutoSyncTimer();
+    _cancelInboundPollTimer();
     _installed?.removeListener(_accountChanged);
     _browserAccount?.removeListener(_accountChanged);
     _observedCloudStore?.conflictsRevision.removeListener(
       _cloudConflictChanged,
     );
+    _observedCloudStore?.remoteSyncRevision.removeListener(_onCloudRemoteSync);
     _titleController.dispose();
     _titleFocus.dispose();
     final handler = _handler;
     final heldIn = _heldIn;
     _heldIn = null;
-    // Keep the last edit, then release the editor and the note.
+    // Keep the last edit, unless the note was explicitly deleted everywhere.
     if (handler == null) {
+      heldIn?.release(widget.noteId);
+    } else if (_deleted) {
+      handler.autosave.dispose();
       heldIn?.release(widget.noteId);
     } else {
       handler.flushAll().whenComplete(() {
@@ -2655,12 +3029,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                       key: const Key('editor-auto-sync-menu'),
                                       label: context.tr('autoSync'),
                                       icon: AppIcons.cloud,
-                                      checked: scope.preferences
-                                          .isAutoSyncEnabled(note!.id),
+                                      checked: note?.autoSyncEnabled ?? false,
                                       onSelected: () => _toggleAutoSync(
-                                        !scope.preferences.isAutoSyncEnabled(
-                                          note.id,
-                                        ),
+                                        !(note?.autoSyncEnabled ?? false),
                                       ),
                                     ),
                                 ];
@@ -2774,22 +3145,6 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                     ),
                                     const SizedBox(width: 6),
                                   ],
-                                  if (showInlineRepresentations &&
-                                      _isAutoSyncEligible(workspace, note)) ...[
-                                    _AutoSyncPill(
-                                      key: const Key('editor-auto-sync-toggle'),
-                                      enabled: scope.preferences
-                                          .isAutoSyncEnabled(note!.id),
-                                      syncing: _syncing,
-                                      label: context.tr('autoSync'),
-                                      onPressed: () => _toggleAutoSync(
-                                        !scope.preferences.isAutoSyncEnabled(
-                                          note.id,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                  ],
                                   if (contentJobsVisible) ...[
                                     track(
                                       'workspace.note.content_jobs',
@@ -2884,7 +3239,51 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                         : handler == null || workspace == null || note == null
                         ? const Center(child: CircularProgressIndicator())
                         : NoteScreen(
+                            key: ValueKey(
+                              'note-screen-${widget.noteId}-$_editorGeneration',
+                            ),
                             handler: handler,
+                            status: EditorSyncStatusPill(
+                              saveState: handler.saveState,
+                              onRetrySave: handler.retrySave,
+                              snapshot: SyncStatusSnapshot(
+                                noteSyncState: note.syncState,
+                                isWebCloud:
+                                    workspace.store is WebCloudNoteStore,
+                                hasWebConflict:
+                                    workspace.store is WebCloudNoteStore &&
+                                    (workspace.store as WebCloudNoteStore)
+                                            .conflictFor(note.id) !=
+                                        null,
+                                syncing: _syncing,
+                                canSync: _hasTrustedOwnerSession(),
+                                autoSyncAvailable: _isAutoSyncEligible(
+                                  workspace,
+                                  note,
+                                ),
+                                autoSyncEnabled: note.autoSyncEnabled,
+                                cloudRevision: note.serverRevision,
+                                conflictPolicy:
+                                    scope.preferences.syncConflictPolicy,
+                                canDeleteEverywhere: _canDeleteEverywhere(
+                                  workspace,
+                                  note,
+                                ),
+                              ),
+                              onSyncNow: _syncNote,
+                              onAutoSyncChanged:
+                                  _isAutoSyncEligible(workspace, note)
+                                  ? _toggleAutoSync
+                                  : null,
+                              onConflictPolicyChanged: (policy) =>
+                                  unawaited(_setConflictPolicy(policy)),
+                              onDeleteEverywhere:
+                                  _canDeleteEverywhere(workspace, note)
+                                  ? () => unawaited(
+                                      _deleteEverywhere(workspace, note),
+                                    )
+                                  : null,
+                            ),
                             onFocusChanged: (value) =>
                                 setState(() => _focusMode = value),
                             onLockChanged: (value) =>
@@ -2929,8 +3328,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                               workspace,
                               note,
                             ),
-                            autoSyncEnabled: scope.preferences
-                                .isAutoSyncEnabled(note.id),
+                            autoSyncEnabled: note.autoSyncEnabled,
                             onAutoSyncChanged:
                                 _isAutoSyncEligible(workspace, note)
                                 ? _toggleAutoSync
@@ -2992,7 +3390,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
             onPressed: () async {
               final reloaded = await cloudStore.reloadNoteFromCloud(note.id);
               if (!mounted || reloaded == null) return;
-              _open();
+              await _reloadEditorNoteInPlace(reloaded);
             },
           ),
           AppButton.primary(
@@ -3112,6 +3510,70 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     }
   }
 
+  Future<void> _deleteEverywhere(
+    LocalWorkspace workspace,
+    LocalNote note,
+  ) async {
+    if (workspace.store is WebCloudNoteStore) {
+      await _deleteWebNote(
+        workspace.store as WebCloudNoteStore,
+        workspace,
+        note,
+      );
+      return;
+    }
+    final installed = _installed;
+    if (installed == null ||
+        !installed.signedIn ||
+        installed.userUuidId.isEmpty) {
+      return;
+    }
+    final ok = await showAppDialog<bool>(
+      context,
+      (dialogContext) => AppDialog(
+        title: dialogContext.tr('deleteEverywhere'),
+        content: Text(dialogContext.tr('deleteEverywhereText')),
+        actions: [
+          AppButton.subtle(
+            key: const Key('delete-cancel'),
+            label: dialogContext.tr('cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+          ),
+          AppButton.danger(
+            key: const Key('delete-confirm'),
+            label: dialogContext.tr('delete'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    _cancelAutoSyncTimer();
+    _cancelInboundPollTimer();
+    setState(() => _syncing = true);
+    try {
+      await NoteSyncService(
+        store: workspace.store,
+        api: ApiAdapter(client: SessionClient(installed, installed.client)),
+      ).deleteEverywhere(note.id, accountId: installed.userUuidId);
+      _deleted = true;
+      final saver = _handler?.autosave;
+      if (saver is NoteAutosave) saver.cancelPending();
+      if (mounted) context.go(widget.workspacePath);
+    } on Object catch (error) {
+      if (!mounted) return;
+      final failure = describeCloudFailure(error);
+      final message = context.tr(failure.key);
+      showAppToast(
+        context,
+        failure.detail == null ? message : '$message: ${failure.detail}',
+        tone: AppToastTone.danger,
+      );
+    } finally {
+      if (mounted) setState(() => _syncing = false);
+    }
+  }
+
   Future<void> _deleteWebNote(
     WebCloudNoteStore cloudStore,
     LocalWorkspace workspace,
@@ -3119,25 +3581,32 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   ) async {
     final confirm = await showAppDialog<bool>(
       context,
-      (dialogContext) => AlertDialog(
-        title: Text(context.tr('delete')),
-        content: Text(note.title ?? context.tr('untitledNote')),
+      (dialogContext) => AppDialog(
+        title: dialogContext.tr('deleteEverywhere'),
+        content: Text(dialogContext.tr('deleteEverywhereText')),
         actions: [
           AppButton.subtle(
-            label: context.tr('cancel'),
+            key: const Key('delete-cancel'),
+            label: dialogContext.tr('cancel'),
             onPressed: () => Navigator.of(dialogContext).pop(false),
           ),
-          AppButton.primary(
-            key: const Key('editor-web-delete-confirm'),
-            label: context.tr('delete'),
+          AppButton.danger(
+            key: const Key('delete-confirm'),
+            label: dialogContext.tr('delete'),
             onPressed: () => Navigator.of(dialogContext).pop(true),
           ),
         ],
       ),
     );
     if (confirm != true || !mounted) return;
+    _cancelAutoSyncTimer();
+    _cancelInboundPollTimer();
+    setState(() => _syncing = true);
     try {
       await cloudStore.deleteNote(note.id);
+      _deleted = true;
+      final saver = _handler?.autosave;
+      if (saver is NoteAutosave) saver.cancelPending();
       if (mounted) context.go(widget.workspacePath);
     } on MyNotesError catch (e) {
       if (mounted) {
@@ -3147,6 +3616,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
           tone: AppToastTone.danger,
         );
       }
+    } finally {
+      if (mounted) setState(() => _syncing = false);
     }
   }
 }
@@ -3375,83 +3846,4 @@ final class _PreparedQuizReturn {
   final int serverRevision;
   final int localRevision;
   final int generation;
-}
-
-class _AutoSyncPill extends StatelessWidget {
-  const _AutoSyncPill({
-    super.key,
-    required this.enabled,
-    required this.syncing,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final bool enabled;
-  final bool syncing;
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final bg = enabled
-        ? (c.isDark ? const Color(0xFF17290D) : const Color(0xFFEBF9DE))
-        : c.subtle;
-    final border = enabled
-        ? (c.isDark ? const Color(0xFF3A6C17) : const Color(0xFF9ED876))
-        : c.border;
-    final fg = enabled
-        ? (c.isDark ? const Color(0xFF8DFF3E) : const Color(0xFF1E5C00))
-        : c.textSecondary;
-    return Tooltip(
-      message: context.tr('autoSyncSubtitle'),
-      child: Material(
-        color: bg,
-        borderRadius: BorderRadius.circular(appRadius),
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: BorderRadius.circular(appRadius),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(appRadius),
-              border: Border.all(color: border),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (syncing && enabled)
-                  SizedBox(
-                    width: 10,
-                    height: 10,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 1.8,
-                      color: fg,
-                    ),
-                  )
-                else
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: enabled ? fg : c.control,
-                    ),
-                  ),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: fg,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
