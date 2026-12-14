@@ -123,6 +123,8 @@ const _schemaSteps = [
   ''',
   // New captures only: historical origin/platform is deliberately not backfilled.
   'ALTER TABLE notes ADD COLUMN provenance TEXT;',
+  // Cross-device account-wide auto-sync toggle (`notes.auto_sync_enabled`).
+  'ALTER TABLE notes ADD COLUMN auto_sync_enabled INTEGER NOT NULL DEFAULT 0;',
 ];
 
 /// A stable 64-bit hash of an item body, to find changed items: FNV-1a and
@@ -144,6 +146,7 @@ const _partialFolder = '.partial';
 final class SqliteNoteStore
     implements
         DeletableLocalNoteStore,
+        AutoSyncMetadataStore,
         ProvenanceContextStore,
         AtomicTypedNoteStore,
         StudySourceMetadataStore,
@@ -306,6 +309,7 @@ final class SqliteNoteStore
               jsonDecode(row['study_source'] as String) as Map<String, dynamic>,
             ),
       isConflictCopy: row['is_conflict_copy'] == 1,
+      autoSyncEnabled: row['auto_sync_enabled'] == 1,
     );
   }
 
@@ -508,11 +512,11 @@ final class SqliteNoteStore
         '''
         INSERT INTO notes (id, family, schema_version, document, title,
           revision, created_at, updated_at, sync_state, account_id,
-          is_conflict_copy, transcription_source_note_id,
+          is_conflict_copy, auto_sync_enabled, transcription_source_note_id,
           transcription_run_id, transcription_source_revision_id,
           transcription_source_hash, transcription_source_local_revision,
           study_source)
-        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (id) DO UPDATE SET
           family = excluded.family,
           schema_version = excluded.schema_version,
@@ -521,7 +525,9 @@ final class SqliteNoteStore
           revision = notes.revision + 1,
           updated_at = excluded.updated_at,
           sync_state = CASE notes.sync_state
-            WHEN ? THEN ? ELSE notes.sync_state END
+            WHEN ? THEN ? ELSE notes.sync_state END,
+          auto_sync_enabled = CASE WHEN ? = 1
+            THEN excluded.auto_sync_enabled ELSE notes.auto_sync_enabled END
           , transcription_source_note_id = COALESCE(
               excluded.transcription_source_note_id,
               notes.transcription_source_note_id)
@@ -549,6 +555,7 @@ final class SqliteNoteStore
           LocalSyncState.local.code,
           draft.accountId,
           draft.isConflictCopy ? 1 : 0,
+          draft.autoSyncEnabled ? 1 : 0,
           draft.transcriptionSourceNoteId,
           draft.transcriptionRunId,
           draft.transcriptionSourceRevisionId,
@@ -559,6 +566,7 @@ final class SqliteNoteStore
               : jsonEncode(draft.studySource!.toJson()),
           LocalSyncState.synced.code,
           LocalSyncState.changed.code,
+          draft.imported ? 1 : 0,
         ],
       );
       final changedItems = items == null ? 0 : _saveItems(draft.id, items);
@@ -665,6 +673,15 @@ final class SqliteNoteStore
   }
 
   @override
+  Future<void> setAutoSync(String id, bool enabled) async {
+    _db.execute('UPDATE notes SET auto_sync_enabled = ? WHERE id = ?', [
+      enabled ? 1 : 0,
+      id,
+    ]);
+    if (_db.updatedRows == 0) throw LocalStoreException('missing_note', id);
+  }
+
+  @override
   Future<void> setSync(
     String id, {
     required LocalSyncState state,
@@ -673,7 +690,9 @@ final class SqliteNoteStore
     int? serverRevision,
     String? serverOriginalRevisionId,
     String? serverTypedRevisionId,
+    bool? autoSyncEnabled,
   }) async {
+    final autoFlag = autoSyncEnabled == null ? null : (autoSyncEnabled ? 1 : 0);
     _db.execute(
       '''
       UPDATE notes SET
@@ -697,6 +716,11 @@ final class SqliteNoteStore
           WHEN ? IS NULL THEN NULL
           WHEN account_id IS NOT NULL AND account_id != ? THEN ?
           ELSE COALESCE(?, server_typed_revision_id)
+        END,
+        auto_sync_enabled = CASE
+          WHEN ? IS NULL THEN 0
+          WHEN account_id IS NOT NULL AND account_id != ? THEN COALESCE(?, 0)
+          ELSE COALESCE(?, auto_sync_enabled)
         END,
         prepared_study_id = CASE
           WHEN ? IS NULL THEN NULL
@@ -726,6 +750,10 @@ final class SqliteNoteStore
         accountId,
         serverTypedRevisionId,
         serverTypedRevisionId,
+        accountId,
+        accountId,
+        autoFlag,
+        autoFlag,
         accountId,
         accountId,
         serverNoteId,

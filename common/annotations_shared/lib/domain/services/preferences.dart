@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../dal/local/preferences_adapter.dart';
 import '../models/toolbar_placement.dart';
 import 'draw_tools.dart';
+import 'note_sync_service.dart' show SyncConflictPolicy;
 import 'paper_page.dart';
 
 class Preferences extends ChangeNotifier {
@@ -36,6 +37,7 @@ class Preferences extends ChangeNotifier {
   PaperPageMode defaultPaperPageMode = PaperPageMode.infinite;
   final Map<String, PaperPageMode> _notePaperModes = {};
   final Set<String> autoSyncNoteIds = {};
+  SyncConflictPolicy syncConflictPolicy = SyncConflictPolicy.mostRecent;
 
   Preferences({PreferencesAdapter? storage})
     : storage = storage ?? PreferencesAdapter();
@@ -55,6 +57,9 @@ class Preferences extends ChangeNotifier {
     myNotesGridView = await storage.read('myNotesGridView') == 'on';
     defaultPaperPageMode = PaperPageMode.fromStorage(
       await storage.read('paperPageMode'),
+    );
+    syncConflictPolicy = SyncConflictPolicy.fromStorage(
+      await storage.read('syncConflictPolicy'),
     );
     _notePaperModes.clear();
     final rawModes = await storage.read('notePaperPageModes');
@@ -213,6 +218,14 @@ class Preferences extends ChangeNotifier {
   /// Clears stored auto-sync opt-in for [noteId] (for example when removed).
   Future<void> clearAutoSyncForNote(String noteId) =>
       setAutoSyncEnabled(noteId, false);
+
+  /// Updates how sync conflicts are handled across devices.
+  Future<void> setSyncConflictPolicy(SyncConflictPolicy policy) async {
+    if (syncConflictPolicy == policy) return;
+    syncConflictPolicy = policy;
+    notifyListeners();
+    await storage.write('syncConflictPolicy', policy.storageKey);
+  }
 
   Future<void> saveToolbar(ToolbarPlacement value) async {
     toolbar = value;
