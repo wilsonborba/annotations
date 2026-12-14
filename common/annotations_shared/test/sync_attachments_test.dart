@@ -255,7 +255,7 @@ void main() {
   });
 
   test(
-    'a conflict copy keeps local files and downloads unknown ones',
+    'pulling a 409 conflict downloads unknown server files in place without duplicating the note',
     () async {
       final mine = await store.importBytes(
         Uint8List.fromList([1, 1, 1]),
@@ -299,11 +299,18 @@ void main() {
         note,
         accountId: 'acc_1',
         baseRevision: 1,
+        conflictPolicy: SyncConflictPolicy.ask,
+        onConflict: (_) async => const SyncConflictChoice(
+          resolution: SyncConflictResolution.pullCloud,
+        ),
       );
 
       expect(result.isConflict, isTrue);
-      final copy = (await store.load(result.conflictCopy!.id))!;
-      final files = referencedFiles(copy.document);
+      expect(result.conflictCopy, isNull);
+      expect(result.resolution, SyncConflictResolution.pullCloud);
+      expect((await store.notes()).length, 1);
+      final updated = (await store.load('n1'))!;
+      final files = referencedFiles(updated.document);
       expect(files, hasLength(2));
       expect(files, contains(mine.id));
       final downloaded = files.firstWhere((id) => id != mine.id);
