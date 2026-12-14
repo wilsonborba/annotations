@@ -137,6 +137,31 @@ List<List<String>> parseCsv(
 List<List<String>> parseCsvBytes(Uint8List bytes, {int maxRows = 500}) =>
     parseCsv(utf8.decode(bytes, allowMalformed: true), maxRows: maxRows);
 
+/// Encodes [headers] and [rows] as RFC 4180 UTF-8 CSV bytes.
+Uint8List encodeCsvBytes(List<String> headers, List<List<String>> rows) {
+  String escape(String value) {
+    final needsQuotes =
+        value.contains(',') ||
+        value.contains('"') ||
+        value.contains('\r') ||
+        value.contains('\n');
+    if (!needsQuotes) return value;
+    return '"${value.replaceAll('"', '""')}"';
+  }
+
+  final out = StringBuffer()..write(headers.map(escape).join(','));
+  for (final row in rows) {
+    out.write('\r\n');
+    out.write(
+      [
+        for (var i = 0; i < headers.length; i++)
+          escape(i < row.length ? row[i] : ''),
+      ].join(','),
+    );
+  }
+  return Uint8List.fromList(utf8.encode(out.toString()));
+}
+
 /// The first page of a PDF: its size in points (from the first /MediaBox,
 /// turned by /Rotate 90 or 270) and the number of pages. Null when the
 /// bytes do not look like a PDF. The page itself is not drawn here.

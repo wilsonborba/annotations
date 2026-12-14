@@ -540,6 +540,28 @@ class AttachmentHandler extends ChangeNotifier {
   /// Whether [id] refers to a `csv_table` item in the current document.
   bool isCsvTable(String id) => _json(id)?['kind'] == 'csv_table';
 
+  /// Raw JSON of the attachment item [id], or null if missing.
+  Map<String, Object?>? attachmentItem(String id) => _json(id);
+
+  static const _xlsxMime =
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+  /// Whether [id] refers to a `file_card` holding an `.xlsx` workbook.
+  bool isExcelFile(String id) {
+    final it = _json(id);
+    if (it == null || it['kind'] != 'file_card') return false;
+    final fileId = it['file_id'] as String?;
+    if (fileId == null || fileId.isEmpty) return false;
+    final info = paper.files.info(fileId);
+    if (info == null) return false;
+    final mime = info.type.split(';').first.trim().toLowerCase();
+    return info.name.toLowerCase().endsWith('.xlsx') || mime == _xlsxMime;
+  }
+
+  /// Whether [id] is a CSV or Excel attachment editable in `ChartTablePage`.
+  bool isEditableTableAttachment(String id) =>
+      isCsvTable(id) || isExcelFile(id);
+
   /// Raw JSON of the `csv_table` item [id], or null if missing/other kind.
   Map<String, Object?>? csvTableItem(String id) {
     final it = _json(id);
@@ -888,6 +910,36 @@ class AttachmentHandler extends ChangeNotifier {
       Offset((it['x'] as num).toDouble(), (it['y'] as num).toDouble()),
       replacing: id,
     );
+  }
+
+  /// Replaces the backing bytes of attachment [id] in place, keeping layout.
+  Future<bool> replaceAttachmentBytes(
+    String id,
+    Uint8List bytes, {
+    required String name,
+    required String type,
+  }) async {
+    if (!paper.editingEnabled) return false;
+    final old = _json(id);
+    if (old == null) return false;
+    final file = await paper.autosave.files.importBytes(
+      bytes,
+      name: name,
+      type: type,
+    );
+    if (!paper.editingEnabled) {
+      await paper.autosave.files.discardAttachment(file.id);
+      return false;
+    }
+    paper.files.remember(file);
+    final replaced = _replace(id, {...old, 'file_id': file.id}, keepSize: true);
+    if (!replaced) {
+      await paper.autosave.files.discardAttachment(file.id);
+      return false;
+    }
+    paper.files.reload(file.id);
+    await paper.autosave.flush();
+    return true;
   }
 
   /// Removes the card from the note (after the user confirmed). The file
