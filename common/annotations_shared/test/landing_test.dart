@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:annotations_shared/app.dart';
 import 'package:annotations_shared/core/landing_settings.dart';
 import 'package:annotations_shared/core/landing_strings.dart';
+import 'package:annotations_shared/dal/remote/apple_preview_catalog.dart';
+import 'package:annotations_shared/dal/remote/app_release_api_adapter.dart';
 import 'package:annotations_shared/core/settings.dart';
 import 'package:annotations_shared/core/strings.dart';
 import 'package:annotations_shared/domain/services/annotations_service.dart';
@@ -29,6 +31,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'design_goldens_test.dart' show loadAppFonts;
@@ -812,6 +815,165 @@ void main() {
   });
 
   group('Install section', () {
+    testWidgets(
+      'manual iPhone and iPad download stays separate from official channels',
+      (tester) async {
+        final manual = PlatformRelease(
+          version: ApplePreviewCatalog.version,
+          checksum: ApplePreviewCatalog.iosSha256,
+          sizeBytes: ApplePreviewCatalog.iosSize,
+          downloadUrl: Uri.parse(ApplePreviewCatalog.iosUrl),
+          channel: AppDistributionChannel.manualInstallation,
+        );
+        for (final platform in [InstallPlatform.ipad, InstallPlatform.iphone]) {
+          await tester.pumpWidget(
+            bare(
+              InstallBlock(
+                platform: platform,
+                releases: const {},
+                development: {
+                  DownloadPlatform.iosIpados: AppReleaseLookup(
+                    AppReleaseStatus.available,
+                    release: manual,
+                  ),
+                },
+                detailed: true,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<AppButton>(
+                  find.byKey(
+                    Key('install-${platform.name}-development-download'),
+                  ),
+                )
+                .onPressed,
+            isNotNull,
+          );
+          expect(
+            tester
+                .widget<AppButton>(
+                  find.byKey(Key('install-${platform.name}-action')),
+                )
+                .onPressed,
+            isNull,
+          );
+          await tester.tap(find.byKey(Key('install-${platform.name}-how')));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('AltServer'), findsWidgets);
+          expect(find.textContaining('7 days'), findsOneWidget);
+          expect(find.textContaining('physical devices'), findsOneWidget);
+          await tester.tap(find.text('Close'));
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+    testWidgets(
+      'iPad and iPhone selectors keep distinct deep links and unavailable states',
+      (tester) async {
+        for (final locale in ['en', 'pt-BR', 'th']) {
+          await open(tester, '/v1/home', locale: locale, width: 390);
+          final selector = find.byKey(const Key('platform-select-ipados'));
+          expect(selector, findsOneWidget);
+          expect(find.byKey(const Key('platform-select-ios')), findsOneWidget);
+          await tester.ensureVisible(selector);
+          await tester.tap(selector);
+          await tester.pumpAndSettle();
+          final page = tester.element(find.byType(DownloadPage));
+          expect(
+            GoRouter.of(
+              page,
+            ).routeInformationProvider.value.uri.queryParameters['platform'],
+            'ipados',
+          );
+          expect(
+            tester
+                .widget<InstallBlock>(
+                  find.byWidgetPredicate(
+                    (w) =>
+                        w is InstallBlock && w.platform == InstallPlatform.ipad,
+                  ),
+                )
+                .selected,
+            isTrue,
+          );
+          for (final name in ['ipad', 'iphone']) {
+            expect(
+              tester
+                  .widget<AppButton>(find.byKey(Key('install-$name-action')))
+                  .onPressed,
+              isNull,
+            );
+          }
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+    testWidgets('direct iPhone URL selects its own card on refresh', (
+      tester,
+    ) async {
+      await open(tester, '/v1/home/download?platform=ios', width: 800);
+      expect(
+        tester
+            .widget<InstallBlock>(
+              find.byWidgetPredicate(
+                (w) =>
+                    w is InstallBlock && w.platform == InstallPlatform.iphone,
+              ),
+            )
+            .selected,
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<InstallBlock>(
+              find.byWidgetPredicate(
+                (w) => w is InstallBlock && w.platform == InstallPlatform.ipad,
+              ),
+            )
+            .selected,
+        isFalse,
+      );
+    });
+    testWidgets('both Apple devices share only a validated official channel', (
+      tester,
+    ) async {
+      for (final release in [
+        PlatformRelease(
+          downloadUrl: Uri.parse('https://apps.apple.com/app/id123456'),
+          channel: AppDistributionChannel.appStore,
+        ),
+        PlatformRelease(
+          version: '2.10.2',
+          downloadUrl: Uri.parse(
+            'https://github.com/wilsonborba/annotations/fake.ipa',
+          ),
+        ),
+      ]) {
+        await tester.pumpWidget(
+          bare(
+            InstallGrid(
+              releases: {DownloadPlatform.iosIpados: release},
+              detailed: true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        for (final name in ['ipad', 'iphone']) {
+          final action = tester.widget<AppButton>(
+            find.byKey(Key('install-$name-action')),
+          );
+          expect(
+            action.onPressed,
+            release.channel == AppDistributionChannel.appStore
+                ? isNotNull
+                : isNull,
+          );
+        }
+      }
+    });
     testWidgets('every platform has its icon, action and install path', (
       tester,
     ) async {
@@ -839,17 +1001,17 @@ void main() {
         tester
             .widget<Text>(find.byKey(const Key('install-iphone-status')))
             .data,
-        'Owner installation only on iOS/iPadOS 15.1 or newer. A signed provisioning profile is required; there is no public IPA.',
+        'No official App Store or TestFlight channel is configured.',
       );
       expect(
         tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
-        'No public release yet.',
+        'No production/notarized Mac release is available.',
       );
       expect(
         tester
             .widget<Text>(find.byKey(const Key('install-tablets-status')))
             .data,
-        'No Android tablet release yet. iPadOS 15.1+ requires owner provisioning.',
+        'No Android tablet release yet.',
       );
       for (final p in ['linux', 'androidPhones']) {
         expect(
@@ -863,7 +1025,7 @@ void main() {
           p == 'linux' ? isNotNull : isNull,
         );
       }
-      for (final p in ['mac', 'tablets', 'iphone']) {
+      for (final p in ['mac', 'tablets', 'ipad', 'iphone']) {
         final source = find.byKey(Key('install-$p-source'));
         expect(source, findsOneWidget);
         expect(tester.widget<AppLink>(source).label, 'Source on GitHub');
@@ -874,6 +1036,12 @@ void main() {
           isNull,
         );
       }
+      expect(
+        tester
+            .widget<AppButton>(find.byKey(const Key('install-linux-download')))
+            .onPressed,
+        isNull,
+      );
       expect(find.byKey(const Key('install-note')), findsOneWidget);
       await tester.ensureVisible(find.byKey(const Key('install-mac-how')));
       await tester.tap(find.byKey(const Key('install-mac-how')));
@@ -904,8 +1072,9 @@ void main() {
           findsOneWidget,
         );
         for (final entry in [
-          ('mac', 'statusNoRelease'),
+          ('mac', 'statusMacOfficialUnavailable'),
           ('tablets', 'statusAndroidTabletNoRelease'),
+          ('ipad', 'statusIpad'),
           ('iphone', 'statusIos'),
         ]) {
           expect(
@@ -981,7 +1150,7 @@ void main() {
           tester
               .widget<Text>(find.byKey(const Key('install-tablets-status')))
               .data,
-          'Android tablet app available. iPadOS 15.1+ requires owner provisioning.',
+          'Android tablet app available.',
         );
         expect(
           tester
@@ -999,8 +1168,16 @@ void main() {
         );
         expect(find.text('Version 2.4.0'), findsOneWidget);
         expect(
-          find.textContaining('annotations-linux-x64.tar.gz'),
-          findsNothing,
+          tester
+              .widget<AppButton>(
+                find.byKey(const Key('install-linux-download')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          find.text(landingStrings['downloadLinuxArchive']![0]),
+          findsOneWidget,
         );
         expect(find.text(LandingSettings.linuxInstallCommand), findsOneWidget);
         await tester.ensureVisible(
@@ -1011,13 +1188,13 @@ void main() {
         expect(copied, [LandingSettings.linuxInstallCommand]);
         expect(
           tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
-          'No public release yet.',
+          'No production/notarized Mac release is available.',
         );
         expect(
           tester
               .widget<Text>(find.byKey(const Key('install-iphone-status')))
               .data,
-          'Owner installation only on iOS/iPadOS 15.1 or newer. A signed provisioning profile is required; there is no public IPA.',
+          'No official App Store or TestFlight channel is configured.',
         );
       },
     );
@@ -1068,7 +1245,7 @@ void main() {
           tester
               .widget<Text>(find.byKey(const Key('install-tablets-status')))
               .data,
-          'Android tablet availability could not be checked. iPadOS 15.1+ requires owner provisioning.',
+          'Android tablet availability could not be checked.',
         );
         expect(
           tester
@@ -1131,20 +1308,21 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         bare(
-          const DownloadPage(
+          DownloadPage(
             releases: {
               DownloadPlatform.mac: PlatformRelease(
                 version: '2.0.0',
                 date: '2026-12-01',
-                installCommand: 'install-mac.sh',
+                downloadUrl: Uri.parse('https://apps.apple.com/app/id123456'),
+                channel: AppDistributionChannel.appStore,
               ),
-              DownloadPlatform.linux: PlatformRelease(
+              DownloadPlatform.linux: const PlatformRelease(
                 version: '2.0.0',
                 date: '2026-12-01',
                 checksum: 'abc123',
                 installCommand: 'sh install.sh',
               ),
-              DownloadPlatform.android: PlatformRelease(
+              DownloadPlatform.android: const PlatformRelease(
                 version: '2.0.0',
                 date: '2026-12-01',
               ),
@@ -1189,7 +1367,7 @@ void main() {
         tester
             .widget<Text>(find.byKey(const Key('install-tablets-status')))
             .data,
-        'Android tablet app available. iPadOS 15.1+ requires owner provisioning.',
+        'Android tablet app available.',
       );
     });
   });

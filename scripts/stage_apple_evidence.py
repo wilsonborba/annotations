@@ -19,7 +19,7 @@ elif kind in ['ios', 'ios-login']:
     if kind == 'ios-login':
         expected += [f'{device}-{suffix}' for device in ['iPhone','iPad'] for suffix in ['auth-browser-safe.png','auth-browser-os.json','auth-launch.json']]
 else:
-    expected = ['-'.join(case) + '.png' for case in itertools.product(['overview', 'features', 'download'], ['en', 'pt-BR', 'th'], ['light', 'dark'], ['desktop', 'tablet', 'phone'])]
+    expected = ['-'.join(case) + '.png' for case in itertools.product(['overview', 'features', 'how', 'engineering', 'download'], ['en', 'pt-BR', 'th'], ['light', 'dark'], ['desktop', 'tablet', 'phone'])]
     expected += ['web-receipt.json']
 copied, missing = [], []
 for name in expected:
@@ -32,8 +32,8 @@ for name in expected:
     shutil.copyfile(path, target / name)
     copied.append(name)
 if kind == 'web':
-    for path in source.glob('download-*-apple-platforms.png'):
-        if re.fullmatch(r'download-(en|pt-BR|th)-(light|dark)-(desktop|tablet|phone)-apple-platforms\.png', path.name):
+    for path in source.glob('download-*.png'):
+        if re.fullmatch(r'download-(en|pt-BR|th)-(light|dark)-(desktop|tablet|phone)-(apple-platforms|iphone-installation|iphone-direct)\.png', path.name):
             shutil.copyfile(path, target / path.name)
             copied.append(path.name)
 (target / 'evidence-manifest.json').write_text(json.dumps({'kind': kind, 'files': copied, 'missing': missing}, indent=2))
