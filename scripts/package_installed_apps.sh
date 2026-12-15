@@ -113,6 +113,9 @@ case "$platform" in
     validate_macos_links "$app"
     if [[ "$arch" == universal ]]; then
       python3 "$ROOT_DIR/scripts/check_apple_bundle.py" "$app" > "$DIST_DIR/annotations-macos-build.json"
+      if ! python3 -c 'import json,sys;sys.exit(0 if json.load(open(sys.argv[1]))["production_eligible"] else 1)' "$DIST_DIR/annotations-macos-build.json"; then
+        asset="annotations-macos-universal-unsigned-qa.zip"
+      fi
     fi
     bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist" 2>/dev/null || true)"
     [[ "$bundle_id" == com.asodya.annotations ]] || fail "release app bundle has an unexpected bundle identifier"

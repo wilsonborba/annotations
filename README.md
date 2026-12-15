@@ -57,7 +57,11 @@ API_BASE_URL=http://127.0.0.1:18111 ./scripts/build_cloudflare.sh
 
 The Apple delivery workflow uses standard hosted macOS runners. It checks the shared source, builds the application and captures fresh iPhone and iPad simulator startup. Simulator checks use an unreachable local API and contain no real account data. An unsigned device archive is not an installable public IPA. Apple OCR uses the existing Rust ABI with ONNX Runtime 1.23.2 universal CPU on macOS and the official 1.24.1 iOS framework. Official artifact digests and the NuGet package signature are checked before use. The app requires macOS 14 or iOS/iPadOS 15.1. Universal Mac packaging checks every nested native binary for Intel and Apple Silicon slices.
 
-macOS packaging preserves the application signature; a successful build does not establish Developer ID signing or notarization.
+macOS packaging preserves the application signature; a successful build does not establish Developer ID signing or notarization. Ad-hoc candidates use `annotations-macos-universal-unsigned-qa.zip` and must remain QA artifacts. The canonical production filename is reserved for a Developer ID application accepted by Gatekeeper.
+
+`AppleDistributionChannels` configures reviewed Apple production channels independently of GitHub's latest release. Empty settings disable the corresponding CTA. A direct Mac channel requires an explicit stable tag, canonical asset URL, GitHub SHA-256/size and the operator-owned asset label `annotations-production:macos:developer-id:notarized:com.asodya.annotations`, applied only after reviewing the signing/notarization receipt. The pinned installer command also specifies that tag; a Mac-only release must not replace the latest release used by existing Linux installers. Official App Store and TestFlight links are accepted only on their canonical Apple hosts. Unsigned iOS archives never enable a public install button.
+
+Hosted startup smoke checks exercise the real app and Sign in entry without account credentials. Optional extended PDF/OCR fixture checks require `APPLE_EXTENDED_FEATURE_QA=true`; synthetic inference proves ABI behavior only. Genuine OCR model access and accuracy remain separately unverified until authorized model delivery and real inference pass.
 
 ### Native & Web PDF renderer (`native/pdf_krilla`)
 

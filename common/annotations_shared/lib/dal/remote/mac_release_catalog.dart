@@ -1,11 +1,27 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../core/landing_settings.dart';
+import '../../core/apple_distribution_channels.dart';
 import 'app_release_api_adapter.dart';
 
 /// Anonymous reads of this repository's published stable Mac release only.
 /// No authenticated Asodya client or server-provided artifact origin is used.
-Future<AppReleaseLookup> loadPublishedMacRelease({http.Client? client}) async {
+Future<AppReleaseLookup> loadPublishedMacRelease({
+  http.Client? client,
+  String releaseTag = AppleDistributionChannels.macProductionTag,
+}) async {
+  final store = AppleDistributionChannels.official(
+    appStoreUrl: AppleDistributionChannels.macAppStoreUrl,
+  );
+  if (store != null) {
+    return AppReleaseLookup(AppReleaseStatus.available, release: store);
+  }
+  if (releaseTag.isEmpty) {
+    return const AppReleaseLookup(AppReleaseStatus.unavailable);
+  }
+  if (!RegExp(r'^v[0-9]+\.[0-9]+\.[0-9]+$').hasMatch(releaseTag)) {
+    return const AppReleaseLookup(AppReleaseStatus.error);
+  }
   final transport = client ?? http.Client();
   try {
     final request =
@@ -13,7 +29,7 @@ Future<AppReleaseLookup> loadPublishedMacRelease({http.Client? client}) async {
             'GET',
             Uri.https(
               'api.github.com',
-              '/repos/wilsonborba/annotations/releases/latest',
+              '/repos/wilsonborba/annotations/releases/tags/$releaseTag',
             ),
           )
           ..followRedirects = false
@@ -44,6 +60,9 @@ Future<AppReleaseLookup> loadPublishedMacRelease({http.Client? client}) async {
     if (tag is! String || !RegExp(r'^v[0-9]+\.[0-9]+\.[0-9]+$').hasMatch(tag)) {
       throw const FormatException('Invalid release tag');
     }
+    if (tag != releaseTag) {
+      return const AppReleaseLookup(AppReleaseStatus.error);
+    }
     final assets = value['assets'];
     if (assets is! List) throw const FormatException('Invalid release assets');
     final matches = assets
@@ -57,6 +76,9 @@ Future<AppReleaseLookup> loadPublishedMacRelease({http.Client? client}) async {
       throw const FormatException('Ambiguous Mac release');
     }
     final asset = matches.single;
+    if (asset['label'] != AppleDistributionChannels.productionMacAssetLabel) {
+      return const AppReleaseLookup(AppReleaseStatus.unavailable);
+    }
     final size = asset['size'], digest = asset['digest'];
     final destination = Uri.https(
       'github.com',
@@ -82,7 +104,8 @@ Future<AppReleaseLookup> loadPublishedMacRelease({http.Client? client}) async {
         filename: 'annotations-macos-universal.zip',
         sizeBytes: size,
         downloadUrl: destination,
-        installCommand: LandingSettings.linuxInstallCommand,
+        installCommand:
+            '${LandingSettings.linuxInstallCommand.replaceFirst(' | bash', '')} | ANNOTATIONS_MACOS_RELEASE_TAG=$releaseTag bash',
       ),
     );
   } catch (_) {

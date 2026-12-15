@@ -689,7 +689,8 @@ class InstallBlock extends StatelessWidget {
     InstallPlatform.linux => DownloadPlatform.linux,
     InstallPlatform.tablets ||
     InstallPlatform.androidPhones => DownloadPlatform.android,
-    InstallPlatform.iphone || InstallPlatform.browser => null,
+    InstallPlatform.iphone => DownloadPlatform.iosIpados,
+    InstallPlatform.browser => null,
   };
 
   @override
@@ -706,7 +707,12 @@ class InstallBlock extends StatelessWidget {
                   : AppReleaseStatus.unavailable);
     final status = switch (platform) {
       InstallPlatform.browser => 'statusWeb',
-      InstallPlatform.iphone => 'statusIos',
+      InstallPlatform.iphone =>
+        released
+            ? (info!.channel == AppDistributionChannel.testFlight
+                  ? 'statusTestFlight'
+                  : 'statusAppStore')
+            : 'statusIos',
       InstallPlatform.mac => switch (releaseCheck) {
         AppReleaseStatus.loading => 'statusCheckingRelease',
         AppReleaseStatus.error => 'statusReleaseCheckFailed',
@@ -831,13 +837,22 @@ class InstallBlock extends StatelessWidget {
             const SizedBox(height: 8),
             Text(context.tr('macSecurityNotice'), style: text.bodySmall),
           ],
-          if (released) ...[
+          if (released && info!.version != null) ...[
             const SizedBox(height: 4),
             Text(
-              '${context.tr('releaseVersion')} ${info!.version}'
+              '${context.tr('releaseVersion')} ${info.version}'
               '${info.date == null ? '' : ' · ${info.date}'}'
               '${linux || info.filename == null ? '' : ' · ${info.filename}'}',
               style: text.bodySmall,
+            ),
+          ],
+          if (platform == InstallPlatform.tablets &&
+              releases[DownloadPlatform.iosIpados]?.released == true) ...[
+            const SizedBox(height: 8),
+            AppLink(
+              label: context.tr('installIpadOfficial'),
+              onTap: () =>
+                  launchUrl(releases[DownloadPlatform.iosIpados]!.downloadUrl!),
             ),
           ],
           const SizedBox(height: 16),

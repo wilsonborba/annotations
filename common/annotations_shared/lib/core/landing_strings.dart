@@ -539,10 +539,25 @@ const landingStrings = <String, List<String>>{
     'Instalação do proprietário no iOS/iPadOS 15.1 ou superior. Exige perfil de provisionamento assinado; não há IPA público.',
     'ติดตั้งโดยเจ้าของบน iOS/iPadOS 15.1 ขึ้นไป ต้องมีโปรไฟล์การจัดเตรียมที่ลงนาม ยังไม่มี IPA สาธารณะ',
   ],
+  'statusAppStore': [
+    'Available on the App Store',
+    'Disponível na App Store',
+    'พร้อมใช้งานใน App Store',
+  ],
+  'statusTestFlight': [
+    'Owner-approved TestFlight beta',
+    'Beta TestFlight aprovado pelo proprietário',
+    'รุ่นทดสอบ TestFlight ที่เจ้าของอนุมัติ',
+  ],
+  'installIpadOfficial': [
+    'Install for iPad',
+    'Instalar no iPad',
+    'ติดตั้งสำหรับ iPad',
+  ],
   'macSecurityNotice': [
-    'macOS 14 or newer. Intel and Apple Silicon. This build is not notarized; follow the installation instructions.',
-    'macOS 14 ou superior. Intel e Apple Silicon. Este build não é notarizado; siga as instruções de instalação.',
-    'macOS 14 ขึ้นไป รองรับ Intel และ Apple Silicon รุ่นนี้ยังไม่ผ่านการรับรองจาก Apple โปรดทำตามขั้นตอนติดตั้ง',
+    'macOS 14 or newer. Intel and Apple Silicon. Only operator-approved production channels appear here.',
+    'macOS 14 ou superior. Intel e Apple Silicon. Somente canais de produção aprovados aparecem aqui.',
+    'macOS 14 ขึ้นไป รองรับ Intel และ Apple Silicon แสดงเฉพาะช่องทางใช้งานจริงที่ผ่านการอนุมัติ',
   ],
   'statusMacDeferred': [
     'The macOS app build is deferred for this release.',

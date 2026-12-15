@@ -56,6 +56,10 @@ detect_platform() {
     mac_version="$(sw_vers -productVersion)"
     [[ "$mac_version" =~ ^[0-9]+[.][0-9]+([.][0-9]+)?$ ]] || fail "cannot check macOS version"
     (( ${mac_version%%.*} >= 14 )) || fail "Annotations requires macOS 14 or newer"
+    if [[ -z "${ANNOTATIONS_RELEASE_BASE_URL:-}" ]]; then
+      [[ "${ANNOTATIONS_MACOS_RELEASE_TAG:-}" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]] || fail "No approved public Mac release tag supplied"
+      RELEASE_BASE="https://github.com/wilsonborba/annotations/releases/download/$ANNOTATIONS_MACOS_RELEASE_TAG"
+    fi
   fi
 }
 
