@@ -74,7 +74,7 @@ def prepare_macos():
         (OUT / 'ONNX-Runtime-LICENSE.txt').write_bytes(archive.extractfile(license_file).read())
         notices = next(x for x in archive.getmembers() if x.isfile() and x.name.lower().endswith('/thirdpartynotices.txt'))
         (OUT / 'ONNX-Runtime-ThirdPartyNotices.txt').write_bytes(archive.extractfile(notices).read())
-    subprocess.run(['lipo', '-verify_arch', 'arm64', 'x86_64', str(OUT / 'libonnxruntime.dylib')], check=True)
+    subprocess.run(['lipo', str(OUT / 'libonnxruntime.dylib'), '-verify_arch', 'arm64', 'x86_64'], check=True)
     subprocess.run(['install_name_tool', '-id', '@rpath/libonnxruntime.dylib', str(OUT / 'libonnxruntime.dylib')], check=True)
     print(json.dumps({'runtime': 'ONNX Runtime', 'version': '1.23.2', 'platform': 'macos', 'architectures': ['arm64', 'x86_64'], 'license': 'MIT', 'published_sha256_verified': True}))
 

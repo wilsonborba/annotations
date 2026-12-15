@@ -273,7 +273,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/bash;
-			shellScript = "\"$SRCROOT/../../../scripts/build_pdf_krilla.sh\" ios\n\"$SRCROOT/../../../scripts/build_handwriting_ocr_apple.sh\" ios\n";
+			shellScript = "\"$SRCROOT/../../../scripts/build_pdf_krilla.sh\" ios\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
