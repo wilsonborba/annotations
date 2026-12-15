@@ -11,9 +11,24 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     registerSecureStorageChannel(messenger: flutterViewController.engine.binaryMessenger)
+    registerFileOpen(messenger: flutterViewController.engine.binaryMessenger)
     registerCertificationsHandoff(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
+  }
+
+  private func registerFileOpen(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "com.asodya.annotations/open_file", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "openFile" else { result(FlutterMethodNotImplemented); return }
+      guard let args = call.arguments as? [String: Any], let path = args["path"] as? String,
+            let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { result(false); return }
+      let file = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
+      let root = cache.appendingPathComponent("open_files", isDirectory: true).resolvingSymlinksInPath().standardizedFileURL
+      guard file.path.hasPrefix(root.path + "/"),
+            (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { result(false); return }
+      result(NSWorkspace.shared.open(file))
+    }
   }
 
   private func registerCertificationsHandoff(messenger: FlutterBinaryMessenger) {

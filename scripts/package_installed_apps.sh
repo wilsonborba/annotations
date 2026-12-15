@@ -99,8 +99,9 @@ case "$platform" in
   macos)
     [[ "$(uname -s)" == Darwin ]] || fail "macOS archives must be packaged on macOS"
     command -v ditto >/dev/null 2>&1 || fail "ditto is required to preserve the app bundle"
-    arch="$(uname -m)"
+    arch="${ANNOTATIONS_MACOS_ARCH:-$(uname -m)}"
     case "$arch" in
+      universal) asset="annotations-macos-universal.zip" ;;
       arm64) asset="annotations-macos-arm64.zip" ;;
       x86_64) asset="annotations-macos-x64.zip" ;;
       *) fail "unsupported macOS architecture: $arch" ;;
@@ -110,6 +111,9 @@ case "$platform" in
     macos_executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist" 2>/dev/null || true)"
     validate_macos_executable "$app" "$macos_executable" || fail "release app bundle is missing its Annotations executable"
     validate_macos_links "$app"
+    if [[ "$arch" == universal ]]; then
+      python3 "$ROOT_DIR/scripts/check_apple_bundle.py" "$app" > "$DIST_DIR/annotations-macos-build.json"
+    fi
     bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist" 2>/dev/null || true)"
     [[ "$bundle_id" == com.asodya.annotations ]] || fail "release app bundle has an unexpected bundle identifier"
     tmp_artifact="$DIST_DIR/$asset.tmp"
