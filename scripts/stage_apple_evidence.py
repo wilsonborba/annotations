@@ -14,8 +14,10 @@ target.mkdir(parents=True, exist_ok=True)
 kind = sys.argv[1]
 if kind == 'macos':
     expected = ['macos-startup.png']
-elif kind == 'ios':
+elif kind in ['ios', 'ios-login']:
     expected = [f'{device}-{suffix}.png' for device in ['iPhone', 'iPad'] for suffix in ['startup', 'sign-in-portrait', 'sign-in-landscape']]
+    if kind == 'ios-login':
+        expected += [f'{device}-{suffix}' for device in ['iPhone','iPad'] for suffix in ['auth-browser-safe.png','auth-browser-os.json','auth-launch.json']]
 else:
     expected = ['-'.join(case) + '.png' for case in itertools.product(['overview', 'features', 'download'], ['en', 'pt-BR', 'th'], ['light', 'dark'], ['desktop', 'tablet', 'phone'])]
     expected += ['web-receipt.json']

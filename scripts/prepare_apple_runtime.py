@@ -28,7 +28,11 @@ def fetch(name, url, algorithm, expected):
         request = urllib.request.Request(url, headers={'User-Agent': 'Annotations-Apple-build'})
         with urllib.request.urlopen(request, timeout=120) as source, path.open('wb') as target:
             shutil.copyfileobj(source, target, length=1024 * 1024)
-    digest = hashlib.file_digest(path.open('rb'), algorithm).digest()
+    hasher = hashlib.new(algorithm)
+    with path.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            hasher.update(chunk)
+    digest = hasher.digest()
     actual = base64.b64encode(digest).decode() if algorithm == 'sha512' else digest.hex()
     if actual != expected:
         path.unlink()
