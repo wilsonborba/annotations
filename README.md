@@ -61,6 +61,8 @@ macOS packaging preserves the application signature; a successful build does not
 
 `AppleDistributionChannels` configures reviewed Apple production channels independently of GitHub's latest release. Empty settings disable the corresponding CTA. A direct Mac channel requires an explicit stable tag, canonical asset URL, GitHub SHA-256/size and the operator-owned asset label `annotations-production:macos:developer-id:notarized:com.asodya.annotations`, applied only after reviewing the signing/notarization receipt. The pinned installer command also specifies that tag; a Mac-only release must not replace the latest release used by existing Linux installers. Official App Store and TestFlight links are accepted only on their canonical Apple hosts. Unsigned iOS archives never enable a public install button.
 
+Manual native recovery can select `macos-15-intel` and disable the web job. The optional `run_ios_login` lane preserves a simulator-only default-main app ZIP before exercising Sign in on fresh iPhone/iPad simulators. It uses the approved public client context and no user credentials; only origin/path, OS acceptance and cropped query-free browser evidence are retained. A simulator package is not an IPA and cannot be installed on a physical device. QA-only workflow/test changes use explicit dispatch to avoid rebuilding the unchanged web app.
+
 Hosted startup smoke checks exercise the real app and Sign in entry without account credentials. Optional extended PDF/OCR fixture checks require `APPLE_EXTENDED_FEATURE_QA=true`; synthetic inference proves ABI behavior only. Genuine OCR model access and accuracy remain separately unverified until authorized model delivery and real inference pass.
 
 ### Native & Web PDF renderer (`native/pdf_krilla`)

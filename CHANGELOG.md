@@ -1,7 +1,12 @@
-## 2.10.1
+## [2.10.1] - 2026-12-15
 
-- Identify the Android APK and Android installation instructions explicitly in the combined tablet download card; keep iPad availability separate (#54).
-- Archive unsigned iOS device builds directly for subsequent signing/export, preserve native QA packages before runtime checks, and check the shipped Keychain bridge with a disposable record (#54).
+### 🐛 Bug Fixes
+
+- *(apple)* Unblock native archives and verify Keychain bridge (#54)
+
+### 🧪 Testing
+
+- *(apple)* Verify OS login launch and preserve simulator packages (#54)
 
 ## 2.9.2: Edit CSV and Excel attachments in ChartTablePage on Linux and Web
 
