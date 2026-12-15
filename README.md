@@ -53,7 +53,7 @@ API_BASE_URL=http://127.0.0.1:18111 ./scripts/build_cloudflare.sh
 
 ### Apple build checks
 
-`scripts/build_apple_app.sh macos` builds the desktop app. The `ios` argument builds an unsigned device archive for owner installation. Both use the existing approved client app-context build setting from the environment. No account or signing secret belongs in source.
+`scripts/build_apple_app.sh macos` builds the desktop app. The `ios` argument builds an unsigned device archive for subsequent signing and export. Installing on a physical iPhone or iPad still requires a valid provisioning profile. Both use the existing approved client app-context build setting from the environment. No account or signing secret belongs in source.
 
 The Apple delivery workflow uses standard hosted macOS runners. It checks the shared source, builds the application and captures fresh iPhone and iPad simulator startup. Simulator checks use an unreachable local API and contain no real account data. An unsigned device archive is not an installable public IPA. Apple OCR uses the existing Rust ABI with ONNX Runtime 1.23.2 universal CPU on macOS and the official 1.24.1 iOS framework. Official artifact digests and the NuGet package signature are checked before use. The app requires macOS 14 or iOS/iPadOS 15.1. Universal Mac packaging checks every nested native binary for Intel and Apple Silicon slices.
 
