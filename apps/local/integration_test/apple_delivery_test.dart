@@ -41,6 +41,34 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
     }
+    // Fresh hosted QA only: exercise the shipped OS bridge, never an injected store.
+    const secure = MethodChannel('com.asodya.annotations/secure_storage');
+    final existing = await secure.invokeMapMethod<String, dynamic>('read');
+    if (existing != null) {
+      throw StateError(
+        'Refusing disposable Keychain probe with an existing session',
+      );
+    }
+    const disposable = {
+      'session_id': 'synthetic-apple-qa-session',
+      'csrf_token': 'synthetic-apple-qa-csrf',
+    };
+    try {
+      await secure.invokeMethod<void>('write', disposable);
+      final stored = await secure.invokeMapMethod<String, dynamic>('read');
+      if (stored?['session_id'] != disposable['session_id'] ||
+          stored?['csrf_token'] != disposable['csrf_token']) {
+        throw StateError(
+          'Native Keychain round-trip did not preserve the disposable entry',
+        );
+      }
+    } finally {
+      await secure.invokeMethod<void>('delete');
+    }
+    if (await secure.invokeMapMethod<String, dynamic>('read') != null) {
+      throw StateError('Native Keychain did not clear the disposable entry');
+    }
+    debugPrint('Native Keychain disposable add/read/delete passed.');
     expect(find.byKey(const Key('bar-sign-in')), findsOneWidget);
     await tester.tap(find.byKey(const Key('bar-sign-in')));
     for (var i = 0; i < 10; i++) {
