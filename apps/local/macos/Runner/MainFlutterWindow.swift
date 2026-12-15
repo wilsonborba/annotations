@@ -11,8 +11,43 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     registerSecureStorageChannel(messenger: flutterViewController.engine.binaryMessenger)
+    registerFileOpen(messenger: flutterViewController.engine.binaryMessenger)
+    registerCertificationsHandoff(messenger: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
+  }
+
+  private func registerFileOpen(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "com.asodya.annotations/open_file", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "openFile" else { result(FlutterMethodNotImplemented); return }
+      guard let args = call.arguments as? [String: Any], let path = args["path"] as? String,
+            let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { result(false); return }
+      let file = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
+      let root = cache.appendingPathComponent("open_files", isDirectory: true).resolvingSymlinksInPath().standardizedFileURL
+      guard file.path.hasPrefix(root.path + "/"),
+            (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { result(false); return }
+      result(NSWorkspace.shared.open(file))
+    }
+  }
+
+  private func registerCertificationsHandoff(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "com.asodya.annotations/certifications_handoff", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "launchCertificationsStudy" else { result(FlutterMethodNotImplemented); return }
+      guard let args = call.arguments as? [String: Any], let raw = args["url"] as? String,
+            let url = URLComponents(string: raw), url.scheme == "https",
+            url.host == "certifications.asodya.com", url.user == nil, url.password == nil,
+            url.port == nil || url.port == 443, url.query == nil, url.fragment == nil,
+            url.percentEncodedPath == url.path,
+            url.path.range(of: "^/v1/studies/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", options: .regularExpression) != nil,
+            let target = URL(string: "asodya-certifications://open" + url.path),
+            let receiver = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.asodya.certifications"),
+            Bundle(url: receiver)?.bundleIdentifier == "com.asodya.certifications" else { result(false); return }
+      NSWorkspace.shared.open([target], withApplicationAt: receiver, configuration: NSWorkspace.OpenConfiguration()) { app, error in
+        DispatchQueue.main.async { result(app != nil && error == nil) }
+      }
+    }
   }
 
   private func registerSecureStorageChannel(messenger: FlutterBinaryMessenger) {

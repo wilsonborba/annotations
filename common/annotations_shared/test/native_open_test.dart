@@ -123,6 +123,10 @@ void main() {
     test('only the Android app opens files this way', () {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       expect(NativeOpen.supported, isTrue);
+      for (final apple in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+        debugDefaultTargetPlatformOverride = apple;
+        expect(NativeOpen.supported, isTrue);
+      }
       debugDefaultTargetPlatformOverride = TargetPlatform.linux;
       expect(NativeOpen.supported, isFalse);
     });

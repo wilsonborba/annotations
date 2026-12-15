@@ -47,10 +47,20 @@ detect_platform() {
   arch="$(uname -m)"
   case "$os:$arch" in
     Linux:x86_64|Linux:amd64) PLATFORM=linux; ASSET=annotations-linux-x64.tar.gz ;;
-    Darwin:arm64) PLATFORM=macos; ASSET=annotations-macos-arm64.zip ;;
-    Darwin:x86_64) PLATFORM=macos; ASSET=annotations-macos-x64.zip ;;
+    Darwin:arm64) PLATFORM=macos; ASSET=annotations-macos-universal.zip ;;
+    Darwin:x86_64) PLATFORM=macos; ASSET=annotations-macos-universal.zip ;;
     *) fail "unsupported platform: $os $arch" ;;
   esac
+  if [[ "$PLATFORM" == macos ]]; then
+    local mac_version
+    mac_version="$(sw_vers -productVersion)"
+    [[ "$mac_version" =~ ^[0-9]+[.][0-9]+([.][0-9]+)?$ ]] || fail "cannot check macOS version"
+    (( ${mac_version%%.*} >= 14 )) || fail "Annotations requires macOS 14 or newer"
+    if [[ -z "${ANNOTATIONS_RELEASE_BASE_URL:-}" ]]; then
+      [[ "${ANNOTATIONS_MACOS_RELEASE_TAG:-}" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]] || fail "No approved public Mac release tag supplied"
+      RELEASE_BASE="https://github.com/wilsonborba/annotations/releases/download/$ANNOTATIONS_MACOS_RELEASE_TAG"
+    fi
+  fi
 }
 
 checksum() {
@@ -345,6 +355,11 @@ install_macos() {
   if ! mv "$stage/Annotations.app" "$app"; then
     [[ ! -e "$previous" ]] || mv "$previous" "$app"
     fail "could not activate the local macOS app"
+  fi
+  if ! codesign --verify --deep --strict "$app"; then
+    rm -rf "$app"
+    [[ ! -e "$previous" ]] || mv "$previous" "$app"
+    fail "the macOS app signature is invalid"
   fi
   PLATFORM=macos
   if ! rm -rf "$stage"; then
