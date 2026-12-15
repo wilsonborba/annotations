@@ -11,13 +11,19 @@ class PublicRepo {
 
   final String name;
 
-  /// The newest release tag. Source links point to tagged versions.
+  /// A reviewed public release tag. Source links remain pinned to tagged versions.
   final String tag;
 
   String get url => 'https://github.com/wilsonborba/$name/tree/$tag';
 }
 
-enum AppDistributionChannel { direct, appStore, testFlight }
+enum AppDistributionChannel {
+  direct,
+  appStore,
+  testFlight,
+  development,
+  manualInstallation,
+}
 
 /// The release of one platform. Null fields mean there is no public
 /// release yet; the card then shows only its status.
@@ -72,13 +78,13 @@ abstract final class LandingSettings {
   /// The public repositories of the architecture (H6 section 3 point 11).
   /// screen_trail is the public usage tracking package; asodya_tracking is
   /// not a public repository.
-  static const app = PublicRepo('annotations', 'v2.0.0');
-  static const notesApi = PublicRepo('annotations_api', 'v2.0.0');
-  static const gateway = PublicRepo('api_for_apps', 'v1.4.9');
-  static const files = PublicRepo('fsm', 'v0.3.1');
-  static const reportsRepo = PublicRepo('reports', 'v3.2.0');
-  static const certificationsRepo = PublicRepo('certifications', 'v1.0.0');
-  static const cortexRepo = PublicRepo('cortex', 'v2.5.4');
+  static const app = PublicRepo('annotations', 'v2.10.1');
+  static const notesApi = PublicRepo('annotations_api', 'v2.8.1');
+  static const gateway = PublicRepo('api_for_apps', 'v1.8.0');
+  static const files = PublicRepo('fsm', 'v0.5.1');
+  static const reportsRepo = PublicRepo('reports', 'v3.3.9');
+  static const certificationsRepo = PublicRepo('certifications', 'v2.3.2');
+  static const cortexRepo = PublicRepo('cortex', 'v2.8.0');
   static const tracking = PublicRepo('screen_trail', 'v0.1.0');
 
   static const repos = [
@@ -136,7 +142,34 @@ const phoneShot = AppScreenshot('phone', 390 / 844);
 enum ShowcasePlatform { mac, linux, browser }
 
 /// The install blocks, in page order (owner direction 2026-11-20).
-enum InstallPlatform { mac, linux, tablets, androidPhones, iphone, browser }
+enum InstallPlatform {
+  mac,
+  linux,
+  tablets,
+  androidPhones,
+  ipad,
+  iphone,
+  browser;
+
+  String get downloadKey => switch (this) {
+    mac => 'macos',
+    linux => 'linux',
+    tablets => 'android-tablets',
+    androidPhones => 'android-phones',
+    ipad => 'ipados',
+    iphone => 'ios',
+    browser => 'web',
+  };
+  String get installationPath => '/v1/home/download?platform=$downloadKey';
+  static InstallPlatform? parse(String? value) {
+    for (final platform in values) {
+      if (platform.downloadKey == value || platform.name == value) {
+        return platform;
+      }
+    }
+    return null;
+  }
+}
 
 /// The groups of the Features page, in page order. Each group gets one
 /// color pair of [AppPalette.pairs], by index.
