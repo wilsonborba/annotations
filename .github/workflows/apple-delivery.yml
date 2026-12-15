@@ -3,6 +3,13 @@ on:
   push:
     branches: [feature/54-apple-delivery]
   workflow_dispatch:
+    inputs:
+      run_web:
+        type: boolean
+        default: true
+      run_apple:
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -10,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   apple:
-    if: github.repository == 'wilsonborba/annotations' && github.ref == 'refs/heads/feature/54-apple-delivery' && github.event_name != 'pull_request'
+    if: github.repository == 'wilsonborba/annotations' && ((github.event_name == 'push' && github.ref == 'refs/heads/feature/54-apple-delivery') || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/feature/54-apple-delivery","refs/heads/main","refs/heads/release/main"]'), github.ref))) && (github.event_name != 'workflow_dispatch' || inputs.run_apple)
     runs-on: macos-15
     environment: apple-delivery
     timeout-minutes: 90
@@ -94,7 +101,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   web:
-    if: github.repository == 'wilsonborba/annotations' && github.ref == 'refs/heads/feature/54-apple-delivery' && github.event_name != 'pull_request'
+    if: github.repository == 'wilsonborba/annotations' && ((github.event_name == 'push' && github.ref == 'refs/heads/feature/54-apple-delivery') || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/feature/54-apple-delivery","refs/heads/main","refs/heads/release/main"]'), github.ref))) && (github.event_name != 'workflow_dispatch' || inputs.run_web)
     runs-on: ubuntu-latest
     environment: apple-delivery
     timeout-minutes: 45
@@ -107,6 +114,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+      - name: Check browser harness syntax
+        run: node --check scripts/tests/apple_web_capture.mjs
       - name: Prepare exact Flutter and Wasm
         run: |
           set -euo pipefail

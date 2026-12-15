@@ -10,14 +10,14 @@ const server=createServer((req,res)=>{let path;try{path=resolve(web,'.'+decodeUR
 await new Promise(r=>server.listen(18867,'127.0.0.1',r));
 const chrome=spawn(process.env.CHROME_EXECUTABLE||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-port=18866','--user-data-dir='+resolve(root,'.cache/c/profile'),'about:blank'],{env:{...process.env,TMPDIR:resolve(root,'.cache/c')},stdio:'ignore'});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
-let socket;const pending=new Map();let id=0;const errors=[],blocked=[];
+let socket;const pending=new Map();let id=0;const errors=[],blocked=[],publicReads=[];
 try{
  let pages;for(let i=0;i<80;i++){try{pages=await(await fetch('http://127.0.0.1:18866/json/list')).json();break;}catch{await delay(250);}}
  if(!pages)throw Error('Chrome did not expose DevTools');
  socket=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl);
  await new Promise((r,j)=>{socket.addEventListener('open',r,{once:true});socket.addEventListener('error',j,{once:true});});
  function send(method,params={}){return new Promise((resolve,reject)=>{const call=++id;pending.set(call,{resolve,reject});socket.send(JSON.stringify({id:call,method,params}));});}
- socket.addEventListener('message',async event=>{const m=JSON.parse(event.data);if(m.id){const p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}return;}if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text);if(m.method==='Fetch.requestPaused'){const r=m.params.request,u=new URL(r.url);const local=u.origin==='http://127.0.0.1:18867';const allowed=local||(r.method==='GET'&&['api.asodya.com','api.github.com'].includes(u.host));if(allowed)await send('Fetch.continueRequest',{requestId:m.params.requestId});else{blocked.push({method:r.method,host:u.host});await send('Fetch.failRequest',{requestId:m.params.requestId,errorReason:'BlockedByClient'});}}});
+ socket.addEventListener('message',async event=>{const m=JSON.parse(event.data);if(m.id){const p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);}return;}if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.text);if(m.method==='Fetch.requestPaused'){const r=m.params.request,u=new URL(r.url);const local=u.origin==='http://127.0.0.1:18867';if(local){await send('Fetch.continueRequest',{requestId:m.params.requestId});}else if(r.method==='GET'&&u.protocol==='https:'&&['api.asodya.com','api.github.com'].includes(u.host)&&!u.username&&!u.password){try{const response=await fetch(r.url,{redirect:'manual',signal:AbortSignal.timeout(20000),headers:{Accept:r.headers.Accept||'application/json'}});const chunks=[];let size=0;for await(const chunk of response.body){size+=chunk.length;if(size>8*1024*1024)throw Error('Public response exceeds bound');chunks.push(Buffer.from(chunk));}publicReads.push({host:u.host,path:u.pathname,status:response.status});await send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:response.status,responseHeaders:[{name:'Content-Type',value:response.headers.get('content-type')||'application/json'},{name:'Access-Control-Allow-Origin',value:'http://127.0.0.1:18867'},{name:'Access-Control-Allow-Credentials',value:'true'}],body:Buffer.concat(chunks).toString('base64')});}catch{await send('Fetch.fulfillRequest',{requestId:m.params.requestId,responseCode:503,body:Buffer.from('{}').toString('base64')});}}else{blocked.push({method:r.method,host:u.host});await send('Fetch.failRequest',{requestId:m.params.requestId,errorReason:'BlockedByClient'});}}});
  await send('Page.enable');await send('Runtime.enable');await send('Fetch.enable',{patterns:[{urlPattern:'*',requestStage:'Request'}]});
  const evaluate=async expression=>(await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})).result?.value;
  let scriptId;const cases=[];
@@ -42,7 +42,7 @@ try{
   const name=[page,locale,theme,form].join('-');
   const shot=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});writeFileSync(out+'/'+name+'.png',Buffer.from(shot.data,'base64'));
   cases.push({name,viewport:[width,height],locale,theme,labels});
-  writeFileSync(out+'/web-receipt.json',JSON.stringify({source:process.env.GITHUB_SHA||'local',scope:'Actual compiled candidate in fresh Chrome; anonymous public metadata reads only; all remote mutations blocked; not authenticated acceptance',cases,errors,blocked},null,2));
+  writeFileSync(out+'/web-receipt.json',JSON.stringify({source:process.env.GITHUB_SHA||'local',scope:'Actual compiled candidate in fresh Chrome; anonymous public GET proxy for localhost CORS; no credentials forwarded; all remote mutations blocked; not authenticated acceptance',cases,errors,blocked,publicReads},null,2));
   console.log('Captured',name);
   if(page==='download'){
    let found=labels.some(x=>x.includes('15.1'));
