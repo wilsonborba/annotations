@@ -10,7 +10,7 @@ const out = resolve(root, '.cache/apple-ci');
 const runtime = process.env.ANNOTATIONS_CHROME_RUNTIME || resolve(root, '.cache/c');
 mkdirSync(runtime, { recursive: true });
 mkdirSync(out, { recursive: true });
-const reads = [], cache = new Map(), errors = [], cases = [];
+const reads = [], cache = new Map(), errors = [], cases = [], platformNavigation = [];
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
 
@@ -65,6 +65,19 @@ async function evaluate(expression) {
 async function screenshot(name) {
   const result = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
   writeFileSync(out + '/' + name + '.png', Buffer.from(result.data, 'base64'));
+}
+async function selectPlatform(label, expected, name) {
+  await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200, y: 250, deltaX: 0, deltaY: -10000 });
+  await delay(400);
+  const point = await evaluate(`Array.from(document.querySelectorAll('[role=button]')).map(e=>({label:e.getAttribute('aria-label')||e.innerText||'',r:e.getBoundingClientRect()})).filter(x=>x.label.includes(${JSON.stringify(label)})&&x.r.width>2&&x.r.y>=0&&x.r.y<innerHeight).map(x=>({x:x.r.x+x.r.width/2,y:x.r.y+x.r.height/2}))[0]`);
+  if (!point) throw Error('Platform selector not visible: ' + label);
+  await send('Input.dispatchMouseEvent', {type:'mousePressed',button:'left',clickCount:1,...point});
+  await send('Input.dispatchMouseEvent', {type:'mouseReleased',button:'left',clickCount:1,...point});
+  await delay(700);
+  const query = await evaluate("new URL(location.href).searchParams.get('platform')");
+  if (query !== expected) throw Error('Platform navigation did not reach ' + expected);
+  await screenshot(name);
+  platformNavigation.push({name,platform:expected,method:'actual pointer',query});
 }
 const fetchProxy = `const originalFetch = window.fetch.bind(window);
 window.blockedRemoteMutations=[];
@@ -136,15 +149,18 @@ try {
         await screenshot(name);
         cases.push({ name, viewport: [width, height], locale, theme, labels, blockedRemoteMutations: await evaluate('window.blockedRemoteMutations') });
         if (page === 'download') {
-          let found = labels.some(label => label.includes('15.1'));
-          for (let i = 0; !found && i < 7; i++) {
-            await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: width / 2, y: height - 100, deltaX: 0, deltaY: 500 }); await delay(450);
-            found = await evaluate("Array.from(document.querySelectorAll('flt-semantics')).some(e=>(e.getAttribute('aria-label')||e.innerText||'').includes('15.1'))");
+          if (!labels.some(label=>label.includes('iPad (iPadOS 15.1+)')) || !labels.some(label=>label.includes('iPhone (iOS 15.1+)'))) throw Error('Distinct Apple systems missing');
+          await selectPlatform('iPad (iPadOS 15.1+)', 'ipados', name + '-apple-platforms');
+          await selectPlatform('iPhone (iOS 15.1+)', 'ios', name + '-iphone-installation');
+          if (locale === 'en' && theme === 'light') {
+            await send('Page.reload'); await delay(12500);
+            await evaluate("setTimeout(()=>document.querySelector('flt-semantics-placeholder')?.click(),0); true"); await delay(500);
+            if (await evaluate("new URL(location.href).searchParams.get('platform')") !== 'ios') throw Error('Direct platform refresh lost selection');
+            await screenshot(name + '-iphone-direct');
+            platformNavigation.push({name:name+'-iphone-direct',platform:'ios',method:'browser refresh',query:'ios'});
           }
-          if (!found) throw Error('iOS provisioning/minimum missing after scroll');
-          await screenshot(name + '-apple-platforms');
         }
-        writeFileSync(out + '/web-receipt.json', JSON.stringify({ source: process.env.GITHUB_SHA || 'local', scope: 'Actual compiled candidate, fresh Chrome; anonymous public GET proxy; no credentials; remote mutations blocked; not authenticated acceptance', cases, errors, publicReads: reads }, null, 2));
+        writeFileSync(out + '/web-receipt.json', JSON.stringify({ source: process.env.GITHUB_SHA || 'local', scope: 'Actual compiled candidate, fresh Chrome; anonymous public GET proxy; no credentials; remote mutations blocked; not authenticated acceptance', cases, platformNavigation, errors, publicReads: reads }, null, 2));
         console.log('Captured', name);
       }
   if (errors.length) throw Error('Runtime exceptions: ' + errors.join('; '));

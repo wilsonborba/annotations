@@ -519,9 +519,9 @@ const landingStrings = <String, List<String>>{
   'platformLinux': ['Linux', 'Linux', 'Linux'],
   'platformAndroid': ['Android', 'Android', 'Android'],
   'platformIos': [
-    'iPhone and iPad (iOS/iPadOS 15.1+)',
-    'iPhone e iPad (iOS/iPadOS 15.1+)',
-    'iPhone และ iPad (iOS/iPadOS 15.1+)',
+    'iPhone and iPad (iOS 15.1+)',
+    'iPhone e iPad (iOS 15.1+)',
+    'iPhone และ iPad (iOS 15.1+)',
   ],
   'statusNoRelease': [
     'No public release yet.',
@@ -540,9 +540,14 @@ const landingStrings = <String, List<String>>{
     'ตรวจสอบความพร้อมของรุ่นไม่สำเร็จ',
   ],
   'statusIos': [
-    'Owner installation only on iOS/iPadOS 15.1 or newer. A signed provisioning profile is required; there is no public IPA.',
-    'Instalação do proprietário no iOS/iPadOS 15.1 ou superior. Exige perfil de provisionamento assinado; não há IPA público.',
-    'ติดตั้งโดยเจ้าของบน iOS/iPadOS 15.1 ขึ้นไป ต้องมีโปรไฟล์การจัดเตรียมที่ลงนาม ยังไม่มี IPA สาธารณะ',
+    'Owner installation only on iOS 15.1 or newer. A signed provisioning profile is required; there is no public IPA.',
+    'Instalação do proprietário no iOS 15.1 ou superior. Exige perfil de provisionamento assinado; não há IPA público.',
+    'ติดตั้งโดยเจ้าของบน iOS 15.1 ขึ้นไป ต้องมีโปรไฟล์การจัดเตรียมที่ลงนาม ยังไม่มี IPA สาธารณะ',
+  ],
+  'statusIpad': [
+    'Owner installation only on iPadOS 15.1 or newer. A signed provisioning profile is required; there is no public IPA.',
+    'Instalação do proprietário no iPadOS 15.1 ou superior. Exige perfil de provisionamento assinado; não há IPA público.',
+    'ติดตั้งโดยเจ้าของบน iPadOS 15.1 ขึ้นไป ต้องมีโปรไฟล์การจัดเตรียมที่ลงนาม ยังไม่มี IPA สาธารณะ',
   ],
   'statusAppStore': [
     'Available on the App Store',
@@ -570,19 +575,19 @@ const landingStrings = <String, List<String>>{
     'แอป macOS จะเลื่อนไปเป็นรุ่นในอนาคต',
   ],
   'statusAndroidTabletRelease': [
-    'Android tablet app available. iPadOS 15.1+ requires owner provisioning.',
-    'App para tablets Android disponível. iPadOS 15.1+ exige provisionamento do proprietário.',
-    'มีแอปแท็บเล็ต Android แล้ว iPadOS 15.1 ขึ้นไปต้องจัดเตรียมโดยเจ้าของ',
+    'Android tablet app available.',
+    'App para tablets Android disponível.',
+    'มีแอปแท็บเล็ต Android แล้ว',
   ],
   'statusAndroidTabletNoRelease': [
-    'No Android tablet release yet. iPadOS 15.1+ requires owner provisioning.',
-    'Ainda não há versão para tablets Android. iPadOS 15.1+ exige provisionamento do proprietário.',
-    'ยังไม่มีรุ่นแท็บเล็ต Android iPadOS 15.1 ขึ้นไปต้องจัดเตรียมโดยเจ้าของ',
+    'No Android tablet release yet.',
+    'Ainda não há versão para tablets Android.',
+    'ยังไม่มีรุ่นแท็บเล็ต Android',
   ],
   'statusAndroidTabletCheckFailed': [
-    'Android tablet availability could not be checked. iPadOS 15.1+ requires owner provisioning.',
-    'Não foi possível verificar tablets Android. iPadOS 15.1+ exige provisionamento do proprietário.',
-    'ตรวจสอบแอปแท็บเล็ต Android ไม่สำเร็จ iPadOS 15.1 ขึ้นไปต้องจัดเตรียมโดยเจ้าของ',
+    'Android tablet availability could not be checked.',
+    'Não foi possível verificar tablets Android.',
+    'ตรวจสอบแอปแท็บเล็ต Android ไม่สำเร็จ',
   ],
   'releaseVersion': ['Version', 'Versão', 'เวอร์ชัน'],
   'releaseDate': ['Date', 'Data', 'วันที่'],
@@ -651,17 +656,22 @@ const landingStrings = <String, List<String>>{
     'Instale o Annotations',
     'ติดตั้ง​ Annotations',
   ],
-  'platformTablets': [
-    'iPad and Android tablets',
-    'iPad e tablets Android',
-    'iPad​ และ​แท็บเล็ต​ Android',
-  ],
+  'platformTablets': ['Android tablets', 'Tablets Android', 'แท็บเล็ต Android'],
   'platformAndroidPhones': [
     'Android phones',
     'Celulares Android',
     'โทรศัพท์​ Android',
   ],
-  'platformIphone': ['iPhone', 'iPhone', 'iPhone'],
+  'platformIpad': [
+    'iPad (iPadOS 15.1+)',
+    'iPad (iPadOS 15.1+)',
+    'iPad (iPadOS 15.1+)',
+  ],
+  'platformIphone': [
+    'iPhone (iOS 15.1+)',
+    'iPhone (iOS 15.1+)',
+    'iPhone (iOS 15.1+)',
+  ],
   'platformWeb': ['Browser', 'Navegador', 'เบราว์เซอร์'],
   'statusWeb': ['Available now.', 'Disponível agora.', 'ใช้​งาน​ได้​แล้ว'],
   'actionOpenWeb': [

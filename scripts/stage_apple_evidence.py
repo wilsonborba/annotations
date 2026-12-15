@@ -32,8 +32,8 @@ for name in expected:
     shutil.copyfile(path, target / name)
     copied.append(name)
 if kind == 'web':
-    for path in source.glob('download-*-apple-platforms.png'):
-        if re.fullmatch(r'download-(en|pt-BR|th)-(light|dark)-(desktop|tablet|phone)-apple-platforms\.png', path.name):
+    for path in source.glob('download-*.png'):
+        if re.fullmatch(r'download-(en|pt-BR|th)-(light|dark)-(desktop|tablet|phone)-(apple-platforms|iphone-installation|iphone-direct)\.png', path.name):
             shutil.copyfile(path, target / path.name)
             copied.append(path.name)
 (target / 'evidence-manifest.json').write_text(json.dumps({'kind': kind, 'files': copied, 'missing': missing}, indent=2))
