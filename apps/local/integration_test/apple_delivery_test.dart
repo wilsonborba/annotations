@@ -17,7 +17,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 
-import '../lib/main.dart' as application;
+import 'package:annotations_local/main.dart' as application;
 import 'apple_ocr_fixture.dart';
 
 void main() {
