@@ -136,7 +136,34 @@ const phoneShot = AppScreenshot('phone', 390 / 844);
 enum ShowcasePlatform { mac, linux, browser }
 
 /// The install blocks, in page order (owner direction 2026-11-20).
-enum InstallPlatform { mac, linux, tablets, androidPhones, iphone, browser }
+enum InstallPlatform {
+  mac,
+  linux,
+  tablets,
+  androidPhones,
+  ipad,
+  iphone,
+  browser;
+
+  String get downloadKey => switch (this) {
+    mac => 'macos',
+    linux => 'linux',
+    tablets => 'android-tablets',
+    androidPhones => 'android-phones',
+    ipad => 'ipados',
+    iphone => 'ios',
+    browser => 'web',
+  };
+  String get installationPath => '/v1/home/download?platform=$downloadKey';
+  static InstallPlatform? parse(String? value) {
+    for (final platform in values) {
+      if (platform.downloadKey == value || platform.name == value) {
+        return platform;
+      }
+    }
+    return null;
+  }
+}
 
 /// The groups of the Features page, in page order. Each group gets one
 /// color pair of [AppPalette.pairs], by index.

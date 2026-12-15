@@ -33,4 +33,4 @@ signature = subprocess.run(['codesign', '-d', '--verbose=4', str(app)], capture_
 verified_developer_id = 'Authority=Developer ID Application:' in signature
 assessment = subprocess.run(['spctl', '--assess', '--type', 'execute', str(app)], capture_output=True)
 production = verified_developer_id and assessment.returncode == 0
-print(json.dumps({'signature_kind': 'developer-id' if verified_developer_id else 'ad-hoc-or-unsigned', 'production_eligible': production, 'version': info['CFBundleShortVersionString'], 'build_number': info['CFBundleVersion'], 'minimum_macos': '14.0', 'architectures': ['arm64', 'x86_64'], 'notarization_verified': production, 'binaries': binaries}, indent=2))
+print(json.dumps({'deferred_features': ['Apple handwriting OCR module and genuine model inference'], 'signature_kind': 'developer-id' if verified_developer_id else 'ad-hoc-or-unsigned', 'production_eligible': production, 'version': info['CFBundleShortVersionString'], 'build_number': info['CFBundleVersion'], 'minimum_macos': '14.0', 'architectures': ['arm64', 'x86_64'], 'notarization_verified': production, 'binaries': binaries}, indent=2))

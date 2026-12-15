@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/landing_settings.dart';
+import '../../../../core/apple_distribution_channels.dart';
 import '../../../../dal/remote/app_release_api_adapter.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
@@ -537,7 +538,12 @@ class PhoneFrame extends StatelessWidget {
 /// icon, what it does there, its status, a Download or Open action, a copy
 /// command where one exists and the way to the install steps.
 class InstallGrid extends StatefulWidget {
-  const InstallGrid({super.key, this.releases, this.detailed = false});
+  const InstallGrid({
+    super.key,
+    this.releases,
+    this.detailed = false,
+    this.selectedPlatform,
+  });
 
   /// An explicit release map is useful for previews and tests. Normal app
   /// pages load availability from the public release metadata API.
@@ -546,6 +552,7 @@ class InstallGrid extends StatefulWidget {
   /// On the Download page the steps show inline instead of the link, and
   /// opening the browser app is the page's one strong action.
   final bool detailed;
+  final InstallPlatform? selectedPlatform;
 
   @override
   State<InstallGrid> createState() => _InstallGridState();
@@ -553,6 +560,27 @@ class InstallGrid extends StatefulWidget {
 
 class _InstallGridState extends State<InstallGrid> {
   Future<AppReleaseCatalog>? _catalog;
+  final _platformKeys = {
+    for (final p in InstallPlatform.values) p: GlobalKey(),
+  };
+  InstallPlatform? _scrolledPlatform;
+
+  void _scrollToSelection() {
+    final platform = widget.selectedPlatform;
+    if (platform == null || _scrolledPlatform == platform) {
+      return;
+    }
+    _scrolledPlatform = platform;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final target = _platformKeys[platform]?.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(target, alignment: .12);
+      }
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -566,6 +594,7 @@ class _InstallGridState extends State<InstallGrid> {
 
   @override
   Widget build(BuildContext context) {
+    _scrollToSelection();
     final explicitReleases = widget.releases;
     if (explicitReleases != null) return _content(explicitReleases, const {});
     return FutureBuilder<AppReleaseCatalog>(
@@ -613,14 +642,39 @@ class _InstallGridState extends State<InstallGrid> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Wrap(
+            key: const Key('install-platform-selector'),
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final p in InstallPlatform.values)
+                Semantics(
+                  selected: p == widget.selectedPlatform,
+                  child: track(
+                    'landing.install.how',
+                    AppButton(
+                      key: Key('platform-select-${p.downloadKey}'),
+                      label: context.tr(InstallBlock.names[p]!),
+                      onPressed: () {
+                        trackChoice(context, 'landing.install.how', p.name);
+                        context.go(p.installationPath);
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Wrap(
             spacing: 16,
             runSpacing: 16,
             children: [
               for (final p in InstallPlatform.values)
                 SizedBox(
+                  key: _platformKeys[p],
                   width: width,
                   child: InstallBlock(
                     platform: p,
+                    selected: p == widget.selectedPlatform,
                     releases: releases,
                     releaseStatus: status,
                     detailed: widget.detailed,
@@ -647,9 +701,11 @@ class InstallBlock extends StatelessWidget {
     required this.releases,
     this.releaseStatus = const {},
     this.detailed = false,
+    this.selected = false,
   });
 
   final InstallPlatform platform;
+  final bool selected;
   final Map<DownloadPlatform, PlatformRelease> releases;
   final Map<DownloadPlatform, AppReleaseStatus> releaseStatus;
   final bool detailed;
@@ -659,6 +715,7 @@ class InstallBlock extends StatelessWidget {
     InstallPlatform.linux: SketchGlyph.linux,
     InstallPlatform.tablets: SketchGlyph.tablet,
     InstallPlatform.androidPhones: SketchGlyph.phone,
+    InstallPlatform.ipad: SketchGlyph.tablet,
     InstallPlatform.iphone: SketchGlyph.iphone,
     InstallPlatform.browser: SketchGlyph.browser,
   };
@@ -668,6 +725,7 @@ class InstallBlock extends StatelessWidget {
     InstallPlatform.linux: 'platformLinux',
     InstallPlatform.tablets: 'platformTablets',
     InstallPlatform.androidPhones: 'platformAndroidPhones',
+    InstallPlatform.ipad: 'platformIpad',
     InstallPlatform.iphone: 'platformIphone',
     InstallPlatform.browser: 'platformWeb',
   };
@@ -678,6 +736,7 @@ class InstallBlock extends StatelessWidget {
     InstallPlatform.linux: 'platformWritersText',
     InstallPlatform.tablets: 'platformWritersText',
     InstallPlatform.androidPhones: 'platformPhonesText',
+    InstallPlatform.ipad: 'platformWritersText',
     InstallPlatform.iphone: 'platformPhonesText',
     InstallPlatform.browser: 'platformBrowserText',
   };
@@ -689,6 +748,7 @@ class InstallBlock extends StatelessWidget {
     InstallPlatform.linux => DownloadPlatform.linux,
     InstallPlatform.tablets ||
     InstallPlatform.androidPhones => DownloadPlatform.android,
+    InstallPlatform.ipad ||
     InstallPlatform.iphone => DownloadPlatform.iosIpados,
     InstallPlatform.browser => null,
   };
@@ -698,7 +758,17 @@ class InstallBlock extends StatelessWidget {
     final c = context.colors;
     final text = Theme.of(context).textTheme;
     final info = release == null ? null : releases[release];
-    final released = info?.released ?? false;
+    final appleMobile =
+        platform == InstallPlatform.ipad || platform == InstallPlatform.iphone;
+    final released =
+        (info?.released ?? false) &&
+        (!appleMobile ||
+            (info?.downloadUrl != null &&
+                AppleDistributionChannels.validatedOfficialUrl(
+                      info!.downloadUrl.toString(),
+                      info.channel,
+                    ) !=
+                    null));
     final releaseCheck = release == null
         ? null
         : releaseStatus[release] ??
@@ -707,12 +777,12 @@ class InstallBlock extends StatelessWidget {
                   : AppReleaseStatus.unavailable);
     final status = switch (platform) {
       InstallPlatform.browser => 'statusWeb',
-      InstallPlatform.iphone =>
+      InstallPlatform.ipad || InstallPlatform.iphone =>
         released
             ? (info!.channel == AppDistributionChannel.testFlight
                   ? 'statusTestFlight'
                   : 'statusAppStore')
-            : 'statusIos',
+            : (platform == InstallPlatform.ipad ? 'statusIpad' : 'statusIos'),
       InstallPlatform.mac => switch (releaseCheck) {
         AppReleaseStatus.loading => 'statusCheckingRelease',
         AppReleaseStatus.error => 'statusReleaseCheckFailed',
@@ -786,7 +856,10 @@ class InstallBlock extends StatelessWidget {
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: c.border),
+        border: Border.all(
+          color: selected ? c.selectionOutline : c.border,
+          width: selected ? 2 : 1,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -822,6 +895,7 @@ class InstallBlock extends StatelessWidget {
           ),
           if ((platform == InstallPlatform.mac && !released) ||
               platform == InstallPlatform.tablets ||
+              platform == InstallPlatform.ipad ||
               platform == InstallPlatform.iphone) ...[
             const SizedBox(height: 8),
             track(
@@ -850,15 +924,6 @@ class InstallBlock extends StatelessWidget {
               style: text.bodySmall,
             ),
           ],
-          if (platform == InstallPlatform.tablets &&
-              releases[DownloadPlatform.iosIpados]?.released == true) ...[
-            const SizedBox(height: 8),
-            AppLink(
-              label: context.tr('installIpadOfficial'),
-              onTap: () =>
-                  launchUrl(releases[DownloadPlatform.iosIpados]!.downloadUrl!),
-            ),
-          ],
           const SizedBox(height: 16),
           track('landing.install.action', action),
           if (command != null) ...[
@@ -871,7 +936,7 @@ class InstallBlock extends StatelessWidget {
               value: platform.name,
             ),
           ],
-          if (detailed && !browser && platform != InstallPlatform.iphone) ...[
+          if (detailed && !browser && !appleMobile) ...[
             const SizedBox(height: 16),
             Text(
               context.tr(
@@ -902,7 +967,7 @@ class InstallBlock extends StatelessWidget {
               trailing: true,
               onTap: () {
                 trackChoice(context, 'landing.install.how', platform.name);
-                context.go('/v1/home/download');
+                context.go(platform.installationPath);
               },
             ),
           ],
