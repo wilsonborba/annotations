@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:annotations_shared/app.dart';
 import 'package:annotations_shared/core/landing_settings.dart';
 import 'package:annotations_shared/core/landing_strings.dart';
+import 'package:annotations_shared/dal/remote/apple_preview_catalog.dart';
+import 'package:annotations_shared/dal/remote/app_release_api_adapter.dart';
 import 'package:annotations_shared/core/settings.dart';
 import 'package:annotations_shared/core/strings.dart';
 import 'package:annotations_shared/domain/services/annotations_service.dart';
@@ -814,6 +816,61 @@ void main() {
 
   group('Install section', () {
     testWidgets(
+      'manual iPhone and iPad download stays separate from official channels',
+      (tester) async {
+        final manual = PlatformRelease(
+          version: ApplePreviewCatalog.version,
+          checksum: ApplePreviewCatalog.iosSha256,
+          sizeBytes: ApplePreviewCatalog.iosSize,
+          downloadUrl: Uri.parse(ApplePreviewCatalog.iosUrl),
+          channel: AppDistributionChannel.manualInstallation,
+        );
+        for (final platform in [InstallPlatform.ipad, InstallPlatform.iphone]) {
+          await tester.pumpWidget(
+            bare(
+              InstallBlock(
+                platform: platform,
+                releases: const {},
+                development: {
+                  DownloadPlatform.iosIpados: AppReleaseLookup(
+                    AppReleaseStatus.available,
+                    release: manual,
+                  ),
+                },
+                detailed: true,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widget<AppButton>(
+                  find.byKey(
+                    Key('install-${platform.name}-development-download'),
+                  ),
+                )
+                .onPressed,
+            isNotNull,
+          );
+          expect(
+            tester
+                .widget<AppButton>(
+                  find.byKey(Key('install-${platform.name}-action')),
+                )
+                .onPressed,
+            isNull,
+          );
+          await tester.tap(find.byKey(Key('install-${platform.name}-how')));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('AltServer'), findsWidgets);
+          expect(find.textContaining('7 days'), findsOneWidget);
+          expect(find.textContaining('physical devices'), findsOneWidget);
+          await tester.tap(find.text('Close'));
+          await tester.pumpAndSettle();
+        }
+      },
+    );
+    testWidgets(
       'iPad and iPhone selectors keep distinct deep links and unavailable states',
       (tester) async {
         for (final locale in ['en', 'pt-BR', 'th']) {
@@ -944,11 +1001,11 @@ void main() {
         tester
             .widget<Text>(find.byKey(const Key('install-iphone-status')))
             .data,
-        'Owner installation only on iOS 15.1 or newer. A signed provisioning profile is required; there is no public IPA.',
+        'No official App Store or TestFlight channel is configured.',
       );
       expect(
         tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
-        'No public release yet.',
+        'No production/notarized Mac release is available.',
       );
       expect(
         tester
@@ -979,6 +1036,12 @@ void main() {
           isNull,
         );
       }
+      expect(
+        tester
+            .widget<AppButton>(find.byKey(const Key('install-linux-download')))
+            .onPressed,
+        isNull,
+      );
       expect(find.byKey(const Key('install-note')), findsOneWidget);
       await tester.ensureVisible(find.byKey(const Key('install-mac-how')));
       await tester.tap(find.byKey(const Key('install-mac-how')));
@@ -1009,7 +1072,7 @@ void main() {
           findsOneWidget,
         );
         for (final entry in [
-          ('mac', 'statusNoRelease'),
+          ('mac', 'statusMacOfficialUnavailable'),
           ('tablets', 'statusAndroidTabletNoRelease'),
           ('ipad', 'statusIpad'),
           ('iphone', 'statusIos'),
@@ -1105,8 +1168,16 @@ void main() {
         );
         expect(find.text('Version 2.4.0'), findsOneWidget);
         expect(
-          find.textContaining('annotations-linux-x64.tar.gz'),
-          findsNothing,
+          tester
+              .widget<AppButton>(
+                find.byKey(const Key('install-linux-download')),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          find.text(landingStrings['downloadLinuxArchive']![0]),
+          findsOneWidget,
         );
         expect(find.text(LandingSettings.linuxInstallCommand), findsOneWidget);
         await tester.ensureVisible(
@@ -1117,13 +1188,13 @@ void main() {
         expect(copied, [LandingSettings.linuxInstallCommand]);
         expect(
           tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
-          'No public release yet.',
+          'No production/notarized Mac release is available.',
         );
         expect(
           tester
               .widget<Text>(find.byKey(const Key('install-iphone-status')))
               .data,
-          'Owner installation only on iOS 15.1 or newer. A signed provisioning profile is required; there is no public IPA.',
+          'No official App Store or TestFlight channel is configured.',
         );
       },
     );
@@ -1237,20 +1308,21 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         bare(
-          const DownloadPage(
+          DownloadPage(
             releases: {
               DownloadPlatform.mac: PlatformRelease(
                 version: '2.0.0',
                 date: '2026-12-01',
-                installCommand: 'install-mac.sh',
+                downloadUrl: Uri.parse('https://apps.apple.com/app/id123456'),
+                channel: AppDistributionChannel.appStore,
               ),
-              DownloadPlatform.linux: PlatformRelease(
+              DownloadPlatform.linux: const PlatformRelease(
                 version: '2.0.0',
                 date: '2026-12-01',
                 checksum: 'abc123',
                 installCommand: 'sh install.sh',
               ),
-              DownloadPlatform.android: PlatformRelease(
+              DownloadPlatform.android: const PlatformRelease(
                 version: '2.0.0',
                 date: '2026-12-01',
               ),

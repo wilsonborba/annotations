@@ -2,6 +2,7 @@
 
 ### 🐛 Bug Fixes
 
+- *(downloads)* Expose verified per-system installation methods (#54)
 - *(apple)* Prioritize native login and separate device downloads (#54)
 
 ### ⚙️ Miscellaneous Tasks

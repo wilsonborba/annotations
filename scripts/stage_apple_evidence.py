@@ -19,7 +19,7 @@ elif kind in ['ios', 'ios-login']:
     if kind == 'ios-login':
         expected += [f'{device}-{suffix}' for device in ['iPhone','iPad'] for suffix in ['auth-browser-safe.png','auth-browser-os.json','auth-launch.json']]
 else:
-    expected = ['-'.join(case) + '.png' for case in itertools.product(['overview', 'features', 'download'], ['en', 'pt-BR', 'th'], ['light', 'dark'], ['desktop', 'tablet', 'phone'])]
+    expected = ['-'.join(case) + '.png' for case in itertools.product(['overview', 'features', 'how', 'engineering', 'download'], ['en', 'pt-BR', 'th'], ['light', 'dark'], ['desktop', 'tablet', 'phone'])]
     expected += ['web-receipt.json']
 copied, missing = [], []
 for name in expected:

@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/landing_settings.dart';
 import '../../../../core/apple_distribution_channels.dart';
 import '../../../../dal/remote/app_release_api_adapter.dart';
+import '../../../../dal/remote/apple_preview_catalog.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/interactive_card.dart';
@@ -596,7 +597,9 @@ class _InstallGridState extends State<InstallGrid> {
   Widget build(BuildContext context) {
     _scrollToSelection();
     final explicitReleases = widget.releases;
-    if (explicitReleases != null) return _content(explicitReleases, const {});
+    if (explicitReleases != null) {
+      return _content(explicitReleases, const {}, const {});
+    }
     return FutureBuilder<AppReleaseCatalog>(
       future: _catalog,
       builder: (context, snapshot) {
@@ -622,7 +625,7 @@ class _InstallGridState extends State<InstallGrid> {
         return _content(releases, {
           for (final entry in catalog.platforms.entries)
             entry.key: entry.value.status,
-        });
+        }, catalog.development);
       },
     );
   }
@@ -630,6 +633,7 @@ class _InstallGridState extends State<InstallGrid> {
   Widget _content(
     Map<DownloadPlatform, PlatformRelease> releases,
     Map<DownloadPlatform, AppReleaseStatus> status,
+    Map<DownloadPlatform, AppReleaseLookup> development,
   ) => LayoutBuilder(
     builder: (context, c) {
       final columns = c.maxWidth >= 900
@@ -677,6 +681,7 @@ class _InstallGridState extends State<InstallGrid> {
                     selected: p == widget.selectedPlatform,
                     releases: releases,
                     releaseStatus: status,
+                    development: development,
                     detailed: widget.detailed,
                   ),
                 ),
@@ -702,10 +707,12 @@ class InstallBlock extends StatelessWidget {
     this.releaseStatus = const {},
     this.detailed = false,
     this.selected = false,
+    this.development = const {},
   });
 
   final InstallPlatform platform;
   final bool selected;
+  final Map<DownloadPlatform, AppReleaseLookup> development;
   final Map<DownloadPlatform, PlatformRelease> releases;
   final Map<DownloadPlatform, AppReleaseStatus> releaseStatus;
   final bool detailed;
@@ -768,13 +775,26 @@ class InstallBlock extends StatelessWidget {
                       info!.downloadUrl.toString(),
                       info.channel,
                     ) !=
-                    null));
-    final releaseCheck = release == null
+                    null)) &&
+        (platform != InstallPlatform.mac ||
+            (info?.channel == AppDistributionChannel.appStore &&
+                info?.downloadUrl != null &&
+                AppleDistributionChannels.validatedOfficialUrl(
+                      info!.downloadUrl.toString(),
+                      info.channel,
+                    ) !=
+                    null) ||
+            info?.downloadUrl?.host == 'api.asodya.com');
+    final reportedReleaseCheck = release == null
         ? null
         : releaseStatus[release] ??
               (released
                   ? AppReleaseStatus.available
                   : AppReleaseStatus.unavailable);
+    final releaseCheck =
+        reportedReleaseCheck == AppReleaseStatus.available && !released
+        ? AppReleaseStatus.unavailable
+        : reportedReleaseCheck;
     final status = switch (platform) {
       InstallPlatform.browser => 'statusWeb',
       InstallPlatform.ipad || InstallPlatform.iphone =>
@@ -787,7 +807,7 @@ class InstallBlock extends StatelessWidget {
         AppReleaseStatus.loading => 'statusCheckingRelease',
         AppReleaseStatus.error => 'statusReleaseCheckFailed',
         AppReleaseStatus.available => 'statusReleased',
-        _ => 'statusNoRelease',
+        _ => 'statusMacOfficialUnavailable',
       },
       InstallPlatform.tablets => switch (releaseCheck) {
         AppReleaseStatus.loading => 'statusCheckingRelease',
@@ -806,7 +826,7 @@ class InstallBlock extends StatelessWidget {
     final linux = platform == InstallPlatform.linux;
     final command = browser
         ? LandingSettings.siteAddress
-        : (info?.installCommand ??
+        : ((released ? info?.installCommand : null) ??
               (linux ? LandingSettings.linuxInstallCommand : null));
     final Widget action;
     if (browser && detailed) {
@@ -824,7 +844,7 @@ class InstallBlock extends StatelessWidget {
     } else if (linux) {
       action = AppButton(
         key: Key('install-${platform.name}-action'),
-        label: context.tr('copyCommand'),
+        label: context.tr('copyInstallCommand'),
         onPressed: command != null
             ? () => _copyValue(
                 context,
@@ -841,7 +861,16 @@ class InstallBlock extends StatelessWidget {
       action = AppButton(
         key: Key('install-${platform.name}-action'),
         label: context.tr(
-          platform == InstallPlatform.tablets
+          released && info?.channel == AppDistributionChannel.appStore
+              ? 'openAppStore'
+              : released && info?.channel == AppDistributionChannel.testFlight
+              ? 'openTestFlight'
+              : appleMobile
+              ? 'appleDownloadUnavailable'
+              : platform == InstallPlatform.mac
+              ? 'downloadMacArchive'
+              : platform == InstallPlatform.tablets ||
+                    platform == InstallPlatform.androidPhones
               ? 'actionDownloadAndroid'
               : 'actionDownload',
         ),
@@ -924,8 +953,43 @@ class InstallBlock extends StatelessWidget {
               style: text.bodySmall,
             ),
           ],
+          if (appleMobile || platform == InstallPlatform.mac) ...[
+            const SizedBox(height: 16),
+            _DevelopmentDownload(
+              platform: platform,
+              lookup:
+                  development[appleMobile
+                      ? DownloadPlatform.iosIpados
+                      : DownloadPlatform.mac],
+            ),
+            const SizedBox(height: 16),
+            Text(context.tr('officialAppleChannel'), style: text.titleSmall),
+          ],
           const SizedBox(height: 16),
-          track('landing.install.action', action),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              track('landing.install.action', action),
+              if (linux)
+                track(
+                  'landing.install.action',
+                  AppButton(
+                    key: const Key('install-linux-download'),
+                    label: context.tr('downloadLinuxArchive'),
+                    onPressed:
+                        released &&
+                            info?.downloadUrl != null &&
+                            (info?.sizeBytes ?? 0) > 0 &&
+                            RegExp(
+                              r'^[a-fA-F0-9]{64}$',
+                            ).hasMatch(info?.checksum ?? '')
+                        ? () => launchUrl(info!.downloadUrl!)
+                        : null,
+                  ),
+                ),
+            ],
+          ),
           if (command != null) ...[
             const SizedBox(height: 12),
             CopyLine(
@@ -936,11 +1000,15 @@ class InstallBlock extends StatelessWidget {
               value: platform.name,
             ),
           ],
-          if (detailed && !browser && !appleMobile) ...[
+          if (detailed &&
+              !browser &&
+              !appleMobile &&
+              (platform != InstallPlatform.mac || released)) ...[
             const SizedBox(height: 16),
             Text(
               context.tr(
-                platform == InstallPlatform.tablets
+                platform == InstallPlatform.tablets ||
+                        platform == InstallPlatform.androidPhones
                     ? 'androidStepsTitle'
                     : 'stepsTitle',
               ),
@@ -959,7 +1027,7 @@ class InstallBlock extends StatelessWidget {
                   style: text.bodySmall,
                 ),
               ),
-          ] else if (!detailed && !browser) ...[
+          ] else if (!detailed && !browser && !appleMobile) ...[
             const SizedBox(height: 10),
             AppLink(
               key: Key('install-${platform.name}-how'),
@@ -976,6 +1044,136 @@ class InstallBlock extends StatelessWidget {
     );
   }
 }
+
+class _DevelopmentDownload extends StatelessWidget {
+  const _DevelopmentDownload({required this.platform, required this.lookup});
+  final InstallPlatform platform;
+  final AppReleaseLookup? lookup;
+
+  @override
+  Widget build(BuildContext context) {
+    final mobile =
+        platform == InstallPlatform.ipad || platform == InstallPlatform.iphone;
+    final info = lookup?.release;
+    final expectedUrl = mobile
+        ? ApplePreviewCatalog.iosUrl
+        : ApplePreviewCatalog.macUrl;
+    final valid =
+        lookup?.status == AppReleaseStatus.available &&
+        info?.downloadUrl.toString() == expectedUrl &&
+        info?.checksum ==
+            (mobile
+                ? ApplePreviewCatalog.iosSha256
+                : ApplePreviewCatalog.macSha256) &&
+        info?.sizeBytes ==
+            (mobile
+                ? ApplePreviewCatalog.iosSize
+                : ApplePreviewCatalog.macSize);
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          context.tr(mobile ? 'manualIosTitle' : 'developmentMacTitle'),
+          style: text.titleSmall,
+        ),
+        const SizedBox(height: 6),
+        if (valid)
+          Text(
+            '${context.tr('releaseVersion')} ${info!.version}',
+            style: text.bodySmall,
+          )
+        else
+          Text(
+            context.tr(switch (lookup?.status) {
+              AppReleaseStatus.loading => 'statusCheckingRelease',
+              AppReleaseStatus.error => 'developmentCheckFailed',
+              _ => 'developmentNotPublished',
+            }),
+            style: text.bodySmall,
+          ),
+        const SizedBox(height: 6),
+        Text(
+          context.tr(mobile ? 'iosManualNotice' : 'macDevelopmentNotice'),
+          style: text.bodySmall,
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            track(
+              'landing.install.action',
+              AppButton(
+                key: Key('install-${platform.name}-development-download'),
+                label: context.tr(
+                  mobile ? 'downloadManualIpa' : 'downloadDevelopmentMac',
+                ),
+                onPressed: valid
+                    ? () => launchUrl(Uri.parse(expectedUrl))
+                    : null,
+              ),
+            ),
+            if (mobile)
+              AppLink(
+                key: Key('install-${platform.name}-how'),
+                label: context.tr('howToInstall'),
+                onTap: () => _showManualIosInstructions(context),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+Future<void> _showManualIosInstructions(
+  BuildContext context,
+) => showDialog<void>(
+  context: context,
+  builder: (dialog) => AlertDialog(
+    title: Text(context.tr('manualIosTitle')),
+    content: SizedBox(
+      width: 500,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final key in [
+              'manualIosStep1',
+              'manualIosStep2',
+              'manualIosStep3',
+            ]) ...[Text(context.tr(key)), const SizedBox(height: 12)],
+            AppLink(
+              label: context.tr('manualMacGuide'),
+              onTap: () => launchUrl(
+                Uri.parse(
+                  'https://faq.altstore.io/altstore-classic/how-to-install-altstore-macos',
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            AppLink(
+              label: context.tr('manualWindowsGuide'),
+              onTap: () => launchUrl(
+                Uri.parse(
+                  'https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows',
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      AppButton(
+        label: context.tr('close'),
+        onPressed: () => Navigator.of(dialog).pop(),
+      ),
+    ],
+  ),
+);
 
 Future<void> _copyValue(
   BuildContext context, {
