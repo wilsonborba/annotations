@@ -1,6 +1,7 @@
 import '../../core/landing_settings.dart';
 import 'api_adapter.dart';
 import 'mac_release_catalog.dart';
+import '../../core/apple_distribution_channels.dart';
 
 enum AppReleaseStatus { loading, available, unavailable, error }
 
@@ -47,10 +48,23 @@ class AppReleaseApiAdapter {
       ),
       if (includeMac) (macReleaseLookup?.call() ?? loadPublishedMacRelease()),
     ]);
+    final ios = includeMac
+        ? AppleDistributionChannels.official(
+            appStoreUrl: AppleDistributionChannels.iosAppStoreUrl,
+            testFlightUrl: AppleDistributionChannels.iosTestFlightUrl,
+          )
+        : null;
     return AppReleaseCatalog({
       DownloadPlatform.android: results[0],
       DownloadPlatform.linux: results[1],
       if (includeMac) DownloadPlatform.mac: results[2],
+      if (includeMac)
+        DownloadPlatform.iosIpados: AppReleaseLookup(
+          ios == null
+              ? AppReleaseStatus.unavailable
+              : AppReleaseStatus.available,
+          release: ios,
+        ),
     });
   }
 

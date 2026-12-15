@@ -17,6 +17,8 @@ class PublicRepo {
   String get url => 'https://github.com/wilsonborba/$name/tree/$tag';
 }
 
+enum AppDistributionChannel { direct, appStore, testFlight }
+
 /// The release of one platform. Null fields mean there is no public
 /// release yet; the card then shows only its status.
 class PlatformRelease {
@@ -28,6 +30,7 @@ class PlatformRelease {
     this.filename,
     this.sizeBytes,
     this.downloadUrl,
+    this.channel = AppDistributionChannel.direct,
   });
 
   final String? version;
@@ -45,8 +48,11 @@ class PlatformRelease {
   final String? filename;
   final int? sizeBytes;
   final Uri? downloadUrl;
+  final AppDistributionChannel channel;
 
-  bool get released => version != null;
+  bool get released =>
+      version != null ||
+      (channel != AppDistributionChannel.direct && downloadUrl != null);
 }
 
 /// The platforms of the Download page, in card order.
