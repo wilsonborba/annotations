@@ -1,3 +1,14 @@
+## [2.10.3] - 2026-12-16
+
+### 🐛 Bug Fixes
+
+- *(downloads)* Show real per-system installation methods (#54)
+
+### ⚙️ Miscellaneous Tasks
+
+- *(gitflow)* Synchronize development with v2.10.2
+- *(gitflow)* Synchronize feature line with v2.10.2
+
 ## [2.10.2] - 2026-12-15
 
 ### 🐛 Bug Fixes
