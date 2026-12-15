@@ -53,9 +53,9 @@ NoteDocument _paper(String text, List<String> fileIds) =>
 /// The server double: file routes, and note routes that refuse a document
 /// naming a file that is not a ready file of the owner.
 final class _Server {
-  _Server({this.owner = 'acc_1'});
+  _Server();
 
-  final String owner;
+  final String owner = 'acc_1';
   final files = FakeServerFiles();
   final notes = <Map<String, dynamic>>[];
   final calls = <String>[];

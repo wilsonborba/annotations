@@ -839,17 +839,17 @@ void main() {
         tester
             .widget<Text>(find.byKey(const Key('install-iphone-status')))
             .data,
-        'Native iPhone and iPad app builds are deferred to a future release.',
+        'Owner installation only on iOS/iPadOS 15.1 or newer. A signed provisioning profile is required; there is no public IPA.',
       );
       expect(
         tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
-        'The macOS app build is deferred for this release.',
+        'No public release yet.',
       );
       expect(
         tester
             .widget<Text>(find.byKey(const Key('install-tablets-status')))
             .data,
-        'No Android tablet release yet. Native iPad app deferred.',
+        'No Android tablet release yet. iPadOS 15.1+ requires owner provisioning.',
       );
       for (final p in ['linux', 'androidPhones']) {
         expect(
@@ -889,7 +889,7 @@ void main() {
         final locale = locales[index];
         await open(tester, '/v1/home/download', locale: locale);
         for (final entry in [
-          ('mac', 'statusMacDeferred'),
+          ('mac', 'statusNoRelease'),
           ('tablets', 'statusAndroidTabletNoRelease'),
           ('iphone', 'statusIos'),
         ]) {
@@ -966,7 +966,7 @@ void main() {
           tester
               .widget<Text>(find.byKey(const Key('install-tablets-status')))
               .data,
-          'Android tablet app available. Native iPad app deferred.',
+          'Android tablet app available. iPadOS 15.1+ requires owner provisioning.',
         );
         expect(
           tester
@@ -983,7 +983,10 @@ void main() {
           isNotNull,
         );
         expect(find.text('Version 2.4.0'), findsOneWidget);
-        expect(find.textContaining('annotations-linux-x64.tar.gz'), findsNothing);
+        expect(
+          find.textContaining('annotations-linux-x64.tar.gz'),
+          findsNothing,
+        );
         expect(find.text(LandingSettings.linuxInstallCommand), findsOneWidget);
         await tester.ensureVisible(
           find.byKey(const Key('install-linux-action')),
@@ -993,84 +996,89 @@ void main() {
         expect(copied, [LandingSettings.linuxInstallCommand]);
         expect(
           tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
-          'The macOS app build is deferred for this release.',
+          'No public release yet.',
         );
         expect(
           tester
               .widget<Text>(find.byKey(const Key('install-iphone-status')))
               .data,
-          'Native iPhone and iPad app builds are deferred to a future release.',
+          'Owner installation only on iOS/iPadOS 15.1 or newer. A signed provisioning profile is required; there is no public IPA.',
         );
       },
     );
 
-    testWidgets('release lookup keeps android download disabled on service failure', (
-      tester,
-    ) async {
-      stillMotion(tester);
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1300, 1000);
-      addTearDown(tester.view.reset);
-      final pending = Completer<http.Response>();
-      final service = fixtureService(releaseHandler: (_) => pending.future);
-      await tester.pumpWidget(
-        AnnotationsApp(
-          trackingEnabled: false,
-          initialLocation: '/v1/home/download',
-          service: service,
-        ),
-      );
-      await tester.pump();
-      expect(find.text('Checking for the current release…'), findsWidgets);
-      expect(
-        tester
-            .widget<AppButton>(find.byKey(const Key('install-linux-action')))
-            .onPressed,
-        isNotNull,
-      );
-      expect(find.text(LandingSettings.linuxInstallCommand), findsOneWidget);
-      expect(
-        tester
-            .widget<AppButton>(
-              find.byKey(const Key('install-androidPhones-action')),
-            )
-            .onPressed,
-        isNull,
-      );
+    testWidgets(
+      'release lookup keeps android download disabled on service failure',
+      (tester) async {
+        stillMotion(tester);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(1300, 1000);
+        addTearDown(tester.view.reset);
+        final pending = Completer<http.Response>();
+        final service = fixtureService(releaseHandler: (_) => pending.future);
+        await tester.pumpWidget(
+          AnnotationsApp(
+            trackingEnabled: false,
+            initialLocation: '/v1/home/download',
+            service: service,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('Checking for the current release…'), findsWidgets);
+        expect(
+          tester
+              .widget<AppButton>(find.byKey(const Key('install-linux-action')))
+              .onPressed,
+          isNotNull,
+        );
+        expect(find.text(LandingSettings.linuxInstallCommand), findsOneWidget);
+        expect(
+          tester
+              .widget<AppButton>(
+                find.byKey(const Key('install-androidPhones-action')),
+              )
+              .onPressed,
+          isNull,
+        );
 
-      pending.complete(http.Response('{}', 503));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<Text>(find.byKey(const Key('install-linux-status'))).data,
-        'Release availability could not be checked.',
-      );
-      expect(
-        tester
-            .widget<Text>(find.byKey(const Key('install-tablets-status')))
-            .data,
-        'Android tablet availability could not be checked. Native iPad app deferred.',
-      );
-      expect(
-        tester
-            .widget<AppButton>(find.byKey(const Key('install-linux-action')))
-            .onPressed,
-        isNotNull,
-      );
-      expect(
-        tester
-            .widget<AppButton>(
-              find.byKey(const Key('install-androidPhones-action')),
-            )
-            .onPressed,
-        isNull,
-      );
-      expect(
-        tester
-            .widget<AppButton>(find.byKey(const Key('install-tablets-action')))
-            .onPressed,
-        isNull,
-      );
-    });
+        pending.complete(http.Response('{}', 503));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('install-linux-status')))
+              .data,
+          'Release availability could not be checked.',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('install-tablets-status')))
+              .data,
+          'Android tablet availability could not be checked. iPadOS 15.1+ requires owner provisioning.',
+        );
+        expect(
+          tester
+              .widget<AppButton>(find.byKey(const Key('install-linux-action')))
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          tester
+              .widget<AppButton>(
+                find.byKey(const Key('install-androidPhones-action')),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(
+          tester
+              .widget<AppButton>(
+                find.byKey(const Key('install-tablets-action')),
+              )
+              .onPressed,
+          isNull,
+        );
+      },
+    );
 
     testWidgets('copying the address and the source command', (tester) async {
       final copied = <String>[];
@@ -1166,7 +1174,7 @@ void main() {
         tester
             .widget<Text>(find.byKey(const Key('install-tablets-status')))
             .data,
-        'Android tablet app available. Native iPad app deferred.',
+        'Android tablet app available. iPadOS 15.1+ requires owner provisioning.',
       );
     });
   });

@@ -560,7 +560,7 @@ class _InstallGridState extends State<InstallGrid> {
     if (widget.releases == null) {
       _catalog ??= AppReleaseApiAdapter(
         AppScope.of(context).service.api,
-      ).load();
+      ).load(includeMac: true);
     }
   }
 
@@ -689,7 +689,8 @@ class InstallBlock extends StatelessWidget {
     InstallPlatform.linux => DownloadPlatform.linux,
     InstallPlatform.tablets ||
     InstallPlatform.androidPhones => DownloadPlatform.android,
-    InstallPlatform.iphone || InstallPlatform.browser => null,
+    InstallPlatform.iphone => DownloadPlatform.iosIpados,
+    InstallPlatform.browser => null,
   };
 
   @override
@@ -706,8 +707,18 @@ class InstallBlock extends StatelessWidget {
                   : AppReleaseStatus.unavailable);
     final status = switch (platform) {
       InstallPlatform.browser => 'statusWeb',
-      InstallPlatform.iphone => 'statusIos',
-      InstallPlatform.mac => released ? 'statusReleased' : 'statusMacDeferred',
+      InstallPlatform.iphone =>
+        released
+            ? (info!.channel == AppDistributionChannel.testFlight
+                  ? 'statusTestFlight'
+                  : 'statusAppStore')
+            : 'statusIos',
+      InstallPlatform.mac => switch (releaseCheck) {
+        AppReleaseStatus.loading => 'statusCheckingRelease',
+        AppReleaseStatus.error => 'statusReleaseCheckFailed',
+        AppReleaseStatus.available => 'statusReleased',
+        _ => 'statusNoRelease',
+      },
       InstallPlatform.tablets => switch (releaseCheck) {
         AppReleaseStatus.loading => 'statusCheckingRelease',
         AppReleaseStatus.error => 'statusAndroidTabletCheckFailed',
@@ -822,13 +833,26 @@ class InstallBlock extends StatelessWidget {
               ),
             ),
           ],
-          if (released) ...[
+          if (platform == InstallPlatform.mac && released) ...[
+            const SizedBox(height: 8),
+            Text(context.tr('macSecurityNotice'), style: text.bodySmall),
+          ],
+          if (released && info!.version != null) ...[
             const SizedBox(height: 4),
             Text(
-              '${context.tr('releaseVersion')} ${info!.version}'
+              '${context.tr('releaseVersion')} ${info.version}'
               '${info.date == null ? '' : ' · ${info.date}'}'
               '${linux || info.filename == null ? '' : ' · ${info.filename}'}',
               style: text.bodySmall,
+            ),
+          ],
+          if (platform == InstallPlatform.tablets &&
+              releases[DownloadPlatform.iosIpados]?.released == true) ...[
+            const SizedBox(height: 8),
+            AppLink(
+              label: context.tr('installIpadOfficial'),
+              onTap: () =>
+                  launchUrl(releases[DownloadPlatform.iosIpados]!.downloadUrl!),
             ),
           ],
           const SizedBox(height: 16),

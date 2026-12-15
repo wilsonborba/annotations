@@ -377,8 +377,9 @@ void main() {
         );
         publicResponses.add({'status': response.statusCode, 'event': event});
         // The server committed; deliberately lose its first receipt at the UI boundary.
-        if (feedbackAttempts == 1)
+        if (feedbackAttempts == 1) {
           return http.Response('receipt lost after commit', 503);
+        }
         return http.Response(
           response.body,
           response.statusCode,
@@ -479,12 +480,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    if (bridge != null)
+    if (bridge != null) {
       await _waitReview(
         tester,
         () =>
             find.byKey(const Key('transcription-error')).evaluate().isNotEmpty,
       );
+    }
     expect(feedbackAttempts, 1);
     expect(find.byKey(const Key('transcription-error')), findsOneWidget);
     expect(
@@ -527,7 +529,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    if (bridge != null)
+    if (bridge != null) {
       await _waitReview(
         tester,
         () => drafts
@@ -535,6 +537,7 @@ void main() {
             .pendingFeedbackEvents
             .isEmpty,
       );
+    }
     final savedAfterRetry = drafts.reopenDraft(note.id, accountId: 'owner-a')!;
     expect(
       savedAfterRetry.passages
@@ -563,7 +566,7 @@ void main() {
       for (var frame = 0; frame < 10; frame++) {
         await tester.pump(const Duration(milliseconds: 50));
       }
-      if (bridge != null)
+      if (bridge != null) {
         await _waitReview(
           tester,
           () => drafts
@@ -572,6 +575,7 @@ void main() {
               .singleWhere((p) => p.partId == id)
               .feedbackAccepted,
         );
+      }
     }
     expect(find.byKey(const Key('transcription-submitted')), findsOneWidget);
     expect(
@@ -1031,7 +1035,7 @@ void registerReviewLanguageTests() {
       expect(saved.passages.last.recognitionLanguage, 'th');
       if (bridge != null) {
         final out = Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'];
-        if (out != null)
+        if (out != null) {
           File('$out/public-language-review-receipt.json').writeAsStringSync(
             jsonEncode({
               'fixture':
@@ -1042,6 +1046,7 @@ void registerReviewLanguageTests() {
                   delivered.last['event_id'] == frozen['event_id'],
             }),
           );
+        }
       }
     },
   );
