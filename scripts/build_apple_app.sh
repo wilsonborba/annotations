@@ -17,13 +17,47 @@ if os.environ.get('GITHUB_ACTIONS')=='true':
 p=pathlib.Path(sys.argv[1]);p.chmod(0o600)
 p.write_text(json.dumps({'APP_CONTEXT_KEY':key,'API_BASE_URL':'https://api.asodya.com/apps/annotations/v1','AUTH_BASE_URL':'https://auth.asodya.com','BUILD_NAME':version,'BUILD_TIMESTAMP':datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).strftime('%Y-%m-%d %H:%M +07'),'DEVELOPMENT_MODE':False}))
 PY
+# Keep complete build output private; emit only bounded, redacted diagnostics on failure.
+run_logged_build() {
+  local kind="$1" log="$ROOT/.cache/apple-ci/$1-build.log"
+  shift
+  if "$@" >"$log" 2>&1; then
+    printf 'Apple release build completed.\n'
+    return 0
+  fi
+  if [[ "$kind" == ios && -d "$ROOT/.cache/apple-ci/Annotations.xcarchive/Products/Applications" ]]; then
+    mkdir -p "$ROOT/dist"
+    ditto -c -k --sequesterRsrc --keepParent "$ROOT/.cache/apple-ci/Annotations.xcarchive" "$ROOT/dist/annotations-ios-partial-unsigned.xcarchive.zip"
+  fi
+  python3 - "$log" <<'PYLOG'
+import base64,os,re,sys
+from pathlib import Path
+text=Path(sys.argv[1]).read_text(errors='replace')
+key=os.environ.get('APP_CONTEXT_KEY','')
+if key:
+ for secret in [key,base64.b64encode(('APP_CONTEXT_KEY='+key).encode()).decode()]:
+  text=text.replace(secret,'[redacted]')
+lines=text.splitlines(); selected=[]
+pattern=re.compile(r'error[:\[]|exception|traceback|runtimeerror|NU[0-9]{4}|failed to|undefined symbol|duplicate symbol|PhaseScriptExecution.*failed',re.I)
+for index,line in enumerate(lines):
+ if pattern.search(line):
+  for context in lines[max(0,index-1):min(len(lines),index+4)]:
+   if 'DART_DEFINES' not in context and context not in selected:selected.append(context[:1600])
+print('Apple build failed; filtered native diagnostics:')
+print('\n'.join(selected[-120:]) or 'No classified diagnostic found; retain the private build log for operator review.')
+PYLOG
+  return 1
+}
 cd apps/local
 case "$1" in
-  macos) flutter build macos --release --dart-define-from-file="$config" ;;
+  macos) run_logged_build macos flutter build macos --release --dart-define-from-file="$config" --verbose ;;
   ios)
-    flutter build ipa --release --no-codesign --dart-define-from-file="$config"
+    run_logged_build ios-config flutter build ios --release --config-only --no-codesign --dart-define-from-file="$config" --verbose
+    archive="$ROOT/.cache/apple-ci/Annotations.xcarchive"
+    run_logged_build ios xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner \
+      -configuration Release -destination 'generic/platform=iOS' -archivePath "$archive" \
+      CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= archive
     mkdir -p "$ROOT/dist"
-    archive="$(find build/ios/archive -maxdepth 1 -name '*.xcarchive' -type d -print -quit)"
     [[ -n "$archive" ]] || { echo 'Unsigned Xcode archive missing.' >&2; exit 2; }
     ditto -c -k --sequesterRsrc --keepParent "$archive" "$ROOT/dist/annotations-ios-unsigned.xcarchive.zip"
     ;;
