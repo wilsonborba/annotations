@@ -14,21 +14,22 @@ const reads = [], cache = new Map(), errors = [], cases = [], platformNavigation
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
 
-async function publicRead(url) {
-  if (!cache.has(url.href)) {
-    cache.set(url.href, (async () => {
-      const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(20000), headers: { Accept: 'application/json' } });
+async function publicRead(url, method = 'GET') {
+  const cacheKey = method + ':' + url.href;
+  if (!cache.has(cacheKey)) {
+    cache.set(cacheKey, (async () => {
+      const response = await fetch(url, { method, redirect: 'manual', signal: AbortSignal.timeout(20000), headers: { Accept: 'application/json' } });
       const chunks = []; let size = 0;
-      for await (const chunk of response.body) {
+      for await (const chunk of response.body || []) {
         size += chunk.length;
         if (size > 8 * 1024 * 1024) throw Error('Public response exceeds bound');
         chunks.push(Buffer.from(chunk));
       }
       reads.push({ host: url.host, path: url.pathname, status: response.status, capturedAt: new Date().toISOString() });
-      return { status: response.status, type: response.headers.get('content-type') || 'application/json', bytes: Buffer.concat(chunks) };
+      return { status: response.status, type: response.headers.get('content-type') || 'application/json', headers: method==='HEAD' ? Object.fromEntries(['content-length','x-content-sha256','etag'].map(k=>[k,response.headers.get(k)]).filter(x=>x[1]!==null)) : {}, bytes: Buffer.concat(chunks) };
     })());
   }
-  return cache.get(url.href);
+  return cache.get(cacheKey);
 }
 const server = createServer(async (req, res) => {
   try {
@@ -37,8 +38,8 @@ const server = createServer(async (req, res) => {
     if (parsed.pathname === '/__public_read') {
       const remote = new URL(parsed.searchParams.get('url'));
       if (remote.protocol !== 'https:' || !['api.asodya.com', 'api.github.com'].includes(remote.host) || remote.username || remote.password) { res.writeHead(403).end(); return; }
-      const result = await publicRead(remote);
-      res.writeHead(result.status, { 'Content-Type': result.type }); res.end(result.bytes); return;
+      const result = await publicRead(remote, req.method);
+      res.writeHead(result.status, { 'Content-Type': result.type, ...result.headers }); res.end(result.bytes); return;
     }
     let path = resolve(web, '.' + decodeURIComponent(parsed.pathname));
     if (path !== web && !path.startsWith(web + '/')) { res.writeHead(403).end(); return; }
@@ -85,11 +86,11 @@ window.fetch = (input,options) => {
   const url = new URL(typeof input==='string'?input:input.url,location.href);
   if(url.origin===location.origin) return originalFetch(input,options);
   const method=options?.method||input.method||'GET';
-  if(method!=='GET'||url.protocol!=='https:'||!['api.asodya.com','api.github.com'].includes(url.host)) {
+  if(!['GET','HEAD'].includes(method)||url.protocol!=='https:'||!['api.asodya.com','api.github.com'].includes(url.host)) {
     window.blockedRemoteMutations.push({method,host:url.host});
     return Promise.resolve(new Response('{}',{status:403,headers:{'Content-Type':'application/json'}}));
   }
-  return originalFetch('/__public_read?url='+encodeURIComponent(url.href),{credentials:'omit'});
+  return originalFetch('/__public_read?url='+encodeURIComponent(url.href),{method,credentials:'omit'});
 };`;
 try {
   let pages;
@@ -112,7 +113,7 @@ try {
   await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
   await send('Network.setBlockedURLs', { urls: ['*://*/apps/api/v1/telemetry/*'] });
   let scriptId;
-  for (const [page, path] of [['overview', '/v1/home'], ['features', '/v1/home/features'], ['download', '/v1/home/download']])
+  for (const [page, path] of [['overview', '/v1/home'], ['features', '/v1/home/features'], ['how', '/v1/home/how-it-works'], ['engineering', '/v1/home/engineering'], ['download', '/v1/home/download']])
     for (const locale of ['en', 'pt-BR', 'th']) for (const theme of ['light', 'dark'])
       for (const [form, width, height] of [['desktop', 1440, 900], ['tablet', 800, 1100], ['phone', 390, 844]]) {
         if (scriptId) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptId });
@@ -149,9 +150,9 @@ try {
         await screenshot(name);
         cases.push({ name, viewport: [width, height], locale, theme, labels, blockedRemoteMutations: await evaluate('window.blockedRemoteMutations') });
         if (page === 'download') {
-          if (!labels.some(label=>label.includes('iPad (iPadOS 15.1+)')) || !labels.some(label=>label.includes('iPhone (iOS 15.1+)'))) throw Error('Distinct Apple systems missing');
-          await selectPlatform('iPad (iPadOS 15.1+)', 'ipados', name + '-apple-platforms');
-          await selectPlatform('iPhone (iOS 15.1+)', 'ios', name + '-iphone-installation');
+          if (!labels.some(label=>label.includes('iPad (iPadOS 13+)')) || !labels.some(label=>label.includes('iPhone (iOS 13+)'))) throw Error('Distinct Apple systems missing');
+          await selectPlatform('iPad (iPadOS 13+)', 'ipados', name + '-apple-platforms');
+          await selectPlatform('iPhone (iOS 13+)', 'ios', name + '-iphone-installation');
           if (locale === 'en' && theme === 'light') {
             await send('Page.reload'); await delay(12500);
             await evaluate("setTimeout(()=>document.querySelector('flt-semantics-placeholder')?.click(),0); true"); await delay(500);

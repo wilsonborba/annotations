@@ -18,9 +18,84 @@ const landingStrings = <String, List<String>>{
   // Actions
   'actionDownload': ['Download', 'Baixar', 'ดาวน์โหลด'],
   'actionDownloadAndroid': [
-    'Download for Android',
-    'Baixar para Android',
-    'ดาวน์โหลดสำหรับ Android',
+    'Download Android APK',
+    'Baixar APK para Android',
+    'ดาวน์โหลด APK สำหรับ Android',
+  ],
+  'statusMacOfficialUnavailable': [
+    'No production/notarized Mac release is available.',
+    'Não há versão de produção/notarizada para Mac.',
+    'ยังไม่มีรุ่น Mac สำหรับใช้งานจริงที่ผ่าน notarization',
+  ],
+  'officialAppleChannel': [
+    'Official channel',
+    'Canal oficial',
+    'ช่องทางอย่างเป็นทางการ',
+  ],
+  'manualIosTitle': [
+    'Manual installation',
+    'Instalação manual',
+    'การติดตั้งด้วยตนเอง',
+  ],
+  'developmentMacTitle': [
+    'Development build',
+    'Versão de desenvolvimento',
+    'รุ่นพัฒนา',
+  ],
+  'downloadManualIpa': [
+    'Download IPA (manual installation)',
+    'Baixar IPA (instalação manual)',
+    'ดาวน์โหลด IPA (ติดตั้งด้วยตนเอง)',
+  ],
+  'downloadDevelopmentMac': [
+    'Download development ZIP',
+    'Baixar ZIP de desenvolvimento',
+    'ดาวน์โหลด ZIP รุ่นพัฒนา',
+  ],
+  'developmentNotPublished': [
+    'This package is not published yet.',
+    'Este pacote ainda não foi publicado.',
+    'ยังไม่ได้เผยแพร่แพ็กเกจนี้',
+  ],
+  'developmentCheckFailed': [
+    'Package availability could not be verified.',
+    'Não foi possível verificar a disponibilidade do pacote.',
+    'ตรวจสอบความพร้อมของแพ็กเกจไม่ได้',
+  ],
+  'macDevelopmentNotice': [
+    'Not notarized. Separate from the official release channel.',
+    'Não notarizado. Separado da distribuição oficial.',
+    'ยังไม่ผ่านการรับรอง notarization แยกจากช่องทางรุ่นอย่างเป็นทางการ',
+  ],
+  'iosManualNotice': [
+    'iOS/iPadOS 13+. Requires your own signing. Not tested on a physical iPhone or iPad.',
+    'iOS/iPadOS 13+. Exige sua própria assinatura. Não testado em iPhone ou iPad físico.',
+    'iOS/iPadOS 13 ขึ้นไป ต้องลงนามด้วยบัญชีของคุณ ยังไม่ได้ทดสอบบน iPhone หรือ iPad จริง',
+  ],
+  'manualIosStep1': [
+    'Download this first-party IPA. Install AltServer on your Mac or Windows computer and connect your iPhone or iPad by USB.',
+    'Baixe este IPA do projeto. Instale o AltServer no Mac ou Windows e conecte o iPhone ou iPad por USB.',
+    'ดาวน์โหลด IPA จากโครงการนี้ ติดตั้ง AltServer บน Mac หรือ Windows แล้วเชื่อมต่อ iPhone หรือ iPad ผ่าน USB',
+  ],
+  'manualIosStep2': [
+    'Follow the official AltStore instructions to sign and install using your own Apple ID. Enter it only in the trusted AltServer flow, never on this website.',
+    'Siga o guia oficial do AltStore para assinar e instalar com seu Apple ID. Informe-o somente no fluxo confiável do AltServer, nunca neste site.',
+    'ทำตามคู่มือ AltStore อย่างเป็นทางการเพื่อลงนามและติดตั้งด้วย Apple ID ของคุณ กรอกข้อมูลในขั้นตอน AltServer ที่เชื่อถือได้เท่านั้น ไม่ใช่ในเว็บไซต์นี้',
+  ],
+  'manualIosStep3': [
+    'Free signing profiles expire after 7 days; refresh or reinstall as described in the guide. This package has not been tested on physical devices.',
+    'Perfis gratuitos expiram após 7 dias; renove ou reinstale conforme o guia. Este pacote não foi testado em dispositivos físicos.',
+    'โปรไฟล์ฟรีหมดอายุหลัง 7 วัน ให้ต่ออายุหรือติดตั้งใหม่ตามคู่มือ แพ็กเกจนี้ยังไม่ได้ทดสอบบนอุปกรณ์จริง',
+  ],
+  'manualMacGuide': [
+    'Official macOS guide',
+    'Guia oficial para macOS',
+    'คู่มือ macOS อย่างเป็นทางการ',
+  ],
+  'manualWindowsGuide': [
+    'Official Windows guide',
+    'Guia oficial para Windows',
+    'คู่มือ Windows อย่างเป็นทางการ',
   ],
   'actionBrowse': ['Browse notes', 'Ver anotações', 'ดู​บันทึก'],
   'actionInstant': ['Open Instant', 'Abrir Instant', 'เปิด Instant'],
@@ -72,9 +147,9 @@ const landingStrings = <String, List<String>>{
     'Mac, Linux, iPad และ​แท็บเล็ต Android',
   ],
   'platformWritersText': [
-    'Write with full tools.',
-    'Escreva com todas as ferramentas.',
-    'เขียน​ด้วย​เครื่องมือ​ครบ​ชุด',
+    'Draw and edit notes in the full writer layout. Apple previews do not include local handwriting OCR.',
+    'Desenhe e edite anotações no layout completo de escrita. As prévias Apple não incluem OCR local de escrita à mão.',
+    'วาดและแก้ไขบันทึกด้วยพื้นที่เขียนเต็มรูปแบบ รุ่นตัวอย่าง Apple ยังไม่มี OCR ลายมือในเครื่อง',
   ],
   'platformPhonesTitle': [
     'iPhone and Android phones',
@@ -127,9 +202,9 @@ const landingStrings = <String, List<String>>{
   // Features
   'featuresTitle': ['Features', 'Recursos', 'ฟีเจอร์'],
   'featuresLead': [
-    'Only features in this release are listed. Each one says what it needs.',
-    'Só aparecem os recursos desta versão. Cada um diz do que precisa.',
-    'แสดง​เฉพาะ​ฟีเจอร์​ใน​รุ่น​นี้ แต่ละ​ฟีเจอร์​บอก​สิ่ง​ที่​ต้องใช้',
+    'Features and their requirements are listed below. Apple preview packages do not include local handwriting OCR; check each platform’s download and testing status.',
+    'Os recursos e requisitos estão abaixo. As prévias Apple não incluem OCR local de escrita à mão; confira os downloads e o estado dos testes de cada plataforma.',
+    'ฟีเจอร์และข้อกำหนดแสดงอยู่ด้านล่าง รุ่นตัวอย่าง Apple ยังไม่มี OCR ลายมือในเครื่อง โปรดตรวจสอบดาวน์โหลดและสถานะการทดสอบของแต่ละแพลตฟอร์ม',
   ],
   'groupWriting': ['Writing', 'Escrita', 'การ​เขียน'],
   'groupWritingText': [
@@ -320,9 +395,9 @@ const landingStrings = <String, List<String>>{
     'ลายมือ​เป็น​ข้อความ',
   ],
   'howTranscribeText': [
-    'Transcription requires sign-in and internet, including when the model runs locally. Review its saved draft before accepting it. Acceptance does not publish it.',
-    'A transcrição pede login e internet, mesmo quando o modelo roda no seu dispositivo. Revise o rascunho salvo antes de aceitar. Aceitar não publica.',
-    'การ​ถอด​ข้อความ​ต้อง​ลงชื่อ​เข้าใช้​และ​ใช้​อินเทอร์เน็ต แม้​โมเดล​จะ​ทำงาน​ใน​เครื่อง ตรวจ​ฉบับร่าง​ที่​บันทึก​ไว้​ก่อน​ยอมรับ การ​ยอมรับ​ไม่ได้​เผยแพร่',
+    'Transcription requires sign-in and internet, including when the model runs locally. Review its saved draft before accepting it. Acceptance does not publish it. Local handwriting OCR is not included in the Apple preview packages.',
+    'A transcrição pede login e internet, mesmo quando o modelo roda no seu dispositivo. Revise o rascunho salvo antes de aceitar. Aceitar não publica. As prévias Apple não incluem OCR local de escrita à mão.',
+    'การ​ถอด​ข้อความ​ต้อง​ลงชื่อ​เข้าใช้​และ​ใช้​อินเทอร์เน็ต แม้​โมเดล​จะ​ทำงาน​ใน​เครื่อง ตรวจ​ฉบับร่าง​ที่​บันทึก​ไว้​ก่อน​ยอมรับ การ​ยอมรับ​ไม่ได้​เผยแพร่ รุ่นตัวอย่าง Apple ยังไม่มี OCR ลายมือในเครื่อง',
   ],
   'howWhereTitle': [
     'Where notes live',
@@ -434,9 +509,9 @@ const landingStrings = <String, List<String>>{
     'โมเดล​ของ​เรา​เอง',
   ],
   'engModelText': [
-    'Our handwriting model improves through checked training batches and language-specific evaluation in English, Brazilian Portuguese and Thai.',
-    'Nosso modelo de escrita à mão melhora com lotes de treino verificados e avaliação por idioma em inglês, português do Brasil e tailandês.',
-    'โมเดล​ลายมือ​ของ​เรา​พัฒนา​ผ่าน​ชุด​ข้อมูล​ฝึก​ที่​ตรวจ​แล้ว​และ​การ​ประเมิน​แยก​ตาม​ภาษา ทั้ง​อังกฤษ โปรตุเกส​บราซิล และ​ไทย',
+    'Our handwriting model improves through checked training batches and language-specific evaluation in English, Brazilian Portuguese and Thai. Current model downloads support Android and Linux; Apple model delivery is not yet available.',
+    'Nosso modelo de escrita à mão melhora com lotes de treino verificados e avaliação por idioma em inglês, português do Brasil e tailandês. Os modelos atuais atendem Android e Linux; a distribuição de modelos para Apple ainda não está disponível.',
+    'โมเดล​ลายมือ​ของ​เรา​พัฒนา​ผ่าน​ชุด​ข้อมูล​ฝึก​ที่​ตรวจ​แล้ว​และ​การ​ประเมิน​แยก​ตาม​ภาษา ทั้ง​อังกฤษ โปรตุเกส​บราซิล และ​ไทย โมเดลที่ดาวน์โหลดได้ในปัจจุบันรองรับ Android และ Linux ยังไม่มีการแจกจ่ายโมเดลสำหรับ Apple',
   ],
   'engTrackingTitle': [
     'Usage tracking',
@@ -449,9 +524,9 @@ const landingStrings = <String, List<String>>{
     'การ​ติดตาม​การ​ใช้งาน​ไม่​รวม​เนื้อหา​บันทึก',
   ],
   'diagramApps': [
-    'Apps: Mac, Linux, iPad, Android, browser',
-    'Apps: Mac, Linux, iPad, Android, navegador',
-    'แอป: Mac, Linux, iPad, Android, เบราว์เซอร์',
+    'Apps: Mac, Linux, iPad, iPhone, Android, browser',
+    'Apps: Mac, Linux, iPad, iPhone, Android, navegador',
+    'แอป: Mac, Linux, iPad, iPhone, Android, เบราว์เซอร์',
   ],
   'diagramGateway': ['Gateway', 'Gateway', 'เกตเวย์'],
   'diagramNotesApi': ['Notes API', 'API de anotações', 'API บันทึก'],
@@ -519,9 +594,9 @@ const landingStrings = <String, List<String>>{
   'platformLinux': ['Linux', 'Linux', 'Linux'],
   'platformAndroid': ['Android', 'Android', 'Android'],
   'platformIos': [
-    'iPhone and iPad (iOS 15.1+)',
-    'iPhone e iPad (iOS 15.1+)',
-    'iPhone และ iPad (iOS 15.1+)',
+    'iPhone and iPad (iOS 13+)',
+    'iPhone e iPad (iOS 13+)',
+    'iPhone และ iPad (iOS 13+)',
   ],
   'statusNoRelease': [
     'No public release yet.',
@@ -540,14 +615,14 @@ const landingStrings = <String, List<String>>{
     'ตรวจสอบความพร้อมของรุ่นไม่สำเร็จ',
   ],
   'statusIos': [
-    'Owner installation only on iOS 15.1 or newer. A signed provisioning profile is required; there is no public IPA.',
-    'Instalação do proprietário no iOS 15.1 ou superior. Exige perfil de provisionamento assinado; não há IPA público.',
-    'ติดตั้งโดยเจ้าของบน iOS 15.1 ขึ้นไป ต้องมีโปรไฟล์การจัดเตรียมที่ลงนาม ยังไม่มี IPA สาธารณะ',
+    'No official App Store or TestFlight channel is configured.',
+    'Nenhum canal oficial da App Store ou TestFlight está configurado.',
+    'ยังไม่มีช่องทางอย่างเป็นทางการใน App Store หรือ TestFlight',
   ],
   'statusIpad': [
-    'Owner installation only on iPadOS 15.1 or newer. A signed provisioning profile is required; there is no public IPA.',
-    'Instalação do proprietário no iPadOS 15.1 ou superior. Exige perfil de provisionamento assinado; não há IPA público.',
-    'ติดตั้งโดยเจ้าของบน iPadOS 15.1 ขึ้นไป ต้องมีโปรไฟล์การจัดเตรียมที่ลงนาม ยังไม่มี IPA สาธารณะ',
+    'No official App Store or TestFlight channel is configured.',
+    'Nenhum canal oficial da App Store ou TestFlight está configurado.',
+    'ยังไม่มีช่องทางอย่างเป็นทางการใน App Store หรือ TestFlight',
   ],
   'statusAppStore': [
     'Available on the App Store',
@@ -565,14 +640,9 @@ const landingStrings = <String, List<String>>{
     'ติดตั้งสำหรับ iPad',
   ],
   'macSecurityNotice': [
-    'macOS 14 or newer. Intel and Apple Silicon. Only operator-approved production channels appear here.',
-    'macOS 14 ou superior. Intel e Apple Silicon. Somente canais de produção aprovados aparecem aqui.',
-    'macOS 14 ขึ้นไป รองรับ Intel และ Apple Silicon แสดงเฉพาะช่องทางใช้งานจริงที่ผ่านการอนุมัติ',
-  ],
-  'statusMacDeferred': [
-    'The macOS app build is deferred for this release.',
-    'O aplicativo para macOS fica para uma versão futura.',
-    'แอป macOS จะเลื่อนไปเป็นรุ่นในอนาคต',
+    'macOS 14 or newer. Intel and Apple Silicon. Official channels are separate from development downloads.',
+    'macOS 14 ou superior. Intel e Apple Silicon. Os canais oficiais ficam separados dos downloads de desenvolvimento.',
+    'macOS 14 ขึ้นไป รองรับ Intel และ Apple Silicon ช่องทางอย่างเป็นทางการแยกจากดาวน์โหลดรุ่นพัฒนา',
   ],
   'statusAndroidTabletRelease': [
     'Android tablet app available.',
@@ -596,6 +666,28 @@ const landingStrings = <String, List<String>>{
   'sourceCommand': ['Public source', 'Código público', 'ซอร์ส​สาธารณะ'],
   'copyCommand': ['Copy command', 'Copiar comando', 'คัดลอก​คำสั่ง'],
   'commandCopied': ['Command copied', 'Comando copiado', 'คัดลอก​คำสั่ง​แล้ว'],
+  'copyInstallCommand': [
+    'Copy install command',
+    'Copiar comando de instalação',
+    'คัดลอกคำสั่งติดตั้ง',
+  ],
+  'downloadLinuxArchive': [
+    'Download Linux archive (.tar.gz)',
+    'Baixar arquivo Linux (.tar.gz)',
+    'ดาวน์โหลดไฟล์ Linux (.tar.gz)',
+  ],
+  'downloadMacArchive': [
+    'Download Mac app (.zip)',
+    'Baixar app para Mac (.zip)',
+    'ดาวน์โหลดแอป Mac (.zip)',
+  ],
+  'openAppStore': ['Open App Store', 'Abrir App Store', 'เปิด App Store'],
+  'openTestFlight': ['Open TestFlight', 'Abrir TestFlight', 'เปิด TestFlight'],
+  'appleDownloadUnavailable': [
+    'Not available yet',
+    'Ainda indisponível',
+    'ยังไม่พร้อมดาวน์โหลด',
+  ],
   'androidStepsTitle': [
     'Android installation',
     'Instalação no Android',
@@ -663,14 +755,14 @@ const landingStrings = <String, List<String>>{
     'โทรศัพท์​ Android',
   ],
   'platformIpad': [
-    'iPad (iPadOS 15.1+)',
-    'iPad (iPadOS 15.1+)',
-    'iPad (iPadOS 15.1+)',
+    'iPad (iPadOS 13+)',
+    'iPad (iPadOS 13+)',
+    'iPad (iPadOS 13+)',
   ],
   'platformIphone': [
-    'iPhone (iOS 15.1+)',
-    'iPhone (iOS 15.1+)',
-    'iPhone (iOS 15.1+)',
+    'iPhone (iOS 13+)',
+    'iPhone (iOS 13+)',
+    'iPhone (iOS 13+)',
   ],
   'platformWeb': ['Browser', 'Navegador', 'เบราว์เซอร์'],
   'statusWeb': ['Available now.', 'Disponível agora.', 'ใช้​งาน​ได้​แล้ว'],

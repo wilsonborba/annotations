@@ -32,14 +32,14 @@ on:
         default: false
 permissions:
   contents: read
-concurrency:
-  group: annotations-apple-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
   apple:
-    if: github.repository == 'wilsonborba/annotations' && ((github.event_name == 'push' && github.ref == 'refs/heads/fix/54-apple-native-startup') || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/fix/54-apple-native-startup","refs/heads/main","refs/heads/release/main"]'), github.ref))) && (github.event_name != 'workflow_dispatch' || inputs.run_apple || inputs.run_ios_login)
+    if: github.repository == 'wilsonborba/annotations' && github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/fix/54-apple-native-startup","refs/heads/main","refs/heads/release/main"]'), github.ref) && (inputs.run_apple || inputs.run_ios_login)
     runs-on: ${{ inputs.apple_runner || 'macos-15-intel' }}
     environment: apple-delivery
+    concurrency:
+      group: annotations-native-${{ github.ref }}-${{ matrix.target }}
+      cancel-in-progress: false
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -85,7 +85,7 @@ jobs:
           set -euo pipefail
           flutter analyze
           cd common/annotations_shared
-          flutter test test/platform_profile_test.dart test/certifications_browser_handoff_test.dart test/quiz_handoff_test.dart test/native_open_test.dart test/mac_release_catalog_test.dart test/app_release_api_adapter_test.dart test/landing_test.dart
+          flutter test test/platform_profile_test.dart test/certifications_browser_handoff_test.dart test/quiz_handoff_test.dart test/native_open_test.dart test/mac_release_catalog_test.dart test/apple_preview_catalog_test.dart test/app_release_api_adapter_test.dart test/landing_test.dart
       - name: Build release application
         id: native-build
         env:
@@ -196,6 +196,9 @@ jobs:
   web:
     if: github.repository == 'wilsonborba/annotations' && ((github.event_name == 'push' && github.ref == 'refs/heads/fix/54-apple-native-startup') || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/fix/54-apple-native-startup","refs/heads/main","refs/heads/release/main"]'), github.ref))) && (github.event_name != 'workflow_dispatch' || inputs.run_web)
     runs-on: ubuntu-latest
+    concurrency:
+      group: annotations-web-${{ github.ref }}
+      cancel-in-progress: false
     environment: apple-delivery
     timeout-minutes: 45
     env:
