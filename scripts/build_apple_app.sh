@@ -3,19 +3,20 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 [[ "$(uname -s)" == Darwin ]] || { echo 'Apple builds require macOS.' >&2; exit 2; }
-[[ $# -eq 1 && ( "$1" == macos || "$1" == ios ) ]] || { echo 'Usage: build_apple_app.sh macos|ios' >&2; exit 2; }
+mode="${1:-}"
+[[ $# -eq 1 && ( "$mode" == macos || "$mode" == ios || "$mode" == ios-simulator ) || $# -eq 2 && "$mode" == ios-login-smoke && "${2:-}" =~ ^[0-9A-Fa-f-]{36}$ ]] || { echo 'Usage: build_apple_app.sh macos|ios|ios-simulator|ios-login-smoke SIMULATOR_UUID' >&2; exit 2; }
 : "${APP_CONTEXT_KEY:?The approved client app-context build setting is required.}"
 mkdir -p .cache/apple-ci
 config="$(mktemp "$ROOT/.cache/apple-ci/.build-defines.XXXXXX")"
 trap 'rm -f "$config"' EXIT
-python3 - "$config" <<'PY'
+python3 - "$config" "$mode" <<'PY'
 import base64,datetime,json,os,pathlib,sys
 version=next(line.split(':',1)[1].strip() for line in pathlib.Path('apps/local/pubspec.yaml').read_text().splitlines() if line.startswith('version:')).split('+')[0]
 key=os.environ['APP_CONTEXT_KEY']
 if os.environ.get('GITHUB_ACTIONS')=='true':
  print('::add-mask::'+base64.b64encode(('APP_CONTEXT_KEY='+key).encode()).decode())
 p=pathlib.Path(sys.argv[1]);p.chmod(0o600)
-p.write_text(json.dumps({'APP_CONTEXT_KEY':key,'API_BASE_URL':'https://api.asodya.com/apps/annotations/v1','AUTH_BASE_URL':'https://auth.asodya.com','BUILD_NAME':version,'BUILD_TIMESTAMP':datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).strftime('%Y-%m-%d %H:%M +07'),'DEVELOPMENT_MODE':False}))
+p.write_text(json.dumps({'APP_CONTEXT_KEY':key,'API_BASE_URL':'https://api.asodya.com/apps/annotations/v1','AUTH_BASE_URL':'https://auth.asodya.com','BUILD_NAME':version,'BUILD_TIMESTAMP':datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).strftime('%Y-%m-%d %H:%M +07'),'DEVELOPMENT_MODE':False,'APPLE_AUTH_LAUNCH_QA':sys.argv[2]=='ios-login-smoke'}))
 PY
 # Keep complete build output private; emit only bounded, redacted diagnostics on failure.
 run_logged_build() {
@@ -51,6 +52,19 @@ PYLOG
 cd apps/local
 case "$1" in
   macos) run_logged_build macos flutter build macos --release --dart-define-from-file="$config" --verbose ;;
+  ios-simulator)
+    run_logged_build ios-simulator flutter build ios --simulator --debug --dart-define-from-file="$config" --verbose
+    app="$ROOT/apps/local/build/ios/iphonesimulator/Runner.app"
+    [[ -d "$app" ]] || app="$ROOT/apps/local/build/ios/iphonesimulator/Annotations.app"
+    [[ -x "$app/Runner" || -x "$app/Annotations" ]]
+    mkdir -p "$ROOT/dist"
+    ditto -c -k --sequesterRsrc --keepParent "$app" "$ROOT/dist/annotations-ios-simulator-only.app.zip"
+    shasum -a 256 "$ROOT/dist/annotations-ios-simulator-only.app.zip" > "$ROOT/dist/ios-simulator-SHA256SUMS"
+    python3 "$ROOT/scripts/describe_apple_simulator.py" "$app" > "$ROOT/dist/annotations-ios-simulator-only.json"
+    ;;
+  ios-login-smoke)
+    ANNOTATIONS_APPLE_EVIDENCE_DIR="$ROOT/.cache/apple-ci" run_logged_build ios-login-smoke flutter drive --driver=test_driver/apple_driver.dart --target=integration_test/apple_delivery_test.dart -d "$2" --dart-define-from-file="$config" --verbose
+    ;;
   ios)
     run_logged_build ios-config flutter build ios --release --config-only --no-codesign --dart-define-from-file="$config" --verbose
     archive="$ROOT/.cache/apple-ci/Annotations.xcarchive"
