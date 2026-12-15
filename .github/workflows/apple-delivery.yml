@@ -2,6 +2,17 @@ name: Apple delivery checks
 on:
   push:
     branches: [fix/54-apple-native-startup]
+    paths-ignore:
+      - .github/workflows/apple-delivery.yml
+      - apps/local/integration_test/**
+      - apps/local/test_driver/**
+      - scripts/build_apple_app.sh
+      - scripts/check_apple_login_launch.sh
+      - scripts/apple_simulator_browser_observer.py
+      - scripts/describe_apple_simulator.py
+      - scripts/stage_apple_evidence.py
+      - CHANGELOG.md
+      - README.md
   workflow_dispatch:
     inputs:
       run_web:
@@ -10,6 +21,15 @@ on:
       run_apple:
         type: boolean
         default: true
+      apple_runner:
+        description: Genuine hosted Apple runner family
+        type: choice
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
+      run_ios_login:
+        description: Targeted iPhone/iPad OS Sign in and usable simulator package
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -17,14 +37,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   apple:
-    if: github.repository == 'wilsonborba/annotations' && ((github.event_name == 'push' && github.ref == 'refs/heads/fix/54-apple-native-startup') || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/fix/54-apple-native-startup","refs/heads/main","refs/heads/release/main"]'), github.ref))) && (github.event_name != 'workflow_dispatch' || inputs.run_apple)
-    runs-on: macos-15
+    if: github.repository == 'wilsonborba/annotations' && ((github.event_name == 'push' && github.ref == 'refs/heads/fix/54-apple-native-startup') || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/fix/54-apple-native-startup","refs/heads/main","refs/heads/release/main"]'), github.ref))) && (github.event_name != 'workflow_dispatch' || inputs.run_apple || inputs.run_ios_login)
+    runs-on: ${{ inputs.apple_runner || 'macos-15-intel' }}
     environment: apple-delivery
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        target: [macos, ios]
+        target: ${{ inputs.run_ios_login && (inputs.run_apple && fromJSON('["macos","ios","ios-login"]') || fromJSON('["ios-login"]')) || fromJSON('["macos","ios"]') }}
     env:
       CARGO_BUILD_JOBS: '2'
       FLUTTER_VERSION: '3.41.4'
@@ -42,7 +62,7 @@ jobs:
             native/pdf_krilla/target
             native/handwriting_ocr/target
             .cache/apple-runtime
-          key: annotations-apple-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}-3.41.4-${{ hashFiles('pubspec.lock', 'native/**/Cargo.lock') }}
+          key: annotations-apple-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target == 'ios-login' && 'ios' || matrix.target }}-3.41.4-${{ hashFiles('pubspec.lock', 'native/**/Cargo.lock') }}
       - name: Prepare exact Flutter and Rust toolchains
         shell: bash
         run: |
@@ -69,7 +89,7 @@ jobs:
       - name: Build release application
         env:
           APP_CONTEXT_KEY: ${{ secrets.ANNOTATIONS_APP_CONTEXT_KEY }}
-        run: bash scripts/build_apple_app.sh '${{ matrix.target }}'
+        run: bash scripts/build_apple_app.sh '${{ matrix.target == 'ios-login' && 'ios-simulator' || matrix.target }}'
       - name: Preserve built macOS app before downstream checks
         if: always() && matrix.target == 'macos'
         run: |
@@ -111,6 +131,11 @@ jobs:
       - name: iPhone and iPad actual simulator smoke
         if: matrix.target == 'ios'
         run: bash scripts/check_apple_simulators.sh
+      - name: iPhone and iPad actual OS Sign in launch
+        if: matrix.target == 'ios-login'
+        env:
+          APP_CONTEXT_KEY: ${{ secrets.ANNOTATIONS_APP_CONTEXT_KEY }}
+        run: bash scripts/check_apple_login_launch.sh
       - name: Preserve public toolchain and native dependency cache
         if: always() && steps.apple-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
@@ -122,7 +147,7 @@ jobs:
             native/pdf_krilla/target
             native/handwriting_ocr/target
             .cache/apple-runtime
-          key: annotations-apple-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}-3.41.4-${{ hashFiles('pubspec.lock', 'native/**/Cargo.lock') }}
+          key: annotations-apple-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target == 'ios-login' && 'ios' || matrix.target }}-3.41.4-${{ hashFiles('pubspec.lock', 'native/**/Cargo.lock') }}
       - name: Stage allowlisted QA evidence
         if: always()
         run: python3 scripts/stage_apple_evidence.py '${{ matrix.target }}'
