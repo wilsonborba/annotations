@@ -17,10 +17,30 @@ const landingStrings = <String, List<String>>{
 
   // Actions
   'actionDownload': ['Download', 'Baixar', 'ดาวน์โหลด'],
+  'downloadForMac': [
+    'Download for macOS',
+    'Baixar para macOS',
+    'ดาวน์โหลดสำหรับ macOS',
+  ],
+  'downloadForIpad': [
+    'Download for iPad',
+    'Baixar para iPad',
+    'ดาวน์โหลดสำหรับ iPad',
+  ],
+  'downloadForIphone': [
+    'Download for iPhone',
+    'Baixar para iPhone',
+    'ดาวน์โหลดสำหรับ iPhone',
+  ],
+  'downloadForLinux': [
+    'Download for Linux',
+    'Baixar para Linux',
+    'ดาวน์โหลดสำหรับ Linux',
+  ],
   'actionDownloadAndroid': [
-    'Download Android APK',
-    'Baixar APK para Android',
-    'ดาวน์โหลด APK สำหรับ Android',
+    'Download for Android',
+    'Baixar para Android',
+    'ดาวน์โหลดสำหรับ Android',
   ],
   'statusMacOfficialUnavailable': [
     'No production/notarized Mac release is available.',
@@ -33,9 +53,9 @@ const landingStrings = <String, List<String>>{
     'ช่องทางอย่างเป็นทางการ',
   ],
   'manualIosTitle': [
-    'Manual installation',
-    'Instalação manual',
-    'การติดตั้งด้วยตนเอง',
+    'Install on iPhone or iPad',
+    'Instalar no iPhone ou iPad',
+    'ติดตั้งบน iPhone หรือ iPad',
   ],
   'developmentMacTitle': [
     'Development build',
@@ -147,9 +167,9 @@ const landingStrings = <String, List<String>>{
     'Mac, Linux, iPad และ​แท็บเล็ต Android',
   ],
   'platformWritersText': [
-    'Draw and edit notes in the full writer layout. Apple previews do not include local handwriting OCR.',
-    'Desenhe e edite anotações no layout completo de escrita. As prévias Apple não incluem OCR local de escrita à mão.',
-    'วาดและแก้ไขบันทึกด้วยพื้นที่เขียนเต็มรูปแบบ รุ่นตัวอย่าง Apple ยังไม่มี OCR ลายมือในเครื่อง',
+    'Draw and edit notes in the full writer layout.',
+    'Desenhe e edite anotações no layout completo de escrita.',
+    'วาด​และ​แก้ไข​บันทึก​ด้วย​พื้นที่​เขียน​เต็ม​รูปแบบ',
   ],
   'platformPhonesTitle': [
     'iPhone and Android phones',
@@ -694,9 +714,9 @@ const landingStrings = <String, List<String>>{
     'การติดตั้งบน Android',
   ],
   'androidStep1': [
-    'Open the release page and download the APK file.',
-    'Abra a página de versões e baixe o arquivo APK.',
-    'เปิด​หน้ารุ่น​และ​ดาวน์โหลด​ไฟล์ APK',
+    'Download the app using the button above.',
+    'Baixe o aplicativo pelo botão acima.',
+    'ดาวน์โหลดแอปด้วยปุ่มด้านบน',
   ],
   'androidStep2': [
     'Allow installs from this source when Android asks.',
