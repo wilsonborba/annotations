@@ -17,6 +17,11 @@ const landingStrings = <String, List<String>>{
 
   // Actions
   'actionDownload': ['Download', 'Baixar', 'ดาวน์โหลด'],
+  'actionDownloadAndroid': [
+    'Download for Android',
+    'Baixar para Android',
+    'ดาวน์โหลดสำหรับ Android',
+  ],
   'actionBrowse': ['Browse notes', 'Ver anotações', 'ดู​บันทึก'],
   'actionInstant': ['Open Instant', 'Abrir Instant', 'เปิด Instant'],
 
@@ -587,9 +592,9 @@ const landingStrings = <String, List<String>>{
   'copyCommand': ['Copy command', 'Copiar comando', 'คัดลอก​คำสั่ง'],
   'commandCopied': ['Command copied', 'Comando copiado', 'คัดลอก​คำสั่ง​แล้ว'],
   'androidStepsTitle': [
-    'Install steps',
-    'Passos de instalação',
-    'ขั้นตอน​การ​ติดตั้ง',
+    'Android installation',
+    'Instalação no Android',
+    'การติดตั้งบน Android',
   ],
   'androidStep1': [
     'Open the release page and download the APK file.',
