@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -82,15 +81,18 @@ Future<void> open(
   await tester.pumpAndSettle();
 }
 
-Widget bare(Widget child, {Brightness brightness = Brightness.light}) =>
-    AppScope(
-      service: fixtureService(),
-      preferences: Preferences(),
-      child: MaterialApp(
-        theme: appTheme(brightness),
-        home: Scaffold(body: SingleChildScrollView(child: child)),
-      ),
-    );
+Widget bare(
+  Widget child, {
+  Brightness brightness = Brightness.light,
+  String locale = 'en',
+}) => AppScope(
+  service: fixtureService(),
+  preferences: Preferences()..locale = locale,
+  child: MaterialApp(
+    theme: appTheme(brightness),
+    home: Scaffold(body: SingleChildScrollView(child: child)),
+  ),
+);
 
 /// Every text on the screen, for wording and privacy checks.
 List<String> texts(WidgetTester tester) => [
@@ -815,105 +817,188 @@ void main() {
   });
 
   group('Install section', () {
-    testWidgets(
-      'manual iPhone and iPad download stays separate from official channels',
-      (tester) async {
-        final manual = PlatformRelease(
-          version: ApplePreviewCatalog.version,
-          checksum: ApplePreviewCatalog.iosSha256,
-          sizeBytes: ApplePreviewCatalog.iosSize,
-          downloadUrl: Uri.parse(ApplePreviewCatalog.iosUrl),
-          channel: AppDistributionChannel.manualInstallation,
-        );
-        for (final platform in [InstallPlatform.ipad, InstallPlatform.iphone]) {
+    testWidgets('one localized verified file action for each Apple system', (
+      tester,
+    ) async {
+      for (final locale in ['en', 'pt-BR', 'th']) {
+        final index = ['en', 'pt-BR', 'th'].indexOf(locale);
+        for (final platform in [
+          InstallPlatform.mac,
+          InstallPlatform.ipad,
+          InstallPlatform.iphone,
+        ]) {
+          final mobile = platform != InstallPlatform.mac;
+          final file = PlatformRelease(
+            version: ApplePreviewCatalog.version,
+            checksum: mobile
+                ? ApplePreviewCatalog.iosSha256
+                : ApplePreviewCatalog.macSha256,
+            sizeBytes: mobile
+                ? ApplePreviewCatalog.iosSize
+                : ApplePreviewCatalog.macSize,
+            downloadUrl: Uri.parse(
+              mobile ? ApplePreviewCatalog.iosUrl : ApplePreviewCatalog.macUrl,
+            ),
+          );
           await tester.pumpWidget(
             bare(
               InstallBlock(
                 platform: platform,
                 releases: const {},
+                detailed: true,
                 development: {
-                  DownloadPlatform.iosIpados: AppReleaseLookup(
+                  mobile
+                      ? DownloadPlatform.iosIpados
+                      : DownloadPlatform.mac: AppReleaseLookup(
                     AppReleaseStatus.available,
-                    release: manual,
+                    release: file,
                   ),
                 },
-                detailed: true,
               ),
+              locale: locale,
             ),
           );
           await tester.pumpAndSettle();
-          expect(
-            tester
-                .widget<AppButton>(
-                  find.byKey(
-                    Key('install-${platform.name}-development-download'),
-                  ),
-                )
-                .onPressed,
-            isNotNull,
+          final action = tester.widget<AppButton>(
+            find.byKey(Key('install-${platform.name}-action')),
           );
-          expect(
-            tester
-                .widget<AppButton>(
-                  find.byKey(Key('install-${platform.name}-action')),
-                )
-                .onPressed,
-            isNull,
-          );
-          await tester.tap(find.byKey(Key('install-${platform.name}-how')));
-          await tester.pumpAndSettle();
-          expect(find.textContaining('AltServer'), findsWidgets);
-          expect(find.textContaining('7 days'), findsOneWidget);
-          expect(find.textContaining('physical devices'), findsOneWidget);
-          await tester.tap(find.text('Close'));
-          await tester.pumpAndSettle();
+          expect(action.onPressed, isNotNull);
+          final key = switch (platform) {
+            InstallPlatform.mac => 'downloadForMac',
+            InstallPlatform.ipad => 'downloadForIpad',
+            _ => 'downloadForIphone',
+          };
+          expect(action.label, landingStrings[key]![index]);
+          expect(find.byType(AppButton), findsOneWidget);
+          for (final text in [
+            'App Store',
+            'TestFlight',
+            'notariz',
+            'Manual installation',
+            'Development build',
+          ]) {
+            expect(texts(tester).join(' ').contains(text), isFalse);
+          }
+          if (mobile && locale == 'en') {
+            await tester.tap(find.byKey(Key('install-${platform.name}-how')));
+            await tester.pumpAndSettle();
+            expect(find.textContaining('AltServer'), findsWidgets);
+            expect(find.textContaining('7 days'), findsOneWidget);
+            await tester.tap(find.text('Close'));
+            await tester.pumpAndSettle();
+          }
+        }
+      }
+    });
+    testWidgets(
+      'unverified or store Apple metadata cannot enable file downloads',
+      (tester) async {
+        for (final platform in [
+          InstallPlatform.mac,
+          InstallPlatform.ipad,
+          InstallPlatform.iphone,
+        ]) {
+          final key = platform == InstallPlatform.mac
+              ? DownloadPlatform.mac
+              : DownloadPlatform.iosIpados;
+          for (final uri in [
+            'https://apps.apple.com/app/id123456',
+            ApplePreviewCatalog.iosUrl,
+          ]) {
+            final bad = PlatformRelease(
+              version: '2.9.2+69',
+              downloadUrl: Uri.parse(uri),
+              checksum: '0' * 64,
+              sizeBytes: 1,
+            );
+            await tester.pumpWidget(
+              bare(
+                InstallBlock(
+                  platform: platform,
+                  releases: {key: bad},
+                  development: {
+                    key: AppReleaseLookup(
+                      AppReleaseStatus.available,
+                      release: bad,
+                    ),
+                  },
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              tester
+                  .widget<AppButton>(
+                    find.byKey(Key('install-${platform.name}-action')),
+                  )
+                  .onPressed,
+              isNull,
+            );
+            expect(find.byType(AppButton), findsOneWidget);
+          }
         }
       },
     );
     testWidgets(
-      'iPad and iPhone selectors keep distinct deep links and unavailable states',
+      'all systems retain localized actions and responsive navigation',
       (tester) async {
         for (final locale in ['en', 'pt-BR', 'th']) {
-          await open(tester, '/v1/home', locale: locale, width: 390);
-          final selector = find.byKey(const Key('platform-select-ipados'));
-          expect(selector, findsOneWidget);
-          expect(find.byKey(const Key('platform-select-ios')), findsOneWidget);
-          await tester.ensureVisible(selector);
-          await tester.tap(selector);
-          await tester.pumpAndSettle();
-          final page = tester.element(find.byType(DownloadPage));
-          expect(
-            GoRouter.of(
-              page,
-            ).routeInformationProvider.value.uri.queryParameters['platform'],
-            'ipados',
-          );
-          expect(
-            tester
-                .widget<InstallBlock>(
-                  find.byWidgetPredicate(
-                    (w) =>
-                        w is InstallBlock && w.platform == InstallPlatform.ipad,
-                  ),
-                )
-                .selected,
-            isTrue,
-          );
-          for (final name in ['ipad', 'iphone']) {
-            expect(
-              tester
-                  .widget<AppButton>(find.byKey(Key('install-$name-action')))
-                  .onPressed,
-              isNull,
+          for (final width in [390.0, 800.0, 1440.0]) {
+            await open(
+              tester,
+              '/v1/home/download',
+              locale: locale,
+              width: width,
             );
+            for (final platform in InstallPlatform.values) {
+              expect(
+                find.byKey(Key('install-${platform.name}-action')),
+                findsOneWidget,
+              );
+              expect(
+                find.descendant(
+                  of: find.byKey(Key('install-${platform.name}')),
+                  matching: find.byType(SketchIcon),
+                ),
+                findsOneWidget,
+              );
+            }
+            for (final key in [
+              'officialAppleChannel',
+              'developmentMacTitle',
+              'downloadManualIpa',
+              'downloadDevelopmentMac',
+            ]) {
+              expect(
+                find.text(
+                  landingStrings[key]![['en', 'pt-BR', 'th'].indexOf(locale)],
+                ),
+                findsNothing,
+              );
+            }
+            expect(tester.takeException(), isNull);
           }
-          expect(tester.takeException(), isNull);
         }
       },
     );
-    testWidgets('direct iPhone URL selects its own card on refresh', (
+    testWidgets('Apple selectors and direct refresh retain the chosen system', (
       tester,
     ) async {
+      for (final locale in ['en', 'pt-BR', 'th']) {
+        await open(tester, '/v1/home', locale: locale, width: 390);
+        for (final platform in ['ipados', 'ios']) {
+          final button = find.byKey(Key('platform-select-$platform'));
+          await tester.ensureVisible(button);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+          expect(
+            GoRouter.of(
+              tester.element(find.byType(DownloadPage)),
+            ).routeInformationProvider.value.uri.queryParameters['platform'],
+            platform,
+          );
+        }
+      }
       await open(tester, '/v1/home/download?platform=ios', width: 800);
       expect(
         tester
@@ -937,342 +1022,90 @@ void main() {
         isFalse,
       );
     });
-    testWidgets('both Apple devices share only a validated official channel', (
+    testWidgets('Linux retains both verified archive and real command copy', (
       tester,
     ) async {
-      for (final release in [
-        PlatformRelease(
-          downloadUrl: Uri.parse('https://apps.apple.com/app/id123456'),
-          channel: AppDistributionChannel.appStore,
-        ),
-        PlatformRelease(
-          version: '2.10.2',
-          downloadUrl: Uri.parse(
-            'https://github.com/wilsonborba/annotations/fake.ipa',
-          ),
-        ),
+      final copied = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      final service = fixtureService(
+        releaseHandler: (request) async {
+          final android = request.url.path.endsWith('/android');
+          return http.Response(
+            jsonEncode({
+              'available': true,
+              'version': '2.9.2',
+              'filename': android
+                  ? 'annotations-android.apk'
+                  : 'annotations-linux-x64.tar.gz',
+              'size_bytes': 8192,
+              'sha256': 'a' * 64,
+              'download_path': android
+                  ? '/downloads/android/apk'
+                  : '/downloads/linux-x64/tar.gz',
+            }),
+            200,
+          );
+        },
+      );
+      await open(tester, '/v1/home/download', service: service);
+      for (final key in [
+        'install-linux-download',
+        'install-linux-action',
+        'install-tablets-action',
+        'install-androidPhones-action',
       ]) {
-        await tester.pumpWidget(
-          bare(
-            InstallGrid(
-              releases: {DownloadPlatform.iosIpados: release},
-              detailed: true,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        for (final name in ['ipad', 'iphone']) {
-          final action = tester.widget<AppButton>(
-            find.byKey(Key('install-$name-action')),
-          );
-          expect(
-            action.onPressed,
-            release.channel == AppDistributionChannel.appStore
-                ? isNotNull
-                : isNull,
-          );
-        }
-      }
-    });
-    testWidgets('every platform has its icon, action and install path', (
-      tester,
-    ) async {
-      await open(tester, '/v1/home');
-      for (final p in InstallPlatform.values) {
-        final block = find.byKey(Key('install-${p.name}'));
-        expect(block, findsOneWidget, reason: p.name);
         expect(
-          find.descendant(of: block, matching: find.byType(SketchIcon)),
-          findsOneWidget,
-          reason: p.name,
-        );
-        expect(
-          find.byKey(Key('install-${p.name}-action')),
-          findsOneWidget,
-          reason: p.name,
-        );
-        if (p != InstallPlatform.browser) {
-          expect(find.byKey(Key('install-${p.name}-how')), findsOneWidget);
-        }
-      }
-      // The browser has an address to copy; nothing is released yet.
-      expect(find.byKey(const Key('install-browser-copy')), findsOneWidget);
-      expect(
-        tester
-            .widget<Text>(find.byKey(const Key('install-iphone-status')))
-            .data,
-        'No official App Store or TestFlight channel is configured.',
-      );
-      expect(
-        tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
-        'No production/notarized Mac release is available.',
-      );
-      expect(
-        tester
-            .widget<Text>(find.byKey(const Key('install-tablets-status')))
-            .data,
-        'No Android tablet release yet.',
-      );
-      for (final p in ['linux', 'androidPhones']) {
-        expect(
-          tester.widget<Text>(find.byKey(Key('install-$p-status'))).data,
-          'No public release yet.',
-        );
-        expect(
-          tester
-              .widget<AppButton>(find.byKey(Key('install-$p-action')))
-              .onPressed,
-          p == 'linux' ? isNotNull : isNull,
+          tester.widget<AppButton>(find.byKey(Key(key))).onPressed,
+          isNotNull,
         );
       }
-      for (final p in ['mac', 'tablets', 'ipad', 'iphone']) {
-        final source = find.byKey(Key('install-$p-source'));
-        expect(source, findsOneWidget);
-        expect(tester.widget<AppLink>(source).label, 'Source on GitHub');
-        expect(
-          tester
-              .widget<AppButton>(find.byKey(Key('install-$p-action')))
-              .onPressed,
-          isNull,
-        );
-      }
-      expect(
-        tester
-            .widget<AppButton>(find.byKey(const Key('install-linux-download')))
-            .onPressed,
-        isNull,
-      );
-      expect(find.byKey(const Key('install-note')), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const Key('install-mac-how')));
-      await tester.tap(find.byKey(const Key('install-mac-how')));
+      expect(find.text('Download for Linux'), findsOneWidget);
+      expect(find.text(LandingSettings.linuxInstallCommand), findsOneWidget);
+      final button = find.byKey(const Key('install-linux-action'));
+      await tester.ensureVisible(button);
+      await tester.tap(button);
       await tester.pumpAndSettle();
-      expect(find.text(translate('downloadTitle', 'en')), findsWidgets);
+      expect(copied, [LandingSettings.linuxInstallCommand]);
     });
-
-    testWidgets('deferred platform source links use localized copy', (
-      tester,
-    ) async {
-      const locales = ['en', 'pt-BR', 'th'];
-      for (var index = 0; index < locales.length; index++) {
-        final locale = locales[index];
-        await open(tester, '/v1/home/download', locale: locale);
+    testWidgets(
+      'service failure disables unknown files and preserves Linux CLI',
+      (tester) async {
+        await open(
+          tester,
+          '/v1/home/download',
+          service: fixtureService(
+            releaseHandler: (_) async => http.Response('{}', 503),
+          ),
+        );
         expect(
           tester
-              .widget<AppButton>(
-                find.byKey(const Key('install-tablets-action')),
-              )
-              .label,
-          landingStrings['actionDownloadAndroid']![index],
+              .widget<AppButton>(find.byKey(const Key('install-linux-action')))
+              .onPressed,
+          isNotNull,
         );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('install-tablets')),
-            matching: find.text(landingStrings['androidStepsTitle']![index]),
-          ),
-          findsOneWidget,
-        );
-        for (final entry in [
-          ('mac', 'statusMacOfficialUnavailable'),
-          ('tablets', 'statusAndroidTabletNoRelease'),
-          ('ipad', 'statusIpad'),
-          ('iphone', 'statusIos'),
+        for (final key in [
+          'install-linux-download',
+          'install-androidPhones-action',
+          'install-tablets-action',
         ]) {
           expect(
-            tester
-                .widget<Text>(find.byKey(Key('install-${entry.$1}-status')))
-                .data,
-            landingStrings[entry.$2]![index],
-            reason: '${entry.$1} status in $locale',
-          );
-          final source = find.byKey(Key('install-${entry.$1}-source'));
-          expect(
-            source,
-            findsOneWidget,
-            reason: '${entry.$1} source in $locale',
-          );
-          expect(
-            tester.widget<AppLink>(source).label,
-            landingStrings['repoLink']![index],
-            reason: '${entry.$1} source label in $locale',
+            tester.widget<AppButton>(find.byKey(Key(key))).onPressed,
+            isNull,
           );
         }
-      }
-    });
-
-    testWidgets(
-      'public Android and Linux metadata enable Android link and Linux install command',
-      (tester) async {
-        final copied = <String>[];
-        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          (call) async {
-            if (call.method == 'Clipboard.setData') {
-              copied.add((call.arguments as Map)['text'] as String);
-            }
-            return null;
-          },
-        );
-        final requests = <String>[];
-        final service = fixtureService(
-          releaseHandler: (request) async {
-            requests.add(request.url.path);
-            final isAndroid = request.url.path == '/downloads/android';
-            return http.Response(
-              jsonEncode({
-                'available': true,
-                'version': isAndroid ? '2.4.0+1' : '2.4.0',
-                'filename': isAndroid
-                    ? 'annotations-2.4.0.apk'
-                    : 'annotations-linux-x64.tar.gz',
-                'size_bytes': isAndroid ? 4096 : 8192,
-                'sha256': isAndroid ? 'a' * 64 : 'b' * 64,
-                'download_path': isAndroid
-                    ? '/downloads/android/apk'
-                    : '/downloads/linux-x64/tar.gz',
-              }),
-              200,
-            );
-          },
-        );
-        await open(tester, '/v1/home/download', service: service);
-
-        expect(requests.toSet(), {
-          '/downloads/android',
-          '/downloads/linux-x64',
-        });
-        expect(
-          tester
-              .widget<Text>(find.byKey(const Key('install-linux-status')))
-              .data,
-          'Available',
-        );
-        expect(
-          tester
-              .widget<Text>(find.byKey(const Key('install-tablets-status')))
-              .data,
-          'Android tablet app available.',
-        );
-        expect(
-          tester
-              .widget<AppButton>(find.byKey(const Key('install-linux-action')))
-              .onPressed,
-          isNotNull,
-        );
-        expect(
-          tester
-              .widget<AppButton>(
-                find.byKey(const Key('install-androidPhones-action')),
-              )
-              .onPressed,
-          isNotNull,
-        );
-        expect(find.text('Version 2.4.0'), findsOneWidget);
-        expect(
-          tester
-              .widget<AppButton>(
-                find.byKey(const Key('install-linux-download')),
-              )
-              .onPressed,
-          isNotNull,
-        );
-        expect(
-          find.text(landingStrings['downloadLinuxArchive']![0]),
-          findsOneWidget,
-        );
-        expect(find.text(LandingSettings.linuxInstallCommand), findsOneWidget);
-        await tester.ensureVisible(
-          find.byKey(const Key('install-linux-action')),
-        );
-        await tester.tap(find.byKey(const Key('install-linux-action')));
-        await tester.pumpAndSettle();
-        expect(copied, [LandingSettings.linuxInstallCommand]);
-        expect(
-          tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
-          'No production/notarized Mac release is available.',
-        );
-        expect(
-          tester
-              .widget<Text>(find.byKey(const Key('install-iphone-status')))
-              .data,
-          'No official App Store or TestFlight channel is configured.',
-        );
       },
     );
-
-    testWidgets(
-      'release lookup keeps android download disabled on service failure',
-      (tester) async {
-        stillMotion(tester);
-        tester.view.devicePixelRatio = 1;
-        tester.view.physicalSize = const Size(1300, 1000);
-        addTearDown(tester.view.reset);
-        final pending = Completer<http.Response>();
-        final service = fixtureService(releaseHandler: (_) => pending.future);
-        await tester.pumpWidget(
-          AnnotationsApp(
-            trackingEnabled: false,
-            initialLocation: '/v1/home/download',
-            service: service,
-          ),
-        );
-        await tester.pump();
-        expect(find.text('Checking for the current release…'), findsWidgets);
-        expect(
-          tester
-              .widget<AppButton>(find.byKey(const Key('install-linux-action')))
-              .onPressed,
-          isNotNull,
-        );
-        expect(find.text(LandingSettings.linuxInstallCommand), findsOneWidget);
-        expect(
-          tester
-              .widget<AppButton>(
-                find.byKey(const Key('install-androidPhones-action')),
-              )
-              .onPressed,
-          isNull,
-        );
-
-        pending.complete(http.Response('{}', 503));
-        await tester.pumpAndSettle();
-        expect(
-          tester
-              .widget<Text>(find.byKey(const Key('install-linux-status')))
-              .data,
-          'Release availability could not be checked.',
-        );
-        expect(
-          tester
-              .widget<Text>(find.byKey(const Key('install-tablets-status')))
-              .data,
-          'Android tablet availability could not be checked.',
-        );
-        expect(
-          tester
-              .widget<AppButton>(find.byKey(const Key('install-linux-action')))
-              .onPressed,
-          isNotNull,
-        );
-        expect(
-          tester
-              .widget<AppButton>(
-                find.byKey(const Key('install-androidPhones-action')),
-              )
-              .onPressed,
-          isNull,
-        );
-        expect(
-          tester
-              .widget<AppButton>(
-                find.byKey(const Key('install-tablets-action')),
-              )
-              .onPressed,
-          isNull,
-        );
-      },
-    );
-
-    testWidgets('copying the address and the source command', (tester) async {
+    testWidgets('browser address and public source command remain copyable', (
+      tester,
+    ) async {
       final copied = <String>[];
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
@@ -1297,78 +1130,6 @@ void main() {
         LandingSettings.siteAddress,
         LandingSettings.cloneCommand,
       ]);
-    });
-
-    testWidgets('a released platform shows version, date, command, action', (
-      tester,
-    ) async {
-      stillMotion(tester);
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1300, 1000);
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        bare(
-          DownloadPage(
-            releases: {
-              DownloadPlatform.mac: PlatformRelease(
-                version: '2.0.0',
-                date: '2026-12-01',
-                downloadUrl: Uri.parse('https://apps.apple.com/app/id123456'),
-                channel: AppDistributionChannel.appStore,
-              ),
-              DownloadPlatform.linux: const PlatformRelease(
-                version: '2.0.0',
-                date: '2026-12-01',
-                checksum: 'abc123',
-                installCommand: 'sh install.sh',
-              ),
-              DownloadPlatform.android: const PlatformRelease(
-                version: '2.0.0',
-                date: '2026-12-01',
-              ),
-            },
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final block = find.byKey(const Key('install-linux'));
-      expect(
-        tester.widget<Text>(find.byKey(const Key('install-linux-status'))).data,
-        'Available',
-      );
-      expect(
-        find.descendant(
-          of: block,
-          matching: find.text('Version 2.0.0 · 2026-12-01'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: block, matching: find.text('sh install.sh')),
-        findsOneWidget,
-      );
-      expect(
-        tester
-            .widget<AppButton>(find.byKey(const Key('install-linux-action')))
-            .onPressed,
-        isNotNull,
-      );
-      expect(
-        tester
-            .widget<AppButton>(find.byKey(const Key('install-mac-action')))
-            .onPressed,
-        isNotNull,
-      );
-      expect(
-        tester.widget<Text>(find.byKey(const Key('install-mac-status'))).data,
-        'Available',
-      );
-      expect(
-        tester
-            .widget<Text>(find.byKey(const Key('install-tablets-status')))
-            .data,
-        'Android tablet app available.',
-      );
     });
   });
 

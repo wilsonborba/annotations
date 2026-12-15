@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/landing_settings.dart';
-import '../../../../core/apple_distribution_channels.dart';
 import '../../../../dal/remote/app_release_api_adapter.dart';
 import '../../../../dal/remote/apple_preview_catalog.dart';
 import '../../components/controls.dart';
@@ -748,8 +747,7 @@ class InstallBlock extends StatelessWidget {
     InstallPlatform.browser: 'platformBrowserText',
   };
 
-  /// The release that serves this block; iPhone, iPad and the browser
-  /// have none.
+  /// The platform-specific application file; the browser needs no file.
   DownloadPlatform? get release => switch (platform) {
     InstallPlatform.mac => DownloadPlatform.mac,
     InstallPlatform.linux => DownloadPlatform.linux,
@@ -764,64 +762,21 @@ class InstallBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final text = Theme.of(context).textTheme;
-    final info = release == null ? null : releases[release];
     final appleMobile =
         platform == InstallPlatform.ipad || platform == InstallPlatform.iphone;
-    final released =
-        (info?.released ?? false) &&
-        (!appleMobile ||
-            (info?.downloadUrl != null &&
-                AppleDistributionChannels.validatedOfficialUrl(
-                      info!.downloadUrl.toString(),
-                      info.channel,
-                    ) !=
-                    null)) &&
-        (platform != InstallPlatform.mac ||
-            (info?.channel == AppDistributionChannel.appStore &&
-                info?.downloadUrl != null &&
-                AppleDistributionChannels.validatedOfficialUrl(
-                      info!.downloadUrl.toString(),
-                      info.channel,
-                    ) !=
-                    null) ||
-            info?.downloadUrl?.host == 'api.asodya.com');
-    final reportedReleaseCheck = release == null
-        ? null
-        : releaseStatus[release] ??
-              (released
-                  ? AppReleaseStatus.available
-                  : AppReleaseStatus.unavailable);
+    final apple = appleMobile || platform == InstallPlatform.mac;
+    final fileLookup = apple ? development[release] : null;
+    final info = apple ? fileLookup?.release : releases[release];
+    final released = apple
+        ? _verifiedAppleFile(fileLookup, mobile: appleMobile)
+        : (info?.released ?? false);
+    final reportedReleaseCheck = apple
+        ? fileLookup?.status
+        : releaseStatus[release];
     final releaseCheck =
         reportedReleaseCheck == AppReleaseStatus.available && !released
-        ? AppReleaseStatus.unavailable
+        ? AppReleaseStatus.error
         : reportedReleaseCheck;
-    final status = switch (platform) {
-      InstallPlatform.browser => 'statusWeb',
-      InstallPlatform.ipad || InstallPlatform.iphone =>
-        released
-            ? (info!.channel == AppDistributionChannel.testFlight
-                  ? 'statusTestFlight'
-                  : 'statusAppStore')
-            : (platform == InstallPlatform.ipad ? 'statusIpad' : 'statusIos'),
-      InstallPlatform.mac => switch (releaseCheck) {
-        AppReleaseStatus.loading => 'statusCheckingRelease',
-        AppReleaseStatus.error => 'statusReleaseCheckFailed',
-        AppReleaseStatus.available => 'statusReleased',
-        _ => 'statusMacOfficialUnavailable',
-      },
-      InstallPlatform.tablets => switch (releaseCheck) {
-        AppReleaseStatus.loading => 'statusCheckingRelease',
-        AppReleaseStatus.error => 'statusAndroidTabletCheckFailed',
-        AppReleaseStatus.available => 'statusAndroidTabletRelease',
-        AppReleaseStatus.unavailable || null => 'statusAndroidTabletNoRelease',
-      },
-      _ => switch (releaseCheck) {
-        AppReleaseStatus.loading => 'statusCheckingRelease',
-        AppReleaseStatus.error => 'statusReleaseCheckFailed',
-        AppReleaseStatus.available => 'statusReleased',
-        AppReleaseStatus.unavailable || null => 'statusNoRelease',
-      },
-    };
     final browser = platform == InstallPlatform.browser;
     final linux = platform == InstallPlatform.linux;
     final command = browser
@@ -855,28 +810,18 @@ class InstallBlock extends StatelessWidget {
             : null,
       );
     } else {
-      final downloadTarget = released
-          ? (info!.downloadUrl ?? Uri.parse(LandingSettings.releasesPage))
-          : null;
+      final downloadTarget = released ? info?.downloadUrl : null;
       action = AppButton(
         key: Key('install-${platform.name}-action'),
-        label: context.tr(
-          released && info?.channel == AppDistributionChannel.appStore
-              ? 'openAppStore'
-              : released && info?.channel == AppDistributionChannel.testFlight
-              ? 'openTestFlight'
-              : appleMobile
-              ? 'appleDownloadUnavailable'
-              : platform == InstallPlatform.mac
-              ? 'downloadMacArchive'
-              : platform == InstallPlatform.tablets ||
-                    platform == InstallPlatform.androidPhones
-              ? 'actionDownloadAndroid'
-              : 'actionDownload',
-        ),
-        onPressed: downloadTarget != null
-            ? () => launchUrl(downloadTarget)
-            : null,
+        label: context.tr(switch (platform) {
+          InstallPlatform.mac => 'downloadForMac',
+          InstallPlatform.ipad => 'downloadForIpad',
+          InstallPlatform.iphone => 'downloadForIphone',
+          _ => 'actionDownloadAndroid',
+        }),
+        onPressed: downloadTarget == null
+            ? null
+            : () => launchUrl(downloadTarget),
       );
     }
     return Container(
@@ -916,54 +861,22 @@ class InstallBlock extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(context.tr(roles[platform]!), style: text.bodyMedium),
-          const SizedBox(height: 4),
-          Text(
-            context.tr(status),
-            key: Key('install-${platform.name}-status'),
-            style: text.bodySmall,
-          ),
-          if ((platform == InstallPlatform.mac && !released) ||
-              platform == InstallPlatform.tablets ||
-              platform == InstallPlatform.ipad ||
-              platform == InstallPlatform.iphone) ...[
-            const SizedBox(height: 8),
-            track(
-              'download.repo.open',
-              AppLink(
-                key: Key('install-${platform.name}-source'),
-                label: context.tr('repoLink'),
-                trailing: true,
-                onTap: () {
-                  trackChoice(context, 'download.repo.open', platform.name);
-                  launchUrl(Uri.parse(LandingSettings.app.url));
-                },
-              ),
-            ),
-          ],
-          if (platform == InstallPlatform.mac && released) ...[
-            const SizedBox(height: 8),
-            Text(context.tr('macSecurityNotice'), style: text.bodySmall),
-          ],
-          if (released && info!.version != null) ...[
+          if (releaseCheck == AppReleaseStatus.loading ||
+              releaseCheck == AppReleaseStatus.error) ...[
             const SizedBox(height: 4),
             Text(
-              '${context.tr('releaseVersion')} ${info.version}'
-              '${info.date == null ? '' : ' · ${info.date}'}'
-              '${linux || info.filename == null ? '' : ' · ${info.filename}'}',
+              context.tr(
+                releaseCheck == AppReleaseStatus.loading
+                    ? 'statusCheckingRelease'
+                    : 'statusReleaseCheckFailed',
+              ),
+              key: Key('install-${platform.name}-status'),
               style: text.bodySmall,
             ),
           ],
-          if (appleMobile || platform == InstallPlatform.mac) ...[
-            const SizedBox(height: 16),
-            _DevelopmentDownload(
-              platform: platform,
-              lookup:
-                  development[appleMobile
-                      ? DownloadPlatform.iosIpados
-                      : DownloadPlatform.mac],
-            ),
-            const SizedBox(height: 16),
-            Text(context.tr('officialAppleChannel'), style: text.titleSmall),
+          if (released && info?.version != null) ...[
+            const SizedBox(height: 4),
+            Text('v${info!.version}', style: text.bodySmall),
           ],
           const SizedBox(height: 16),
           Wrap(
@@ -976,7 +889,7 @@ class InstallBlock extends StatelessWidget {
                   'landing.install.action',
                   AppButton(
                     key: const Key('install-linux-download'),
-                    label: context.tr('downloadLinuxArchive'),
+                    label: context.tr('downloadForLinux'),
                     onPressed:
                         released &&
                             info?.downloadUrl != null &&
@@ -990,6 +903,14 @@ class InstallBlock extends StatelessWidget {
                 ),
             ],
           ),
+          if (appleMobile) ...[
+            const SizedBox(height: 10),
+            AppLink(
+              key: Key('install-${platform.name}-how'),
+              label: context.tr('howToInstall'),
+              onTap: () => _showManualIosInstructions(context),
+            ),
+          ],
           if (command != null) ...[
             const SizedBox(height: 12),
             CopyLine(
@@ -1000,10 +921,7 @@ class InstallBlock extends StatelessWidget {
               value: platform.name,
             ),
           ],
-          if (detailed &&
-              !browser &&
-              !appleMobile &&
-              (platform != InstallPlatform.mac || released)) ...[
+          if (detailed && !browser && !apple && released) ...[
             const SizedBox(height: 16),
             Text(
               context.tr(
@@ -1045,86 +963,17 @@ class InstallBlock extends StatelessWidget {
   }
 }
 
-class _DevelopmentDownload extends StatelessWidget {
-  const _DevelopmentDownload({required this.platform, required this.lookup});
-  final InstallPlatform platform;
-  final AppReleaseLookup? lookup;
-
-  @override
-  Widget build(BuildContext context) {
-    final mobile =
-        platform == InstallPlatform.ipad || platform == InstallPlatform.iphone;
-    final info = lookup?.release;
-    final expectedUrl = mobile
-        ? ApplePreviewCatalog.iosUrl
-        : ApplePreviewCatalog.macUrl;
-    final valid =
-        lookup?.status == AppReleaseStatus.available &&
-        info?.downloadUrl.toString() == expectedUrl &&
-        info?.checksum ==
-            (mobile
-                ? ApplePreviewCatalog.iosSha256
-                : ApplePreviewCatalog.macSha256) &&
-        info?.sizeBytes ==
-            (mobile
-                ? ApplePreviewCatalog.iosSize
-                : ApplePreviewCatalog.macSize);
-    final text = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          context.tr(mobile ? 'manualIosTitle' : 'developmentMacTitle'),
-          style: text.titleSmall,
-        ),
-        const SizedBox(height: 6),
-        if (valid)
-          Text(
-            '${context.tr('releaseVersion')} ${info!.version}',
-            style: text.bodySmall,
-          )
-        else
-          Text(
-            context.tr(switch (lookup?.status) {
-              AppReleaseStatus.loading => 'statusCheckingRelease',
-              AppReleaseStatus.error => 'developmentCheckFailed',
-              _ => 'developmentNotPublished',
-            }),
-            style: text.bodySmall,
-          ),
-        const SizedBox(height: 6),
-        Text(
-          context.tr(mobile ? 'iosManualNotice' : 'macDevelopmentNotice'),
-          style: text.bodySmall,
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 10,
-          runSpacing: 8,
-          children: [
-            track(
-              'landing.install.action',
-              AppButton(
-                key: Key('install-${platform.name}-development-download'),
-                label: context.tr(
-                  mobile ? 'downloadManualIpa' : 'downloadDevelopmentMac',
-                ),
-                onPressed: valid
-                    ? () => launchUrl(Uri.parse(expectedUrl))
-                    : null,
-              ),
-            ),
-            if (mobile)
-              AppLink(
-                key: Key('install-${platform.name}-how'),
-                label: context.tr('howToInstall'),
-                onTap: () => _showManualIosInstructions(context),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
+bool _verifiedAppleFile(AppReleaseLookup? lookup, {required bool mobile}) {
+  final info = lookup?.release;
+  return lookup?.status == AppReleaseStatus.available &&
+      info?.downloadUrl.toString() ==
+          (mobile ? ApplePreviewCatalog.iosUrl : ApplePreviewCatalog.macUrl) &&
+      info?.checksum ==
+          (mobile
+              ? ApplePreviewCatalog.iosSha256
+              : ApplePreviewCatalog.macSha256) &&
+      info?.sizeBytes ==
+          (mobile ? ApplePreviewCatalog.iosSize : ApplePreviewCatalog.macSize);
 }
 
 Future<void> _showManualIosInstructions(

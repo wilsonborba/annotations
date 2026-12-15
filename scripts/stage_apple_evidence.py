@@ -2,6 +2,7 @@
 """Copy only named, non-secret QA receipts to a non-hidden artifact folder."""
 from pathlib import Path
 import itertools
+import os
 import json
 import re
 import shutil
@@ -19,7 +20,8 @@ elif kind in ['ios', 'ios-login']:
     if kind == 'ios-login':
         expected += [f'{device}-{suffix}' for device in ['iPhone','iPad'] for suffix in ['auth-browser-safe.png','auth-browser-os.json','auth-launch.json']]
 else:
-    expected = ['-'.join(case) + '.png' for case in itertools.product(['overview', 'features', 'how', 'engineering', 'download'], ['en', 'pt-BR', 'th'], ['light', 'dark'], ['desktop', 'tablet', 'phone'])]
+    pages = ['overview', 'download'] if os.environ.get('ANNOTATIONS_WEB_CAPTURE_FOCUSED') == 'true' else ['overview', 'features', 'how', 'engineering', 'download']
+    expected = ['-'.join(case) + '.png' for case in itertools.product(pages, ['en', 'pt-BR', 'th'], ['light', 'dark'], ['desktop', 'tablet', 'phone'])]
     expected += ['web-receipt.json']
 copied, missing = [], []
 for name in expected:
