@@ -169,7 +169,7 @@ const landingStrings = <String, List<String>>{
   'platformWritersText': [
     'Draw and edit notes in the full writer layout.',
     'Desenhe e edite anotações no layout completo de escrita.',
-    'วาดและแก้ไขบันทึกด้วยพื้นที่เขียนเต็มรูปแบบ',
+    'วาด​และ​แก้ไข​บันทึก​ด้วย​พื้นที่​เขียน​เต็ม​รูปแบบ',
   ],
   'platformPhonesTitle': [
     'iPhone and Android phones',
