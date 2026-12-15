@@ -1,7 +1,7 @@
 name: Apple delivery checks
 on:
   push:
-    branches: [fix/54-apple-native-startup]
+    branches: [fix/54-apple-native-startup, fix/54-download-methods]
     paths-ignore:
       - .github/workflows/apple-delivery.yml
       - apps/local/integration_test/**
@@ -194,7 +194,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   web:
-    if: github.repository == 'wilsonborba/annotations' && ((github.event_name == 'push' && github.ref == 'refs/heads/fix/54-apple-native-startup') || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/fix/54-apple-native-startup","refs/heads/main","refs/heads/release/main"]'), github.ref))) && (github.event_name != 'workflow_dispatch' || inputs.run_web)
+    if: github.repository == 'wilsonborba/annotations' && ((github.event_name == 'push' && contains(fromJSON('["refs/heads/fix/54-apple-native-startup","refs/heads/fix/54-download-methods"]'), github.ref)) || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/fix/54-apple-native-startup","refs/heads/fix/54-download-methods","refs/heads/main","refs/heads/release/main"]'), github.ref))) && (github.event_name != 'workflow_dispatch' || inputs.run_web)
     runs-on: ubuntu-latest
     concurrency:
       group: annotations-web-${{ github.ref }}
@@ -203,6 +203,7 @@ jobs:
     timeout-minutes: 45
     env:
       CARGO_BUILD_JOBS: '2'
+      ANNOTATIONS_WEB_CAPTURE_FOCUSED: ${{ github.ref == 'refs/heads/fix/54-download-methods' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -224,6 +225,12 @@ jobs:
           flutter config --no-analytics
           flutter pub get
           rustup target add wasm32-unknown-unknown
+      - name: Focused source and download behavior checks
+        run: |
+          set -euo pipefail
+          cd common/annotations_shared
+          flutter analyze
+          flutter test test/landing_test.dart test/apple_preview_catalog_test.dart test/app_release_api_adapter_test.dart test/mac_release_catalog_test.dart
       - name: Build exact web candidate once
         env:
           APP_CONTEXT_KEY: ${{ secrets.ANNOTATIONS_APP_CONTEXT_KEY }}
