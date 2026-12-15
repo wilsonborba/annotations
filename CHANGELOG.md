@@ -1,3 +1,13 @@
+## [2.10.1] - 2026-12-15
+
+### 🐛 Bug Fixes
+
+- *(apple)* Unblock native archives and verify Keychain bridge (#54)
+
+### 🧪 Testing
+
+- *(apple)* Verify OS login launch and preserve simulator packages (#54)
+
 ## 2.9.2: Edit CSV and Excel attachments in ChartTablePage on Linux and Web
 
 - Add lenient raw matrix loading (`ChartTableDraft.fromRawMatrix` and `ReportsXlsxData.readRawSheets`), RFC 4180 CSV serialization (`encodeCsvBytes`), and minimal OOXML `.xlsx` workbook encoding (`ReportsXlsxData.encodeWorkbook`) so messy or unprepared CSV and `.xlsx` attachments open cleanly and round-trip with preserved sheets.

@@ -770,7 +770,11 @@ class InstallBlock extends StatelessWidget {
           : null;
       action = AppButton(
         key: Key('install-${platform.name}-action'),
-        label: context.tr('actionDownload'),
+        label: context.tr(
+          platform == InstallPlatform.tablets
+              ? 'actionDownloadAndroid'
+              : 'actionDownload',
+        ),
         onPressed: downloadTarget != null
             ? () => launchUrl(downloadTarget)
             : null,
@@ -869,7 +873,14 @@ class InstallBlock extends StatelessWidget {
           ],
           if (detailed && !browser && platform != InstallPlatform.iphone) ...[
             const SizedBox(height: 16),
-            Text(context.tr('stepsTitle'), style: text.titleSmall),
+            Text(
+              context.tr(
+                platform == InstallPlatform.tablets
+                    ? 'androidStepsTitle'
+                    : 'stepsTitle',
+              ),
+              style: text.titleSmall,
+            ),
             for (final (i, step) in (switch (platform) {
               InstallPlatform.tablets || InstallPlatform.androidPhones =>
                 const ['androidStep1', 'androidStep2', 'androidStep3'],
