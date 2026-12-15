@@ -113,7 +113,10 @@ try {
   await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
   await send('Network.setBlockedURLs', { urls: ['*://*/apps/api/v1/telemetry/*'] });
   let scriptId;
-  for (const [page, path] of [['overview', '/v1/home'], ['features', '/v1/home/features'], ['how', '/v1/home/how-it-works'], ['engineering', '/v1/home/engineering'], ['download', '/v1/home/download']])
+  const fullPages = [['overview', '/v1/home'], ['features', '/v1/home/features'], ['how', '/v1/home/how-it-works'], ['engineering', '/v1/home/engineering'], ['download', '/v1/home/download']];
+  const focused = process.env.ANNOTATIONS_WEB_CAPTURE_FOCUSED === 'true';
+  const selectedPages = focused ? fullPages.filter(([page]) => ['overview', 'download'].includes(page)) : fullPages;
+  for (const [page, path] of selectedPages)
     for (const locale of ['en', 'pt-BR', 'th']) for (const theme of ['light', 'dark'])
       for (const [form, width, height] of [['desktop', 1440, 900], ['tablet', 800, 1100], ['phone', 390, 844]]) {
         if (scriptId) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: scriptId });
@@ -161,7 +164,7 @@ try {
             platformNavigation.push({name:name+'-iphone-direct',platform:'ios',method:'browser refresh',query:'ios'});
           }
         }
-        writeFileSync(out + '/web-receipt.json', JSON.stringify({ source: process.env.GITHUB_SHA || 'local', scope: 'Actual compiled candidate, fresh Chrome; anonymous public GET proxy; no credentials; remote mutations blocked; not authenticated acceptance', cases, platformNavigation, errors, publicReads: reads }, null, 2));
+        writeFileSync(out + '/web-receipt.json', JSON.stringify({ source: process.env.GITHUB_SHA || 'local', matrix: focused ? 'focused-overview-download' : 'full-five-section', scope: 'Actual compiled candidate, fresh Chrome; anonymous public GET proxy; no credentials; remote mutations blocked; not authenticated acceptance', cases, platformNavigation, errors, publicReads: reads }, null, 2));
         console.log('Captured', name);
       }
   if (errors.length) throw Error('Runtime exceptions: ' + errors.join('; '));
