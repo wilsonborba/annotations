@@ -1,3 +1,8 @@
+## 2.10.1
+
+- Identify the Android APK and Android installation instructions explicitly in the combined tablet download card; keep iPad availability separate (#54).
+- Archive unsigned iOS device builds directly for subsequent signing/export, preserve native QA packages before runtime checks, and check the shipped Keychain bridge with a disposable record (#54).
+
 ## 2.9.2: Edit CSV and Excel attachments in ChartTablePage on Linux and Web
 
 - Add lenient raw matrix loading (`ChartTableDraft.fromRawMatrix` and `ReportsXlsxData.readRawSheets`), RFC 4180 CSV serialization (`encodeCsvBytes`), and minimal OOXML `.xlsx` workbook encoding (`ReportsXlsxData.encodeWorkbook`) so messy or unprepared CSV and `.xlsx` attachments open cleanly and round-trip with preserved sheets.
