@@ -6,7 +6,11 @@ cd "$ROOT"
 mode="${1:-}"
 [[ $# -eq 1 && ( "$mode" == macos || "$mode" == ios || "$mode" == ios-simulator ) || $# -eq 2 && "$mode" == ios-login-smoke && "${2:-}" =~ ^[0-9A-Fa-f-]{36}$ ]] || { echo 'Usage: build_apple_app.sh macos|ios|ios-simulator|ios-login-smoke SIMULATOR_UUID' >&2; exit 2; }
 : "${APP_CONTEXT_KEY:?The approved client app-context build setting is required.}"
-mkdir -p .cache/apple-ci
+mkdir -p .cache/apple-ci dist
+python3 - <<'PYSCOPE' > dist/apple-native-feature-scope.json
+import json
+print(json.dumps({'acceptance':'Startup, secure native login and ordinary app entry; further features require separate QA','native_modules':['pdf_krilla'],'deferred_features':['Apple handwriting OCR module and genuine model inference'],'non_apple_ocr_unchanged':True},indent=2))
+PYSCOPE
 config="$(mktemp "$ROOT/.cache/apple-ci/.build-defines.XXXXXX")"
 trap 'rm -f "$config"' EXIT
 python3 - "$config" "$mode" <<'PY'
@@ -34,6 +38,7 @@ run_logged_build() {
 import base64,os,re,sys
 from pathlib import Path
 text=Path(sys.argv[1]).read_text(errors='replace')
+text=re.sub(r'(https://auth\.asodya\.com/[^\s\"<>?]*)(?:\?[^\s\"<>]*)',r'\1?[query omitted]',text)
 key=os.environ.get('APP_CONTEXT_KEY','')
 if key:
  for secret in [key,base64.b64encode(('APP_CONTEXT_KEY='+key).encode()).decode()]:

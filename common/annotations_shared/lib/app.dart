@@ -12,6 +12,7 @@ import 'package:flutter_quill/flutter_quill.dart'
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'core/settings.dart';
+import 'core/landing_settings.dart';
 import 'dal/remote/browser/session_browser.dart' as browser;
 import 'domain/services/account_service.dart';
 import 'domain/services/installed_account.dart';
@@ -274,7 +275,13 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
             ),
             GoRoute(
               path: '/v1/home/download',
-              builder: (_, _) => const ShellPage(child: DownloadPage()),
+              builder: (_, state) => ShellPage(
+                child: DownloadPage(
+                  selectedPlatform: InstallPlatform.parse(
+                    state.uri.queryParameters['platform'],
+                  ),
+                ),
+              ),
             ),
             GoRoute(
               path: '/v1/menu',

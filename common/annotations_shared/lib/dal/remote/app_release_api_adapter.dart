@@ -1,6 +1,7 @@
 import '../../core/landing_settings.dart';
 import 'api_adapter.dart';
 import 'mac_release_catalog.dart';
+import 'apple_preview_catalog.dart';
 import '../../core/apple_distribution_channels.dart';
 
 enum AppReleaseStatus { loading, available, unavailable, error }
@@ -13,15 +14,22 @@ class AppReleaseLookup {
 }
 
 class AppReleaseCatalog {
-  const AppReleaseCatalog(this.platforms);
+  const AppReleaseCatalog(this.platforms, {this.development = const {}});
 
   final Map<DownloadPlatform, AppReleaseLookup> platforms;
+  final Map<DownloadPlatform, AppReleaseLookup> development;
 
-  static const loading = AppReleaseCatalog({
-    DownloadPlatform.mac: AppReleaseLookup(AppReleaseStatus.loading),
-    DownloadPlatform.android: AppReleaseLookup(AppReleaseStatus.loading),
-    DownloadPlatform.linux: AppReleaseLookup(AppReleaseStatus.loading),
-  });
+  static const loading = AppReleaseCatalog(
+    {
+      DownloadPlatform.mac: AppReleaseLookup(AppReleaseStatus.loading),
+      DownloadPlatform.android: AppReleaseLookup(AppReleaseStatus.loading),
+      DownloadPlatform.linux: AppReleaseLookup(AppReleaseStatus.loading),
+    },
+    development: {
+      DownloadPlatform.mac: AppReleaseLookup(AppReleaseStatus.loading),
+      DownloadPlatform.iosIpados: AppReleaseLookup(AppReleaseStatus.loading),
+    },
+  );
 }
 
 /// Reads public Annotations release metadata. Artifact URLs are assembled from
@@ -34,6 +42,9 @@ class AppReleaseApiAdapter {
   final Future<AppReleaseLookup> Function()? macReleaseLookup;
 
   Future<AppReleaseCatalog> load({bool includeMac = false}) async {
+    final preview = includeMac
+        ? ApplePreviewCatalog.load()
+        : Future.value(<DownloadPlatform, AppReleaseLookup>{});
     final results = await Future.wait([
       _loadPlatform(
         endpoint: '/downloads/android',
@@ -65,7 +76,7 @@ class AppReleaseApiAdapter {
               : AppReleaseStatus.available,
           release: ios,
         ),
-    });
+    }, development: await preview);
   }
 
   Future<AppReleaseLookup> _loadPlatform({
