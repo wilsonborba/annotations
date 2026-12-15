@@ -740,8 +740,9 @@ void main() {
           (body['events'] as List).single as Map,
         );
         received.add(event);
-        if (event['stage'] == 'accepted' && lose)
+        if (event['stage'] == 'accepted' && lose) {
           throw http.ClientException('lost response after commit');
+        }
         return http.Response(
           jsonEncode({
             'run_id': 'run-1',

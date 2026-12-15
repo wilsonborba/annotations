@@ -21,8 +21,9 @@ void main() {
         Platform.environment['ANNOTATIONS_PDF_ACCEPTANCE_PREFIX'] ?? 'after';
     for (final old in Directory(directory).listSync().whereType<File>()) {
       if (old.uri.pathSegments.last.startsWith('$prefix-inspection-review-') &&
-          old.path.endsWith('.png'))
+          old.path.endsWith('.png')) {
         old.deleteSync();
+      }
     }
     final chart = img.Image(width: 600, height: 300);
     img.fill(chart, color: img.ColorRgb8(248, 250, 252));
