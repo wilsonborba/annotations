@@ -121,6 +121,74 @@ Future<void> _pumpFrames(WidgetTester tester, [int count = 12]) async {
 }
 
 void main() {
+  for (final platform in [TargetPlatform.macOS, TargetPlatform.iOS]) {
+    for (final available in [true, false]) {
+      test(
+        'Apple $platform native receiver available=$available preserves UUID-only target',
+        () async {
+          var fallbacks = 0;
+          Uri? target;
+          final launcher = CertificationsHandoffLauncher(
+            isWeb: false,
+            platform: platform,
+            appleNativeLauncher: (uri) async {
+              target = uri;
+              return available;
+            },
+          );
+          final result = await launcher.openStudy(
+            studyId: _studyUuid,
+            session: const NativeSession(
+              sessionId: 'test-session',
+              csrfToken: 'test-csrf',
+            ),
+            installed: _dummyInstalledAccount(),
+            launchBrowserFallback: () async {
+              fallbacks++;
+            },
+          );
+          expect(
+            target.toString(),
+            'https://certifications.asodya.com/v1/studies/$_studyUuid',
+          );
+          expect(target!.hasQuery, isFalse);
+          expect(target!.hasFragment, isFalse);
+          expect(target!.userInfo, isEmpty);
+          expect(result.launchedNativeApp, available);
+          expect(fallbacks, available ? 0 : 1);
+        },
+      );
+    }
+    test(
+      'Apple $platform owner change cancels pending native return and fallback',
+      () async {
+        var current = true, fallback = false;
+        final launcher = CertificationsHandoffLauncher(
+          isWeb: false,
+          platform: platform,
+          appleNativeLauncher: (_) async {
+            current = false;
+            return true;
+          },
+        );
+        final result = await launcher.openStudy(
+          studyId: _studyUuid,
+          session: const NativeSession(
+            sessionId: 'test-session',
+            csrfToken: 'test-csrf',
+          ),
+          installed: _dummyInstalledAccount(),
+          isCurrent: () => current,
+          launchBrowserFallback: () async {
+            fallback = true;
+          },
+        );
+        expect(result.outcome, CertificationsDispatchOutcome.cancelled);
+        expect(fallback, isFalse);
+      },
+    );
+  }
+
   setUpAll(loadAppFonts);
 
   group('CertificationsHandoffLauncher', () {

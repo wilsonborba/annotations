@@ -51,6 +51,12 @@ Build this frontend with:
 API_BASE_URL=http://127.0.0.1:18111 ./scripts/build_cloudflare.sh
 ```
 
+### Apple build checks
+
+`scripts/build_apple_app.sh macos` builds the desktop app. The `ios` argument builds an unsigned device archive for owner installation. Both use the existing approved client app-context build setting from the environment. No account or signing secret belongs in source.
+
+The Apple delivery workflow uses standard hosted macOS runners. It checks the shared source, builds the application and captures fresh iPhone and iPad simulator startup. Simulator checks use an unreachable local API and contain no real account data. An unsigned device archive is not an installable public IPA. macOS packaging preserves the application signature; a successful build does not establish Developer ID signing or notarization.
+
 ### Native & Web PDF renderer (`native/pdf_krilla`)
 
 PDF export uses `krilla 0.7.0` and `icu_segmenter 2.4.0` from `native/pdf_krilla`

@@ -49,6 +49,19 @@ private final class PendingExport {
       }
     }
 
+    let handoffChannel = FlutterMethodChannel(name: "com.asodya.annotations/certifications_handoff", binaryMessenger: messenger)
+    handoffChannel.setMethodCallHandler { call, result in
+      guard call.method == "launchCertificationsStudy" else { result(FlutterMethodNotImplemented); return }
+      guard let args = call.arguments as? [String: Any], let raw = args["url"] as? String,
+            let parts = URLComponents(string: raw), parts.scheme == "https",
+            parts.host == "certifications.asodya.com", parts.user == nil, parts.password == nil,
+            parts.port == nil || parts.port == 443, parts.query == nil, parts.fragment == nil,
+            parts.percentEncodedPath == parts.path,
+            parts.path.range(of: "^/v1/studies/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", options: .regularExpression) != nil,
+            let target = parts.url else { result(false); return }
+      UIApplication.shared.open(target, options: [.universalLinksOnly: true]) { opened in result(opened) }
+    }
+
     let exportChannel = FlutterMethodChannel(
       name: exportChannelName,
       binaryMessenger: messenger

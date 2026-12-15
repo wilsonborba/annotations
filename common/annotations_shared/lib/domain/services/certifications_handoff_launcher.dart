@@ -12,6 +12,8 @@ enum CertificationsDispatchOutcome {
   web,
   androidNativeApp,
   linuxNativeApp,
+  macosNativeApp,
+  iosNativeApp,
   browserFallback,
   cancelled,
 }
@@ -27,12 +29,15 @@ final class CertificationsDispatchResult {
   /// directly (without browser continuation), so return checks should still arm.
   bool get launchedNativeApp =>
       outcome == CertificationsDispatchOutcome.androidNativeApp ||
-      outcome == CertificationsDispatchOutcome.linuxNativeApp;
+      outcome == CertificationsDispatchOutcome.linuxNativeApp ||
+      outcome == CertificationsDispatchOutcome.macosNativeApp ||
+      outcome == CertificationsDispatchOutcome.iosNativeApp;
 }
 
 typedef StudyUrlLauncher = Future<bool> Function(Uri uri, LaunchMode mode);
 typedef LinuxSchemeHandlerProbe = Future<bool> Function();
 typedef AndroidNativeStudyLauncher = Future<bool> Function(Uri webUri);
+typedef AppleNativeStudyLauncher = Future<bool> Function(Uri webUri);
 
 /// Dispatches prepared Certifications studies across Web, Android, and Linux.
 ///
@@ -55,6 +60,7 @@ class CertificationsHandoffLauncher {
   final StudyUrlLauncher _urlLauncher;
   final LinuxSchemeHandlerProbe _hasLinuxHandler;
   final AndroidNativeStudyLauncher _androidNativeLauncher;
+  final AppleNativeStudyLauncher _appleNativeLauncher;
 
   CertificationsHandoffLauncher({
     bool? isWeb,
@@ -62,6 +68,7 @@ class CertificationsHandoffLauncher {
     StudyUrlLauncher? urlLauncher,
     LinuxSchemeHandlerProbe? hasLinuxHandler,
     AndroidNativeStudyLauncher? androidNativeLauncher,
+    AppleNativeStudyLauncher? appleNativeLauncher,
   }) : _isWeb = isWeb ?? kIsWeb,
        _platformOverride = platform,
        _urlLauncher =
@@ -69,7 +76,8 @@ class CertificationsHandoffLauncher {
        _hasLinuxHandler =
            hasLinuxHandler ?? (() => hasLinuxDesktopSchemeHandler(linuxScheme)),
        _androidNativeLauncher =
-           androidNativeLauncher ?? _defaultAndroidNativeLaunch;
+           androidNativeLauncher ?? _defaultAndroidNativeLaunch,
+       _appleNativeLauncher = appleNativeLauncher ?? _defaultAppleNativeLaunch;
 
   TargetPlatform get _platform => _platformOverride ?? defaultTargetPlatform;
 
@@ -125,6 +133,20 @@ class CertificationsHandoffLauncher {
     } on MissingPluginException {
       // Without the Android package-targeted native resolver, target identity
       // cannot be distinguished from a browser on API 24-29.
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  static Future<bool> _defaultAppleNativeLaunch(Uri webUri) async {
+    try {
+      return await _androidChannel.invokeMethod<bool>(
+            'launchCertificationsStudy',
+            {'url': webUri.toString()},
+          ) ==
+          true;
+    } on MissingPluginException {
       return false;
     } on PlatformException {
       return false;
@@ -213,6 +235,34 @@ class CertificationsHandoffLauncher {
       return CertificationsDispatchResult(
         outcome: CertificationsDispatchOutcome.web,
         launchUri: webUri,
+      );
+    }
+
+    if ((_platform == TargetPlatform.macOS ||
+            _platform == TargetPlatform.iOS) &&
+        hasNativeSession) {
+      bool opened;
+      try {
+        opened = await _appleNativeLauncher(webUri);
+      } on Object {
+        opened = false;
+      }
+      if (!stillCurrent()) {
+        return const CertificationsDispatchResult(
+          outcome: CertificationsDispatchOutcome.cancelled,
+        );
+      }
+      if (opened) {
+        return CertificationsDispatchResult(
+          outcome: _platform == TargetPlatform.macOS
+              ? CertificationsDispatchOutcome.macosNativeApp
+              : CertificationsDispatchOutcome.iosNativeApp,
+          launchUri: webUri,
+        );
+      }
+      await launchBrowserFallback();
+      return const CertificationsDispatchResult(
+        outcome: CertificationsDispatchOutcome.browserFallback,
       );
     }
 
