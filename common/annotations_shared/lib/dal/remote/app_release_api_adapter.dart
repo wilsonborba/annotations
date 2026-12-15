@@ -1,5 +1,6 @@
 import '../../core/landing_settings.dart';
 import 'api_adapter.dart';
+import 'mac_release_catalog.dart';
 
 enum AppReleaseStatus { loading, available, unavailable, error }
 
@@ -16,6 +17,7 @@ class AppReleaseCatalog {
   final Map<DownloadPlatform, AppReleaseLookup> platforms;
 
   static const loading = AppReleaseCatalog({
+    DownloadPlatform.mac: AppReleaseLookup(AppReleaseStatus.loading),
     DownloadPlatform.android: AppReleaseLookup(AppReleaseStatus.loading),
     DownloadPlatform.linux: AppReleaseLookup(AppReleaseStatus.loading),
   });
@@ -25,11 +27,12 @@ class AppReleaseCatalog {
 /// the configured API base and a platform-specific allowlisted route; server
 /// supplied paths and private storage references are never followed.
 class AppReleaseApiAdapter {
-  const AppReleaseApiAdapter(this.api);
+  const AppReleaseApiAdapter(this.api, {this.macReleaseLookup});
 
   final ApiAdapter api;
+  final Future<AppReleaseLookup> Function()? macReleaseLookup;
 
-  Future<AppReleaseCatalog> load() async {
+  Future<AppReleaseCatalog> load({bool includeMac = false}) async {
     final results = await Future.wait([
       _loadPlatform(
         endpoint: '/downloads/android',
@@ -42,10 +45,12 @@ class AppReleaseApiAdapter {
         extension: '.tar.gz',
         installCommand: LandingSettings.linuxInstallCommand,
       ),
+      if (includeMac) (macReleaseLookup?.call() ?? loadPublishedMacRelease()),
     ]);
     return AppReleaseCatalog({
       DownloadPlatform.android: results[0],
       DownloadPlatform.linux: results[1],
+      if (includeMac) DownloadPlatform.mac: results[2],
     });
   }
 

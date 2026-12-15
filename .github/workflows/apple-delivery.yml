@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: annotations-apple-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   apple:
     if: github.repository == 'wilsonborba/annotations' && github.ref == 'refs/heads/feature/54-apple-delivery' && github.event_name != 'pull_request'
@@ -25,13 +25,23 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            .cache/flutter
+            ~/.pub-cache
+            ~/.cargo/registry
+            native/pdf_krilla/target
+            native/handwriting_ocr/target
+            .cache/apple-runtime
+          key: annotations-apple-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}-3.41.4-${{ hashFiles('pubspec.lock', 'native/**/Cargo.lock') }}
       - name: Prepare exact Flutter and Rust toolchains
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p .cache/apple-ci/tmp common/annotations_shared/lib/presentation/frontend/assets/wasm
           echo "TMPDIR=$GITHUB_WORKSPACE/.cache/apple-ci/tmp" >> "$GITHUB_ENV"
-          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git .cache/flutter
+          if [[ ! -d .cache/flutter/.git ]]; then git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git .cache/flutter; fi
           test "$(git -C .cache/flutter rev-parse HEAD)" = ff37bef603469fb030f2b72995ab929ccfc227f0
           echo "$GITHUB_WORKSPACE/.cache/flutter/bin" >> "$GITHUB_PATH"
           export PATH="$GITHUB_WORKSPACE/.cache/flutter/bin:$HOME/.cargo/bin:$PATH"
@@ -47,7 +57,7 @@ jobs:
           set -euo pipefail
           flutter analyze
           cd common/annotations_shared
-          flutter test test/platform_profile_test.dart test/certifications_browser_handoff_test.dart test/quiz_handoff_test.dart
+          flutter test test/platform_profile_test.dart test/certifications_browser_handoff_test.dart test/quiz_handoff_test.dart test/native_open_test.dart test/mac_release_catalog_test.dart test/app_release_api_adapter_test.dart test/landing_test.dart
       - name: Build release application
         env:
           APP_CONTEXT_KEY: ${{ secrets.ANNOTATIONS_APP_CONTEXT_KEY }}
@@ -57,14 +67,19 @@ jobs:
         run: |
           set -euo pipefail
           codesign --verify --deep --strict apps/local/build/macos/Build/Products/Release/Annotations.app
-          scripts/package_installed_apps.sh macos
+          ANNOTATIONS_MACOS_ARCH=universal scripts/package_installed_apps.sh macos
           open apps/local/build/macos/Build/Products/Release/Annotations.app
           sleep 12
           pgrep -x Annotations
           screencapture -x .cache/apple-ci/macos-startup.png
+          cd apps/local
+          flutter drive --driver=test_driver/apple_driver.dart --target=integration_test/apple_delivery_test.dart -d macos --dart-define=API_BASE_URL=http://127.0.0.1:65535/apps/annotations/v1 --dart-define=AUTH_BASE_URL=http://127.0.0.1:65535 --dart-define=DEVELOPMENT_MODE=false
       - name: iPhone and iPad actual simulator smoke
         if: matrix.target == 'ios'
         run: bash scripts/check_apple_simulators.sh
+      - name: Stage allowlisted QA evidence
+        if: always()
+        run: python3 scripts/stage_apple_evidence.py '${{ matrix.target }}'
       - name: Preserve build receipts and private-install candidates
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -73,8 +88,60 @@ jobs:
           path: |
             dist/annotations-macos-*.zip
             dist/SHA256SUMS
+            dist/annotations-macos-build.json
             dist/annotations-ios-unsigned.xcarchive.zip
-            .cache/apple-ci/*.png
-            .cache/apple-ci/*.json
+            build/apple-delivery-evidence/
           if-no-files-found: warn
           retention-days: 7
+  web:
+    if: github.repository == 'wilsonborba/annotations' && github.ref == 'refs/heads/feature/54-apple-delivery' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: apple-delivery
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Prepare exact Flutter and Wasm
+        run: |
+          set -euo pipefail
+          mkdir -p .cache/apple-ci/tmp
+          echo "TMPDIR=$GITHUB_WORKSPACE/.cache/apple-ci/tmp" >> "$GITHUB_ENV"
+          git clone --depth 1 --branch 3.41.4 https://github.com/flutter/flutter.git .cache/flutter
+          test "$(git -C .cache/flutter rev-parse HEAD)" = ff37bef603469fb030f2b72995ab929ccfc227f0
+          echo "$GITHUB_WORKSPACE/.cache/flutter/bin" >> "$GITHUB_PATH"
+          export PATH="$GITHUB_WORKSPACE/.cache/flutter/bin:$HOME/.cargo/bin:$PATH"
+          flutter config --no-analytics
+          flutter pub get
+          rustup target add wasm32-unknown-unknown
+      - name: Build exact web candidate once
+        env:
+          APP_CONTEXT_KEY: ${{ secrets.ANNOTATIONS_APP_CONTEXT_KEY }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import base64,os; print("::add-mask::"+base64.b64encode(("APP_CONTEXT_KEY="+os.environ["APP_CONTEXT_KEY"]).encode()).decode())'
+          export BUILD_NAME="$(awk '/^version:/ {print $2}' apps/cloud/pubspec.yaml | cut -d+ -f1)"
+          scripts/build_cloudflare.sh
+          mkdir -p dist
+          tar -czf dist/annotations-web.tar.gz -C apps/cloud/build/web .
+          sha256sum dist/annotations-web.tar.gz > dist/web-SHA256SUMS
+      - name: Actual anonymous browser layout matrix
+        run: node scripts/tests/apple_web_capture.mjs
+      - name: Stage allowlisted browser evidence
+        if: always()
+        run: python3 scripts/stage_apple_evidence.py web
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: annotations-web-${{ github.sha }}
+          path: |
+            build/apple-delivery-evidence/
+            dist/annotations-web.tar.gz
+            dist/web-SHA256SUMS
+          retention-days: 7
+          if-no-files-found: warn

@@ -560,7 +560,7 @@ class _InstallGridState extends State<InstallGrid> {
     if (widget.releases == null) {
       _catalog ??= AppReleaseApiAdapter(
         AppScope.of(context).service.api,
-      ).load();
+      ).load(includeMac: true);
     }
   }
 
@@ -707,7 +707,12 @@ class InstallBlock extends StatelessWidget {
     final status = switch (platform) {
       InstallPlatform.browser => 'statusWeb',
       InstallPlatform.iphone => 'statusIos',
-      InstallPlatform.mac => released ? 'statusReleased' : 'statusMacDeferred',
+      InstallPlatform.mac => switch (releaseCheck) {
+        AppReleaseStatus.loading => 'statusCheckingRelease',
+        AppReleaseStatus.error => 'statusReleaseCheckFailed',
+        AppReleaseStatus.available => 'statusReleased',
+        _ => 'statusNoRelease',
+      },
       InstallPlatform.tablets => switch (releaseCheck) {
         AppReleaseStatus.loading => 'statusCheckingRelease',
         AppReleaseStatus.error => 'statusAndroidTabletCheckFailed',
@@ -821,6 +826,10 @@ class InstallBlock extends StatelessWidget {
                 },
               ),
             ),
+          ],
+          if (platform == InstallPlatform.mac && released) ...[
+            const SizedBox(height: 8),
+            Text(context.tr('macSecurityNotice'), style: text.bodySmall),
           ],
           if (released) ...[
             const SizedBox(height: 4),
