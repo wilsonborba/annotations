@@ -2,6 +2,7 @@
 
 ### 🐛 Bug Fixes
 
+- *(downloads)* Wrap Thai platform descriptions (#54)
 - *(downloads)* Show real per-system installation methods (#54)
 
 ### ⚙️ Miscellaneous Tasks
