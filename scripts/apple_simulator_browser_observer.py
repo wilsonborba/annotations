@@ -7,7 +7,7 @@ device,kind,out=sys.argv[1],sys.argv[2],Path(sys.argv[3])
 assert kind in ['iPhone','iPad']
 def call(*args):return subprocess.check_output(args,text=True,stderr=subprocess.DEVNULL).strip()
 marker=None
-for _ in range(240):
+for _ in range(2400):
  try:
   data=Path(call('xcrun','simctl','get_app_container',device,'com.asodya.annotations','data'))
   candidate=data/'Library/Caches/apple-auth-launch-request.json'
