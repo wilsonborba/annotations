@@ -10,7 +10,6 @@ import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_can
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'fixtures.dart';
@@ -68,8 +67,9 @@ void main() {
     'Linux normal Add opens standalone grid, structural edits retain styles, SQLite reopen is editable',
     (tester) async {
       void stage(String name) {
-        if (Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'] != null)
+        if (Platform.environment['ANNOTATIONS_LINUX_UI_EVIDENCE_DIR'] != null) {
           debugPrint('Native table stage: $name');
+        }
       }
 
       stage('start');

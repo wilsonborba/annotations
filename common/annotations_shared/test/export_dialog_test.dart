@@ -277,8 +277,9 @@ void main() {
             if (bytes.getUint8(at) < 170 &&
                 bytes.getUint8(at + 1) < 170 &&
                 bytes.getUint8(at + 2) < 170 &&
-                bytes.getUint8(at + 3) > 200)
+                bytes.getUint8(at + 3) > 200) {
               count++;
+            }
           }
         }
         return count;
