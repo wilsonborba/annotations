@@ -1,0 +1,3 @@
+// Synthetic Constant/CTC ABI fixture. Not a trained recognition model.
+const syntheticAppleOcrArchive =
+    "H4sIAAAAAAAC/+3Xz0rDMBwH8FWtlqAwCyLipQRP4p921g1EEOdJD7LzRCTLsjUyE0myuSmCig/iY/gWvoKPYjoPG2MoCCuivw90GVlYd9g33/SKCN5g2mxdailykxFaxTjuj9boGIZxNHifzkdhbKeCMJeBtjZE2dvn/qc73GFKcynwXoB1T5iEGU43SY1vStHq4fsc+MtaxHCxrRiVTcFvmdqSQnQzzv9OcTT/hahQgvxnwfP85UMhpLH/Ayl0cFg+Dhq8a9qK7b05SPnoWrE6p+mn2DuySwwRZr2K3A5ptdn6qed4056bd8qzTdmqM3Gy//nFDwfjb/j1/Isz4y8OtiFq+ltRdQ25/Io0mb+KVjzHX0JTnmOvaXuFaM53b3jdJLUADf1Y30d5u3R+aKlbnsovQOTH5J9K0eDNSZ0Bvu3/YjySf7sBxJD/bPq/IrWpKEmZ1vYMcIdpQhShhqmLNEl26gwTvBHgWvpC8fk9HAn+EJMQPuH6/0H/R6V4F/IP/Q/9n0n+J1v/3/d/qTCa/3AHnv9/T/+/vz6m5f/++vQ5PMMpAAAAAAAAAAAAAAAAAH67D6fJLEcAKAAA";

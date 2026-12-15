@@ -106,7 +106,7 @@ void main() {
       await store.close();
       final db = sqlite3.open('${root.path}/notes.sqlite3');
       db.execute("UPDATE notes SET provenance = NULL WHERE id = 'legacy'");
-      db.dispose();
+      db.close();
       store = await SqliteNoteStore.open(root.path, platform: 'android');
       final edited = await store.save(draft('legacy', paper(1)));
       expect(edited.provenance!.origin, isNull);

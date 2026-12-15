@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/components/reports_embed_card.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/gestures.dart';
 
 import 'package:annotations_shared/core/local_store_settings.dart';

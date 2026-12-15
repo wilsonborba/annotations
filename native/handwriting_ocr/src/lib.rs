@@ -55,6 +55,7 @@ pub struct PaddleRecognizer {
     thai: ScriptModel,
 }
 
+#[cfg(not(target_os = "ios"))]
 fn find_ort_dylib() -> Option<PathBuf> {
     if let Ok(explicit) = std::env::var("ORT_DYLIB_PATH") {
         let p = PathBuf::from(explicit.trim());
@@ -77,7 +78,11 @@ fn find_ort_dylib() -> Option<PathBuf> {
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
-        for rel in ["lib/libonnxruntime.so", "libonnxruntime.so"] {
+        for rel in [
+            "lib/libonnxruntime.so",
+            "libonnxruntime.so",
+            "../Frameworks/libonnxruntime.dylib",
+        ] {
             let p = dir.join(rel);
             if p.is_file() {
                 return Some(p);
@@ -89,14 +94,34 @@ fn find_ort_dylib() -> Option<PathBuf> {
 
 fn init_ort() -> Result<()> {
     let res = ORT_INIT.get_or_init(|| {
-        let Some(dylib) = find_ort_dylib() else {
-            return Err("ONNX Runtime dynamic library not found".to_string());
-        };
-        ort::init_from(&dylib)
-            .map(|builder| {
-                builder.commit();
-            })
-            .map_err(|e| format!("Failed loading ONNX Runtime dynamic library: {e}"))
+        #[cfg(target_os = "ios")]
+        {
+            unsafe extern "C" {
+                fn OrtGetApiBase() -> *const ort::sys::OrtApiBase;
+            }
+            let base = unsafe { OrtGetApiBase() };
+            if base.is_null() {
+                return Err("ONNX Runtime API is unavailable".to_string());
+            }
+            let api = unsafe { ((*base).GetApi)(ort::sys::ORT_API_VERSION) };
+            if api.is_null() {
+                return Err("ONNX Runtime API version is unsupported".to_string());
+            }
+            ort::set_api(unsafe { (*api).clone() });
+            ort::init().commit();
+            Ok(())
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let Some(dylib) = find_ort_dylib() else {
+                return Err("ONNX Runtime dynamic library not found".to_string());
+            };
+            ort::init_from(&dylib)
+                .map(|builder| {
+                    builder.commit();
+                })
+                .map_err(|e| format!("Failed loading ONNX Runtime dynamic library: {e}"))
+        }
     });
     res.clone().map_err(|e| anyhow!(e))
 }
@@ -682,7 +707,8 @@ pub fn recognize_payload(payload_json: &str) -> Result<Value> {
     } else {
         ensure_unpacked_archive(archive)?
     };
-    let manifest: Value = serde_json::from_str(&fs::read_to_string(model_root.join("manifest.json"))?)?;
+    let manifest: Value =
+        serde_json::from_str(&fs::read_to_string(model_root.join("manifest.json"))?)?;
     let runtime_version = manifest["release_id"]
         .as_str()
         .or_else(|| manifest["version"].as_str())
@@ -791,7 +817,10 @@ mod tests {
         for (t, &idx) in frames.iter().enumerate() {
             probs[t * vocab + idx] = 10.0;
         }
-        assert_eq!(decode_ctc(&probs, frames.len(), vocab, &dict).unwrap(), "ab c");
+        assert_eq!(
+            decode_ctc(&probs, frames.len(), vocab, &dict).unwrap(),
+            "ab c"
+        );
     }
 
     #[test]

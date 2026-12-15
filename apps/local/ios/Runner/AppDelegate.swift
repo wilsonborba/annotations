@@ -22,9 +22,11 @@ private final class PendingExport {
 }
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, UIDocumentPickerDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, UIDocumentPickerDelegate, UIDocumentInteractionControllerDelegate {
   private let exportChannelName = "com.asodya.annotations/export"
   private var pendingExport: PendingExport?
+  private var openedDocument: UIDocumentInteractionController?
+  private weak var documentPresenter: UIViewController?
 
   override func application(
     _ application: UIApplication,
@@ -47,6 +49,38 @@ private final class PendingExport {
       } else {
         result(FlutterMethodNotImplemented)
       }
+    }
+
+    let handoffChannel = FlutterMethodChannel(name: "com.asodya.annotations/certifications_handoff", binaryMessenger: messenger)
+    handoffChannel.setMethodCallHandler { call, result in
+      guard call.method == "launchCertificationsStudy" else { result(FlutterMethodNotImplemented); return }
+      guard let args = call.arguments as? [String: Any], let raw = args["url"] as? String,
+            let parts = URLComponents(string: raw), parts.scheme == "https",
+            parts.host == "certifications.asodya.com", parts.user == nil, parts.password == nil,
+            parts.port == nil || parts.port == 443, parts.query == nil, parts.fragment == nil,
+            parts.percentEncodedPath == parts.path,
+            parts.path.range(of: "^/v1/studies/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", options: .regularExpression) != nil,
+            let target = parts.url else { result(false); return }
+      UIApplication.shared.open(target, options: [.universalLinksOnly: true]) { opened in result(opened) }
+    }
+
+    let fileChannel = FlutterMethodChannel(name: "com.asodya.annotations/open_file", binaryMessenger: messenger)
+    fileChannel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "openFile" else { result(FlutterMethodNotImplemented); return }
+      guard let self = self, let args = call.arguments as? [String: Any],
+            let path = args["path"] as? String, let presenter = self.activePresenter(),
+            let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { result(false); return }
+      let file = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
+      let root = cache.appendingPathComponent("open_files", isDirectory: true).resolvingSymlinksInPath().standardizedFileURL
+      guard file.path.hasPrefix(root.path + "/"),
+            (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { result(false); return }
+      let document = UIDocumentInteractionController(url: file)
+      document.delegate = self
+      self.openedDocument = document
+      self.documentPresenter = presenter
+      let opened = document.presentPreview(animated: true) || document.presentOptionsMenu(from: presenter.view.bounds, in: presenter.view, animated: true)
+      if !opened { self.openedDocument = nil; self.documentPresenter = nil }
+      result(opened)
     }
 
     let exportChannel = FlutterMethodChannel(
@@ -152,6 +186,22 @@ private final class PendingExport {
     }
   }
 
+  private func activePresenter() -> UIViewController? {
+    let sceneRoot = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }.first(where: { $0.isKeyWindow })?.rootViewController
+    guard var presenter = window?.rootViewController ?? sceneRoot else { return nil }
+    while let next = presenter.presentedViewController { presenter = next }
+    return presenter
+  }
+
+  func documentInteractionControllerViewControllerForPreview(_ controller: UIDocumentInteractionController) -> UIViewController {
+    return documentPresenter ?? activePresenter() ?? UIViewController()
+  }
+
+  func documentInteractionControllerDidEndPreview(_ controller: UIDocumentInteractionController) {
+    if openedDocument === controller { openedDocument = nil; documentPresenter = nil }
+  }
+
   private func beginExport(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     guard let args = call.arguments as? [String: Any],
           let requestID = args["request_id"] as? String,
@@ -210,12 +260,9 @@ private final class PendingExport {
     picker.delegate = self
     pending.picker = picker
     pendingExport = pending
-    guard var presenter = window?.rootViewController else {
+    guard let presenter = activePresenter() else {
       finishExport(pending, value: FlutterError(code: "SAVE_UNAVAILABLE", message: "No active document presenter", details: nil))
       return
-    }
-    while let presented = presenter.presentedViewController {
-      presenter = presented
     }
     presenter.present(picker, animated: true)
   }

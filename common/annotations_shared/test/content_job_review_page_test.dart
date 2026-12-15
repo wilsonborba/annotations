@@ -153,12 +153,13 @@ void main() {
               201,
             );
           }
-          if (request.url.path.endsWith('/events'))
+          if (request.url.path.endsWith('/events')) {
             return http.Response(
               'id: 2\nevent: completed\ndata: {"status":"completed"}\n\n',
               200,
               headers: {'content-type': 'text/event-stream'},
             );
+          }
           return http.Response(
             '{"job_id":"question-job","status":"completed","event_cursor":2,"draft":{"format":"markdown","text":"The value is 42."}}',
             200,
@@ -286,8 +287,9 @@ void main() {
       final client = MockClient((request) async {
         expect(request.method, 'DELETE');
         expect(request.url.path, '/me/content_jobs/same-job/inputs');
-        if (++cleanups == 1)
+        if (++cleanups == 1) {
           throw http.ClientException('Reply lost after server cleanup');
+        }
         return http.Response(
           jsonEncode({
             'job_id': 'same-job',
