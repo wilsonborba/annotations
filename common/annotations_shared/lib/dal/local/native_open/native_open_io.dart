@@ -25,9 +25,14 @@ final class NativeOpen {
   final MethodChannel _channel;
   final Future<Directory> Function() _cache;
 
-  /// Only the Android app opens files this way; Linux uses xdg-open.
+  /// Android and Apple use their native file presenters; Linux uses xdg-open.
   static bool get supported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+      !kIsWeb &&
+      const {
+        TargetPlatform.android,
+        TargetPlatform.iOS,
+        TargetPlatform.macOS,
+      }.contains(defaultTargetPlatform);
 
   /// False when the stored file is missing or no app opens it.
   Future<bool> open(LocalAttachment file) async {

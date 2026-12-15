@@ -666,8 +666,9 @@ void main() {
       ) async {
         await pump(tester);
         await toDraw(tester);
-        if (kind == PointerDeviceKind.touch)
+        if (kind == PointerDeviceKind.touch) {
           await preferences.setFingerDrawing(true);
+        }
         final start = screenOf(400, 600);
         void send(PointerEvent event) =>
             tester.binding.handlePointerEvent(event);
