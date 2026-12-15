@@ -1,3 +1,15 @@
+## [2.10.2] - 2026-12-15
+
+### 🐛 Bug Fixes
+
+- *(downloads)* Expose verified per-system installation methods (#54)
+- *(apple)* Prioritize native login and separate device downloads (#54)
+
+### ⚙️ Miscellaneous Tasks
+
+- *(gitflow)* Synchronize development with v2.10.1
+- *(gitflow)* Synchronize feature line with v2.10.1
+
 ## [2.10.1] - 2026-12-15
 
 ### 🐛 Bug Fixes

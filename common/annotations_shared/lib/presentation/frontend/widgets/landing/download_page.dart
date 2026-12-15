@@ -14,9 +14,10 @@ import 'landing_sections.dart';
 /// 2026-11-20): the install block of every platform with its status, its
 /// steps and its copy command, the public source and the update steps.
 class DownloadPage extends StatelessWidget {
-  const DownloadPage({super.key, this.releases});
+  const DownloadPage({super.key, this.releases, this.selectedPlatform});
 
   final Map<DownloadPlatform, PlatformRelease>? releases;
+  final InstallPlatform? selectedPlatform;
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +32,11 @@ class DownloadPage extends StatelessWidget {
             Text(context.tr('downloadSource'), style: text.bodyMedium),
           ],
         ),
-        InstallGrid(releases: releases, detailed: true),
+        InstallGrid(
+          releases: releases,
+          detailed: true,
+          selectedPlatform: selectedPlatform,
+        ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

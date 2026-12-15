@@ -1,2 +1,2 @@
 #include "Generated.xcconfig"
-OTHER_LDFLAGS = $(inherited) -force_load "$(SRCROOT)/../../../native/pdf_krilla/target/apple/libpdf_krilla_ios.a" -force_load "$(SRCROOT)/../../../native/handwriting_ocr/target/apple/libhandwriting_ocr_ios.a" -F"$(SRCROOT)/../../../native/handwriting_ocr/target/apple/onnxruntime-ios" -framework onnxruntime -framework Accelerate -framework CoreML -lc++
+OTHER_LDFLAGS = $(inherited) -force_load "$(SRCROOT)/../../../native/pdf_krilla/target/apple/libpdf_krilla_ios.a"
