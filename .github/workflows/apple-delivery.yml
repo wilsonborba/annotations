@@ -1,7 +1,18 @@
 name: Apple delivery checks
 on:
   push:
-    branches: [feature/54-apple-delivery]
+    branches: [fix/54-apple-native-startup]
+    paths-ignore:
+      - .github/workflows/apple-delivery.yml
+      - apps/local/integration_test/**
+      - apps/local/test_driver/**
+      - scripts/build_apple_app.sh
+      - scripts/check_apple_login_launch.sh
+      - scripts/apple_simulator_browser_observer.py
+      - scripts/describe_apple_simulator.py
+      - scripts/stage_apple_evidence.py
+      - CHANGELOG.md
+      - README.md
   workflow_dispatch:
     inputs:
       run_web:
@@ -10,6 +21,15 @@ on:
       run_apple:
         type: boolean
         default: true
+      apple_runner:
+        description: Genuine hosted Apple runner family
+        type: choice
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
+      run_ios_login:
+        description: Targeted iPhone/iPad OS Sign in and usable simulator package
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -17,14 +37,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   apple:
-    if: github.repository == 'wilsonborba/annotations' && ((github.event_name == 'push' && github.ref == 'refs/heads/feature/54-apple-delivery') || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/feature/54-apple-delivery","refs/heads/main","refs/heads/release/main"]'), github.ref))) && (github.event_name != 'workflow_dispatch' || inputs.run_apple)
-    runs-on: macos-15
+    if: github.repository == 'wilsonborba/annotations' && ((github.event_name == 'push' && github.ref == 'refs/heads/fix/54-apple-native-startup') || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/fix/54-apple-native-startup","refs/heads/main","refs/heads/release/main"]'), github.ref))) && (github.event_name != 'workflow_dispatch' || inputs.run_apple || inputs.run_ios_login)
+    runs-on: ${{ inputs.apple_runner || 'macos-15-intel' }}
     environment: apple-delivery
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        target: [macos, ios]
+        target: ${{ inputs.run_ios_login && (inputs.run_apple && fromJSON('["macos","ios","ios-login"]') || fromJSON('["ios-login"]')) || fromJSON('["macos","ios"]') }}
     env:
       CARGO_BUILD_JOBS: '2'
       FLUTTER_VERSION: '3.41.4'
@@ -33,6 +53,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        id: apple-cache
         with:
           path: |
             .cache/flutter
@@ -41,7 +62,7 @@ jobs:
             native/pdf_krilla/target
             native/handwriting_ocr/target
             .cache/apple-runtime
-          key: annotations-apple-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}-3.41.4-${{ hashFiles('pubspec.lock', 'native/**/Cargo.lock') }}
+          key: annotations-apple-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target == 'ios-login' && 'ios' || matrix.target }}-3.41.4-${{ hashFiles('pubspec.lock', 'native/**/Cargo.lock') }}
       - name: Prepare exact Flutter and Rust toolchains
         shell: bash
         run: |
@@ -68,13 +89,39 @@ jobs:
       - name: Build release application
         env:
           APP_CONTEXT_KEY: ${{ secrets.ANNOTATIONS_APP_CONTEXT_KEY }}
-        run: bash scripts/build_apple_app.sh '${{ matrix.target }}'
+        run: bash scripts/build_apple_app.sh '${{ matrix.target == 'ios-login' && 'ios-simulator' || matrix.target }}'
+      - name: Preserve built macOS app before downstream checks
+        if: always() && matrix.target == 'macos'
+        run: |
+          set -euo pipefail
+          app=apps/local/build/macos/Build/Products/Release/Annotations.app
+          if [[ -x "$app/Contents/MacOS/Annotations" ]]; then
+            mkdir -p dist
+            ditto -c -k --sequesterRsrc --keepParent "$app" dist/annotations-macos-unverified-qa.zip
+            shasum -a 256 dist/annotations-macos-unverified-qa.zip > dist/macos-backup-SHA256SUMS
+          fi
       - name: Package and inspect macOS application
         if: matrix.target == 'macos'
         run: |
           set -euo pipefail
           codesign --verify --deep --strict apps/local/build/macos/Build/Products/Release/Annotations.app
           ANNOTATIONS_MACOS_ARCH=universal scripts/package_installed_apps.sh macos
+      - name: Preserve native package before runtime smoke
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: annotations-${{ matrix.target }}-package-${{ github.sha }}
+          path: |
+            dist/annotations-macos-*.zip
+            dist/*SHA256SUMS
+            dist/annotations-macos-build.json
+            dist/annotations-ios-*.zip
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Actual macOS startup and native bridge smoke
+        if: matrix.target == 'macos'
+        run: |
+          set -euo pipefail
           open apps/local/build/macos/Build/Products/Release/Annotations.app
           sleep 12
           pgrep -x Annotations
@@ -84,6 +131,23 @@ jobs:
       - name: iPhone and iPad actual simulator smoke
         if: matrix.target == 'ios'
         run: bash scripts/check_apple_simulators.sh
+      - name: iPhone and iPad actual OS Sign in launch
+        if: matrix.target == 'ios-login'
+        env:
+          APP_CONTEXT_KEY: ${{ secrets.ANNOTATIONS_APP_CONTEXT_KEY }}
+        run: bash scripts/check_apple_login_launch.sh
+      - name: Preserve public toolchain and native dependency cache
+        if: always() && steps.apple-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            .cache/flutter
+            ~/.pub-cache
+            ~/.cargo/registry
+            native/pdf_krilla/target
+            native/handwriting_ocr/target
+            .cache/apple-runtime
+          key: annotations-apple-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target == 'ios-login' && 'ios' || matrix.target }}-3.41.4-${{ hashFiles('pubspec.lock', 'native/**/Cargo.lock') }}
       - name: Stage allowlisted QA evidence
         if: always()
         run: python3 scripts/stage_apple_evidence.py '${{ matrix.target }}'
@@ -96,12 +160,12 @@ jobs:
             dist/annotations-macos-*.zip
             dist/SHA256SUMS
             dist/annotations-macos-build.json
-            dist/annotations-ios-unsigned.xcarchive.zip
+            dist/annotations-ios-*.zip
             build/apple-delivery-evidence/
           if-no-files-found: warn
           retention-days: 7
   web:
-    if: github.repository == 'wilsonborba/annotations' && ((github.event_name == 'push' && github.ref == 'refs/heads/feature/54-apple-delivery') || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/feature/54-apple-delivery","refs/heads/main","refs/heads/release/main"]'), github.ref))) && (github.event_name != 'workflow_dispatch' || inputs.run_web)
+    if: github.repository == 'wilsonborba/annotations' && ((github.event_name == 'push' && github.ref == 'refs/heads/fix/54-apple-native-startup') || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["refs/heads/fix/54-apple-native-startup","refs/heads/main","refs/heads/release/main"]'), github.ref))) && (github.event_name != 'workflow_dispatch' || inputs.run_web)
     runs-on: ubuntu-latest
     environment: apple-delivery
     timeout-minutes: 45

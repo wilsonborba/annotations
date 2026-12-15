@@ -888,6 +888,21 @@ void main() {
       for (var index = 0; index < locales.length; index++) {
         final locale = locales[index];
         await open(tester, '/v1/home/download', locale: locale);
+        expect(
+          tester
+              .widget<AppButton>(
+                find.byKey(const Key('install-tablets-action')),
+              )
+              .label,
+          landingStrings['actionDownloadAndroid']![index],
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('install-tablets')),
+            matching: find.text(landingStrings['androidStepsTitle']![index]),
+          ),
+          findsOneWidget,
+        );
         for (final entry in [
           ('mac', 'statusNoRelease'),
           ('tablets', 'statusAndroidTabletNoRelease'),

@@ -53,13 +53,15 @@ API_BASE_URL=http://127.0.0.1:18111 ./scripts/build_cloudflare.sh
 
 ### Apple build checks
 
-`scripts/build_apple_app.sh macos` builds the desktop app. The `ios` argument builds an unsigned device archive for owner installation. Both use the existing approved client app-context build setting from the environment. No account or signing secret belongs in source.
+`scripts/build_apple_app.sh macos` builds the desktop app. The `ios` argument builds an unsigned device archive for subsequent signing and export. Installing on a physical iPhone or iPad still requires a valid provisioning profile. Both use the existing approved client app-context build setting from the environment. No account or signing secret belongs in source.
 
 The Apple delivery workflow uses standard hosted macOS runners. It checks the shared source, builds the application and captures fresh iPhone and iPad simulator startup. Simulator checks use an unreachable local API and contain no real account data. An unsigned device archive is not an installable public IPA. Apple OCR uses the existing Rust ABI with ONNX Runtime 1.23.2 universal CPU on macOS and the official 1.24.1 iOS framework. Official artifact digests and the NuGet package signature are checked before use. The app requires macOS 14 or iOS/iPadOS 15.1. Universal Mac packaging checks every nested native binary for Intel and Apple Silicon slices.
 
 macOS packaging preserves the application signature; a successful build does not establish Developer ID signing or notarization. Ad-hoc candidates use `annotations-macos-universal-unsigned-qa.zip` and must remain QA artifacts. The canonical production filename is reserved for a Developer ID application accepted by Gatekeeper.
 
 `AppleDistributionChannels` configures reviewed Apple production channels independently of GitHub's latest release. Empty settings disable the corresponding CTA. A direct Mac channel requires an explicit stable tag, canonical asset URL, GitHub SHA-256/size and the operator-owned asset label `annotations-production:macos:developer-id:notarized:com.asodya.annotations`, applied only after reviewing the signing/notarization receipt. The pinned installer command also specifies that tag; a Mac-only release must not replace the latest release used by existing Linux installers. Official App Store and TestFlight links are accepted only on their canonical Apple hosts. Unsigned iOS archives never enable a public install button.
+
+Manual native recovery can select `macos-15-intel` and disable the web job. The optional `run_ios_login` lane preserves a simulator-only default-main app ZIP before exercising Sign in on fresh iPhone/iPad simulators. It uses the approved public client context and no user credentials; only origin/path, OS acceptance and cropped query-free browser evidence are retained. A simulator package is not an IPA and cannot be installed on a physical device. QA-only workflow/test changes use explicit dispatch to avoid rebuilding the unchanged web app.
 
 Hosted startup smoke checks exercise the real app and Sign in entry without account credentials. Optional extended PDF/OCR fixture checks require `APPLE_EXTENDED_FEATURE_QA=true`; synthetic inference proves ABI behavior only. Genuine OCR model access and accuracy remain separately unverified until authorized model delivery and real inference pass.
 
