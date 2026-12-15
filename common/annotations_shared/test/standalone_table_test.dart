@@ -352,10 +352,11 @@ void main() {
                       context,
                       save: (item) async {
                         attempts.add(item);
-                        if (attempts.length == 1)
+                        if (attempts.length == 1) {
                           throw const FormatException(
                             'Disk failure. Retry keeps your draft.',
                           );
+                        }
                       },
                     );
                   },

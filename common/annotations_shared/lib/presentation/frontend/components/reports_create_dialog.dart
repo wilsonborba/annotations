@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../dal/remote/api_adapter.dart';
+import '../../../core/features.dart';
+import '../../../core/platform_profile.dart';
 import '../../../domain/models/reports_embed_data.dart';
 import '../../../domain/services/reports_chart_data.dart';
 import '../../../domain/services/reports_embed_source.dart';
@@ -47,7 +49,11 @@ Future<ReportsEmbedReference?> showReportsCreateDialog(
   });
   final editTables =
       allowTableEditing ??
-      (!kIsWeb && defaultTargetPlatform == TargetPlatform.linux);
+      (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.linux ||
+              defaultTargetPlatform == TargetPlatform.macOS ||
+              (defaultTargetPlatform == TargetPlatform.iOS &&
+                  AppFeatures.profile == PlatformProfile.fullWriter)));
   Widget editor(BuildContext dialogContext) => _ReportsCreateDialog(
     projectName: projectName,
     templates: supported,
@@ -1019,7 +1025,9 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
               final active = candidate.selectionId == selected?.selectionId;
               final compactLabel = _compactTemplateLabel(candidate);
               final tile = InkWell(
-                key: Key('reports-create-template-card-${candidate.selectionId}'),
+                key: Key(
+                  'reports-create-template-card-${candidate.selectionId}',
+                ),
                 borderRadius: BorderRadius.circular(appRadius),
                 onTap: _editingEnabled
                     ? () => _selectTemplate(candidate.selectionId)
@@ -1256,9 +1264,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                               color: ReportsEmbedCard.seriesColor(
                                 int.parse(value),
                               ),
-                              border: Border.all(
-                                color: context.colors.control,
-                              ),
+                              border: Border.all(color: context.colors.control),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -1338,7 +1344,9 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
   String _templateLabel(ReportsTemplateChoice candidate) => candidate.title;
 
   String _compactTemplateLabel(ReportsTemplateChoice candidate) {
-    final trimmed = candidate.title.replaceFirst(RegExp(r'\s*\([^)]*\)$'), '').trim();
+    final trimmed = candidate.title
+        .replaceFirst(RegExp(r'\s*\([^)]*\)$'), '')
+        .trim();
     return trimmed.isEmpty ? candidate.title : trimmed;
   }
 }
@@ -1398,7 +1406,11 @@ class _ChartVisualPainter extends CustomPainter {
 
     switch (visual) {
       case 'hbar' || 'horizontal_bar':
-        canvas.drawLine(Offset(w * 0.14, h * 0.14), Offset(w * 0.14, h * 0.86), axis);
+        canvas.drawLine(
+          Offset(w * 0.14, h * 0.14),
+          Offset(w * 0.14, h * 0.86),
+          axis,
+        );
         final rows = [0.68, 0.45, 0.80];
         for (var i = 0; i < rows.length; i++) {
           final top = h * (0.18 + i * 0.24);
@@ -1411,27 +1423,48 @@ class _ChartVisualPainter extends CustomPainter {
           );
         }
       case 'grouped_bar':
-        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        canvas.drawLine(
+          Offset(w * 0.10, h * 0.86),
+          Offset(w * 0.90, h * 0.86),
+          axis,
+        );
         final pairs = [(0.55, 0.35), (0.80, 0.62)];
         for (var i = 0; i < pairs.length; i++) {
           final baseX = w * (0.18 + i * 0.40);
           final h1 = h * 0.66 * pairs[i].$1;
           final h2 = h * 0.66 * pairs[i].$2;
-          canvas.drawRect(Rect.fromLTWH(baseX, h * 0.82 - h1, w * 0.13, h1), fill);
-          canvas.drawRect(Rect.fromLTWH(baseX + w * 0.16, h * 0.82 - h2, w * 0.13, h2), muted);
+          canvas.drawRect(
+            Rect.fromLTWH(baseX, h * 0.82 - h1, w * 0.13, h1),
+            fill,
+          );
+          canvas.drawRect(
+            Rect.fromLTWH(baseX + w * 0.16, h * 0.82 - h2, w * 0.13, h2),
+            muted,
+          );
         }
       case 'stacked_bar':
-        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        canvas.drawLine(
+          Offset(w * 0.10, h * 0.86),
+          Offset(w * 0.90, h * 0.86),
+          axis,
+        );
         final cols = [(0.35, 0.25), (0.45, 0.32), (0.28, 0.22)];
         for (var i = 0; i < cols.length; i++) {
           final x = w * (0.18 + i * 0.24);
           final b1 = h * 0.65 * cols[i].$1;
           final b2 = h * 0.65 * cols[i].$2;
           canvas.drawRect(Rect.fromLTWH(x, h * 0.82 - b1, w * 0.16, b1), fill);
-          canvas.drawRect(Rect.fromLTWH(x, h * 0.82 - b1 - b2 - 1, w * 0.16, b2), muted);
+          canvas.drawRect(
+            Rect.fromLTWH(x, h * 0.82 - b1 - b2 - 1, w * 0.16, b2),
+            muted,
+          );
         }
       case 'histogram':
-        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        canvas.drawLine(
+          Offset(w * 0.10, h * 0.86),
+          Offset(w * 0.90, h * 0.86),
+          axis,
+        );
         final bins = [0.28, 0.54, 0.78, 0.48, 0.24];
         final bw = (w * 0.76) / bins.length;
         for (var i = 0; i < bins.length; i++) {
@@ -1442,7 +1475,11 @@ class _ChartVisualPainter extends CustomPainter {
           );
         }
       case 'line':
-        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        canvas.drawLine(
+          Offset(w * 0.10, h * 0.86),
+          Offset(w * 0.90, h * 0.86),
+          axis,
+        );
         final linePaint = Paint()
           ..color = color
           ..style = PaintingStyle.stroke
@@ -1465,16 +1502,17 @@ class _ChartVisualPainter extends CustomPainter {
             ..moveTo(w * 0.16, h * 0.46)
             ..lineTo(w * 0.44, h * 0.62)
             ..lineTo(w * 0.86, h * 0.40);
-          canvas.drawPath(
-            p2,
-            linePaint..color = mutedColor,
-          );
+          canvas.drawPath(p2, linePaint..color = mutedColor);
         }
         for (final p in pts) {
           canvas.drawCircle(p, math.max(1.5, size.shortestSide * 0.08), fill);
         }
       case 'area' || 'stacked_area':
-        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        canvas.drawLine(
+          Offset(w * 0.10, h * 0.86),
+          Offset(w * 0.90, h * 0.86),
+          axis,
+        );
         final area = Path()
           ..moveTo(w * 0.14, h * 0.82)
           ..lineTo(w * 0.14, h * 0.58)
@@ -1522,11 +1560,31 @@ class _ChartVisualPainter extends CustomPainter {
           center: Offset(w / 2, h / 2),
           radius: size.shortestSide * 0.30,
         );
-        canvas.drawArc(rect, -math.pi / 2, math.pi * 1.2, false, stroke..color = color);
-        canvas.drawArc(rect, math.pi * 0.7, math.pi * 0.8, false, stroke..color = mutedColor);
+        canvas.drawArc(
+          rect,
+          -math.pi / 2,
+          math.pi * 1.2,
+          false,
+          stroke..color = color,
+        );
+        canvas.drawArc(
+          rect,
+          math.pi * 0.7,
+          math.pi * 0.8,
+          false,
+          stroke..color = mutedColor,
+        );
       case 'scatter':
-        canvas.drawLine(Offset(w * 0.12, h * 0.86), Offset(w * 0.88, h * 0.86), axis);
-        canvas.drawLine(Offset(w * 0.12, h * 0.14), Offset(w * 0.12, h * 0.86), axis);
+        canvas.drawLine(
+          Offset(w * 0.12, h * 0.86),
+          Offset(w * 0.88, h * 0.86),
+          axis,
+        );
+        canvas.drawLine(
+          Offset(w * 0.12, h * 0.14),
+          Offset(w * 0.12, h * 0.86),
+          axis,
+        );
         final r = math.max(1.6, size.shortestSide * 0.09);
         for (final pt in [
           Offset(w * 0.28, h * 0.66),
@@ -1538,7 +1596,11 @@ class _ChartVisualPainter extends CustomPainter {
           canvas.drawCircle(pt, r, fill);
         }
       case 'combo':
-        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        canvas.drawLine(
+          Offset(w * 0.10, h * 0.86),
+          Offset(w * 0.90, h * 0.86),
+          axis,
+        );
         final bars = [0.36, 0.58, 0.44];
         for (var i = 0; i < bars.length; i++) {
           final bh = h * 0.64 * bars[i];
@@ -1559,7 +1621,11 @@ class _ChartVisualPainter extends CustomPainter {
             ..strokeWidth = math.max(1.5, size.shortestSide * 0.08),
         );
       default:
-        canvas.drawLine(Offset(w * 0.10, h * 0.86), Offset(w * 0.90, h * 0.86), axis);
+        canvas.drawLine(
+          Offset(w * 0.10, h * 0.86),
+          Offset(w * 0.90, h * 0.86),
+          axis,
+        );
         final heights = [0.42, 0.74, 0.56];
         for (var i = 0; i < heights.length; i++) {
           final bh = h * 0.68 * heights[i];
@@ -1624,14 +1690,21 @@ class _LocalChartPreview extends StatelessWidget {
     final xLabel = config['x_axis_title'] as String? ?? '';
     final yLabel = config['y_axis_title'] as String? ?? '';
     final mappedKeys = mapping.entries.toList(growable: false);
-    final labelCol = mapping['category'] ?? mapping['x'] ?? currentTable.columns.firstOrNull?.name;
+    final labelCol =
+        mapping['category'] ??
+        mapping['x'] ??
+        currentTable.columns.firstOrNull?.name;
     final valueCol =
-        mapping['value'] ?? mapping['y'] ?? currentTable.columns.lastOrNull?.name;
+        mapping['value'] ??
+        mapping['y'] ??
+        currentTable.columns.lastOrNull?.name;
     final points = <({String label, double value})>[];
     if (labelCol != null && valueCol != null) {
       for (final row in currentTable.rows.take(8)) {
         final rawY = row[valueCol];
-        final y = rawY is num ? rawY.toDouble() : double.tryParse('$rawY') ?? 0.0;
+        final y = rawY is num
+            ? rawY.toDouble()
+            : double.tryParse('$rawY') ?? 0.0;
         points.add((label: '${row[labelCol] ?? ''}', value: y));
       }
     }
@@ -1765,7 +1838,8 @@ class _LiveSketchPainter extends CustomPainter {
       );
       var start = -math.pi / 2;
       for (var i = 0; i < samples.length; i++) {
-        final sweep = (math.max(0.1, samples[i].value.abs()) / total) * math.pi * 2;
+        final sweep =
+            (math.max(0.1, samples[i].value.abs()) / total) * math.pi * 2;
         final color = ReportsEmbedCard.seriesColor(i);
         if (visual == 'donut') {
           canvas.drawArc(
@@ -1818,7 +1892,10 @@ class _LiveSketchPainter extends CustomPainter {
       for (var i = 0; i < n; i++) {
         final frac = (samples[i].value / maxVal).clamp(0.0, 1.0);
         offsets.add(
-          Offset(plot.left + step * (i + 0.5), plot.bottom - plot.height * frac),
+          Offset(
+            plot.left + step * (i + 0.5),
+            plot.bottom - plot.height * frac,
+          ),
         );
       }
       if (visual == 'area' || visual == 'stacked_area') {
@@ -1847,7 +1924,11 @@ class _LiveSketchPainter extends CustomPainter {
         );
       }
       for (final pt in offsets) {
-        canvas.drawCircle(pt, visual == 'scatter' ? 5 : 4, Paint()..color = primary);
+        canvas.drawCircle(
+          pt,
+          visual == 'scatter' ? 5 : 4,
+          Paint()..color = primary,
+        );
       }
       return;
     }
@@ -1868,7 +1949,12 @@ class _LiveSketchPainter extends CustomPainter {
         );
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromLTWH(x + half + 2, plot.bottom - bh * 0.72, half, bh * 0.72),
+            Rect.fromLTWH(
+              x + half + 2,
+              plot.bottom - bh * 0.72,
+              half,
+              bh * 0.72,
+            ),
             const Radius.circular(3),
           ),
           Paint()..color = secondary,
