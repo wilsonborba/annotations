@@ -9,7 +9,6 @@ import 'package:annotations_shared/domain/services/note_autosave.dart';
 import 'package:annotations_shared/domain/services/reports_embed_source.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/widgets.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/attachment_handler.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -76,9 +75,10 @@ void main() {
         api: ReportsApiAdapter(
           headersProvider: ({required mutation}) async => {},
           client: MockClient((request) async {
-            if (request.url.path.endsWith('/me'))
+            if (request.url.path.endsWith('/me')) {
               return http.Response(jsonEncode({'user_uuid_id': 'reader'}), 200);
-            if (request.url.path.endsWith('/reports/sales'))
+            }
+            if (request.url.path.endsWith('/reports/sales')) {
               return http.Response(
                 jsonEncode({
                   'project': 'work',
@@ -87,6 +87,7 @@ void main() {
                 }),
                 200,
               );
+            }
             if (request.url.path.endsWith('/datasets/daily')) {
               datasetRequests++;
               expect(
@@ -242,9 +243,10 @@ void main() {
           client: MockClient((r) async {
             requests.add(r);
             if (offline) throw http.ClientException('offline');
-            if (r.url.path.endsWith('/me'))
+            if (r.url.path.endsWith('/me')) {
               return http.Response(jsonEncode({'user_uuid_id': 'reader'}), 200);
-            if (r.url.path.endsWith('/reports/sales'))
+            }
+            if (r.url.path.endsWith('/reports/sales')) {
               return http.Response(
                 jsonEncode({
                   'project': 'work',
@@ -253,6 +255,7 @@ void main() {
                 }),
                 200,
               );
+            }
             if (r.url.path.endsWith('/datasets/daily')) {
               final month = r.url.queryParameters['f.day.from']!.substring(
                 5,

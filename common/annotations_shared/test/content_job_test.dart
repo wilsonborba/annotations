@@ -206,8 +206,9 @@ void main() {
       );
       expect(await fresh.loadBytes(), isNot(await first.loadBytes()));
       expect(builds, 2);
-      if (Platform.isLinux)
+      if (Platform.isLinux) {
         expect((await persistence.file.stat()).mode & 0x1ff, 0x180);
+      }
       await dir.delete(recursive: true);
     },
   );

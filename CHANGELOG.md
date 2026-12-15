@@ -234,6 +234,17 @@
 
 - Embedded report cards show the dataset title and its period, using the report period when needed. Large live tables and horizontal bar charts open quickly with a bounded preview and access to the full report.
 
+## [2.10.0] - 2026-12-15
+
+### 🚀 Features
+
+- *(apple)* Add hosted delivery checks and native study sender refs #54
+- *(apple)* Wire OCR exports and verified platform downloads refs #54
+
+### 🧪 Testing
+
+- *(apple)* Restore clean shared source checks refs #54
+
 ## [2.2.19] - 2026-12-10
 
 ### 🐛 Bug Fixes

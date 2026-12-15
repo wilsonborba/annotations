@@ -36,7 +36,6 @@ import 'package:annotations_shared/presentation/frontend/components/text_tools.d
 import 'package:annotations_shared/presentation/frontend/handlers/attachment_cache.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/attachment_handler.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
-import 'package:annotations_shared/presentation/frontend/widgets/paper/attachment_layer.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_layers.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/instant/instant_page.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
@@ -52,150 +51,155 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
-  test('AttachmentHandler.pick reads bytes when XFile path is empty or content uri', () async {
-    final files = _BytesOnlyFiles();
-    final paper = PaperHandler(
-      noteId: 'instant-attach',
-      document: NoteDocument.fromJson({
-        'page': {
-          'width': 1000,
-          'background': {'kind': 'blank'},
-        },
-        'items': <Object>[],
-      }, schema: DocumentSchema('note-original', 1)),
-      autosave: _MemorySave(files),
-    );
-    addTearDown(paper.dispose);
+  test(
+    'AttachmentHandler.pick reads bytes when XFile path is empty or content uri',
+    () async {
+      final files = _BytesOnlyFiles();
+      final paper = PaperHandler(
+        noteId: 'instant-attach',
+        document: NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': <Object>[],
+        }, schema: DocumentSchema('note-original', 1)),
+        autosave: _MemorySave(files),
+      );
+      addTearDown(paper.dispose);
 
-    final picked = fs.XFile.fromData(
-      Uint8List.fromList(utf8.encode('hello,csv\n1,2\n')),
-      path: 'content://docs/table.csv',
-      name: 'table.csv',
-      mimeType: 'text/csv',
-    );
-    final handler = AttachmentHandler(
-      paper: paper,
-      pickFiles: () async => [picked],
-    );
-    addTearDown(handler.dispose);
+      final picked = fs.XFile.fromData(
+        Uint8List.fromList(utf8.encode('hello,csv\n1,2\n')),
+        path: 'content://docs/table.csv',
+        name: 'table.csv',
+        mimeType: 'text/csv',
+      );
+      final handler = AttachmentHandler(
+        paper: paper,
+        pickFiles: () async => [picked],
+      );
+      addTearDown(handler.dispose);
 
-    await handler.pick();
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+      await handler.pick();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
 
-    expect(files.importedBytesNames, ['table.csv']);
-    expect(files.importedFilePaths, isEmpty);
-    expect(paper.document.toJson()['items'], hasLength(1));
-  });
+      expect(files.importedBytesNames, ['table.csv']);
+      expect(files.importedFilePaths, isEmpty);
+      expect(paper.document.toJson()['items'], hasLength(1));
+    },
+  );
 
-  testWidgets('signed-out Android phone workspace opens Instant without login', (
-    tester,
-  ) async {
-    final store = _MemoryStore();
-    final workspace = LocalWorkspace(
-      store: store,
-      catalog: ProjectTagCatalog(),
-      profile: PlatformProfile.phone,
-    );
-    final preferences = Preferences();
-    addTearDown(preferences.dispose);
+  testWidgets(
+    'signed-out Android phone workspace opens Instant without login',
+    (tester) async {
+      final store = _MemoryStore();
+      final workspace = LocalWorkspace(
+        store: store,
+        catalog: ProjectTagCatalog(),
+        profile: PlatformProfile.phone,
+      );
+      final preferences = Preferences();
+      addTearDown(preferences.dispose);
 
-    final router = GoRouter(
-      initialLocation: '/v1/write',
-      routes: [
-        GoRoute(
-          path: '/v1/write',
-          builder: (_, _) => const Scaffold(
-            body: SingleChildScrollView(child: WorkspacePage()),
-          ),
-        ),
-        GoRoute(
-          path: '/v1/instant',
-          builder: (_, _) => const Scaffold(
-            body: SingleChildScrollView(
-              child: InstantPage(backToWorkspace: true),
+      final router = GoRouter(
+        initialLocation: '/v1/write',
+        routes: [
+          GoRoute(
+            path: '/v1/write',
+            builder: (_, _) => const Scaffold(
+              body: SingleChildScrollView(child: WorkspacePage()),
             ),
           ),
+          GoRoute(
+            path: '/v1/instant',
+            builder: (_, _) => const Scaffold(
+              body: SingleChildScrollView(
+                child: InstantPage(backToWorkspace: true),
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(),
+          workspace: workspace,
+          child: MaterialApp.router(
+            theme: appTheme(Brightness.light),
+            routerConfig: router,
+          ),
         ),
-      ],
-    );
-    addTearDown(router.dispose);
+      );
+      await tester.pumpAndSettle();
 
-    await tester.pumpWidget(
-      AppScope(
-        preferences: preferences,
-        service: AnnotationsService(),
-        workspace: workspace,
-        child: MaterialApp.router(
-          theme: appTheme(Brightness.light),
-          routerConfig: router,
+      expect(find.byKey(const Key('workspace-instant')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('workspace-instant')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('instant-back-notes')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'NoteEditorPage editor-project button creates and assigns a project',
+    (tester) async {
+      final store = _MemoryStore();
+      final doc = NoteDocument.fromJson({
+        'blocks': <Object>[],
+      }, schema: DocumentSchema('note-typed', 1));
+      await store.save(
+        LocalNoteDraft(
+          id: 'note-p1',
+          schema: doc.schema,
+          document: doc,
+          title: 'Phone note',
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      final catalog = ProjectTagCatalog();
+      final workspace = LocalWorkspace(
+        store: store,
+        catalog: catalog,
+        profile: PlatformProfile.phone,
+      );
+      final preferences = Preferences();
+      addTearDown(preferences.dispose);
 
-    expect(find.byKey(const Key('workspace-instant')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('workspace-instant')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('instant-back-notes')), findsOneWidget);
-  });
-
-  testWidgets('NoteEditorPage editor-project button creates and assigns a project', (
-    tester,
-  ) async {
-    final store = _MemoryStore();
-    final doc = NoteDocument.fromJson({
-      'blocks': <Object>[],
-    }, schema: DocumentSchema('note-typed', 1));
-    await store.save(
-      LocalNoteDraft(
-        id: 'note-p1',
-        schema: doc.schema,
-        document: doc,
-        title: 'Phone note',
-      ),
-    );
-    final catalog = ProjectTagCatalog();
-    final workspace = LocalWorkspace(
-      store: store,
-      catalog: catalog,
-      profile: PlatformProfile.phone,
-    );
-    final preferences = Preferences();
-    addTearDown(preferences.dispose);
-
-    await tester.pumpWidget(
-      AppScope(
-        preferences: preferences,
-        service: AnnotationsService(),
-        workspace: workspace,
-        child: MaterialApp(
-          theme: appTheme(Brightness.light),
-          home: const NoteEditorPage(noteId: 'note-p1'),
+      await tester.pumpWidget(
+        AppScope(
+          preferences: preferences,
+          service: AnnotationsService(),
+          workspace: workspace,
+          child: MaterialApp(
+            theme: appTheme(Brightness.light),
+            home: const NoteEditorPage(noteId: 'note-p1'),
+          ),
         ),
-      ),
-    );
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
+      );
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
 
-    expect(find.byKey(const Key('editor-more')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('editor-more')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('editor-project')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('editor-project')));
-    await tester.pumpAndSettle();
+      expect(find.byKey(const Key('editor-more')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('editor-more')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('editor-project')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('editor-project')));
+      await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.byKey(const Key('new-project-name')),
-      'Research',
-    );
-    await tester.tap(find.byKey(const Key('project-save')));
-    await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('new-project-name')),
+        'Research',
+      );
+      await tester.tap(find.byKey(const Key('project-save')));
+      await tester.pumpAndSettle();
 
-    final projectId = catalog.projectForNote('note-p1');
-    expect(projectId, isNotNull);
-    expect(catalog.projects[projectId], 'Research');
-  });
+      final projectId = catalog.projectForNote('note-p1');
+      expect(projectId, isNotNull);
+      expect(catalog.projects[projectId], 'Research');
+    },
+  );
 
   testWidgets(
     'compactMobileOptions shows attach button on portrait and landscape phones without bottom overlap',
@@ -227,10 +231,7 @@ void main() {
             child: MaterialApp(
               theme: appTheme(Brightness.light),
               home: Scaffold(
-                body: PaperScreen(
-                  handler: paper,
-                  compactMobileOptions: true,
-                ),
+                body: PaperScreen(handler: paper, compactMobileOptions: true),
               ),
             ),
           ),
@@ -284,9 +285,15 @@ void main() {
       await tester.tap(find.byKey(const Key('toolbar-at-bottom')));
       await tester.pumpAndSettle();
 
-      final toolbarTop = tester.getTopLeft(find.byKey(const Key('paper-toolbar'))).dy;
-      final statusBottom = tester.getBottomRight(find.byType(PaperStatusPanel)).dy;
-      final lockBottom = tester.getBottomLeft(find.byKey(const Key('view-lock'))).dy;
+      final toolbarTop = tester
+          .getTopLeft(find.byKey(const Key('paper-toolbar')))
+          .dy;
+      final statusBottom = tester
+          .getBottomRight(find.byType(PaperStatusPanel))
+          .dy;
+      final lockBottom = tester
+          .getBottomLeft(find.byKey(const Key('view-lock')))
+          .dy;
       expect(statusBottom, lessThanOrEqualTo(toolbarTop));
       expect(lockBottom, lessThanOrEqualTo(toolbarTop));
     },
@@ -409,8 +416,14 @@ void main() {
               completed: false,
             ),
           ],
-          createTask: ({required title, description, dueDate, required completed}) async =>
-              TaskSummary(taskId: 't2', title: title, completed: completed),
+          createTask:
+              ({
+                required title,
+                description,
+                dueDate,
+                required completed,
+              }) async =>
+                  TaskSummary(taskId: 't2', title: title, completed: completed),
         ),
       );
       await tester.pumpAndSettle();
@@ -538,7 +551,11 @@ void main() {
         },
         'items': <Object>[],
       }, schema: DocumentSchema('note-original', 1));
-      final view = const PaperView(zoom: 1, scroll: Offset.zero, size: Size(400, 400));
+      final view = const PaperView(
+        zoom: 1,
+        scroll: Offset.zero,
+        size: Size(400, 400),
+      );
       final contentCache = ContentCache(
         textStyle: const TextStyle(),
         files: cache,
@@ -657,120 +674,123 @@ void main() {
     },
   );
 
-  test('DrawHandler recovers stylus after missed release and SelectionHandler keeps per-pointer forwarding', () {
-    expect(compareReleaseVersions('2.2.3', '2.2.2'), greaterThan(0));
-    expect(compareReleaseVersions('2.2.2+8', '2.2.2'), 0);
+  test(
+    'DrawHandler recovers stylus after missed release and SelectionHandler keeps per-pointer forwarding',
+    () {
+      expect(compareReleaseVersions('2.2.3', '2.2.2'), greaterThan(0));
+      expect(compareReleaseVersions('2.2.2+8', '2.2.2'), 0);
 
-    final paper = PaperHandler(
-      noteId: 'stylus-recovery',
-      document: NoteDocument.fromJson({
-        'page': {
-          'width': 1000,
-          'background': {'kind': 'blank'},
-        },
-        'items': <Object>[],
-      }, schema: DocumentSchema('note-original', 1)),
-      autosave: _MemorySave(_BytesOnlyFiles()),
-    );
-    paper.layoutView(const Size(800, 600));
-    final prefs = Preferences();
-    final draw = DrawHandler(paper: paper, preferences: prefs);
-    draw.setMode(SelectionTool.draw);
-    final sel = SelectionHandler(
-      paper: paper,
-      text: TextHandler(paper: paper, preferences: prefs),
-      draw: draw,
-      next: draw,
-    );
-    addTearDown(() {
-      sel.dispose();
-      draw.dispose();
-      prefs.dispose();
-      paper.dispose();
-    });
+      final paper = PaperHandler(
+        noteId: 'stylus-recovery',
+        document: NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': <Object>[],
+        }, schema: DocumentSchema('note-original', 1)),
+        autosave: _MemorySave(_BytesOnlyFiles()),
+      );
+      paper.layoutView(const Size(800, 600));
+      final prefs = Preferences();
+      final draw = DrawHandler(paper: paper, preferences: prefs);
+      draw.setMode(SelectionTool.draw);
+      final sel = SelectionHandler(
+        paper: paper,
+        text: TextHandler(paper: paper, preferences: prefs),
+        draw: draw,
+        next: draw,
+      );
+      addTearDown(() {
+        sel.dispose();
+        draw.dispose();
+        prefs.dispose();
+        paper.dispose();
+      });
 
-    // Stylus stroke 1 starts, unrelated palm touch lifts during stroke, then stylus finishes cleanly.
-    sel.pointerDown(
-      const PointerDownEvent(
-        pointer: 10,
-        kind: PointerDeviceKind.stylus,
-        position: Offset(40, 40),
-      ),
-    );
-    expect(draw.isDrawing, isTrue);
-    sel.pointerMove(
-      const PointerMoveEvent(
-        pointer: 10,
-        kind: PointerDeviceKind.stylus,
-        position: Offset(80, 60),
-      ),
-    );
-    sel.pointerUp(
-      const PointerUpEvent(
-        pointer: 99,
-        kind: PointerDeviceKind.touch,
-        position: Offset(200, 200),
-      ),
-    );
-    sel.pointerMove(
-      const PointerMoveEvent(
-        pointer: 10,
-        kind: PointerDeviceKind.stylus,
-        position: Offset(120, 80),
-      ),
-    );
-    sel.pointerUp(
-      const PointerUpEvent(
-        pointer: 10,
-        kind: PointerDeviceKind.stylus,
-        position: Offset(120, 80),
-      ),
-    );
-    expect(draw.isDrawing, isFalse);
-    expect(paper.document.toJson()['items'], hasLength(1));
+      // Stylus stroke 1 starts, unrelated palm touch lifts during stroke, then stylus finishes cleanly.
+      sel.pointerDown(
+        const PointerDownEvent(
+          pointer: 10,
+          kind: PointerDeviceKind.stylus,
+          position: Offset(40, 40),
+        ),
+      );
+      expect(draw.isDrawing, isTrue);
+      sel.pointerMove(
+        const PointerMoveEvent(
+          pointer: 10,
+          kind: PointerDeviceKind.stylus,
+          position: Offset(80, 60),
+        ),
+      );
+      sel.pointerUp(
+        const PointerUpEvent(
+          pointer: 99,
+          kind: PointerDeviceKind.touch,
+          position: Offset(200, 200),
+        ),
+      );
+      sel.pointerMove(
+        const PointerMoveEvent(
+          pointer: 10,
+          kind: PointerDeviceKind.stylus,
+          position: Offset(120, 80),
+        ),
+      );
+      sel.pointerUp(
+        const PointerUpEvent(
+          pointer: 10,
+          kind: PointerDeviceKind.stylus,
+          position: Offset(120, 80),
+        ),
+      );
+      expect(draw.isDrawing, isFalse);
+      expect(paper.document.toJson()['items'], hasLength(1));
 
-    // Stylus stroke 2 starts WITHOUT a pointerUp from an orphaned pointer (e.g. X11 proximity loss),
-    // and stroke 3 recovers automatically instead of staying permanently dead.
-    draw.pointerDown(
-      const PointerDownEvent(
-        pointer: 11,
-        kind: PointerDeviceKind.stylus,
-        position: Offset(160, 160),
-      ),
-    );
-    draw.pointerMove(
-      const PointerMoveEvent(
-        pointer: 11,
-        kind: PointerDeviceKind.stylus,
-        position: Offset(200, 180),
-      ),
-    );
-    expect(draw.isDrawing, isTrue);
+      // Stylus stroke 2 starts WITHOUT a pointerUp from an orphaned pointer (e.g. X11 proximity loss),
+      // and stroke 3 recovers automatically instead of staying permanently dead.
+      draw.pointerDown(
+        const PointerDownEvent(
+          pointer: 11,
+          kind: PointerDeviceKind.stylus,
+          position: Offset(160, 160),
+        ),
+      );
+      draw.pointerMove(
+        const PointerMoveEvent(
+          pointer: 11,
+          kind: PointerDeviceKind.stylus,
+          position: Offset(200, 180),
+        ),
+      );
+      expect(draw.isDrawing, isTrue);
 
-    draw.pointerDown(
-      const PointerDownEvent(
-        pointer: 12,
-        kind: PointerDeviceKind.stylus,
-        position: Offset(240, 200),
-      ),
-    );
-    draw.pointerMove(
-      const PointerMoveEvent(
-        pointer: 12,
-        kind: PointerDeviceKind.stylus,
-        position: Offset(280, 220),
-      ),
-    );
-    draw.pointerUp(
-      const PointerUpEvent(
-        pointer: 12,
-        kind: PointerDeviceKind.stylus,
-        position: Offset(280, 220),
-      ),
-    );
-    expect(draw.isDrawing, isFalse);
-    expect(paper.document.toJson()['items'], hasLength(3));
-  });
+      draw.pointerDown(
+        const PointerDownEvent(
+          pointer: 12,
+          kind: PointerDeviceKind.stylus,
+          position: Offset(240, 200),
+        ),
+      );
+      draw.pointerMove(
+        const PointerMoveEvent(
+          pointer: 12,
+          kind: PointerDeviceKind.stylus,
+          position: Offset(280, 220),
+        ),
+      );
+      draw.pointerUp(
+        const PointerUpEvent(
+          pointer: 12,
+          kind: PointerDeviceKind.stylus,
+          position: Offset(280, 220),
+        ),
+      );
+      expect(draw.isDrawing, isFalse);
+      expect(paper.document.toJson()['items'], hasLength(3));
+    },
+  );
 
   group('annotations#70 phone editor top bar', () {
     AppIconData iconOf(WidgetTester tester, String key) => tester
@@ -1038,7 +1058,10 @@ void main() {
 
         expect(iconFor('add-reports-embed'), AppIcons.chartTrend);
         expect(iconFor('create-reports-chart'), AppIcons.chartBar);
-        if (find.byKey(const Key('create-standalone-table')).evaluate().isNotEmpty) {
+        if (find
+            .byKey(const Key('create-standalone-table'))
+            .evaluate()
+            .isNotEmpty) {
           expect(iconFor('create-standalone-table'), AppIcons.table);
         }
       },

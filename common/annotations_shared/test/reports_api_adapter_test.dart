@@ -503,7 +503,11 @@ void main() {
                       'title': 'Monthly',
                       'can_view': true,
                       'fields': [
-                        {'name': 'month', 'type': 'string', 'role': 'dimension'},
+                        {
+                          'name': 'month',
+                          'type': 'string',
+                          'role': 'dimension',
+                        },
                         {'name': 'sales', 'type': 'integer', 'role': 'measure'},
                       ],
                     },
@@ -551,15 +555,16 @@ void main() {
               if (metadataUnavailable) {
                 return http.Response(jsonEncode({'error': 'Unavailable'}), 503);
               }
-              final slot = (String name, String role, String type) => {
-                'slot_name': name,
-                'role': role,
-                'is_required': true,
-                'min_count': 1,
-                'max_count': 1,
-                'accepted_types': [type],
-              };
-              final definition = (
+              Map<String, Object> slot(String name, String role, String type) =>
+                  {
+                    'slot_name': name,
+                    'role': role,
+                    'is_required': true,
+                    'min_count': 1,
+                    'max_count': 1,
+                    'accepted_types': [type],
+                  };
+              Map<String, Object> definition(
                 int version,
                 String visual,
                 String title,
@@ -1381,7 +1386,9 @@ void main() {
         expect(guestPublic.page?.rows.single['sales'], 42);
         expect(
           requests,
-          contains('/apps/reports/v1/projects/public/showcase/sales/cards/monthly'),
+          contains(
+            '/apps/reports/v1/projects/public/showcase/sales/cards/monthly',
+          ),
         );
         final preferences = await SharedPreferences.getInstance();
         expect(
