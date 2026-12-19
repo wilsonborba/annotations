@@ -228,7 +228,7 @@ void main() {
           expect(request.method, 'POST');
           expect(
             request.url.path,
-            '/apps/annotations/v1/me/notes/server-note-1/reports',
+            '/apps/annotations/v1/notes/server-note-1/reports',
           );
           expect(body['mode'], 'create');
           expect(body['project'], 'approved-project');
@@ -608,7 +608,7 @@ void main() {
           expect(request.method, 'POST');
           expect(
             request.url.path,
-            '/apps/annotations/v1/me/notes/server-note-1/reports',
+            '/apps/annotations/v1/notes/server-note-1/reports',
           );
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           postedItem = Map<String, Object?>.from(body['item'] as Map);

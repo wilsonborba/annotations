@@ -271,8 +271,8 @@ final class ReaderNoteView {
   }
 }
 
-/// Adapters for public discovery (`GET /notes`, authors, projects), public reader,
-/// and read-only own synced notes (`GET /me/notes`) (annotations#39).
+/// Adapters for public discovery (`GET /public/notes`, authors, projects),
+/// public reader, and read-only own synced notes (`GET /notes`) (annotations#39).
 class DiscoveryReaderAdapter {
   final ApiAdapter api;
 
@@ -284,7 +284,7 @@ class DiscoveryReaderAdapter {
     String? cursor,
   }) async {
     final json = await api.request(
-      '/notes',
+      '/public/notes',
       query: query.toQueryParams(browseToken: browseToken, cursor: cursor),
     );
     return DiscoveryPage.fromJson(json);
@@ -296,7 +296,7 @@ class DiscoveryReaderAdapter {
     String? language,
   }) async {
     final json = await api.request(
-      '/notes/$noteId',
+      '/public/notes/$noteId',
       query: {
         if (view != null) 'view': view.name,
         if (language != null && language.isNotEmpty) 'language': language,
@@ -306,14 +306,14 @@ class DiscoveryReaderAdapter {
   }
 
   Future<Map<String, dynamic>> getAuthor(String authorId) =>
-      api.request('/authors/$authorId');
+      api.request('/public/authors/$authorId');
 
   Future<Map<String, dynamic>> getAuthorProjects(
     String authorId, {
     String? cursor,
     int limit = 20,
   }) => api.request(
-    '/authors/$authorId/projects',
+    '/public/authors/$authorId/projects',
     query: {
       if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
       'limit': '$limit',
@@ -321,14 +321,14 @@ class DiscoveryReaderAdapter {
   );
 
   Future<Map<String, dynamic>> getProject(String projectId) =>
-      api.request('/projects/$projectId');
+      api.request('/public/projects/$projectId');
 
   Future<DiscoveryPage> listMySyncedNotes({
     String? cursor,
     int limit = 20,
   }) async {
     final json = await api.request(
-      '/me/notes',
+      '/notes',
       query: {
         if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
         'limit': '$limit',
@@ -342,7 +342,7 @@ class DiscoveryReaderAdapter {
     NoteViewMode? view,
   }) async {
     final json = await api.request(
-      '/me/notes/$noteId',
+      '/notes/$noteId',
       query: {if (view != null) 'view': view.name},
     );
     return ReaderNoteView.fromJson(json, requestedView: view);

@@ -3,7 +3,7 @@ import '../models/local_note.dart';
 import '../models/note_document.dart';
 import 'local_note_store.dart';
 
-/// Workflow statuses supported by `/me/tasks` (`annotations_api v2.8.0`).
+/// Workflow statuses supported by `/tasks` (`annotations_api v2.8.0`).
 enum TaskStatus {
   open('open'),
   inProgress('in_progress'),
@@ -137,7 +137,7 @@ final class TaskCardRef {
   );
 }
 
-/// Adapter and card state manager for owner tasks (`/me/tasks`, annotations#50).
+/// Adapter and card state manager for owner tasks (`/tasks`, annotations#50).
 /// Notes only (no tasks in Instant). Cards store only the task reference.
 class TaskCardService {
   final ApiAdapter api;
@@ -282,7 +282,7 @@ class TaskCardService {
     final effectiveStatus =
         status ?? (completed ? TaskStatus.completed : TaskStatus.open);
     final resp = await api.request(
-      '/me/tasks',
+      '/tasks',
       method: 'POST',
       body: {
         'title': title,
@@ -314,7 +314,7 @@ class TaskCardService {
       params['status'] = status.apiValue;
     }
     final response = await api.request(
-      '/me/tasks',
+      '/tasks',
       method: 'GET',
       query: params,
     );
@@ -324,7 +324,7 @@ class TaskCardService {
   /// Refreshes all cards referencing [taskId]. Marks them unavailable on 404/410.
   Future<void> refreshTask(String taskId) async {
     try {
-      final resp = await api.request('/me/tasks/$taskId', method: 'GET');
+      final resp = await api.request('/tasks/$taskId', method: 'GET');
       final fresh = TaskSummary.fromJson(resp);
       for (final entry in _cards.entries.toList()) {
         if (entry.value.taskId == taskId) {
@@ -362,7 +362,7 @@ class TaskCardService {
     }
     try {
       final resp = await api.request(
-        '/me/tasks/${existing.taskId}',
+        '/tasks/${existing.taskId}',
         method: 'PATCH',
         body: body,
       );
@@ -392,7 +392,7 @@ class TaskCardService {
       body.putIfAbsent('status', () => done ? 'completed' : 'open');
     }
     final updated = TaskSummary.fromJson(
-      await api.request('/me/tasks/$taskId', method: 'PATCH', body: body),
+      await api.request('/tasks/$taskId', method: 'PATCH', body: body),
     );
     for (final entry in _cards.entries.toList()) {
       if (entry.value.taskId == taskId) {
@@ -413,7 +413,7 @@ class TaskCardService {
         'Tasks are allowed in notes only, never in Instant rooms.',
       );
     }
-    await api.request('/me/tasks/$taskId', method: 'DELETE');
+    await api.request('/tasks/$taskId', method: 'DELETE');
     for (final entry in _cards.entries.toList()) {
       if (entry.value.taskId == taskId) {
         _cards[entry.key] = entry.value.copyWith(

@@ -123,7 +123,7 @@ void main() {
       final service = fixtureService(
         handler: (request) async {
           requests.add(request);
-          if (request.url.path == '/notes' && request.method == 'GET') {
+          if (request.url.path == '/public/notes' && request.method == 'GET') {
             expect(request.url.queryParameters, {'limit': '6'});
             return http.Response(
               jsonEncode({
@@ -149,7 +149,7 @@ void main() {
             );
           }
           final requestedView = request.url.queryParameters['view'];
-          if (request.url.path == '/notes/note_1' &&
+          if (request.url.path == '/public/notes/note_1' &&
               request.method == 'GET' &&
               (requestedView == 'original' || requestedView == 'typed')) {
             return http.Response(
@@ -199,13 +199,16 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('recent-note-note_1')));
       expect(find.text('Published note'), findsOneWidget);
       expect(find.text('A public summary'), findsOneWidget);
-      expect(requests.map((r) => r.url.path), ['/notes']);
+      expect(requests.map((r) => r.url.path), ['/public/notes']);
 
       await tester.ensureVisible(find.byKey(const Key('recent-note_1-typed')));
       await tester.tap(find.byKey(const Key('recent-note_1-typed')));
       await tester.pumpAndSettle();
 
-      expect(requests.map((r) => r.url.path), ['/notes', '/notes/note_1']);
+      expect(requests.map((r) => r.url.path), [
+        '/public/notes',
+        '/public/notes/note_1',
+      ]);
       expect(requests.last.url.queryParameters['view'], 'typed');
       expect(find.text('Typed reader content'), findsOneWidget);
 
@@ -216,7 +219,7 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('recent-note_1-original')));
       await tester.pumpAndSettle();
-      expect(requests.last.url.path, '/notes/note_1');
+      expect(requests.last.url.path, '/public/notes/note_1');
       expect(requests.last.url.queryParameters['view'], 'original');
       expect(requests.any((r) => r.url.path.startsWith('/posts')), isFalse);
     },
@@ -248,7 +251,7 @@ void main() {
     final service = fixtureService(
       handler: (request) async {
         expect(request.method, 'GET');
-        expect(request.url.path, '/notes');
+        expect(request.url.path, '/public/notes');
         attempts++;
         if (attempts == 1) return http.Response('{}', 503);
         return http.Response(

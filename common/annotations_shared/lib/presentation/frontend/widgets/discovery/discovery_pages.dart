@@ -24,7 +24,7 @@ import '../typed/note_screen.dart';
 
 /// Public browsing, author and project pages and the reader (annotations#40,
 /// F1, B5): `/v1/menu`, `/v1/authors/<id>`, `/v1/projects/<id>` and
-/// `/v1/notes/<id>?view=original|typed`.
+/// `/v1/public/notes/<id>?view=original|typed`.
 
 DiscoveryReaderAdapter _adapter(BuildContext context) =>
     DiscoveryReaderAdapter(AppScope.of(context).service.api);
@@ -267,7 +267,7 @@ class NoteResult extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           InkWell(
-            onTap: () => context.go('/v1/notes/${note.id}'),
+            onTap: () => context.go('/v1/public/notes/${note.id}'),
             child: Text(
               note.title,
               style: text.titleLarge!.copyWith(color: c.link),
@@ -539,7 +539,7 @@ class _ProjectPageState extends State<ProjectPage> {
   }
 }
 
-/// `/v1/notes/<id>?view=original|typed` (scope 3): Original keeps the paper
+/// `/v1/public/notes/<id>?view=original|typed` (scope 3): Original keeps the paper
 /// geometry with zoom; Typed is a formal page with the title, author line
 /// and reading width. The switch shows only when both views are published.
 class ReaderPage extends StatefulWidget {
@@ -677,7 +677,7 @@ class _ReaderPageState extends State<ReaderPage> {
         final raw = note.raw;
         final typed = note.activeView == NoteViewMode.typed;
         final readerUri = publicAppUri(
-          pathSegments: ['v1', 'notes', note.noteId],
+          pathSegments: ['v1', 'public', 'notes', note.noteId],
           queryParameters: {'view': note.activeView.name},
         );
         final height = MediaQuery.sizeOf(context).height * .8;
@@ -781,7 +781,7 @@ class _ReaderPageState extends State<ReaderPage> {
                     ],
                     selected: {note.activeView},
                     onSelectionChanged: (v) => context.go(
-                      '/v1/notes/${widget.noteId}?view=${v.first.name}',
+                      '/v1/public/notes/${widget.noteId}?view=${v.first.name}',
                     ),
                   ),
                 ),

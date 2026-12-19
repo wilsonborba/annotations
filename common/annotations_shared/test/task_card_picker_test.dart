@@ -104,12 +104,12 @@ void main() {
       ApiAdapter(
         client: MockClient((request) async {
           if (request.method == 'POST' &&
-              request.url.path.endsWith('/me/tasks')) {
+              request.url.path.endsWith('/tasks')) {
             postCount++;
             throw const SocketException('response lost after create');
           }
           if (request.method == 'GET' &&
-              request.url.path.endsWith('/me/tasks')) {
+              request.url.path.endsWith('/tasks')) {
             listCount++;
             return http.Response(
               jsonEncode({
@@ -220,7 +220,7 @@ void main() {
       ApiAdapter(
         client: MockClient((request) async {
           if (request.method == 'POST' &&
-              request.url.path.endsWith('/me/tasks')) {
+              request.url.path.endsWith('/tasks')) {
             postCount++;
             postedBodies.add(jsonDecode(request.body) as Map<String, dynamic>);
             if (postCount == 1) {
@@ -236,7 +236,7 @@ void main() {
             );
           }
           if (request.method == 'GET' &&
-              request.url.path.endsWith('/me/tasks')) {
+              request.url.path.endsWith('/tasks')) {
             return http.Response(
               jsonEncode({'items': <Object?>[], 'next_cursor': null}),
               200,
@@ -330,7 +330,7 @@ void main() {
         ApiAdapter(
           client: MockClient((request) async {
             if (request.method == 'POST' &&
-                request.url.path.endsWith('/me/tasks')) {
+                request.url.path.endsWith('/tasks')) {
               postCount++;
               if (postCount == 1) {
                 throw const SocketException('response lost');
@@ -338,7 +338,7 @@ void main() {
               return retryResponse.future;
             }
             if (request.method == 'GET' &&
-                request.url.path.endsWith('/me/tasks')) {
+                request.url.path.endsWith('/tasks')) {
               listCount++;
               return http.Response(
                 jsonEncode({
@@ -463,7 +463,7 @@ void main() {
       ApiAdapter(
         client: MockClient((request) async {
           if (request.method == 'GET' &&
-              request.url.path.endsWith('/me/tasks')) {
+              request.url.path.endsWith('/tasks')) {
             final cursor = request.url.queryParameters['cursor'];
             requestedCursors.add(cursor);
             expect(request.url.queryParameters['limit'], '50');

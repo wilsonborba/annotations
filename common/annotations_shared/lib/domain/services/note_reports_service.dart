@@ -16,7 +16,7 @@ final class NoteReportsService {
   Future<({String project, String name, bool canChooseProject})>
   destination() async {
     final response = await api.request(
-      '/me/reports/destination',
+      '/reports/destination',
       headers: session?.authHeaders(),
     );
     final project = response['project'];
@@ -47,7 +47,7 @@ final class NoteReportsService {
     }
 
     final response = await api.request(
-      '/me/notes/${Uri.encodeComponent(noteId)}/reports',
+      '/notes/${Uri.encodeComponent(noteId)}/reports',
       method: 'POST',
       headers: session?.authHeaders(isMutation: true),
       body: {

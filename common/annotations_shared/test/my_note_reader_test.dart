@@ -148,10 +148,10 @@ void main() {
     tester,
   ) async {
     final g = withNote();
-    await openApp(tester, g, '/v1/me/notes');
+    await openApp(tester, g, '/v1/notes');
     await tester.tap(find.byKey(const Key('my-note-n1')));
     await tester.pumpAndSettle();
-    expect(location(tester), '/v1/me/notes/n1');
+    expect(location(tester), '/v1/notes/n1');
     expect(find.byType(NoteEditorPage), findsOneWidget);
     expect(find.byType(PaperScreen), findsOneWidget);
     expect(find.byType(NoteReader), findsNothing);
@@ -164,15 +164,15 @@ void main() {
     );
     expect(find.byKey(const Key('editor-back')), findsOneWidget);
     expect(find.byKey(const Key('tab-tabOverview')), findsNothing);
-    expect(g.count('GET /apps/annotations/v1/me/notes/n1'), 1);
+    expect(g.count('GET /apps/annotations/v1/notes/n1'), 1);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('attached media hydrates via /me/files into PaperScreen', (
+  testWidgets('attached media hydrates via /files into PaperScreen', (
     tester,
   ) async {
     final g = withNote();
-    await openApp(tester, g, '/v1/me/notes/n1');
+    await openApp(tester, g, '/v1/notes/n1');
     final paper = tester.widget<PaperScreen>(find.byType(PaperScreen));
     await tester.runAsync(() async {
       for (var i = 0; i < 40 && paper.handler.files.image('f1') == null; i++) {
@@ -182,8 +182,8 @@ void main() {
     await tester.pump();
     expect(paper.handler.files.image('f1'), isNotNull);
     expect(paper.handler.files.info('f1')?.name, 'cell.png');
-    expect(g.count('GET /apps/annotations/v1/me/files/f1/content'), 1);
-    expect(g.count('GET /apps/annotations/v1/me/files/f1'), 1);
+    expect(g.count('GET /apps/annotations/v1/files/f1/content'), 1);
+    expect(g.count('GET /apps/annotations/v1/files/f1'), 1);
     expect(tester.takeException(), isNull);
   });
 
@@ -191,7 +191,7 @@ void main() {
     'Original and Typed: editor opens main view and switches cleanly',
     (tester) async {
       final g = withNote(withTyped: true, main: 'typed');
-      await openApp(tester, g, '/v1/me/notes/n1', width: 1300);
+      await openApp(tester, g, '/v1/notes/n1', width: 1300);
       expect(find.byType(TypedNoteEditor), findsOneWidget);
       expect(find.text('Typed cell cycle', findRichText: true), findsWidgets);
       await tester.tap(find.byKey(const Key('editor-view-original')));
@@ -205,7 +205,7 @@ void main() {
     'New note button creates a cloud note with web provenance and opens editor',
     (tester) async {
       final g = signedIn();
-      await openApp(tester, g, '/v1/me/notes', width: 1440);
+      await openApp(tester, g, '/v1/notes', width: 1440);
       await tester.tap(find.byKey(const Key('my-notes-new-btn')));
       await tester.pumpAndSettle();
 
@@ -213,7 +213,7 @@ void main() {
       final prov = g.recordedNoteCreates.single['provenance'] as Map;
       expect((prov['origin'] as Map)['platform'], 'web');
       expect(find.byType(NoteEditorPage), findsOneWidget);
-      expect(location(tester), startsWith('/v1/me/notes/srv-'));
+      expect(location(tester), startsWith('/v1/notes/srv-'));
       expect(tester.takeException(), isNull);
     },
   );
@@ -222,7 +222,7 @@ void main() {
     'editing title saves via PATCH with If-Match and web provenance',
     (tester) async {
       final g = withNote();
-      await openApp(tester, g, '/v1/me/notes/n1', width: 1440);
+      await openApp(tester, g, '/v1/notes/n1', width: 1440);
       await tester.enterText(
         find.byKey(const Key('editor-note-title')),
         'Updated Biology',
@@ -246,7 +246,7 @@ void main() {
     'HTTP 409 conflict prompts under Ask policy and recovers via banner overwrite',
     (tester) async {
       final g = withNote()..conflictNextPutRevision = 9;
-      await openApp(tester, g, '/v1/me/notes/n1', width: 1440);
+      await openApp(tester, g, '/v1/notes/n1', width: 1440);
       await tester.tap(find.byKey(const Key('editor-sync-status-button')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('sync-policy-ask')));
@@ -291,11 +291,11 @@ void main() {
     tester,
   ) async {
     final g = withNote();
-    await openApp(tester, g, '/v1/me/notes/other');
+    await openApp(tester, g, '/v1/notes/other');
     expect(find.byKey(const Key('editor-missing')), findsOneWidget);
     await tester.tap(find.byKey(const Key('editor-back')));
     await tester.pumpAndSettle();
-    expect(location(tester), '/v1/me/notes');
+    expect(location(tester), '/v1/notes');
     expect(find.byKey(const Key('my-note-n1')), findsOneWidget);
   });
 
@@ -305,9 +305,9 @@ void main() {
     final g = FakeGateway()
       ..details = {'n1': detail('n1')}
       ..files = withNote().files;
-    await openApp(tester, g, '/v1/me/notes/n1');
+    await openApp(tester, g, '/v1/notes/n1');
     expect(find.byKey(const Key('my-notes-signed-out')), findsOneWidget);
-    expect(g.count('GET /apps/annotations/v1/me/notes/n1'), 0);
+    expect(g.count('GET /apps/annotations/v1/notes/n1'), 0);
     await tester.tap(find.byKey(const Key('my-notes-sign-in')));
     await tester.pumpAndSettle();
     expect(g.opened, hasLength(1));
@@ -316,14 +316,14 @@ void main() {
         'annotations.after_login',
       ),
     );
-    expect(kept, '/v1/me/notes/n1');
+    expect(kept, '/v1/notes/n1');
   });
 
   testWidgets('a refused note call signs out once', (tester) async {
     final g = withNote()..detailStatus = 401;
-    await openApp(tester, g, '/v1/me/notes/n1');
+    await openApp(tester, g, '/v1/notes/n1');
     expect(find.byKey(const Key('my-notes-signed-out')), findsOneWidget);
-    expect(g.count('GET /apps/annotations/v1/me/notes/n1'), 1);
+    expect(g.count('GET /apps/annotations/v1/notes/n1'), 1);
     expect(g.count('GET /user/info/v1/'), 1);
   });
 
@@ -355,7 +355,7 @@ void main() {
             'updated_at': 1794990000,
           },
         ];
-      await openApp(tester, gateway, '/v1/me/notes', width: 1440);
+      await openApp(tester, gateway, '/v1/notes', width: 1440);
 
       // Zero forbidden sidebar items and zero fake bell/chart text.
       expect(find.text('Collections'), findsNothing);
@@ -446,7 +446,7 @@ void main() {
       await openApp(
         tester,
         g,
-        '/v1/me/notes',
+        '/v1/notes',
         width: 320,
         prefs: {'annotations.theme': 'dark'},
       );
@@ -493,7 +493,7 @@ void main() {
         ));
         if (r.method == 'POST' &&
             r.url.path ==
-                '/apps/annotations/v1/me/notes/n1/certifications/prepared') {
+                '/apps/annotations/v1/notes/n1/certifications/prepared') {
           return http.Response(
             jsonEncode({
               'study': {
@@ -565,7 +565,7 @@ void main() {
         AnnotationsApp(
           key: UniqueKey(),
           trackingEnabled: false,
-          initialLocation: '/v1/me/notes/n1',
+          initialLocation: '/v1/notes/n1',
           service: AnnotationsService(
             api: ApiAdapter(client: publicClient, base: apiBase),
           ),
@@ -589,7 +589,7 @@ void main() {
 
       expect(
         publicRequests.where(
-          (p) => p.contains('/me/') || p.contains('/studies/'),
+          (p) => p.contains('/') || p.contains('/studies/'),
         ),
         isEmpty,
       );
@@ -597,7 +597,7 @@ void main() {
         ownerRequests.any(
           (req) =>
               req.method == 'GET' &&
-              req.path == '/apps/annotations/v1/me/notes/n1',
+              req.path == '/apps/annotations/v1/notes/n1',
         ),
         isTrue,
       );
@@ -605,7 +605,7 @@ void main() {
         (req) =>
             req.method == 'POST' &&
             req.path ==
-                '/apps/annotations/v1/me/notes/n1/certifications/prepared',
+                '/apps/annotations/v1/notes/n1/certifications/prepared',
       );
       expect(preparedMutation.csrf, 'csrf-1');
       expect(find.text(t('quizStudyUnavailable')), findsNothing);
@@ -624,7 +624,7 @@ void main() {
           apiBase: apiBase,
           client: MockClient((r) async {
             final path = r.url.path;
-            if (path.endsWith('/me/files/f1/content')) {
+            if (path.endsWith('/files/f1/content')) {
               return http.Response.bytes(
                 png,
                 200,
@@ -676,7 +676,7 @@ void main() {
           apiBase: apiBase,
           csrfProvider: () => 'csrf-1',
           client: MockClient((r) async {
-            if (r.method == 'POST' && r.url.path.endsWith('/me/files')) {
+            if (r.method == 'POST' && r.url.path.endsWith('/files')) {
               final body = jsonDecode(r.body) as Map<String, dynamic>;
               postPurpose = body['purpose'] as String?;
               postFilename = body['filename'] as String?;
@@ -691,7 +691,7 @@ void main() {
               );
             }
             if (r.method == 'PUT' &&
-                r.url.path.endsWith('/me/files/srv-file-1/content')) {
+                r.url.path.endsWith('/files/srv-file-1/content')) {
               putContentType = r.headers['content-type'];
               return http.Response(
                 jsonEncode({'file_id': 'srv-file-1', 'status': 'ready'}),
@@ -769,7 +769,7 @@ void main() {
       'reopening a cached cloud note fetches fresh cloud title and document',
       (tester) async {
         final g = withNote();
-        await openApp(tester, g, '/v1/me/notes');
+        await openApp(tester, g, '/v1/notes');
         await tester.tap(find.byKey(const Key('my-note-n1')));
         await tester.pumpAndSettle();
         expect(
@@ -779,7 +779,7 @@ void main() {
               ?.text,
           'Biology',
         );
-        expect(g.count('GET /apps/annotations/v1/me/notes/n1'), 1);
+        expect(g.count('GET /apps/annotations/v1/notes/n1'), 1);
 
         // Go back to My notes; another device updates the cloud note.
         await tester.tap(find.byKey(const Key('editor-back')));
@@ -809,7 +809,7 @@ void main() {
 
         await tester.tap(find.byKey(const Key('my-note-n1')));
         await tester.pumpAndSettle();
-        expect(g.count('GET /apps/annotations/v1/me/notes/n1'), 2);
+        expect(g.count('GET /apps/annotations/v1/notes/n1'), 2);
         expect(
           tester
               .widget<TextField>(find.byKey(const Key('editor-note-title')))
