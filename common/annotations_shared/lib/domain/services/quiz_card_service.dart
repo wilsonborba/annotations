@@ -66,7 +66,7 @@ final class QuizCardService {
       throw const FormatException('Invalid quiz reference.');
     }
     final response = await _certificationsApi.request(
-      '/apps/certifications/v1/me/quizzes/${Uri.encodeComponent(normalizedId)}/summary',
+      '/apps/certifications/v1/quizzes/${Uri.encodeComponent(normalizedId)}/summary',
       method: 'GET',
     );
     final summary = QuizSummary.fromJson(response);

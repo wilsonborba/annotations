@@ -26,7 +26,7 @@ class _FakeTaskBackend {
     final client = MockClient((request) async {
       requests.add(request.url);
       final path = request.url.path;
-      if (request.method == 'GET' && path.endsWith('/me/tasks')) {
+      if (request.method == 'GET' && path.endsWith('/tasks')) {
         final query = (request.url.queryParameters['q'] ?? '')
             .trim()
             .toLowerCase();
@@ -58,7 +58,7 @@ class _FakeTaskBackend {
           200,
         );
       }
-      if (request.method == 'POST' && path.endsWith('/me/tasks')) {
+      if (request.method == 'POST' && path.endsWith('/tasks')) {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         final id = 'task-${nextId++}';
         final created = <String, dynamic>{
@@ -74,8 +74,8 @@ class _FakeTaskBackend {
         items.insert(0, created);
         return http.Response(jsonEncode(created), 201);
       }
-      if (request.method == 'PATCH' && path.contains('/me/tasks/')) {
-        final id = Uri.decodeComponent(path.split('/me/tasks/').last);
+      if (request.method == 'PATCH' && path.contains('/tasks/')) {
+        final id = Uri.decodeComponent(path.split('/tasks/').last);
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         final index = items.indexWhere((e) => e['task_id'] == id);
         if (index < 0) return http.Response('{"error":"not_found"}', 404);
@@ -88,8 +88,8 @@ class _FakeTaskBackend {
         items[index] = updated;
         return http.Response(jsonEncode(updated), 200);
       }
-      if (request.method == 'DELETE' && path.contains('/me/tasks/')) {
-        final id = Uri.decodeComponent(path.split('/me/tasks/').last);
+      if (request.method == 'DELETE' && path.contains('/tasks/')) {
+        final id = Uri.decodeComponent(path.split('/tasks/').last);
         items.removeWhere((e) => e['task_id'] == id);
         return http.Response('', 204);
       }

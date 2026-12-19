@@ -45,7 +45,7 @@ void main() {
 
         final mock = AnnotationsApiContract(
           onValid: (req, body) async {
-            if (req.method == 'POST' && req.url.path.endsWith('/me/tasks')) {
+            if (req.method == 'POST' && req.url.path.endsWith('/tasks')) {
               final id = 't_${++seq}';
               final b = body ?? const <String, dynamic>{};
               expect(b.containsKey('completed'), isFalse);
@@ -54,7 +54,7 @@ void main() {
               tasks[id] = t;
               return http.Response(jsonEncode(t), 201);
             }
-            if (req.method == 'PATCH' && req.url.path.contains('/me/tasks/')) {
+            if (req.method == 'PATCH' && req.url.path.contains('/tasks/')) {
               final id = req.url.pathSegments.last;
               final b = body ?? const <String, dynamic>{};
               expect(b.containsKey('completed'), isFalse);
@@ -62,7 +62,7 @@ void main() {
               tasks[id] = {...?tasks[id], ...b};
               return http.Response(jsonEncode(tasks[id]), 200);
             }
-            if (req.method == 'GET' && req.url.path.contains('/me/tasks/')) {
+            if (req.method == 'GET' && req.url.path.contains('/tasks/')) {
               final id = req.url.pathSegments.last;
               final t = tasks[id];
               if (t == null) {
@@ -70,7 +70,7 @@ void main() {
               }
               return http.Response(jsonEncode(t), 200);
             }
-            if (req.method == 'DELETE' && req.url.path.contains('/me/tasks/')) {
+            if (req.method == 'DELETE' && req.url.path.contains('/tasks/')) {
               final id = req.url.pathSegments.last;
               tasks.remove(id);
               return http.Response('{}', 200);
@@ -176,10 +176,10 @@ void main() {
     final seen = <(String method, String path, String? contentType)>[];
     final client = MockClient((req) async {
       seen.add((req.method, req.url.path, req.headers['content-type']));
-      if (req.method == 'GET' && req.url.path.endsWith('/me/tasks')) {
+      if (req.method == 'GET' && req.url.path.endsWith('/tasks')) {
         return http.Response(jsonEncode({'items': []}), 200);
       }
-      if (req.method == 'POST' && req.url.path.endsWith('/me/tasks')) {
+      if (req.method == 'POST' && req.url.path.endsWith('/tasks')) {
         return http.Response(
           jsonEncode({
             'task_id': 'task-1',

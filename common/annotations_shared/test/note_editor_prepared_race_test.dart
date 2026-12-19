@@ -429,7 +429,7 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
     accountRequestPaths.add(request.url.path);
     if (gateExportTask &&
         request.method == 'GET' &&
-        request.url.path.endsWith('/me/tasks/task-export-pending')) {
+        request.url.path.endsWith('/tasks/task-export-pending')) {
       if (!exportTaskStarted.isCompleted) exportTaskStarted.complete();
       return releaseExportTask.future;
     }
@@ -452,7 +452,7 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
       '${request.method} ${request.url.path}?${request.url.query}',
     );
     if (request.method == 'GET' &&
-        request.url.path == '/apps/annotations/v1/me/notes/server-note-a') {
+        request.url.path == '/apps/annotations/v1/notes/server-note-a') {
       return http.Response(
         jsonEncode({
           'note_id': 'server-note-a',
@@ -470,7 +470,7 @@ Future<_QuizReturnFixture> _makeQuizReturnFixture(
       );
     }
     if (request.method == 'GET' &&
-        request.url.path == '/apps/annotations/v1/notes/public-source' &&
+        request.url.path == '/apps/annotations/v1/public/notes/public-source' &&
         request.url.query == 'view=typed') {
       return http.Response(
         jsonEncode({
@@ -663,7 +663,7 @@ Future<GoRouter> _mountHandwrittenStudyEditor(
             NoteEditorPage(noteId: state.pathParameters['id']!),
       ),
       GoRoute(
-        path: '/v1/notes/:id',
+        path: '/v1/public/notes/:id',
         builder: (context, state) =>
             Text('Opened typed source: ${state.pathParameters['id']}'),
       ),
@@ -789,7 +789,7 @@ void main() {
     expect(find.textContaining('Public author'), findsOneWidget);
     expect(
       fixture.apiRequestPaths,
-      contains('GET /apps/annotations/v1/notes/public-source?view=typed'),
+      contains('GET /apps/annotations/v1/public/notes/public-source?view=typed'),
     );
   });
 
@@ -823,7 +823,7 @@ void main() {
     expect(
       fixture.apiRequestPaths.where(
         (path) =>
-            path == 'GET /apps/annotations/v1/notes/public-source?view=typed',
+            path == 'GET /apps/annotations/v1/public/notes/public-source?view=typed',
       ),
       hasLength(1),
     );
@@ -834,7 +834,7 @@ void main() {
     await pumpEditorFrames(tester);
     expect(
       router.routeInformationProvider.value.uri.path,
-      '/v1/notes/public-source',
+      '/v1/public/notes/public-source',
     );
     expect(fixture.workspaceStore.saveCalls, 1);
     expect(tester.takeException(), isNull);
@@ -1054,7 +1054,7 @@ void main() {
             .isNotEmpty;
         final ownerCardPaths = fixture.accountRequestPaths.where(
           (path) =>
-              path.contains('/me/tasks/') || path.contains('/me/quizzes/'),
+              path.contains('/tasks/') || path.contains('/quizzes/'),
         );
         await tester.pumpWidget(const SizedBox.shrink());
 
@@ -1425,7 +1425,7 @@ void main() {
       final apiClient = MockClient((request) {
         apiCalls.add('${request.method} ${request.url.path}');
         if (request.method == 'GET' &&
-            request.url.path == '/apps/annotations/v1/me/notes/server-note-a') {
+            request.url.path == '/apps/annotations/v1/notes/server-note-a') {
           if (!catalogStarted.isCompleted) catalogStarted.complete();
           return releaseCatalog.future;
         }
@@ -1529,7 +1529,7 @@ void main() {
       await pumpEditorFrames(tester).timeout(const Duration(seconds: 5));
 
       expect(find.byKey(const Key('quiz-source-note_original')), findsNothing);
-      expect(apiCalls, ['GET /apps/annotations/v1/me/notes/server-note-a']);
+      expect(apiCalls, ['GET /apps/annotations/v1/notes/server-note-a']);
       expect(account.activeSession?.verifiedUserUuidId, 'account-b');
     },
   );
@@ -1613,7 +1613,7 @@ void main() {
       final apiClient = MockClient((request) async {
         apiCalls.add('${request.method} ${request.url.path}');
         if (request.method == 'GET' &&
-            request.url.path == '/apps/annotations/v1/me/notes/server-note-a') {
+            request.url.path == '/apps/annotations/v1/notes/server-note-a') {
           return http.Response(
             jsonEncode({
               'note_id': 'server-note-a',
@@ -1773,7 +1773,7 @@ void main() {
         expect(account.activeSession?.verifiedUserUuidId, 'account-b');
         expect(launchMethods, isEmpty);
         expect(apiCalls, [
-          'GET /apps/annotations/v1/me/notes/server-note-a',
+          'GET /apps/annotations/v1/notes/server-note-a',
           'GET /apps/certifications/v1/studies/00000000-0000-4000-8000-000000000002',
         ]);
         expect(overrides.requestedUrls, [

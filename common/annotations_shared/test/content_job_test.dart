@@ -219,7 +219,7 @@ void main() {
       final persistence = InMemoryContentJobPersistence();
       final bodies = <Map<String, dynamic>>[];
       final client = MockClient((request) async {
-        expect(request.url.path, '/me/content_jobs');
+        expect(request.url.path, '/content_jobs');
         expect(request.method, 'POST');
         bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
         if (bodies.length == 1) return http.Response('lost reply', 503);
@@ -363,18 +363,18 @@ void main() {
     final oldDetail = Completer<http.Response>();
     final client = MockClient((request) async {
       if (request.method == 'GET' &&
-          request.url.path == '/me/content_jobs/job-a') {
+          request.url.path == '/content_jobs/job-a') {
         if (!detailStarted.isCompleted) detailStarted.complete();
         return oldDetail.future;
       }
-      if (request.method == 'POST' && request.url.path == '/me/files') {
+      if (request.method == 'POST' && request.url.path == '/files') {
         return http.Response(jsonEncode({'file_id': 'file-b'}), 201);
       }
       if (request.method == 'PUT' &&
-          request.url.path == '/me/files/file-b/content') {
+          request.url.path == '/files/file-b/content') {
         return http.Response('', 200);
       }
-      if (request.method == 'POST' && request.url.path == '/me/content_jobs') {
+      if (request.method == 'POST' && request.url.path == '/content_jobs') {
         return http.Response(
           jsonEncode({'job_id': 'job-b', 'status': 'queued'}),
           201,
@@ -450,7 +450,7 @@ void main() {
     final oldDetail = Completer<http.Response>();
     final client = MockClient((request) async {
       if (request.method == 'GET' &&
-          request.url.path == '/me/content_jobs/job-a') {
+          request.url.path == '/content_jobs/job-a') {
         if (!detailStarted.isCompleted) detailStarted.complete();
         return oldDetail.future;
       }
@@ -523,7 +523,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         if (request.method == 'DELETE' &&
-            request.url.path == '/me/content_jobs/job-cancel/execution') {
+            request.url.path == '/content_jobs/job-cancel/execution') {
           expect(request.headers['authorization'], 'Bearer write-a');
           return http.Response(
             jsonEncode({
@@ -633,7 +633,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add('${request.method} ${request.url.path}');
         if (request.method == 'POST' &&
-            request.url.path.endsWith('/me/files')) {
+            request.url.path.endsWith('/files')) {
           uploadNumber++;
           return http.Response(
             jsonEncode({'file_id': 'file-$uploadNumber'}),
@@ -641,11 +641,11 @@ void main() {
           );
         }
         if (request.method == 'PUT' &&
-            request.url.path.contains('/me/files/')) {
+            request.url.path.contains('/files/')) {
           return http.Response('', 204);
         }
         if (request.method == 'POST' &&
-            request.url.path.endsWith('/me/content_jobs')) {
+            request.url.path.endsWith('/content_jobs')) {
           createdJobs++;
           final jobId = 'job-$createdJobs';
           return http.Response(
@@ -658,7 +658,7 @@ void main() {
           );
         }
         final eventMatch = RegExp(
-          r'/me/content_jobs/(job-\d+)/events$',
+          r'/content_jobs/(job-\d+)/events$',
         ).firstMatch(request.url.path);
         if (request.method == 'GET' && eventMatch != null) {
           return http.Response(
@@ -668,7 +668,7 @@ void main() {
           );
         }
         final jobMatch = RegExp(
-          r'/me/content_jobs/(job-\d+)$',
+          r'/content_jobs/(job-\d+)$',
         ).firstMatch(request.url.path);
         if (request.method == 'GET' && jobMatch != null) {
           final jobId = jobMatch.group(1)!;
@@ -745,11 +745,11 @@ void main() {
         expect(review.draft?.extractedText, 'New result');
         expect(
           requests,
-          contains('GET /apps/annotations/v1/me/content_jobs/job-2/events'),
+          contains('GET /apps/annotations/v1/content_jobs/job-2/events'),
         );
         expect(
           requests,
-          contains('GET /apps/annotations/v1/me/content_jobs/job-2'),
+          contains('GET /apps/annotations/v1/content_jobs/job-2'),
         );
       } finally {
         client.close();
@@ -779,7 +779,7 @@ void main() {
         ),
       ];
       final firstClient = MockClient((request) async {
-        if (request.method == 'POST' && request.url.path == '/me/files') {
+        if (request.method == 'POST' && request.url.path == '/files') {
           reservations++;
           return http.Response(
             jsonEncode({'file_id': 'file-$reservations'}),
@@ -850,7 +850,7 @@ void main() {
       final resumedRequests = <http.Request>[];
       final retryClient = MockClient((request) async {
         resumedRequests.add(request);
-        if (request.method == 'POST' && request.url.path == '/me/files') {
+        if (request.method == 'POST' && request.url.path == '/files') {
           reservations++;
           return http.Response(
             jsonEncode({'file_id': 'file-$reservations'}),
@@ -862,7 +862,7 @@ void main() {
           return http.Response('', 204);
         }
         if (request.method == 'POST' &&
-            request.url.path == '/me/content_jobs') {
+            request.url.path == '/content_jobs') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           expect(body['client_job_id'], clientJobId);
           expect(body['kind'], 'extraction');
@@ -909,7 +909,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add('${request.method} ${request.url.path}');
         if (request.method == 'POST' &&
-            request.url.path.endsWith('/me/files')) {
+            request.url.path.endsWith('/files')) {
           uploadNumber++;
           return http.Response(
             jsonEncode({'file_id': 'file-$uploadNumber'}),
@@ -917,11 +917,11 @@ void main() {
           );
         }
         if (request.method == 'PUT' &&
-            request.url.path.contains('/me/files/')) {
+            request.url.path.contains('/files/')) {
           return http.Response('', 204);
         }
         if (request.method == 'POST' &&
-            request.url.path.endsWith('/me/content_jobs')) {
+            request.url.path.endsWith('/content_jobs')) {
           createdJobs++;
           final jobId = 'job-$createdJobs';
           return http.Response(
@@ -934,7 +934,7 @@ void main() {
           );
         }
         final eventMatch = RegExp(
-          r'/me/content_jobs/(job-\d+)/events$',
+          r'/content_jobs/(job-\d+)/events$',
         ).firstMatch(request.url.path);
         if (request.method == 'GET' && eventMatch != null) {
           return http.Response(
@@ -944,7 +944,7 @@ void main() {
           );
         }
         final jobMatch = RegExp(
-          r'/me/content_jobs/(job-\d+)$',
+          r'/content_jobs/(job-\d+)$',
         ).firstMatch(request.url.path);
         if (request.method == 'GET' && jobMatch != null) {
           final jobId = jobMatch.group(1)!;
@@ -1021,11 +1021,11 @@ void main() {
         expect(review.draft?.extractedText, 'New result');
         expect(
           requests,
-          contains('GET /apps/annotations/v1/me/content_jobs/job-2/events'),
+          contains('GET /apps/annotations/v1/content_jobs/job-2/events'),
         );
         expect(
           requests,
-          contains('GET /apps/annotations/v1/me/content_jobs/job-2'),
+          contains('GET /apps/annotations/v1/content_jobs/job-2'),
         );
       } finally {
         client.close();
@@ -1169,13 +1169,13 @@ void main() {
       var createCount = 0;
       final client = MockClient((request) async {
         if (request.method == 'POST' &&
-            request.url.path.endsWith('/me/files')) {
+            request.url.path.endsWith('/files')) {
           reservationStarted.complete();
           return reservation.future;
         }
         if (request.method == 'PUT') putCount++;
         if (request.method == 'POST' &&
-            request.url.path.endsWith('/me/content_jobs')) {
+            request.url.path.endsWith('/content_jobs')) {
           createCount++;
         }
         return http.Response('{}', 200);
@@ -1269,7 +1269,7 @@ void main() {
   );
 
   test(
-    'disabled by default; reserves + uploads via /me/files, sends client_job_id & kind, persists on disk, and resumes SSE with ?after= & Last-Event-ID without re-upload',
+    'disabled by default; reserves + uploads via /files, sends client_job_id & kind, persists on disk, and resumes SSE with ?after= & Last-Event-ID without re-upload',
     () async {
       final tempDir = await Directory.systemTemp.createTemp(
         'annotations_47_test_',
@@ -1297,7 +1297,7 @@ void main() {
               headers: Map<String, String>.from(req.headers),
               body: req.body,
             ));
-            if (req.method == 'POST' && req.url.path.endsWith('/me/files')) {
+            if (req.method == 'POST' && req.url.path.endsWith('/files')) {
               expect(body?['purpose'], 'content_job');
               expect(body?['filename'], 'a.pdf');
               expect(body?['content_type'], 'application/pdf');
@@ -1307,7 +1307,7 @@ void main() {
               return http.Response(jsonEncode({'file_id': 'f_sel_1'}), 201);
             }
             if (req.method == 'PUT' &&
-                req.url.path.endsWith('/me/files/f_sel_1/content')) {
+                req.url.path.endsWith('/files/f_sel_1/content')) {
               expect(req.bodyBytes, [1, 2, 3, 4]);
               return http.Response(
                 jsonEncode({'file_id': 'f_sel_1', 'ready': true}),
@@ -1315,7 +1315,7 @@ void main() {
               );
             }
             if (req.method == 'POST' &&
-                req.url.path.endsWith('/me/content_jobs')) {
+                req.url.path.endsWith('/content_jobs')) {
               final body = jsonDecode(req.body) as Map<String, dynamic>;
               expect(body.containsKey('note_id'), isFalse);
               expect(body['client_job_id'], isNotEmpty);
@@ -1331,7 +1331,7 @@ void main() {
               );
             }
             if (req.method == 'GET' &&
-                req.url.path.endsWith('/me/content_jobs/job_99/events')) {
+                req.url.path.endsWith('/content_jobs/job_99/events')) {
               ssePollCount++;
               if (ssePollCount == 1) {
                 expect(req.url.queryParameters['after'], '1');
@@ -1351,7 +1351,7 @@ void main() {
               );
             }
             if (req.method == 'GET' &&
-                req.url.path.endsWith('/me/content_jobs/job_99')) {
+                req.url.path.endsWith('/content_jobs/job_99')) {
               return http.Response(
                 jsonEncode({
                   'job_id': 'job_99',
@@ -1415,9 +1415,9 @@ void main() {
         expect(await session1.resumeJob('n1'), isNull);
 
         // Simulate app restart (brand new persistence + service reading same file):
-        // resumes job_99 from seq 2 without any /me/files calls.
+        // resumes job_99 from seq 2 without any /files calls.
         final fileCallsBefore = requests
-            .where((r) => r.path.contains('/me/files'))
+            .where((r) => r.path.contains('/files'))
             .length;
         final persistence2 = FileContentJobPersistence(persistFile);
         final session2 = ContentJobService(
@@ -1428,7 +1428,7 @@ void main() {
         );
         final draft = await session2.resumeJob('n1');
         final fileCallsAfter = requests
-            .where((r) => r.path.contains('/me/files'))
+            .where((r) => r.path.contains('/files'))
             .length;
 
         expect(fileCallsAfter, fileCallsBefore);
@@ -1582,7 +1582,7 @@ void main() {
       final persistence = InMemoryContentJobPersistence();
       var attempts = 0;
       final client = MockClient((request) async {
-        if (request.url.path == '/me/files' && request.method == 'POST') {
+        if (request.url.path == '/files' && request.method == 'POST') {
           attempts++;
           return http.Response(
             jsonEncode({'file_id': 'file-$attempts'}),
@@ -1590,7 +1590,7 @@ void main() {
             headers: {'content-type': 'application/json'},
           );
         }
-        if (request.url.path == '/me/files/file-1/content' &&
+        if (request.url.path == '/files/file-1/content' &&
             request.method == 'PUT') {
           return http.Response(
             jsonEncode({'error': 'unsupported_media_type'}),
@@ -1598,11 +1598,11 @@ void main() {
             headers: {'content-type': 'application/json'},
           );
         }
-        if (request.url.path == '/me/files/file-2/content' &&
+        if (request.url.path == '/files/file-2/content' &&
             request.method == 'PUT') {
           return http.Response('{}', 200);
         }
-        if (request.url.path == '/me/content_jobs' &&
+        if (request.url.path == '/content_jobs' &&
             request.method == 'POST') {
           return http.Response(
             jsonEncode({'job_id': 'job-ok', 'status': 'queued'}),
@@ -1610,7 +1610,7 @@ void main() {
             headers: {'content-type': 'application/json'},
           );
         }
-        if (request.url.path == '/me/content_jobs/job-ok/inputs' &&
+        if (request.url.path == '/content_jobs/job-ok/inputs' &&
             request.method == 'DELETE') {
           return http.Response('{}', 404);
         }
@@ -1969,7 +1969,7 @@ final class _SseReconnectClient extends http.BaseClient {
     if (request.url.path.endsWith('/events')) {
       return onEvents(request);
     }
-    if (request.url.path.contains('/me/content_jobs/')) {
+    if (request.url.path.contains('/content_jobs/')) {
       _detailCalls += 1;
       return http.StreamedResponse(
         Stream<List<int>>.value(

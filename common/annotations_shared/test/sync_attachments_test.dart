@@ -68,7 +68,7 @@ final class _Server {
       calls.add('${req.method} $path');
       final file = files.handle(req, body, owner: owner);
       if (file != null) return file;
-      if (req.method == 'GET' && path == '/me/notes/srv_note') {
+      if (req.method == 'GET' && path == '/notes/srv_note') {
         return http.Response(
           jsonEncode({
             'note_id': 'srv_note',
@@ -196,7 +196,7 @@ void main() {
     expect(server.files.reservations, 1);
     expect(server.notes, hasLength(2));
     expect(_sentFileId(server.notes.last), server.files.files.keys.single);
-    expect(server.calls, contains('PUT /me/notes/srv_note'));
+    expect(server.calls, contains('PUT /notes/srv_note'));
   });
 
   test('a remembered file that the server lost uploads again', () async {
@@ -221,7 +221,7 @@ void main() {
 
     await service(server).syncNote(note, accountId: 'acc_1');
 
-    expect(server.calls, contains('GET /me/files/srv_gone'));
+    expect(server.calls, contains('GET /files/srv_gone'));
     expect(server.files.reservations, 1);
     final serverId = server.files.files.keys.single;
     expect(_sentFileId(server.notes.single), serverId);
@@ -250,7 +250,7 @@ void main() {
 
     await service(server).syncNote(note, accountId: 'acc_1');
 
-    expect(server.calls, isNot(contains('GET /me/files/srv_of_other')));
+    expect(server.calls, isNot(contains('GET /files/srv_of_other')));
     expect(server.files.reservations, 1);
   });
 

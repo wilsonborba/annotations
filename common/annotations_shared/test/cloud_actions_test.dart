@@ -67,7 +67,7 @@ class FakeCloud {
             })
           : json({'detail': 'x'}, 403);
     }
-    if (!r.url.path.startsWith('/apps/annotations/v1/me/')) {
+    if (!r.url.path.startsWith('/apps/annotations/v1/')) {
       return json({'detail': 'Not Found'}, 404);
     }
     if (!session) return json({'detail': 'Authentication required'}, 401);
@@ -75,7 +75,7 @@ class FakeCloud {
       return json({'detail': 'Missing Authentications Parameters...'}, 403);
     }
     final path = r.url.path.substring('/apps/annotations/v1'.length);
-    if (r.method == 'GET' && path == '/me/notes') {
+    if (r.method == 'GET' && path == '/notes') {
       return json({
         'items': [
           for (final entry in serverIds.entries)
@@ -93,7 +93,7 @@ class FakeCloud {
         ],
       });
     }
-    if (r.method == 'POST' && path == '/me/notes') {
+    if (r.method == 'POST' && path == '/notes') {
       final body = requestBody(r);
       final clientId = '${body['client_note_id']}';
       if (body['main_representation'] != 'typed' ||
@@ -156,14 +156,14 @@ class FakeCloud {
       serverId,
       () => 0,
     );
-    if (r.method == 'GET' && path == '/me/notes/$serverId/publication') {
+    if (r.method == 'GET' && path == '/notes/$serverId/publication') {
       return json({
         'note_id': serverId,
         'published': published.contains(serverId),
         'revision': publicationRevision,
       });
     }
-    if (r.method == 'GET' && path == '/me/notes/$serverId') {
+    if (r.method == 'GET' && path == '/notes/$serverId') {
       return json({
         'note_id': serverId,
         'client_note_id': clientId,
@@ -177,7 +177,7 @@ class FakeCloud {
         ],
       });
     }
-    if (r.method == 'PUT' && path == '/me/notes/$serverId/publication') {
+    if (r.method == 'PUT' && path == '/notes/$serverId/publication') {
       final body = requestBody(r);
       if (r.headers['if-match'] != '"$publicationRevision"' ||
           body['language'] != 'en' ||
@@ -201,7 +201,7 @@ class FakeCloud {
         ],
       });
     }
-    if (r.method == 'DELETE' && path == '/me/notes/$serverId/publication') {
+    if (r.method == 'DELETE' && path == '/notes/$serverId/publication') {
       if (r.headers['if-match'] != '"$publicationRevision"' ||
           !published.contains(serverId)) {
         return json({'error': 'invalid_unpublication_contract'}, 422);
@@ -210,7 +210,7 @@ class FakeCloud {
       published.remove(serverId);
       return http.Response('', 204);
     }
-    if (r.method == 'DELETE' && path == '/me/notes/$serverId') {
+    if (r.method == 'DELETE' && path == '/notes/$serverId') {
       if (r.headers['if-match'] != '"1"') {
         return json({'error': 'invalid_note_revision'}, 412);
       }
@@ -345,7 +345,7 @@ void main() {
     await openApp(tester, cloud);
     expect(stateOf('a', 'stateLocal'), findsOneWidget);
     await action(tester, 'a', 'sync');
-    expect(cloud.calls, contains('POST /apps/annotations/v1/me/notes'));
+    expect(cloud.calls, contains('POST /apps/annotations/v1/notes'));
     expect(stateOf('a', 'stateSynced'), findsOneWidget);
     // A synced note is not published (annotations#71).
     expect(find.byKey(const Key('published-a')), findsNothing);
@@ -454,12 +454,12 @@ void main() {
       expect(cloud.account.signedIn, isFalse);
       expect(find.text('Private A'), findsOneWidget);
       expect(find.text('Private B'), findsNothing);
-      expect(cloud.calls.where((path) => path.contains('/me/')), isEmpty);
+      expect(cloud.calls.where((path) => path.contains('/')), isEmpty);
       await tester.tap(find.text('Private A'));
       await settle(tester);
       expect(find.byKey(const Key('editor-missing')), findsNothing);
       expect(find.byKey(const Key('editor-back')), findsOneWidget);
-      expect(cloud.calls.where((path) => path.contains('/me/')), isEmpty);
+      expect(cloud.calls.where((path) => path.contains('/')), isEmpty);
     },
   );
 
@@ -489,7 +489,7 @@ void main() {
     await settle(tester);
     expect(
       cloud
-          .ifMatchHeaders['DELETE /apps/annotations/v1/me/notes/srv-existing/publication'],
+          .ifMatchHeaders['DELETE /apps/annotations/v1/notes/srv-existing/publication'],
       '"7"',
     );
   });
@@ -508,20 +508,20 @@ void main() {
     // annotations#71: the failure says why.
     expect(find.text(translate('cloudUnavailable', 'en')), findsOneWidget);
     expect(
-      cloud.calls.where((c) => c == 'POST /apps/annotations/v1/me/notes'),
+      cloud.calls.where((c) => c == 'POST /apps/annotations/v1/notes'),
       hasLength(1),
     );
     expect(cloud.calls.where((c) => c.contains('/publication')), isEmpty);
     await tester.tap(find.byKey(const Key('retry-a')));
     await settle(tester);
     expect(
-      cloud.calls.where((c) => c == 'POST /apps/annotations/v1/me/notes'),
+      cloud.calls.where((c) => c == 'POST /apps/annotations/v1/notes'),
       hasLength(2),
     );
-    expect(cloud.calls, contains('GET /apps/annotations/v1/me/notes/srv-1'));
+    expect(cloud.calls, contains('GET /apps/annotations/v1/notes/srv-1'));
     expect(
       cloud.calls,
-      contains('PUT /apps/annotations/v1/me/notes/srv-1/publication'),
+      contains('PUT /apps/annotations/v1/notes/srv-1/publication'),
     );
     expect(stateOf('a', 'stateSynced'), findsOneWidget);
     // annotations#71: publication is its own state, next to the sync state.
@@ -587,7 +587,7 @@ void main() {
       await settle(tester);
       expect(
         cloud
-            .ifMatchHeaders['DELETE /apps/annotations/v1/me/notes/srv-existing'],
+            .ifMatchHeaders['DELETE /apps/annotations/v1/notes/srv-existing'],
         '"1"',
       );
       expect(await tester.runAsync(() => store.load('a')), isNull);
