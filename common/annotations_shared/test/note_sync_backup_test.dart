@@ -86,7 +86,7 @@ void main() {
   });
 
   test(
-    'first upload POSTs /me/notes, bound note uses PATCH or PUT with If-Match (never duplicate POST), and 409 fetches server doc without overwriting local',
+    'first upload POSTs /notes, bound note uses PATCH or PUT with If-Match (never duplicate POST), and 409 fetches server doc without overwriting local',
     () async {
       final att = await store.importBytes(
         Uint8List.fromList([1, 2, 3, 4]),
@@ -134,7 +134,7 @@ void main() {
           ));
 
           if (req.method == 'GET' &&
-              req.url.path == '/apps/annotations/v1/me/notes/n1') {
+              req.url.path == '/apps/annotations/v1/notes/n1') {
             return http.Response(
               jsonEncode({
                 'note_id': 'n1',
@@ -151,7 +151,7 @@ void main() {
           }
 
           if (req.method == 'GET' &&
-              req.url.path == '/apps/annotations/v1/me/notes') {
+              req.url.path == '/apps/annotations/v1/notes') {
             return http.Response(
               jsonEncode({
                 'items': [
@@ -183,13 +183,13 @@ void main() {
         ),
       );
 
-      // 1. First upload (unbound) -> POST /me/notes with gzip.
+      // 1. First upload (unbound) -> POST /notes with gzip.
       final first = await service.syncNote(saved, accountId: 'acc_1');
       expect(first.isConflict, isFalse);
       expect(first.localNote.accountId, 'acc_1');
       expect(first.localNote.syncState, LocalSyncState.synced);
       expect(recorded.last.method, 'POST');
-      expect(recorded.last.path, '/apps/annotations/v1/me/notes');
+      expect(recorded.last.path, '/apps/annotations/v1/notes');
       expect(recorded.last.encoding, 'gzip');
 
       // 2. Another account cannot take over a bound note.
@@ -198,7 +198,7 @@ void main() {
         throwsA(isA<AccountOwnershipException>()),
       );
 
-      // 3. Bound note with baseDocument -> PATCH /me/notes/n1 with If-Match (no base_revision in body).
+      // 3. Bound note with baseDocument -> PATCH /notes/n1 with If-Match (no base_revision in body).
       final updated = await store.save(
         LocalNoteDraft(
           id: 'n1',
@@ -215,12 +215,12 @@ void main() {
       );
       expect(patchResult.isConflict, isFalse);
       expect(recorded.last.method, 'PATCH');
-      expect(recorded.last.path, '/apps/annotations/v1/me/notes/n1');
+      expect(recorded.last.path, '/apps/annotations/v1/notes/n1');
       expect(recorded.last.encoding, 'gzip');
       expect(recorded.last.ifMatch, '"2"');
       expect(recorded.last.body.containsKey('base_revision'), isFalse);
 
-      // 4. Bound note without baseDocument -> PUT /me/notes/n1 with If-Match (never duplicate POST).
+      // 4. Bound note without baseDocument -> PUT /notes/n1 with If-Match (never duplicate POST).
       final putResult = await service.syncNote(
         updated,
         accountId: 'acc_1',
@@ -228,7 +228,7 @@ void main() {
       );
       expect(putResult.isConflict, isFalse);
       expect(recorded.last.method, 'PUT');
-      expect(recorded.last.path, '/apps/annotations/v1/me/notes/n1');
+      expect(recorded.last.path, '/apps/annotations/v1/notes/n1');
       expect(recorded.last.ifMatch, '"3"');
 
       // 5. 409 Conflict resolves in-place via GET without spawning a duplicate copy.
@@ -258,7 +258,7 @@ void main() {
       expect(
         recorded.any(
           (r) =>
-              r.method == 'GET' && r.path == '/apps/annotations/v1/me/notes/n1',
+              r.method == 'GET' && r.path == '/apps/annotations/v1/notes/n1',
         ),
         isTrue,
       );
@@ -313,7 +313,7 @@ void main() {
   );
 
   test(
-    'publishNote warns on restricted embeds, calls PUT/DELETE /me/notes/{id}/publication and DELETE with delete_owned_reports, and deleteLocalCopy removes from SqliteNoteStore',
+    'publishNote warns on restricted embeds, calls PUT/DELETE /notes/{id}/publication and DELETE with delete_owned_reports, and deleteLocalCopy removes from SqliteNoteStore',
     () async {
       final att = await store.importBytes(
         Uint8List.fromList([5, 6, 7]),
@@ -406,7 +406,7 @@ void main() {
       expect(calls.last.method, 'PUT');
       expect(
         calls.last.path,
-        '/apps/annotations/v1/me/notes/srv_pub/publication',
+        '/apps/annotations/v1/notes/srv_pub/publication',
       );
       expect(calls.last.ifMatch, '"4"');
       expect(calls.last.body['language'], 'en');
@@ -460,7 +460,7 @@ void main() {
       expect(calls.last.method, 'DELETE');
       expect(
         calls.last.path,
-        '/apps/annotations/v1/me/notes/srv_pub/publication',
+        '/apps/annotations/v1/notes/srv_pub/publication',
       );
       expect(calls.last.ifMatch, '"5"');
 
@@ -471,7 +471,7 @@ void main() {
         deleteOwnedReports: true,
       );
       expect(calls.last.method, 'DELETE');
-      expect(calls.last.path, '/apps/annotations/v1/me/notes/srv_pub');
+      expect(calls.last.path, '/apps/annotations/v1/notes/srv_pub');
       expect(calls.last.query, 'delete_owned_reports=true');
       expect(calls.last.ifMatch, '"7"');
 
@@ -481,7 +481,7 @@ void main() {
   );
 
   test(
-    'ProjectTagCatalog persists to disk across reloads, syncs via /me/projects and PATCH /me/notes/{id}, and createAndPublishTypedNote omits account_id',
+    'ProjectTagCatalog persists to disk across reloads, syncs via /projects and PATCH /notes/{id}, and createAndPublishTypedNote omits account_id',
     () async {
       final catalogFile = File('${tempDir.path}/catalog.json');
       final catalog1 = ProjectTagCatalog(persistenceFile: catalogFile);
@@ -516,7 +516,7 @@ void main() {
             body: body ?? const {},
           ));
           if (req.method == 'POST' &&
-              req.url.path == '/apps/annotations/v1/me/notes') {
+              req.url.path == '/apps/annotations/v1/notes') {
             return http.Response(
               jsonEncode({
                 'note_id': 'n_typed',
@@ -552,12 +552,12 @@ void main() {
         ],
       );
       expect(calls[0].method, 'POST');
-      expect(calls[0].path, '/apps/annotations/v1/me/notes');
+      expect(calls[0].path, '/apps/annotations/v1/notes');
       expect(calls[0].body.containsKey('account_id'), isFalse);
       expect(calls[1].method, 'PUT');
       expect(
         calls[1].path,
-        '/apps/annotations/v1/me/notes/n_typed/publication',
+        '/apps/annotations/v1/notes/n_typed/publication',
       );
       expect(calls[1].ifMatch, '"0"');
 
@@ -594,14 +594,14 @@ void main() {
         note: projectBoundNote,
       );
       expect(calls[2].method, 'POST');
-      expect(calls[2].path, '/apps/annotations/v1/me/projects');
+      expect(calls[2].path, '/apps/annotations/v1/projects');
       expect(calls[3].method, 'PUT');
       expect(
         calls[3].path,
-        '/apps/annotations/v1/me/projects/proj_1/notes/srv_typed',
+        '/apps/annotations/v1/projects/proj_1/notes/srv_typed',
       );
       expect(calls[4].method, 'PATCH');
-      expect(calls[4].path, '/apps/annotations/v1/me/notes/srv_typed');
+      expect(calls[4].path, '/apps/annotations/v1/notes/srv_typed');
       expect(calls[4].ifMatch, '"3"');
       expect(calls[4].body['metadata'], {
         'tags': ['exam'],
@@ -701,7 +701,7 @@ void main() {
       ).toMockClient();
 
       final badNote = await contract.post(
-        Uri.parse('https://api.asodya.com/apps/annotations/v1/me/notes'),
+        Uri.parse('https://api.asodya.com/apps/annotations/v1/notes'),
         headers: {'content-type': 'application/json'},
         body: jsonEncode({'note_id': 'n1', 'title': 'Old'}),
       );
@@ -709,7 +709,7 @@ void main() {
       expect(badNote.body, contains('unknown_field'));
 
       final badFile = await contract.post(
-        Uri.parse('https://api.asodya.com/apps/annotations/v1/me/files'),
+        Uri.parse('https://api.asodya.com/apps/annotations/v1/files'),
         headers: {'content-type': 'application/json'},
         body: jsonEncode({
           'purpose': 'content_job',
@@ -737,7 +737,7 @@ void main() {
 
       final missingIfMatch = await contract.put(
         Uri.parse(
-          'https://api.asodya.com/apps/annotations/v1/me/notes/n1/publication',
+          'https://api.asodya.com/apps/annotations/v1/notes/n1/publication',
         ),
         headers: {'content-type': 'application/json'},
         body: jsonEncode({
@@ -781,7 +781,7 @@ void main() {
             ifMatch: req.headers['if-match'],
           ));
 
-          if (req.method == 'GET' && path == '/me/notes') {
+          if (req.method == 'GET' && path == '/notes') {
             final owned = serverNotes.values
                 .where((n) => n.owner == activeAccount)
                 .toList();
@@ -814,7 +814,7 @@ void main() {
             );
           }
 
-          if (req.method == 'POST' && path == '/me/notes') {
+          if (req.method == 'POST' && path == '/notes') {
             final clientId = '${body!['client_note_id']}';
             final existing = serverNotes.values.where(
               (n) => n.owner == activeAccount && n.clientNoteId == clientId,
@@ -862,7 +862,7 @@ void main() {
           }
 
           final pubMatch = RegExp(
-            r'^/me/notes/([^/]+)/publication$',
+            r'^/notes/([^/]+)/publication$',
           ).firstMatch(path);
           if (pubMatch != null) {
             final nid = pubMatch.group(1)!;
@@ -890,7 +890,7 @@ void main() {
             }
           }
 
-          final noteMatch = RegExp(r'^/me/notes/([^/]+)$').firstMatch(path);
+          final noteMatch = RegExp(r'^/notes/([^/]+)$').firstMatch(path);
           if (noteMatch != null) {
             final nid = noteMatch.group(1)!;
             final rec = serverNotes[nid];
@@ -1029,7 +1029,7 @@ void main() {
         store,
       ).syncNote(edited3, accountId: 'acc_1', baseDocument: v1);
       expect(calls.last.method, 'PATCH');
-      expect(calls.last.path, '/me/notes/srv_note_1');
+      expect(calls.last.path, '/notes/srv_note_1');
       expect(calls.last.ifMatch, '"1"');
       expect(second.localNote.serverRevision, 2);
       expect(second.localNote.serverOriginalRevisionId, 'rev_orig_2');
@@ -1039,19 +1039,19 @@ void main() {
         store,
       ).syncNote(second.localNote, accountId: 'acc_1');
       expect(calls.last.method, 'PUT');
-      expect(calls.last.path, '/me/notes/srv_note_1');
+      expect(calls.last.path, '/notes/srv_note_1');
       expect(calls.last.ifMatch, '"2"');
       expect(third.localNote.serverRevision, 3);
       expect(third.localNote.serverOriginalRevisionId, 'rev_orig_3');
 
-      // 5. Publish and unpublish hit /me/notes/srv_note_1/publication using server revision_id.
+      // 5. Publish and unpublish hit /notes/srv_note_1/publication using server revision_id.
       final pub = await serviceFor(store).publishNote(
         third.localNote,
         accountId: 'acc_1',
         representation: PublicationRepresentation.original,
       );
       expect(pub.published, isTrue);
-      expect(calls.last.path, '/me/notes/srv_note_1/publication');
+      expect(calls.last.path, '/notes/srv_note_1/publication');
 
       await serviceFor(store).unpublishNote(
         'local_only_1',
@@ -1059,9 +1059,9 @@ void main() {
         publicationRevision: 1,
       );
       expect(calls.last.method, 'DELETE');
-      expect(calls.last.path, '/me/notes/srv_note_1/publication');
+      expect(calls.last.path, '/notes/srv_note_1/publication');
 
-      // 6. Conflict 409 calls GET /me/notes/srv_note_1 and resolves in-place without duplicate copies.
+      // 6. Conflict 409 calls GET /notes/srv_note_1 and resolves in-place without duplicate copies.
       forceNextSyncConflict = true;
       final conflict = await serviceFor(store).syncNote(
         third.localNote,
@@ -1075,7 +1075,7 @@ void main() {
       expect(conflict.conflictCopy, isNull);
       expect(conflict.resolution, SyncConflictResolution.pullCloud);
       expect(calls.last.method, 'GET');
-      expect(calls.last.path, '/me/notes/srv_note_1');
+      expect(calls.last.path, '/notes/srv_note_1');
       expect(conflict.localNote.accountId, 'acc_1');
       expect(conflict.localNote.isConflictCopy, isFalse);
       expect(conflict.localNote.serverNoteId, 'srv_note_1');
@@ -1104,7 +1104,7 @@ void main() {
         store,
       ).deleteCloudNote('local_only_1', accountId: 'acc_1');
       expect(calls.last.method, 'DELETE');
-      expect(calls.last.path, '/me/notes/srv_note_1');
+      expect(calls.last.path, '/notes/srv_note_1');
       expect(calls.last.ifMatch, '"4"');
       final afterDelete = (await store.load('local_only_1'))!;
       expect(afterDelete.accountId, isNull);
@@ -1139,7 +1139,7 @@ void main() {
       expect(restoredSync.localNote.serverNoteId, 'srv_note_3');
       expect(calls.last.method, 'POST');
 
-      // 10. Recovery via paginated GET /me/notes for a pre-#63 bound note missing serverNoteId (no duplicate POST).
+      // 10. Recovery via paginated GET /notes for a pre-#63 bound note missing serverNoteId (no duplicate POST).
       await store.save(
         LocalNoteDraft(
           id: 'restored_copy_1',
@@ -1172,7 +1172,7 @@ void main() {
       final recoveryCalls = calls.skip(beforeCount).toList();
       expect(recoveryCalls.where((c) => c.method == 'POST'), isEmpty);
       expect(
-        recoveryCalls.where((c) => c.method == 'GET' && c.path == '/me/notes'),
+        recoveryCalls.where((c) => c.method == 'GET' && c.path == '/notes'),
         hasLength(2),
       );
       expect(recovered.localNote.serverNoteId, 'srv_note_3');

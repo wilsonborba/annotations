@@ -831,7 +831,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       showAppToast(context, context.tr('saveFailed'));
       return;
     }
-    context.go('/v1/notes/${Uri.encodeComponent(sourceNoteId)}?view=typed');
+    context.go(
+      '/v1/public/notes/${Uri.encodeComponent(sourceNoteId)}?view=typed',
+    );
   }
 
   void _cancelAutoSyncTimer() {

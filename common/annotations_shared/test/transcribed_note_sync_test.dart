@@ -54,7 +54,7 @@ void main() {
           body: body ?? const {},
         ));
         if (request.method == 'POST' &&
-            request.url.path == '/apps/annotations/v1/me/notes') {
+            request.url.path == '/apps/annotations/v1/notes') {
           expect(body?['representations']?.keys, contains('original'));
           expect(body?['representations']?.containsKey('typed'), isFalse);
           return http.Response(
@@ -69,7 +69,7 @@ void main() {
           );
         }
         if (request.method == 'PUT' &&
-            request.url.path == '/apps/annotations/v1/me/notes/server-source') {
+            request.url.path == '/apps/annotations/v1/notes/server-source') {
           return http.Response(
             jsonEncode({
               'note_id': 'server-source',

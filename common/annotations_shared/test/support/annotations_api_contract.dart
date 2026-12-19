@@ -55,8 +55,8 @@ class AnnotationsApiContract {
     if (path.startsWith(apiPrefix)) path = path.substring(apiPrefix.length);
     final method = req.method.toUpperCase();
 
-    // POST /me/notes -> annotations_api/lib/domain/notes.rs::create
-    if (method == 'POST' && path == '/me/notes') {
+    // POST /notes -> annotations_api/lib/domain/notes.rs::create
+    if (method == 'POST' && path == '/notes') {
       final b = body ?? const {};
       final unknown = _unknownField(b, const {
         'client_note_id',
@@ -118,8 +118,8 @@ class AnnotationsApiContract {
       return null;
     }
 
-    // PUT /me/notes/{id} -> annotations_api/lib/domain/notes.rs::replace
-    if (method == 'PUT' && RegExp(r'^/me/notes/[^/]+$').hasMatch(path)) {
+    // PUT /notes/{id} -> annotations_api/lib/domain/notes.rs::replace
+    if (method == 'PUT' && RegExp(r'^/notes/[^/]+$').hasMatch(path)) {
       if (_missingIfMatch(req)) {
         return _err(
           428,
@@ -169,8 +169,8 @@ class AnnotationsApiContract {
       return null;
     }
 
-    // PATCH /me/notes/{id} -> annotations_api/lib/domain/notes.rs::patch
-    if (method == 'PATCH' && RegExp(r'^/me/notes/[^/]+$').hasMatch(path)) {
+    // PATCH /notes/{id} -> annotations_api/lib/domain/notes.rs::patch
+    if (method == 'PATCH' && RegExp(r'^/notes/[^/]+$').hasMatch(path)) {
       if (_missingIfMatch(req)) {
         return _err(
           428,
@@ -200,8 +200,8 @@ class AnnotationsApiContract {
       return null;
     }
 
-    // DELETE /me/notes/{id} -> annotations_api/lib/domain/notes.rs::delete
-    if (method == 'DELETE' && RegExp(r'^/me/notes/[^/]+$').hasMatch(path)) {
+    // DELETE /notes/{id} -> annotations_api/lib/domain/notes.rs::delete
+    if (method == 'DELETE' && RegExp(r'^/notes/[^/]+$').hasMatch(path)) {
       if (_missingIfMatch(req)) {
         return _err(
           428,
@@ -212,9 +212,9 @@ class AnnotationsApiContract {
       return null;
     }
 
-    // PUT /me/notes/{id}/publication -> annotations_api/lib/domain/publication.rs::put
+    // PUT /notes/{id}/publication -> annotations_api/lib/domain/publication.rs::put
     if (method == 'PUT' &&
-        RegExp(r'^/me/notes/[^/]+/publication$').hasMatch(path)) {
+        RegExp(r'^/notes/[^/]+/publication$').hasMatch(path)) {
       if (_missingIfMatch(req)) {
         return _err(
           428,
@@ -262,9 +262,9 @@ class AnnotationsApiContract {
       return null;
     }
 
-    // DELETE /me/notes/{id}/publication -> annotations_api/lib/domain/publication.rs::delete
+    // DELETE /notes/{id}/publication -> annotations_api/lib/domain/publication.rs::delete
     if (method == 'DELETE' &&
-        RegExp(r'^/me/notes/[^/]+/publication$').hasMatch(path)) {
+        RegExp(r'^/notes/[^/]+/publication$').hasMatch(path)) {
       if (_missingIfMatch(req)) {
         return _err(
           428,
@@ -288,8 +288,8 @@ class AnnotationsApiContract {
       return _validateFileFields(b, requirePurpose: false);
     }
 
-    // POST /me/files -> annotations_api/lib/domain/files.rs::Reservation::parse
-    if (method == 'POST' && path == '/me/files') {
+    // POST /files -> annotations_api/lib/domain/files.rs::Reservation::parse
+    if (method == 'POST' && path == '/files') {
       final b = body ?? const {};
       final unknown = _unknownField(b, const {
         'filename',
@@ -302,8 +302,8 @@ class AnnotationsApiContract {
       return _validateFileFields(b, requirePurpose: true);
     }
 
-    // POST /me/content_jobs -> annotations_api/lib/domain/content_jobs.rs
-    if (method == 'POST' && path == '/me/content_jobs') {
+    // POST /content_jobs -> annotations_api/lib/domain/content_jobs.rs
+    if (method == 'POST' && path == '/content_jobs') {
       final b = body ?? const {};
       final unknown = _unknownField(b, const {
         'client_job_id',
@@ -333,8 +333,8 @@ class AnnotationsApiContract {
       return null;
     }
 
-    // POST /me/tasks -> annotations_api/lib/domain/plane_tasks.rs
-    if (method == 'POST' && path == '/me/tasks') {
+    // POST /tasks -> annotations_api/lib/domain/plane_tasks.rs
+    if (method == 'POST' && path == '/tasks') {
       final b = body ?? const {};
       final unknown = _unknownField(b, const {
         'title',
@@ -351,8 +351,8 @@ class AnnotationsApiContract {
       return null;
     }
 
-    // PATCH /me/tasks/{id} -> annotations_api/lib/domain/plane_tasks.rs
-    if (method == 'PATCH' && RegExp(r'^/me/tasks/[^/]+$').hasMatch(path)) {
+    // PATCH /tasks/{id} -> annotations_api/lib/domain/plane_tasks.rs
+    if (method == 'PATCH' && RegExp(r'^/tasks/[^/]+$').hasMatch(path)) {
       final b = body ?? const {};
       final unknown = _unknownField(b, const {
         'title',

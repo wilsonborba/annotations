@@ -255,7 +255,7 @@ class NoteSyncService {
     final seenServerIds = <String>{};
     String? cursor;
     do {
-      final page = await api.request('/me/notes', query: {'cursor': ?cursor});
+      final page = await api.request('/notes', query: {'cursor': ?cursor});
       for (final raw in (page['items'] as List?) ?? const []) {
         if (raw is! Map) continue;
         final item = Map<String, dynamic>.from(raw);
@@ -323,7 +323,7 @@ class NoteSyncService {
   }
 
   Future<Map<String, dynamic>> _serverNote(String serverId) =>
-      api.request('/me/notes/${Uri.encodeComponent(serverId)}');
+      api.request('/notes/${Uri.encodeComponent(serverId)}');
 
   Future<void> _pullNew(
     String serverId,
@@ -590,7 +590,7 @@ class NoteSyncService {
     String? cursor;
     while (true) {
       final resp = await api.request(
-        '/me/notes',
+        '/notes',
         method: 'GET',
         query: {'limit': '100', 'cursor': ?cursor},
       );
@@ -691,7 +691,7 @@ class NoteSyncService {
       );
     }
     final detail = await api.request(
-      '/me/notes/${current.serverNoteId}',
+      '/notes/${current.serverNoteId}',
       method: 'GET',
     );
     final rev = (detail['revision'] as num?)?.toInt();
@@ -779,7 +779,7 @@ class NoteSyncService {
       await (store as AutoSyncMetadataStore).setAutoSync(bound.id, enabled);
     }
     final resp = await api.request(
-      '/me/notes/$serverId/auto-sync',
+      '/notes/$serverId/auto-sync',
       method: 'PATCH',
       body: {'auto_sync_enabled': enabled},
     );
@@ -802,7 +802,7 @@ class NoteSyncService {
     return (await store.load(bound.id)) ?? (await store.load(note.id)) ?? bound;
   }
 
-  /// Checks `GET /me/notes/{serverNoteId}` for an open note, propagating
+  /// Checks `GET /notes/{serverNoteId}` for an open note, propagating
   /// `auto_sync_enabled` and pulling newer cloud revisions in-place when
   /// auto-sync is enabled.
   Future<({LocalNote? note, bool deletedOnServer, bool pulledCloud})>
@@ -869,11 +869,11 @@ class NoteSyncService {
   }
 
   /// Explicitly syncs [note] for [accountId].
-  /// - First upload (`note.accountId == null`): `POST /me/notes` with full document
+  /// - First upload (`note.accountId == null`): `POST /notes` with full document
   ///   and `client_note_id: note.id`; persists returned server `note_id` and `revision`.
   /// - Subsequent syncs (`note.accountId != null`): resolves persisted (or
-  ///   recovered via `GET /me/notes`) server `note_id` and `serverRevision`,
-  ///   then sends `PATCH /me/notes/{serverNoteId}` or `PUT /me/notes/{serverNoteId}`
+  ///   recovered via `GET /notes`) server `note_id` and `serverRevision`,
+  ///   then sends `PATCH /notes/{serverNoteId}` or `PUT /notes/{serverNoteId}`
   ///   with `If-Match`. Never uses the local note id or local save counter.
   /// - Uses `gzipBody` (`compress: true`).
   /// - On `409 Conflict`, resolves IN-PLACE on [note.id] according to
@@ -926,7 +926,7 @@ class NoteSyncService {
             ..onError = api.onError);
 
     if (isFirstUpload) {
-      path = '/me/notes';
+      path = '/notes';
       method = 'POST';
       headers = null;
       final title = _normalizeTitle(note.title);
@@ -956,7 +956,7 @@ class NoteSyncService {
           'Missing authoritative server revision for ${identity.id}.',
         );
       }
-      path = '/me/notes/$knownServerNoteId';
+      path = '/notes/$knownServerNoteId';
       method = usePatch ? 'PATCH' : 'PUT';
       headers = {'if-match': '"$rev"'};
       final syncTitle = _normalizeTitle(note.title) ?? '';
@@ -1060,7 +1060,7 @@ class NoteSyncService {
     } on ApiError catch (err) {
       if (err.status != 409 || knownServerNoteId == null) rethrow;
       final serverResp = await api.request(
-        '/me/notes/$knownServerNoteId',
+        '/notes/$knownServerNoteId',
         method: 'GET',
       );
       return _resolveConflictInPlace(
@@ -1211,7 +1211,7 @@ class NoteSyncService {
       requestApi: requestApi,
     );
     final putResp = await requestApi.request(
-      '/me/notes/$serverNoteId',
+      '/notes/$serverNoteId',
       method: 'PUT',
       headers: {'if-match': '"$serverRev"'},
       body: overrideBody,
@@ -1297,7 +1297,7 @@ class NoteSyncService {
       );
     }
     final response = await api.request(
-      '/me/notes/${source.serverNoteId}',
+      '/notes/${source.serverNoteId}',
       method: 'PUT',
       headers: {'if-match': '"${source.serverRevision}"'},
       body: await _withServerFiles(
@@ -1359,8 +1359,8 @@ class NoteSyncService {
 
   /// [payload] with the server ids of the managed local files it references
   /// (annotations#71). The API accepts only ready files of the same owner, so
-  /// each local file uploads first: `POST /me/files` (purpose `attachment`)
-  /// and `PUT /me/files/{id}/content`. A file uploads once per account; a
+  /// each local file uploads first: `POST /files` (purpose `attachment`)
+  /// and `PUT /files/{id}/content`. A file uploads once per account; a
   /// remembered file that is no longer ready uploads again. An id that is not
   /// a local file already names a server file and stays.
   Future<Map<String, dynamic>> _withServerFiles(
@@ -1398,7 +1398,7 @@ class NoteSyncService {
     if (bytes == null) throw LocalStoreException('missing_attachment', file.id);
     final type = _mediaType(file.type);
     final reserved = await requestApi.request(
-      '/me/files',
+      '/files',
       method: 'POST',
       body: {
         'purpose': 'attachment',
@@ -1416,7 +1416,7 @@ class NoteSyncService {
         http.Request(
             'PUT',
             Uri.parse(
-              '${requestApi.base}/me/files/'
+              '${requestApi.base}/files/'
               '${Uri.encodeComponent(serverId)}/content',
             ),
           )
@@ -1442,7 +1442,7 @@ class NoteSyncService {
   ) async {
     try {
       final found = await requestApi.request(
-        '/me/files/${Uri.encodeComponent(serverFileId)}',
+        '/files/${Uri.encodeComponent(serverFileId)}',
       );
       return found['status'] == 'ready';
     } on ApiError catch (error) {
@@ -1470,7 +1470,7 @@ class NoteSyncService {
         renamed[id] = local;
         continue;
       }
-      final path = '/me/files/${Uri.encodeComponent(id)}';
+      final path = '/files/${Uri.encodeComponent(id)}';
       final info = await api.request(path);
       final response = await api.client.get(
         Uri.parse('${api.base}$path/content'),
@@ -1554,7 +1554,7 @@ class NoteSyncService {
     return runes.length <= 255 ? clean : String.fromCharCodes(runes.take(255));
   }
 
-  /// Publishes [note] via `PUT /me/notes/{serverNoteId}/publication` (`If-Match: <pubRev>`).
+  /// Publishes [note] via `PUT /notes/{serverNoteId}/publication` (`If-Match: <pubRev>`).
   /// When restricted embeds exist and [allowRestrictedEmbeds] is false, returns a warning
   /// result with `published: false` and `restrictedEmbedCount`.
   Future<PublicationResult> publishNote(
@@ -1622,7 +1622,7 @@ class NoteSyncService {
     }
 
     final resp = await api.request(
-      '/me/notes/$serverNoteId/publication',
+      '/notes/$serverNoteId/publication',
       method: 'PUT',
       headers: {'if-match': '"$publicationRevision"'},
       body: {'language': language, 'representations': reps},
@@ -1655,7 +1655,7 @@ class NoteSyncService {
     final identity = await _resolveBoundIdentity(note, accountId);
     final serverNoteId = identity.serverNoteId;
     if (serverNoteId == null) return null;
-    final response = await api.request('/me/notes/$serverNoteId/publication');
+    final response = await api.request('/notes/$serverNoteId/publication');
     final revision = response['revision'];
     if (revision is! int || revision < 0) {
       throw CloudIdentityException(
@@ -1691,7 +1691,7 @@ class NoteSyncService {
     required int initialRevision,
     bool deleteOwnedReports = false,
   }) async {
-    final path = '/me/notes/$serverNoteId';
+    final path = '/notes/$serverNoteId';
     final query = deleteOwnedReports ? {'delete_owned_reports': 'true'} : null;
     try {
       await api.request(
@@ -1728,7 +1728,7 @@ class NoteSyncService {
     }
   }
 
-  /// Deletion scope 2: deletes the cloud note via `DELETE /me/notes/{serverNoteId}`
+  /// Deletion scope 2: deletes the cloud note via `DELETE /notes/{serverNoteId}`
   /// with `If-Match` (retrying once on `409`, tolerating `404`) and unbinds local copy.
   Future<void> deleteCloudNote(
     String noteId, {
@@ -1796,7 +1796,7 @@ class NoteSyncService {
     await deleteLocalCopy(noteId);
   }
 
-  /// Deletion scope 3: unpublishes via `DELETE /me/notes/{serverNoteId}/publication`.
+  /// Deletion scope 3: unpublishes via `DELETE /notes/{serverNoteId}/publication`.
   Future<void> unpublishNote(
     String noteId, {
     required String accountId,
@@ -1810,7 +1810,7 @@ class NoteSyncService {
     }
     final identity = await _resolveBoundIdentity(existing, accountId);
     await api.request(
-      '/me/notes/${identity.serverNoteId}/publication',
+      '/notes/${identity.serverNoteId}/publication',
       method: 'DELETE',
       headers: {'if-match': '"$publicationRevision"'},
     );
@@ -1828,7 +1828,7 @@ class NoteSyncService {
     final cid =
         clientNoteId ?? 'typed_${DateTime.now().microsecondsSinceEpoch}';
     final created = await api.request(
-      '/me/notes',
+      '/notes',
       method: 'POST',
       body: {
         'client_note_id': cid,
@@ -1847,7 +1847,7 @@ class NoteSyncService {
     final (_, parsedTypedRevId) = _parseRevisions(created);
     final repId = _requireRepresentationRevision(parsedTypedRevId, 'typed');
     return api.request(
-      '/me/notes/$noteId/publication',
+      '/notes/$noteId/publication',
       method: 'PUT',
       headers: const {'if-match': '"0"'},
       body: {
@@ -1972,7 +1972,7 @@ class ProjectTagCatalog {
       Set.unmodifiable(_tagsByNoteId[noteId] ?? const <String>{});
 
   /// Replaces in-memory catalog mappings from authoritative cloud summaries
-  /// (used by the Web cloud workspace so Groups and tags match `/me/projects`).
+  /// (used by the Web cloud workspace so Groups and tags match `/projects`).
   void replaceCloudState({
     required Map<String, String> projectNamesById,
     required Map<String, String> projectByNoteId,
@@ -2018,17 +2018,17 @@ class ProjectTagCatalog {
     if (projectId != null) {
       final name = _projectNamesById[projectId] ?? projectId;
       await api.request(
-        '/me/projects',
+        '/projects',
         method: 'POST',
         body: {'project_id': projectId, 'name': name},
       );
       await api.request(
-        '/me/projects/$projectId/notes/$serverNoteId',
+        '/projects/$projectId/notes/$serverNoteId',
         method: 'PUT',
       );
     }
     await api.request(
-      '/me/notes/$serverNoteId',
+      '/notes/$serverNoteId',
       method: 'PATCH',
       headers: {'if-match': '"$serverRevision"'},
       body: {

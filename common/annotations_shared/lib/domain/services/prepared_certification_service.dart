@@ -148,7 +148,7 @@ final class PreparedCertificationService {
     String noteId,
   ) async {
     final response = await api.request(
-      '/me/notes/${Uri.encodeComponent(noteId)}',
+      '/notes/${Uri.encodeComponent(noteId)}',
       headers: _authHeaders(),
     );
     final revision = response['revision'];
@@ -208,7 +208,7 @@ final class PreparedCertificationService {
       throw ArgumentError.value(sources.length, 'sources');
     }
     final response = await api.request(
-      '/me/notes/${Uri.encodeComponent(noteId)}/certifications/prepared',
+      '/notes/${Uri.encodeComponent(noteId)}/certifications/prepared',
       method: 'POST',
       headers: _authHeaders(isMutation: true),
       body: {
@@ -378,7 +378,7 @@ final class PreparedCertificationService {
     }
     try {
       final existing = await api.request(
-        '/me/files/${Uri.encodeComponent(fileId)}',
+        '/files/${Uri.encodeComponent(fileId)}',
         headers: _authHeaders(),
       );
       if (isCurrent != null && !isCurrent()) {
@@ -397,7 +397,7 @@ final class PreparedCertificationService {
     }
 
     final reservation = await api.request(
-      '/me/files',
+      '/files',
       method: 'POST',
       headers: _authHeaders(isMutation: true),
       body: {
@@ -419,7 +419,7 @@ final class PreparedCertificationService {
         http.Request(
             'PUT',
             Uri.parse(
-              '${api.base}/me/files/${Uri.encodeComponent(uploadedFileId)}/content',
+              '${api.base}/files/${Uri.encodeComponent(uploadedFileId)}/content',
             ),
           )
           ..headers.addAll(_authHeaders(isMutation: true) ?? const {})
