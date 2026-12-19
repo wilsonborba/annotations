@@ -1,3 +1,10 @@
+## [2.11.1] - 2026-12-19
+
+### Features
+
+- *(version)* Inject ICT ISO-8601 deployed_at into Web version.json and derive BUILD_NAME from pubspec.yaml (Rule 29)
+- *(footer)* Format footer version as single line v{version} · YYYY-MM-DD HH:mm:ss ICT with zero prefixes or labels (Rule 29)
+
 ## [2.11.0] - 2026-12-19
 
 ### Refactoring
