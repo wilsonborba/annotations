@@ -193,7 +193,7 @@ void main() {
       saveDraft(f.workflow);
       expect(await f.workflow.discardUnfinished(noteId: 'n'), isTrue);
       expect(f.workflow.drafts.reopenDraft('n', accountId: 'owner-d'), isNull);
-      expect(f.cancels, ['/me/transcriptions/run-d/execution']);
+      expect(f.cancels, ['/transcriptions/run-d/execution']);
     });
 
     test('keeps a recognized result that waits to be sent', () async {
@@ -315,7 +315,7 @@ void main() {
       // The model list loaded by itself and its default is chosen.
       expect(find.text('Model 1.0.0'), findsOneWidget);
       expect(cloud.button('transcription-convert').onPressed, isNotNull);
-      expect(cloud.requests, isNot(contains('POST /me/transcriptions')));
+      expect(cloud.requests, isNot(contains('POST /transcriptions')));
 
       await tester.tap(find.byKey(const Key('transcription-back')));
       await tester.pump();
@@ -416,7 +416,7 @@ void main() {
       expect(cloud.drafts.reopenDraft('note-c', accountId: 'owner-c'), isNull);
       expect(
         cloud.requests,
-        contains('DELETE /me/transcriptions/run-c/execution'),
+        contains('DELETE /transcriptions/run-c/execution'),
       );
       expect(cloud.state('s0'), HandwritingPartState.all);
       expect(cloud.store.saved, isEmpty);
@@ -561,7 +561,7 @@ final class _Cloud {
       if (request.method == 'GET' && path == '/models/1.0.0') {
         return http.Response(jsonEncode(model), 200);
       }
-      if (request.method == 'POST' && path == '/me/model_downloads') {
+      if (request.method == 'POST' && path == '/model_downloads') {
         if (holdDownload) await _gate.future;
         if (failDownloadOnce) {
           failDownloadOnce = false;
@@ -580,20 +580,20 @@ final class _Cloud {
           201,
         );
       }
-      if (request.method == 'POST' && path == '/me/transcriptions') {
+      if (request.method == 'POST' && path == '/transcriptions') {
         sourceHash =
             (jsonDecode(request.body) as Map)['source_hash'] as String?;
         return http.Response(jsonEncode(run('registered')), 201);
       }
       if (request.method == 'DELETE' &&
-          path == '/me/transcriptions/run-c/execution') {
+          path == '/transcriptions/run-c/execution') {
         return http.Response(jsonEncode(run('cancelled')), 200);
       }
-      if (failEvents && path.startsWith('/me/transcriptions/run-c')) {
+      if (failEvents && path.startsWith('/transcriptions/run-c')) {
         throw http.ClientException('offline', request.url);
       }
       if (request.method == 'GET' &&
-          path == '/me/transcriptions/run-c/events') {
+          path == '/transcriptions/run-c/events') {
         return http.Response(
           'id: 2\nevent: preparing\ndata: {"event_id":2,"stage":"preparing"}\n\n'
           'id: 3\nevent: recognizing\ndata: {"event_id":3,"stage":"recognizing"}\n\n'
@@ -602,7 +602,7 @@ final class _Cloud {
           headers: {'content-type': 'text/event-stream'},
         );
       }
-      if (request.method == 'GET' && path == '/me/transcriptions/run-c') {
+      if (request.method == 'GET' && path == '/transcriptions/run-c') {
         reads++;
         return http.Response(
           jsonEncode(

@@ -32,7 +32,7 @@ enum _NotesFilter { all, private, published }
 enum _NotesSort { updatedDesc, createdDesc, titleAsc }
 
 /// Signed-in 3-region Web workspace (`My notes`) with full note management,
-/// global `Cmd/Ctrl+K` search, `Groups` (`/me/projects`), `Tags`, real cloud
+/// global `Cmd/Ctrl+K` search, `Groups` (`/projects`), `Tags`, real cloud
 /// sync status, sort, List/Grid toggle, and aligned 4-region rows.
 class MyNotesPage extends StatefulWidget {
   const MyNotesPage({super.key});
@@ -1105,7 +1105,7 @@ class _WorkspaceTopBar extends StatelessWidget {
               AppButton.subtle(
                 key: const Key('bar-tasks'),
                 label: context.tr('tasksTitle'),
-                onPressed: () => context.go('/v1/me/tasks'),
+                onPressed: () => context.go('/v1/tasks'),
               ),
             ),
             const SizedBox(width: 6),
@@ -1125,7 +1125,7 @@ class _WorkspaceTopBar extends StatelessWidget {
                 key: const Key('bar-tasks'),
                 icon: AppIcons.checkmarkCircle,
                 label: context.tr('tasksTitle'),
-                onPressed: () => context.go('/v1/me/tasks'),
+                onPressed: () => context.go('/v1/tasks'),
               ),
             ),
             const SizedBox(width: 4),
@@ -2798,7 +2798,7 @@ class _SignedOut extends StatelessWidget {
   );
 }
 
-/// Web route wrapper for `/v1/me/notes/:id` (including `/v1/me/notes/new`):
+/// Web route wrapper for `/v1/notes/:id` (including `/v1/notes/new`):
 /// checks session state, handles creating a new cloud note cleanly, and opens
 /// the full Linux-parity [NoteEditorPage] backed by [WebCloudNoteStore].
 class WebNoteEditorPage extends StatefulWidget {

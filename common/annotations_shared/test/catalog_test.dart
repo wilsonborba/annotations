@@ -17,8 +17,8 @@ void main() {
         if (request.url.path == '/catalog') {
           return http.Response('{"topics":[],"channels":[]}', 200);
         }
-        // annotations_api public discovery (GET /notes, #40).
-        expect(request.url.path, '/notes');
+        // annotations_api public discovery (GET /public/notes, #40).
+        expect(request.url.path, '/public/notes');
         query = request.url.queryParameters['q'];
         return http.Response(
           jsonEncode({

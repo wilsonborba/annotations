@@ -194,8 +194,8 @@ final class LocalNote {
   /// local save counter [revision].
   final int? serverRevision;
 
-  /// Authoritative server representation revision ids returned by `/me/notes`
-  /// and used for `PUT /me/notes/{id}/publication`.
+  /// Authoritative server representation revision ids returned by `/notes`
+  /// and used for `PUT /notes/{id}/publication`.
   final String? serverOriginalRevisionId;
   final String? serverTypedRevisionId;
 

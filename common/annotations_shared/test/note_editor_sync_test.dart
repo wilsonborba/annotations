@@ -94,7 +94,7 @@ void main() {
       final client = MockClient((request) async {
         calls.add('${request.method} ${request.url.path}');
         if (request.method == 'POST' &&
-            request.url.path.endsWith('/me/notes')) {
+            request.url.path.endsWith('/notes')) {
           return http.Response(
             jsonEncode({
               'note_id': 'srv-note-1',
@@ -107,7 +107,7 @@ void main() {
           );
         }
         if (request.method == 'PUT' &&
-            request.url.path.endsWith('/me/notes/srv-note-1')) {
+            request.url.path.endsWith('/notes/srv-note-1')) {
           return http.Response(
             jsonEncode({
               'note_id': 'srv-note-1',
@@ -181,7 +181,7 @@ void main() {
       });
       await _pumpEditorFrames(tester);
 
-      expect(calls, ['POST /apps/annotations/v1/me/notes']);
+      expect(calls, ['POST /apps/annotations/v1/notes']);
       expect(calls.where((c) => c.contains('publication')), isEmpty);
       expect(find.byKey(const Key('editor-sync')), findsNothing);
       expect(find.byKey(const Key('editor-sync-status')), findsNothing);

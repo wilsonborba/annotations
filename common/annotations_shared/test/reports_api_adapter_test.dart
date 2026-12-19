@@ -34,10 +34,11 @@ void main() {
           }
           expect(
             request.url.path,
-            '/apps/reports/v1/me/projects/public/reports',
+            '/apps/reports/v1/projects/public/reports',
           );
           expect(request.method, 'GET');
           expect(request.url.queryParameters, {
+            'readable': 'true',
             'page': '2',
             'page_size': '24',
             'lang': 'th',
@@ -97,7 +98,7 @@ void main() {
         expect(items.single.audience, 'asodya');
         expect(paths, [
           '/apps/reports/v1/me',
-          '/apps/reports/v1/me/projects/public/reports',
+          '/apps/reports/v1/projects/public/reports',
         ]);
         expect(
           ReportsApiAdapter.reportsApiBase(
@@ -122,7 +123,7 @@ void main() {
           }
           expect(
             request.url.path,
-            '/apps/reports/v1/me/projects/annotations/items',
+            '/apps/reports/v1/projects/annotations/items',
           );
           expect(request.method, 'POST');
           expect(request.headers['x-csrf-token'], 'csrf');
@@ -898,7 +899,7 @@ void main() {
             return http.Response(jsonEncode({'user_uuid_id': 'reader'}), 200);
           }
           expect(request.method, 'POST');
-          expect(request.url.path, '/apps/reports/v1/me/projects/public/items');
+          expect(request.url.path, '/apps/reports/v1/projects/public/items');
           return http.Response(
             jsonEncode({
               'item': {
@@ -946,7 +947,7 @@ void main() {
       expect(paths, [
         '/apps/reports/v1/me',
         '/apps/reports/v1/me',
-        '/apps/reports/v1/me/projects/public/items',
+        '/apps/reports/v1/projects/public/items',
         '/apps/reports/v1/me',
       ]);
     });

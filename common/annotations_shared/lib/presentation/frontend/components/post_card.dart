@@ -185,7 +185,7 @@ class PublicNoteCard extends StatelessWidget {
   const PublicNoteCard({super.key, required this.note});
 
   String _readerPath({String? view}) {
-    final path = '/v1/notes/${Uri.encodeComponent(note.id)}';
+    final path = '/v1/public/notes/${Uri.encodeComponent(note.id)}';
     return view == null ? path : '$path?view=$view';
   }
 

@@ -228,7 +228,7 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
             builder: (_, _) => const MyNotesPage(),
           ),
           GoRoute(
-            path: '/v1/me/tasks',
+            path: '/v1/tasks',
             builder: (_, _) => const TasksWorkspacePage(),
           ),
           GoRoute(
@@ -313,7 +313,7 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
               ),
             ),
             GoRoute(
-              path: '/v1/notes/:id',
+              path: '/v1/public/notes/:id',
               builder: (_, state) => ShellPage(
                 child: ReaderPage(
                   key: ValueKey(state.uri.toString()),

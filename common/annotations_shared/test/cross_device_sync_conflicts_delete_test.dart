@@ -150,7 +150,7 @@ void main() {
 
         final client = MockClient((req) async {
           if (req.method == 'GET' &&
-              req.url.path == '/apps/annotations/v1/me/notes') {
+              req.url.path == '/apps/annotations/v1/notes') {
             return http.Response(
               jsonEncode({
                 'items': [
@@ -205,7 +205,7 @@ void main() {
 
         final client = MockClient((req) async {
           if (req.method == 'GET' &&
-              req.url.path.endsWith('/me/notes/srv-poll-1')) {
+              req.url.path.endsWith('/notes/srv-poll-1')) {
             return http.Response(
               jsonEncode({
                 'note_id': 'srv-poll-1',
@@ -336,7 +336,7 @@ void main() {
 
         final client = MockClient((req) async {
           if (req.method == 'GET' &&
-              req.url.path == '/apps/annotations/v1/me/notes/srv-c1') {
+              req.url.path == '/apps/annotations/v1/notes/srv-c1') {
             return http.Response(
               jsonEncode({
                 'note_id': 'srv-c1',
@@ -357,7 +357,7 @@ void main() {
             );
           }
           if (req.method == 'PUT' &&
-              req.url.path == '/apps/annotations/v1/me/notes/srv-c1') {
+              req.url.path == '/apps/annotations/v1/notes/srv-c1') {
             putCount++;
             lastPutIfMatch = req.headers['if-match'] ?? '';
             if (putCount == 1) {
@@ -482,7 +482,7 @@ void main() {
         final ifMatches = <String?>[];
         final client = MockClient((req) async {
           if (req.method == 'GET' &&
-              req.url.path.endsWith('/me/notes/srv-ask-1')) {
+              req.url.path.endsWith('/notes/srv-ask-1')) {
             return http.Response(
               jsonEncode({
                 'note_id': 'srv-ask-1',
@@ -502,7 +502,7 @@ void main() {
             );
           }
           if (req.method == 'PUT' &&
-              req.url.path.endsWith('/me/notes/srv-ask-1')) {
+              req.url.path.endsWith('/notes/srv-ask-1')) {
             putCalls++;
             ifMatches.add(req.headers['if-match']);
             if (putCalls == 1) {
@@ -621,7 +621,7 @@ void main() {
             );
           }
           if (req.method == 'GET' &&
-              req.url.path.endsWith('/me/notes/srv-web-c1')) {
+              req.url.path.endsWith('/notes/srv-web-c1')) {
             return http.Response(
               jsonEncode({
                 'note_id': 'srv-web-c1',
@@ -644,7 +644,7 @@ void main() {
             );
           }
           if (req.method == 'PUT' &&
-              req.url.path.endsWith('/me/notes/srv-web-c1')) {
+              req.url.path.endsWith('/notes/srv-web-c1')) {
             putCalls++;
             serverUpdatedAtEpoch = 1800002000;
             return http.Response(jsonEncode({'error': 'conflict'}), 409);
@@ -743,7 +743,7 @@ void main() {
 
         final client = MockClient((req) async {
           if (req.method == 'GET' &&
-              req.url.path.endsWith('/me/notes/srv-typed-1')) {
+              req.url.path.endsWith('/notes/srv-typed-1')) {
             return http.Response(
               jsonEncode({
                 'note_id': 'srv-typed-1',
@@ -885,7 +885,7 @@ void main() {
         var deleteCount = 0;
         final client = MockClient((req) async {
           if (req.method == 'DELETE' &&
-              req.url.path == '/apps/annotations/v1/me/notes/srv-orig-1') {
+              req.url.path == '/apps/annotations/v1/notes/srv-orig-1') {
             deleteCount++;
             deleteIfMatches.add(req.headers['if-match']);
             if (deleteCount == 1) {
@@ -894,14 +894,14 @@ void main() {
             return http.Response('', 204);
           }
           if (req.method == 'GET' &&
-              req.url.path == '/apps/annotations/v1/me/notes/srv-orig-1') {
+              req.url.path == '/apps/annotations/v1/notes/srv-orig-1') {
             return http.Response(
               jsonEncode({'note_id': 'srv-orig-1', 'revision': 4}),
               200,
             );
           }
           if (req.method == 'GET' &&
-              req.url.path == '/apps/annotations/v1/me/notes') {
+              req.url.path == '/apps/annotations/v1/notes') {
             return http.Response(
               jsonEncode({'items': <Object>[], 'next_cursor': null}),
               200,
@@ -963,7 +963,7 @@ void main() {
         var deleteCalls = 0;
         final client = MockClient((req) async {
           if (req.method == 'GET' &&
-              req.url.path.endsWith('/me/notes/srv-del-1')) {
+              req.url.path.endsWith('/notes/srv-del-1')) {
             return http.Response(
               jsonEncode({
                 'note_id': 'srv-del-1',
@@ -983,7 +983,7 @@ void main() {
             );
           }
           if (req.method == 'DELETE' &&
-              req.url.path.endsWith('/me/notes/srv-del-1')) {
+              req.url.path.endsWith('/notes/srv-del-1')) {
             deleteCalls++;
             return http.Response('', 204);
           }
@@ -1066,7 +1066,7 @@ void main() {
         final ifMatches = <String?>[];
         final client = MockClient((req) async {
           if (req.method == 'DELETE' &&
-              req.url.path == '/apps/annotations/v1/me/notes/n-409') {
+              req.url.path == '/apps/annotations/v1/notes/n-409') {
             deleteCount++;
             ifMatches.add(req.headers['if-match']);
             if (deleteCount == 1) {
@@ -1075,14 +1075,14 @@ void main() {
             return http.Response('', 204);
           }
           if (req.method == 'GET' &&
-              req.url.path == '/apps/annotations/v1/me/notes/n-409') {
+              req.url.path == '/apps/annotations/v1/notes/n-409') {
             return http.Response(
               jsonEncode({'note_id': 'n-409', 'revision': 11, 'revisions': []}),
               200,
             );
           }
           if (req.method == 'DELETE' &&
-              req.url.path == '/apps/annotations/v1/me/notes/n-404') {
+              req.url.path == '/apps/annotations/v1/notes/n-404') {
             return http.Response(jsonEncode({'error': 'not_found'}), 404);
           }
           return http.Response('{}', 404);
