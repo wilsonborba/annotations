@@ -41,7 +41,7 @@ Future<TaskSummary?> showTasksWorkspaceScreen(
 }
 
 /// Full-screen Tasks workspace supporting standalone management (`/v1/tasks` on
-/// Linux/Android, `/v1/me/tasks` on Web) and picker mode from the note editor.
+/// Linux/Android, `/v1/tasks` on Web) and picker mode from the note editor.
 class TasksWorkspacePage extends StatefulWidget {
   const TasksWorkspacePage({
     super.key,
@@ -621,7 +621,7 @@ class _TasksWorkspacePageState extends State<TasksWorkspacePage> {
                 if (_installed != null) {
                   context.go('/v1/sign-in');
                 } else {
-                  signInOrOpen(context, returnTo: '/v1/me/tasks');
+                  signInOrOpen(context, returnTo: '/v1/tasks');
                 }
               },
             ),

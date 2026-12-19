@@ -97,7 +97,7 @@ void main() {
       final bodies = <Map<String, dynamic>>[];
       final client = MockClient((request) async {
         expect(request.method, 'POST');
-        expect(request.url.path, '/me/notes');
+        expect(request.url.path, '/notes');
         bodies.add(requestBody(request));
         if (bodies.length == 1) {
           return http.Response(
@@ -165,7 +165,7 @@ void main() {
             200,
           );
         }
-        if (request.url.path == '/me/notes' && request.method == 'POST') {
+        if (request.url.path == '/notes' && request.method == 'POST') {
           postCount++;
           expect(request.headers['cookie'], 'sid=sid-a; csrf=csrf-a');
           firstBody = requestBody(request);

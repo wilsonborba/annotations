@@ -400,7 +400,7 @@ class WebCloudNoteStore
     return save(draft);
   }
 
-  /// Updates account-wide `auto_sync_enabled` on the server (`PATCH /me/notes/{id}/auto-sync`)
+  /// Updates account-wide `auto_sync_enabled` on the server (`PATCH /notes/{id}/auto-sync`)
   /// and propagates the confirmed value to cached representations.
   Future<LocalNote> setNoteAutoSync(String noteId, bool enabled) async {
     _requireSignedIn();
@@ -427,7 +427,7 @@ class WebCloudNoteStore
     }
   }
 
-  /// Checks `GET /me/notes/{serverNoteId}` to propagate `auto_sync_enabled`
+  /// Checks `GET /notes/{serverNoteId}` to propagate `auto_sync_enabled`
   /// and hydrate any newer cloud revision when auto-sync is enabled.
   Future<({LocalNote? note, bool deletedOnServer, bool pulledCloud})>
   refreshOpenCloudNote(String noteId) async {
@@ -510,7 +510,7 @@ class WebCloudNoteStore
     _notes[id] = _copyWithAutoSync(existing, enabled);
   }
 
-  /// Updates tags (`PATCH /me/notes/{id}`) and project membership (`/me/projects`).
+  /// Updates tags (`PATCH /notes/{id}`) and project membership (`/projects`).
   Future<void> saveTagsAndGroup(
     String noteId, {
     required List<String> tags,

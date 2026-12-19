@@ -69,7 +69,7 @@ String? _fileId(LocalNote note) {
 }
 
 /// The cloud of one account: notes with an original representation, and
-/// files. `GET /me/notes` pages by [pageSize].
+/// files. `GET /notes` pages by [pageSize].
 final class _Cloud {
   _Cloud({this.pageSize = 50});
 
@@ -120,7 +120,7 @@ final class _Cloud {
       calls.add('${req.method} $path');
       final file = files.handle(req, body, owner: _account);
       if (file != null) return file;
-      if (req.method == 'GET' && path == '/me/notes') {
+      if (req.method == 'GET' && path == '/notes') {
         final ids = notes.keys.toList();
         final start = int.parse(req.url.queryParameters['cursor'] ?? '0');
         final end = (start + pageSize).clamp(0, ids.length);
@@ -129,7 +129,7 @@ final class _Cloud {
           'next_cursor': end < ids.length ? '$end' : null,
         });
       }
-      final detail = RegExp(r'^/me/notes/([^/]+)$').firstMatch(path);
+      final detail = RegExp(r'^/notes/([^/]+)$').firstMatch(path);
       if (req.method == 'GET' && detail != null) {
         final id = detail.group(1)!;
         final n = notes[id];
@@ -142,7 +142,7 @@ final class _Cloud {
       if (files.checkNote(body, owner: _account) case final refused?) {
         return refused;
       }
-      if (req.method == 'POST' && path == '/me/notes') {
+      if (req.method == 'POST' && path == '/notes') {
         final id = 'srv_${++_seq}';
         final reps = body!['representations'] as Map;
         notes[id] = {
@@ -374,7 +374,7 @@ void main() {
     expect(_text(kept), 'Phone edit');
     expect(kept.syncState, LocalSyncState.changed);
     // The changed copy is not even downloaded.
-    expect(cloud.calls, ['GET /me/notes']);
+    expect(cloud.calls, ['GET /notes']);
   });
 
   test('a copy changed here while its cloud version downloads keeps the '
@@ -413,7 +413,7 @@ void main() {
     cloud.calls.clear();
     expect(await phone.pullAccountNotes(_account, isOpen: open.contains), 0);
     expect(_text((await android.load(made.id))!), 'Open note');
-    expect(cloud.calls, ['GET /me/notes']);
+    expect(cloud.calls, ['GET /notes']);
 
     open.remove(made.id);
     expect(await phone.pullAccountNotes(_account, isOpen: open.contains), 1);
@@ -480,7 +480,7 @@ void main() {
       phone.pullAccountNotes(_account),
     ]);
     expect(results, [1, 1]);
-    expect(cloud.calls.where((c) => c == 'GET /me/notes'), hasLength(1));
+    expect(cloud.calls.where((c) => c == 'GET /notes'), hasLength(1));
     expect(await android.notes(), hasLength(1));
   });
 

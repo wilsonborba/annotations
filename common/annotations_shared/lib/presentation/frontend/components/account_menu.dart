@@ -144,7 +144,12 @@ class _AccountMenu extends StatelessWidget {
               final here = router.state.uri.path;
               await account.logOut();
               // A private page has nothing to show signed out.
-              if (here.startsWith('/v1/me')) router.go('/v1/home');
+              if (here == AccountService.myNotesPath ||
+                  here.startsWith('${AccountService.myNotesPath}/') ||
+                  here == '/v1/tasks' ||
+                  here.startsWith('/v1/tasks/')) {
+                router.go('/v1/home');
+              }
             },
             child: Text(context.tr('logOut')),
           ),

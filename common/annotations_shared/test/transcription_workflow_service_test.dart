@@ -81,10 +81,10 @@ void main() {
         if (request.url.path == '/models/v1') {
           return _manifest(hash, bytes.length);
         }
-        if (request.url.path == '/me/model_downloads/download-1') {
+        if (request.url.path == '/model_downloads/download-1') {
           return _grant(hash, bytes.length);
         }
-        if (request.url.path == '/me/transcriptions' &&
+        if (request.url.path == '/transcriptions' &&
             request.method == 'POST') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           expect(body['source_hash'], 'a' * 64);
@@ -92,7 +92,7 @@ void main() {
           expect(body['ink']['document']['items'], [...selected, stroke]);
           return _run('registered', sourceHash: 'a' * 64);
         }
-        if (request.url.path == '/me/transcriptions/run-1/result') {
+        if (request.url.path == '/transcriptions/run-1/result') {
           expect(request.method, 'PUT');
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           expect(body['source_hash'], 'a' * 64);
@@ -103,14 +103,14 @@ void main() {
             result: {'event_id': resultEventId, 'document': resultDocument},
           );
         }
-        if (request.url.path == '/me/transcriptions/run-1') {
+        if (request.url.path == '/transcriptions/run-1') {
           return _run(
             'completed',
             sourceHash: 'a' * 64,
             result: {'event_id': resultEventId, 'document': resultDocument},
           );
         }
-        if (request.url.path == '/me/transcriptions/run-1/feedback') {
+        if (request.url.path == '/transcriptions/run-1/feedback') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           final event = (body['events'] as List).single as Map;
           feedbackEventIds.add('${event['event_id']}');
@@ -180,10 +180,10 @@ void main() {
       expect(runtimeCalls, 1);
       expect(runtimeSawRegisteredDraft, isTrue);
       expect(
-        requests.where((path) => path == 'POST /me/transcriptions'),
+        requests.where((path) => path == 'POST /transcriptions'),
         hasLength(1),
       );
-      expect(requests, contains('GET /me/model_downloads/download-1'));
+      expect(requests, contains('GET /model_downloads/download-1'));
       expect(
         workflow.drafts.reopenDraft('note-1', accountId: 'owner-b'),
         isNull,
@@ -219,7 +219,7 @@ void main() {
             .pendingFeedbackEvents,
         isEmpty,
       );
-      expect(requests, contains('POST /me/transcriptions/run-1/feedback'));
+      expect(requests, contains('POST /transcriptions/run-1/feedback'));
       expect(feedbackEventIds, [pendingEventId]);
       final requestsBeforeResume = requests.length;
       final resumed = await workflow.resumeLocal(
@@ -291,7 +291,7 @@ void main() {
       var feedbackCalls = 0;
       final predictions = <Object?>[];
       final client = MockClient((request) async {
-        if (request.url.path != '/me/transcriptions/run-1/feedback') {
+        if (request.url.path != '/transcriptions/run-1/feedback') {
           return http.Response('unexpected route', 404);
         }
         final body = jsonDecode(request.body) as Map<String, dynamic>;
