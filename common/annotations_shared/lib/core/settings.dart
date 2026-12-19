@@ -47,6 +47,22 @@ class Settings {
   /// The build label in every error report.
   String get buildLabel => '$version ($buildTime)';
 
+  /// One-line footer label per Rule 29: `v{version} · YYYY-MM-DD HH:mm:ss ICT`.
+  String get footerVersionLabel {
+    final v = version.startsWith('v') ? version : 'v$version';
+    final raw = buildTime.trim();
+    final parsed = DateTime.tryParse(raw);
+    if (parsed != null) {
+      final ict = parsed.toUtc().add(const Duration(hours: 7));
+      String p2(int n) => n.toString().padLeft(2, '0');
+      final stamp =
+          '${ict.year}-${p2(ict.month)}-${p2(ict.day)} '
+          '${p2(ict.hour)}:${p2(ict.minute)}:${p2(ict.second)} ICT';
+      return '$v · $stamp';
+    }
+    return raw.isEmpty ? v : '$v · $raw';
+  }
+
   /// The shared gateway route that receives usage events.
   Uri get telemetryEvents =>
       Uri.parse('${Uri.parse(apiBase).origin}/apps/api/v1/telemetry/events');
