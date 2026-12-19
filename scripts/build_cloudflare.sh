@@ -27,6 +27,10 @@ print(f"APP_CONTEXT_KEY SHA-256 prefix verified: {actual_hash}")
 PY
 fi
 
+PUBSPEC_VERSION="$(awk '$1 == "version:" { print $2; exit }' "$CLOUD_DIR/pubspec.yaml")"
+BUILD_NAME="${BUILD_NAME:-${PUBSPEC_VERSION%%+*}}"
+DEPLOYED_AT="${DEPLOYED_AT:-${BUILD_TIMESTAMP:-$(TZ=Asia/Bangkok date --iso-8601=seconds)}}"
+
 "$ROOT_DIR/scripts/build_pdf_krilla.sh" wasm
 cd "$CLOUD_DIR"
 flutter build web --release --base-href / --no-web-resources-cdn --pwa-strategy=none \
@@ -34,8 +38,23 @@ flutter build web --release --base-href / --no-web-resources-cdn --pwa-strategy=
   --dart-define=DEVELOPMENT_MODE=false \
   --dart-define=AUTH_BASE_URL="${AUTH_BASE_URL:-https://auth.asodya.com}" \
   --dart-define=APP_CONTEXT_KEY="${APP_CONTEXT_KEY:?APP_CONTEXT_KEY from the canonical .env is required for the browser login}" \
-  --dart-define=BUILD_NAME="${BUILD_NAME:-2.0.0}" \
-  --dart-define=BUILD_TIMESTAMP="$(TZ=Asia/Bangkok date +'%Y-%m-%d %H:%M ICT')"
+  --dart-define=BUILD_NAME="$BUILD_NAME" \
+  --dart-define=BUILD_TIMESTAMP="$DEPLOYED_AT"
+
+python3 - "$CLOUD_DIR/build/web/version.json" "$DEPLOYED_AT" <<'PY'
+import json
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+deployed_at = sys.argv[2]
+data = json.loads(path.read_text(encoding="utf-8"))
+for key in ("app_name", "version", "build_number", "package_name"):
+    if key in data and data[key] is not None:
+        data[key] = str(data[key])
+data["deployed_at"] = deployed_at
+path.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8")
+PY
 
 cp web/_worker.js web/_routes.json build/web/
 cp "$ROOT_DIR/install.sh" build/web/install.sh

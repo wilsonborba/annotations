@@ -487,8 +487,11 @@ class Footer extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         Text(
-          '${context.tr('footerBuild')} ${Settings.current.version} (${Settings.current.buildTime})',
+          Settings.current.footerVersionLabel,
           key: const Key('footer-build'),
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
           style: text.bodySmall?.copyWith(color: c.textSecondary),
         ),
       ],
