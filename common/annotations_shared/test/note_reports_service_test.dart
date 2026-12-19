@@ -16,7 +16,7 @@ void main() {
           api: ApiAdapter(
             base: 'https://api.test',
             client: MockClient((request) async {
-              expect(request.url.path, '/me/reports/destination');
+              expect(request.url.path, '/reports/destination');
               expect(request.headers['cookie'], 'sid=session; csrf=csrf');
               return http.Response(
                 jsonEncode({
@@ -48,7 +48,7 @@ void main() {
           expect(request.method, 'POST');
           expect(
             request.url.path,
-            '/apps/annotations/v1/me/notes/server-note-1/reports',
+            '/apps/annotations/v1/notes/server-note-1/reports',
           );
           expect(request.headers['cookie'], 'sid=session; csrf=csrf');
           expect(request.headers['x-csrf-token'], 'csrf');

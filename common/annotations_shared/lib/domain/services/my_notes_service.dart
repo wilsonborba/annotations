@@ -43,7 +43,7 @@ final class CloudSyncTracker extends ChangeNotifier {
   }
 }
 
-/// A cloud project ("Group" in the Annotations UI) returned by `/me/projects`.
+/// A cloud project ("Group" in the Annotations UI) returned by `/projects`.
 class CloudProject {
   const CloudProject({
     required this.id,
@@ -252,7 +252,7 @@ final class MyNotesConflictError extends MyNotesError {
   final int? serverRevision;
 }
 
-/// The `/me` routes of annotations_api through the gateway, with session cookies
+/// The authenticated routes of annotations_api through the gateway, with session cookies
 /// and CSRF tokens on mutations.
 class MyNotesService {
   MyNotesService({
@@ -283,7 +283,7 @@ class MyNotesService {
     do {
       final body = await _get(
         Uri.parse(
-          '$apiBase/me/notes',
+          '$apiBase/notes',
         ).replace(queryParameters: {'cursor': ?cursor}),
       );
       final page = body['items'] == null && body['data'] is Map
@@ -303,12 +303,12 @@ class MyNotesService {
 
   /// The note [id] with the documents of every representation.
   Future<MyNoteDetail> detail(String id) async => MyNoteDetail.fromJson(
-    await _get(Uri.parse('$apiBase/me/notes/${Uri.encodeComponent(id)}')),
+    await _get(Uri.parse('$apiBase/notes/${Uri.encodeComponent(id)}')),
   );
 
   /// Every project ("Group" in UI) owned by this account.
   Future<List<CloudProject>> listProjects() async {
-    final body = await _get(Uri.parse('$apiBase/me/projects'));
+    final body = await _get(Uri.parse('$apiBase/projects'));
     final items = (body['items'] as List?) ?? const [];
     return [
       for (final raw in items)
@@ -322,7 +322,7 @@ class MyNotesService {
       throw const MyNotesError(422, message: 'Group name cannot be empty.');
     }
     final res = await _mutateJson(
-      Uri.parse('$apiBase/me/projects'),
+      Uri.parse('$apiBase/projects'),
       method: 'POST',
       body: {
         'name': clean,
@@ -342,7 +342,7 @@ class MyNotesService {
       throw const MyNotesError(422, message: 'Group name cannot be empty.');
     }
     final res = await _mutateJson(
-      Uri.parse('$apiBase/me/projects/${Uri.encodeComponent(projectId)}'),
+      Uri.parse('$apiBase/projects/${Uri.encodeComponent(projectId)}'),
       method: 'PATCH',
       ifMatchRevision: revision,
       body: {'name': clean},
@@ -352,7 +352,7 @@ class MyNotesService {
 
   Future<void> deleteProject(String projectId, {required int revision}) async {
     await _mutateJson(
-      Uri.parse('$apiBase/me/projects/${Uri.encodeComponent(projectId)}'),
+      Uri.parse('$apiBase/projects/${Uri.encodeComponent(projectId)}'),
       method: 'DELETE',
       ifMatchRevision: revision,
     );
@@ -361,7 +361,7 @@ class MyNotesService {
   Future<void> assignNoteToProject(String projectId, String noteId) async {
     await _mutateJson(
       Uri.parse(
-        '$apiBase/me/projects/${Uri.encodeComponent(projectId)}/notes/${Uri.encodeComponent(noteId)}',
+        '$apiBase/projects/${Uri.encodeComponent(projectId)}/notes/${Uri.encodeComponent(noteId)}',
       ),
       method: 'PUT',
     );
@@ -370,7 +370,7 @@ class MyNotesService {
   Future<void> removeNoteFromProject(String projectId, String noteId) async {
     await _mutateJson(
       Uri.parse(
-        '$apiBase/me/projects/${Uri.encodeComponent(projectId)}/notes/${Uri.encodeComponent(noteId)}',
+        '$apiBase/projects/${Uri.encodeComponent(projectId)}/notes/${Uri.encodeComponent(noteId)}',
       ),
       method: 'DELETE',
     );
@@ -404,7 +404,7 @@ class MyNotesService {
       if (studySource != null) 'study_source': studySource.toJson(),
     };
     return _mutateJson(
-      Uri.parse('$apiBase/me/notes'),
+      Uri.parse('$apiBase/notes'),
       method: 'POST',
       body: body,
     );
@@ -419,7 +419,7 @@ class MyNotesService {
     String? title,
     Map<String, dynamic>? provenance,
   }) => _mutateJson(
-    Uri.parse('$apiBase/me/notes/${Uri.encodeComponent(noteId)}'),
+    Uri.parse('$apiBase/notes/${Uri.encodeComponent(noteId)}'),
     method: 'PUT',
     ifMatchRevision: ifMatchRevision,
     body: {
@@ -438,7 +438,7 @@ class MyNotesService {
     required int ifMatchRevision,
     Map<String, dynamic>? provenance,
   }) => _mutateJson(
-    Uri.parse('$apiBase/me/notes/${Uri.encodeComponent(noteId)}'),
+    Uri.parse('$apiBase/notes/${Uri.encodeComponent(noteId)}'),
     method: 'PATCH',
     ifMatchRevision: ifMatchRevision,
     body: {
@@ -449,7 +449,7 @@ class MyNotesService {
 
   Future<bool> setNoteAutoSync(String noteId, bool enabled) async {
     final res = await _mutateJson(
-      Uri.parse('$apiBase/me/notes/${Uri.encodeComponent(noteId)}/auto-sync'),
+      Uri.parse('$apiBase/notes/${Uri.encodeComponent(noteId)}/auto-sync'),
       method: 'PATCH',
       body: {'auto_sync_enabled': enabled},
     );
@@ -464,7 +464,7 @@ class MyNotesService {
     required int ifMatchRevision,
     bool deleteOwnedReports = false,
   }) async {
-    final uri = Uri.parse('$apiBase/me/notes/${Uri.encodeComponent(noteId)}')
+    final uri = Uri.parse('$apiBase/notes/${Uri.encodeComponent(noteId)}')
         .replace(
           queryParameters: deleteOwnedReports
               ? const {'delete_owned_reports': 'true'}
@@ -501,7 +501,7 @@ class MyNotesService {
 
   Future<Map<String, dynamic>?> getPublication(String noteId) async {
     final uri = Uri.parse(
-      '$apiBase/me/notes/${Uri.encodeComponent(noteId)}/publication',
+      '$apiBase/notes/${Uri.encodeComponent(noteId)}/publication',
     );
     final http.Response res;
     try {
@@ -522,7 +522,7 @@ class MyNotesService {
     required String language,
     required Map<String, String> representations,
   }) => _mutateJson(
-    Uri.parse('$apiBase/me/notes/${Uri.encodeComponent(noteId)}/publication'),
+    Uri.parse('$apiBase/notes/${Uri.encodeComponent(noteId)}/publication'),
     method: 'PUT',
     ifMatchRevision: publicationRevision,
     body: {'language': language, 'representations': representations},
@@ -533,7 +533,7 @@ class MyNotesService {
     required int publicationRevision,
   }) async {
     await _mutateJson(
-      Uri.parse('$apiBase/me/notes/${Uri.encodeComponent(noteId)}/publication'),
+      Uri.parse('$apiBase/notes/${Uri.encodeComponent(noteId)}/publication'),
       method: 'DELETE',
       ifMatchRevision: publicationRevision,
     );
@@ -572,7 +572,7 @@ class MyNotesService {
     final safeFilename = _sanitizeFilename(filename);
     final safeType = _sanitizeMediaType(contentType);
     final created = await _mutateJson(
-      Uri.parse('$apiBase/me/files'),
+      Uri.parse('$apiBase/files'),
       method: 'POST',
       body: {
         'purpose': 'attachment',
@@ -591,7 +591,7 @@ class MyNotesService {
     }
     final csrf = csrfProvider?.call()?.trim();
     final putUri = Uri.parse(
-      '$apiBase/me/files/${Uri.encodeComponent(fileId)}/content',
+      '$apiBase/files/${Uri.encodeComponent(fileId)}/content',
     );
     final http.Response res;
     try {
@@ -707,7 +707,7 @@ class MyNotesService {
   /// The file [id] of the account with its name and type, throwing
   /// [MyNotesError] when the request fails or returns a non-200 status.
   Future<({LocalAttachment info, Uint8List bytes})> fetchFile(String id) async {
-    final path = '$apiBase/me/files/${Uri.encodeComponent(id)}';
+    final path = '$apiBase/files/${Uri.encodeComponent(id)}';
     final http.Response info;
     final http.Response content;
     try {

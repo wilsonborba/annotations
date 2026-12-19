@@ -735,7 +735,7 @@ void main() {
           ),
         ),
         GoRoute(
-          path: '/v1/notes/:id',
+          path: '/v1/public/notes/:id',
           builder: (context, state) =>
               Text('Opened typed source: ${state.pathParameters['id']}'),
         ),
@@ -755,7 +755,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(requests, hasLength(1));
-    expect(requests.single.url.path, '/notes/public-source');
+    expect(requests.single.url.path, '/public/notes/public-source');
     expect(requests.single.url.queryParameters['view'], 'typed');
     expect(find.textContaining('Current source title'), findsOneWidget);
     await tester.tap(find.textContaining('Current source title'));
@@ -878,7 +878,7 @@ void main() {
               ),
             ),
             GoRoute(
-              path: '/v1/notes/:id',
+              path: '/v1/public/notes/:id',
               builder: (context, state) =>
                   Text('Opened typed source: ${state.pathParameters['id']}'),
             ),
@@ -899,7 +899,7 @@ void main() {
         expect(find.textContaining('Verified source title'), findsOneWidget);
         expect(find.textContaining('Verified author'), findsOneWidget);
         expect(requests, hasLength(1));
-        expect(requests.single.url.path, '/notes/public-source');
+        expect(requests.single.url.path, '/public/notes/public-source');
         await tester.tap(find.textContaining('Verified source title'));
         await tester.pumpAndSettle();
         expect(find.text('Opened typed source: public-source'), findsOneWidget);

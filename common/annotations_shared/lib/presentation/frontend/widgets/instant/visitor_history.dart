@@ -71,7 +71,7 @@ class _VisitorHistoryButtonState extends State<VisitorHistoryButton> {
 
   Future<bool> _check(ApiAdapter api) async {
     try {
-      await api.request('/me/instant/${widget.code}/manager');
+      await api.request('/instant/${widget.code}/manager');
       return true;
     } catch (_) {
       return false;
@@ -112,7 +112,7 @@ class _VisitorHistoryDialogState extends State<VisitorHistoryDialog> {
     });
     try {
       final data = await widget.api.request(
-        '/me/instant/${widget.code}/visitors',
+        '/instant/${widget.code}/visitors',
         query: {
           'page': '$_page',
           'limit': '25',

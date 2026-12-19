@@ -97,14 +97,14 @@ Future<void> _pumpAskPage(
     final router =
         customRouter ??
         GoRouter(
-          initialLocation: '/v1/me/notes/$noteId/ask',
+          initialLocation: '/v1/notes/$noteId/ask',
           routes: [
             GoRoute(
               path: AccountService.myNotesPath,
               builder: (_, _) => const Scaffold(body: Text('My notes route')),
             ),
             GoRoute(
-              path: '/v1/notes',
+              path: '/v1/public/notes',
               builder: (_, _) => const Scaffold(body: Text('Notes route')),
             ),
             GoRoute(
@@ -112,7 +112,7 @@ Future<void> _pumpAskPage(
               builder: (_, _) => const Scaffold(body: Text('Instant route')),
             ),
             GoRoute(
-              path: '/v1/me/notes/$noteId/ask',
+              path: '/v1/notes/$noteId/ask',
               builder: (_, _) => buildPage(),
             ),
           ],
@@ -364,7 +364,7 @@ void main() {
       String? insertedText;
 
       final client = MockClient.streaming((request, _) async {
-        if (request.url.path == '/me/files') {
+        if (request.url.path == '/files') {
           return http.StreamedResponse(
             Stream.value(utf8.encode(jsonEncode({'file_id': 'f-1'}))),
             200,
@@ -374,7 +374,7 @@ void main() {
           return http.StreamedResponse(Stream.empty(), 200);
         }
         if (request.method == 'POST' &&
-            request.url.path == '/me/content_jobs') {
+            request.url.path == '/content_jobs') {
           return http.StreamedResponse(
             Stream.value(
               utf8.encode(
@@ -389,7 +389,7 @@ void main() {
           );
         }
         if (request.method == 'GET' &&
-            request.url.path == '/me/content_jobs/job-1/events') {
+            request.url.path == '/content_jobs/job-1/events') {
           final ctrl = StreamController<List<int>>();
           () async {
             ctrl.add(
@@ -412,7 +412,7 @@ void main() {
           );
         }
         if (request.method == 'GET' &&
-            request.url.path == '/me/content_jobs/job-1') {
+            request.url.path == '/content_jobs/job-1') {
           return http.StreamedResponse(
             Stream.value(
               utf8.encode(
@@ -819,15 +819,15 @@ void main() {
       final putBodies = <Map<String, dynamic>>[];
       final client = MockClient((r) async {
         if (r.method == 'POST' &&
-            r.url.path == '/apps/annotations/v1/me/files') {
+            r.url.path == '/apps/annotations/v1/files') {
           return http.Response(jsonEncode({'file_id': 'cj-f1'}), 201);
         }
         if (r.method == 'PUT' &&
-            r.url.path == '/apps/annotations/v1/me/files/cj-f1/content') {
+            r.url.path == '/apps/annotations/v1/files/cj-f1/content') {
           return http.Response('{}', 200);
         }
         if (r.method == 'POST' &&
-            r.url.path == '/apps/annotations/v1/me/content_jobs') {
+            r.url.path == '/apps/annotations/v1/content_jobs') {
           return http.Response(
             jsonEncode({'job_id': 'job-web-e2e', 'status': 'queued'}),
             201,
@@ -835,7 +835,7 @@ void main() {
         }
         if (r.method == 'GET' &&
             r.url.path ==
-                '/apps/annotations/v1/me/content_jobs/job-web-e2e/events') {
+                '/apps/annotations/v1/content_jobs/job-web-e2e/events') {
           return http.Response(
             'id: 1\nevent: completed\ndata: {"status":"completed"}\n\n',
             200,
@@ -843,7 +843,7 @@ void main() {
           );
         }
         if (r.method == 'GET' &&
-            r.url.path == '/apps/annotations/v1/me/content_jobs/job-web-e2e') {
+            r.url.path == '/apps/annotations/v1/content_jobs/job-web-e2e') {
           return http.Response(
             jsonEncode({
               'job_id': 'job-web-e2e',
@@ -859,7 +859,7 @@ void main() {
         }
         if (r.method == 'DELETE' &&
             r.url.path ==
-                '/apps/annotations/v1/me/content_jobs/job-web-e2e/inputs') {
+                '/apps/annotations/v1/content_jobs/job-web-e2e/inputs') {
           return http.Response(
             jsonEncode({
               'job_id': 'job-web-e2e',
@@ -872,7 +872,7 @@ void main() {
           );
         }
         if (r.method == 'PUT' &&
-            r.url.path == '/apps/annotations/v1/me/notes/n1') {
+            r.url.path == '/apps/annotations/v1/notes/n1') {
           putBodies.add(jsonDecode(r.body) as Map<String, dynamic>);
           return http.Response(
             jsonEncode({...g.details['n1']!, 'revision': 3}),
@@ -939,7 +939,7 @@ void main() {
         AnnotationsApp(
           key: UniqueKey(),
           trackingEnabled: false,
-          initialLocation: '/v1/me/notes/n1',
+          initialLocation: '/v1/notes/n1',
           service: AnnotationsService(
             api: ApiAdapter(client: client, base: apiBase),
           ),

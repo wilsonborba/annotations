@@ -31,7 +31,7 @@ void main() {
       final firstClient = MockClient((request) async {
         attempts.add(_requestBody(request));
         expect(request.method, 'POST');
-        expect(request.url.path, '/me/transcriptions/run-1/feedback');
+        expect(request.url.path, '/transcriptions/run-1/feedback');
         expect(request.headers['authorization'], 'Bearer owner-a');
         expect(request.headers['x-csrf-token'], 'csrf-owner-a');
         expect(_requestBody(request), {
@@ -61,7 +61,7 @@ void main() {
 
       final retryClient = MockClient((request) async {
         attempts.add(_requestBody(request));
-        expect(request.url.path, '/me/transcriptions/run-1/feedback');
+        expect(request.url.path, '/transcriptions/run-1/feedback');
         expect(request.method, 'POST');
         expect(request.headers['authorization'], 'Bearer owner-a');
         expect(_requestBody(request), {
@@ -112,7 +112,7 @@ void main() {
       var requestCount = 0;
       final client = MockClient((request) async {
         requestCount++;
-        expect(request.url.path, '/me/transcriptions/run-1/feedback');
+        expect(request.url.path, '/transcriptions/run-1/feedback');
         expect(request.method, 'POST');
         expect(request.headers['authorization'], 'Bearer owner-a');
         expect(_requestBody(request), {
@@ -238,7 +238,7 @@ void main() {
       final requests = <Map<String, dynamic>>[];
       final client = MockClient((request) async {
         final body = _requestBody(request);
-        expect(request.url.path, '/me/transcriptions/run-1/feedback');
+        expect(request.url.path, '/transcriptions/run-1/feedback');
         expect(body['schema_version'], 1);
         final event = (body['events'] as List).single as Map<String, dynamic>;
         requests.add(event);
@@ -319,11 +319,11 @@ void main() {
         };
         final client = MockClient((request) async {
           final body = _requestBody(request);
-          if (request.url.path == '/me/transcriptions') {
+          if (request.url.path == '/transcriptions') {
             expect((body['ink'] as Map)['schema_version'], inputVersion);
             return http.Response(jsonEncode(_run('registered')), 201);
           }
-          expect(request.url.path, '/me/transcriptions/run-1/result');
+          expect(request.url.path, '/transcriptions/run-1/result');
           expect(body['schema_version'], 1);
           final typed = NoteDocument.fromJson(
             body['document'],
@@ -377,7 +377,7 @@ void main() {
       };
       final client = MockClient((request) async {
         final body = _requestBody(request);
-        if (request.url.path == '/me/transcriptions') {
+        if (request.url.path == '/transcriptions') {
           return http.Response(jsonEncode(_run('registered')), 201);
         }
         expect(body['schema_version'], 2);
@@ -420,7 +420,7 @@ void main() {
     final resultBodies = <Map<String, dynamic>>[];
     final firstClient = MockClient((request) async {
       expect(request.headers['authorization'], 'Bearer owner-a');
-      if (request.url.path == '/me/transcriptions') {
+      if (request.url.path == '/transcriptions') {
         expect(request.method, 'POST');
         expect(jsonDecode(request.body), {
           'download_id': 'download-1',
@@ -432,7 +432,7 @@ void main() {
         });
         return http.Response(jsonEncode(_run('registered')), 201);
       }
-      if (request.url.path == '/me/transcriptions/run-1/result') {
+      if (request.url.path == '/transcriptions/run-1/result') {
         expect(request.method, 'PUT');
         resultBodies.add(_requestBody(request));
         return http.Response('{"error":"temporary"}', 503);
@@ -482,7 +482,7 @@ void main() {
 
     final retryClient = MockClient((request) async {
       expect(request.method, 'PUT');
-      expect(request.url.path, '/me/transcriptions/run-1/result');
+      expect(request.url.path, '/transcriptions/run-1/result');
       expect(request.headers['authorization'], 'Bearer owner-a');
       resultBodies.add(_requestBody(request));
       return http.Response(jsonEncode(_run('completed')), 200);
@@ -525,7 +525,7 @@ void main() {
 
       final client = MockClient((request) async {
         calls.add('${request.method} ${request.url.path}');
-        if (request.url.path == '/me/transcriptions') {
+        if (request.url.path == '/transcriptions') {
           expect(request.method, 'POST');
           expect(_requestBody(request)['source_hash'], sourceHash);
           expect(
@@ -534,14 +534,14 @@ void main() {
           );
           return http.Response(jsonEncode(run('registered')), 201);
         }
-        if (request.url.path == '/me/transcriptions/run-1/result') {
+        if (request.url.path == '/transcriptions/run-1/result') {
           expect(request.method, 'PUT');
           final body = _requestBody(request);
           expect(body['source_hash'], sourceHash);
           expect(body.containsKey('source_revision_id'), isFalse);
           return http.Response(jsonEncode(run('completed')), 200);
         }
-        if (request.url.path == '/me/transcriptions/run-1') {
+        if (request.url.path == '/transcriptions/run-1') {
           expect(request.method, 'GET');
           return http.Response(jsonEncode(run('completed')), 200);
         }
@@ -590,11 +590,11 @@ void main() {
       expect(resumed.runId, 'run-1');
       expect(resumed.eventId, 'hash-result');
       expect(
-        calls.where((call) => call == 'POST /me/transcriptions'),
+        calls.where((call) => call == 'POST /transcriptions'),
         hasLength(1),
       );
       expect(
-        calls.where((call) => call == 'GET /me/transcriptions/run-1'),
+        calls.where((call) => call == 'GET /transcriptions/run-1'),
         hasLength(1),
       );
       client.close();
@@ -618,13 +618,13 @@ void main() {
       var runtimeCalls = 0;
       var resultPuts = 0;
       final client = MockClient((request) async {
-        if (request.url.path == '/me/transcriptions') {
+        if (request.url.path == '/transcriptions') {
           expect(request.method, 'POST');
           expect(request.headers['authorization'], 'Bearer owner-a');
           currentAccount = 'owner-b';
           return http.Response(jsonEncode(_run('registered')), 201);
         }
-        if (request.url.path == '/me/transcriptions/run-1/result') {
+        if (request.url.path == '/transcriptions/run-1/result') {
           resultPuts++;
           expect(request.method, 'PUT');
           expect(request.headers['authorization'], 'Bearer owner-b');

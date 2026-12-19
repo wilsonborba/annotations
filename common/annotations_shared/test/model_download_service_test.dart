@@ -36,7 +36,7 @@ void main() {
           expect(request.headers['authorization'], 'Bearer owner-a');
           return _manifest(hash, bytes.length);
         }
-        if (request.url.path == '/me/model_downloads' &&
+        if (request.url.path == '/model_downloads' &&
             request.method == 'POST') {
           expect(request.headers['authorization'], 'Bearer owner-a');
           expect(request.headers['x-csrf-token'], 'csrf-owner-a');
@@ -46,7 +46,7 @@ void main() {
           });
           return _grant(hash, bytes.length);
         }
-        if (request.url.path == '/me/model_downloads/download-1/content') {
+        if (request.url.path == '/model_downloads/download-1/content') {
           expect(request.method, 'GET');
           expect(request.headers['authorization'], 'Bearer owner-a');
           expect(request.headers['accept'], 'application/octet-stream');
@@ -92,7 +92,7 @@ void main() {
         expect(request.headers['authorization'], 'Bearer owner-a');
         return _manifest(hash, 4);
       }
-      if (request.url.path == '/me/model_downloads' &&
+      if (request.url.path == '/model_downloads' &&
           request.method == 'POST') {
         expect(request.headers['authorization'], 'Bearer owner-a');
         expect(request.headers['x-csrf-token'], 'csrf-owner-a');
@@ -102,7 +102,7 @@ void main() {
         });
         return _grant(hash, 4);
       }
-      if (request.url.path == '/me/model_downloads/download-1/content') {
+      if (request.url.path == '/model_downloads/download-1/content') {
         expect(request.method, 'GET');
         expect(request.headers['authorization'], 'Bearer owner-a');
         expect(request.headers['accept'], 'application/octet-stream');
