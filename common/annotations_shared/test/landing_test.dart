@@ -1454,9 +1454,26 @@ void main() {
       );
     }
     expect(find.byKey(const Key('footer-build')), findsOneWidget);
+    final footerBuild = tester.widget<Text>(find.byKey(const Key('footer-build')));
+    expect(footerBuild.maxLines, 1);
+    expect(footerBuild.data, startsWith('v'));
+    expect(footerBuild.data, contains(' · '));
+    for (final banned in ['Deploy', 'Build', 'Version', 'Release']) {
+      expect(footerBuild.data, isNot(contains(banned)));
+    }
     expect(
-      tester.widget<Text>(find.byKey(const Key('footer-build'))).data,
-      isNot(contains('Deploy')),
+      const Settings(
+        version: '2.11.1',
+        buildTime: '2026-12-19T18:57:12+07:00',
+      ).footerVersionLabel,
+      'v2.11.1 · 2026-12-19 18:57:12 ICT',
+    );
+    expect(
+      const Settings(
+        version: '2.11.1',
+        buildTime: '2026-12-19T11:57:12Z',
+      ).footerVersionLabel,
+      'v2.11.1 · 2026-12-19 18:57:12 ICT',
     );
     expect(LandingSettings.repos.map((r) => r.name), [
       'annotations',
