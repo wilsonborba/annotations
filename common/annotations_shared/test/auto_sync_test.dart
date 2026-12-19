@@ -109,7 +109,7 @@ void main() {
       final client = MockClient((request) async {
         calls.add('${request.method} ${request.url.path}');
         if (request.method == 'POST' &&
-            request.url.path.endsWith('/me/notes')) {
+            request.url.path.endsWith('/notes')) {
           return http.Response(
             jsonEncode({
               'note_id': 'srv-note-1',
@@ -123,7 +123,7 @@ void main() {
           );
         }
         if (request.method == 'PUT' &&
-            request.url.path.endsWith('/me/notes/srv-note-1')) {
+            request.url.path.endsWith('/notes/srv-note-1')) {
           revision++;
           return http.Response(
             jsonEncode({
@@ -141,7 +141,7 @@ void main() {
           );
         }
         if (request.method == 'PATCH' &&
-            request.url.path.endsWith('/me/notes/srv-note-1/auto-sync')) {
+            request.url.path.endsWith('/notes/srv-note-1/auto-sync')) {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           serverAutoSync = body['auto_sync_enabled'] == true;
           patchPayloads.add(serverAutoSync);
@@ -154,7 +154,7 @@ void main() {
           );
         }
         if (request.method == 'GET' &&
-            request.url.path.endsWith('/me/notes/srv-note-1')) {
+            request.url.path.endsWith('/notes/srv-note-1')) {
           return http.Response(
             jsonEncode({
               'note_id': 'srv-note-1',
@@ -251,7 +251,7 @@ void main() {
       });
       await _pumpFrames(tester);
 
-      expect(calls, ['POST /apps/annotations/v1/me/notes']);
+      expect(calls, ['POST /apps/annotations/v1/notes']);
       expect(find.byKey(const Key('editor-auto-sync-toggle')), findsNothing);
       expect(
         (await tester.runAsync(() => store.load(noteId)))!.autoSyncEnabled,
@@ -287,7 +287,7 @@ void main() {
         for (
           var i = 0;
           i < 60 &&
-              !calls.contains('PUT /apps/annotations/v1/me/notes/srv-note-1');
+              !calls.contains('PUT /apps/annotations/v1/notes/srv-note-1');
           i++
         ) {
           await Future<void>.delayed(const Duration(milliseconds: 30));
@@ -296,7 +296,7 @@ void main() {
       });
       await _pumpFrames(tester);
       final putsAfterOn = calls
-          .where((c) => c == 'PUT /apps/annotations/v1/me/notes/srv-note-1')
+          .where((c) => c == 'PUT /apps/annotations/v1/notes/srv-note-1')
           .length;
       expect(putsAfterOn, 1);
 
@@ -329,7 +329,7 @@ void main() {
       await _pumpFrames(tester);
       expect(
         calls
-            .where((c) => c == 'PUT /apps/annotations/v1/me/notes/srv-note-1')
+            .where((c) => c == 'PUT /apps/annotations/v1/notes/srv-note-1')
             .length,
         1,
       );
@@ -346,7 +346,7 @@ void main() {
               calls
                       .where(
                         (c) =>
-                            c == 'PUT /apps/annotations/v1/me/notes/srv-note-1',
+                            c == 'PUT /apps/annotations/v1/notes/srv-note-1',
                       )
                       .length <
                   2;
@@ -358,7 +358,7 @@ void main() {
       await _pumpFrames(tester);
       expect(
         calls
-            .where((c) => c == 'PUT /apps/annotations/v1/me/notes/srv-note-1')
+            .where((c) => c == 'PUT /apps/annotations/v1/notes/srv-note-1')
             .length,
         2,
       );
@@ -437,7 +437,7 @@ void main() {
           );
         }
         if (request.method == 'PATCH' &&
-            request.url.path.endsWith('/me/notes/srv-web-1/auto-sync')) {
+            request.url.path.endsWith('/notes/srv-web-1/auto-sync')) {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           patchBodies.add(body);
           serverAutoSync = body['auto_sync_enabled'] == true;
@@ -449,7 +449,7 @@ void main() {
             200,
           );
         }
-        if (request.url.path.endsWith('/me/notes/srv-web-1')) {
+        if (request.url.path.endsWith('/notes/srv-web-1')) {
           return http.Response(
             jsonEncode({
               'note_id': 'srv-web-1',

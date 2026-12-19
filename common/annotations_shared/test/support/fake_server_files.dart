@@ -21,7 +21,7 @@ final class FakeServerFile {
   bool get ready => bytes != null;
 }
 
-/// The `/me/files` routes of annotations_api for tests (annotations#71):
+/// The `/files` routes of annotations_api for tests (annotations#71):
 /// reserve, upload, detail and download for one owner, and the
 /// `missing_file` rule that a note names only ready files of its owner
 /// (`lib/domain/note_documents.rs`).
@@ -61,7 +61,7 @@ final class FakeServerFiles {
   }) {
     var path = req.url.path;
     if (path.startsWith(_prefix)) path = path.substring(_prefix.length);
-    if (req.method == 'POST' && path == '/me/files') {
+    if (req.method == 'POST' && path == '/files') {
       final b = body ?? const {};
       final id = 'srv_file_${++_seq}';
       files[id] = FakeServerFile(
@@ -74,7 +74,7 @@ final class FakeServerFiles {
       reservations++;
       return _json(_view(id, files[id]!), 201);
     }
-    final match = RegExp(r'^/me/files/([^/]+)(/content)?$').firstMatch(path);
+    final match = RegExp(r'^/files/([^/]+)(/content)?$').firstMatch(path);
     if (match == null) return null;
     final id = match.group(1)!;
     final file = files[id];

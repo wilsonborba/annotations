@@ -913,7 +913,7 @@ void main() {
 
         final apiClient = MockClient((request) async {
           if (request.method == 'GET' &&
-              request.url.path == '/apps/annotations/v1/me/notes/srv-n-busy') {
+              request.url.path == '/apps/annotations/v1/notes/srv-n-busy') {
             catalogCalls++;
             if (!catalogStarted.isCompleted) catalogStarted.complete();
             return releaseCatalog.future;
@@ -1032,12 +1032,12 @@ void main() {
 
         final ownerClient = MockClient((request) async {
           if (request.method == 'GET' &&
-              request.url.path == '/apps/annotations/v1/me/notes/n-web-1') {
+              request.url.path == '/apps/annotations/v1/notes/n-web-1') {
             return http.Response(jsonEncode(noteJson), 200);
           }
           if (request.method == 'POST' &&
               request.url.path ==
-                  '/apps/annotations/v1/me/notes/n-web-1/certifications/prepared') {
+                  '/apps/annotations/v1/notes/n-web-1/certifications/prepared') {
             if (!studyCreateStarted.isCompleted) studyCreateStarted.complete();
             return releaseStudyCreate.future;
           }
@@ -1106,7 +1106,7 @@ void main() {
               theme: appTheme(Brightness.dark),
               home: NoteEditorPage(
                 noteId: 'n-web-1',
-                workspacePath: '/v1/me/notes',
+                workspacePath: '/v1/notes',
                 certificationsLauncherForTesting: webLauncher,
               ),
             ),
@@ -1227,7 +1227,7 @@ void main() {
 
         final apiClient = MockClient((request) async {
           if (request.method == 'GET' &&
-              request.url.path == '/apps/annotations/v1/me/notes/srv-race') {
+              request.url.path == '/apps/annotations/v1/notes/srv-race') {
             return http.Response(
               jsonEncode({
                 'note_id': 'srv-race',
@@ -1419,7 +1419,7 @@ void main() {
       var failStudyRead = false;
       final apiClient = MockClient((request) async {
         if (request.method == 'GET' &&
-            request.url.path == '/apps/annotations/v1/me/notes/srv-nat') {
+            request.url.path == '/apps/annotations/v1/notes/srv-nat') {
           return http.Response(
             jsonEncode({
               'note_id': 'srv-nat',

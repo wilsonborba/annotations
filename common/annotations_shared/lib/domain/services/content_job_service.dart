@@ -16,9 +16,9 @@ export 'content_job_persistence.dart';
 /// Optional Cortex content-job adapter with durable resume (annotations#47).
 /// - Off by default (`enabled == false`).
 /// - Generates & persists `client_job_id` before any network call.
-/// - Uploads ONLY selected files via `POST /me/files` (`purpose: content_job`) +
-///   `PUT /me/files/{id}/content`, never `note_id` or full notes.
-/// - Resumes SSE `GET /me/content_jobs/{id}/events` with `?after=<seq>` and `Last-Event-ID`.
+/// - Uploads ONLY selected files via `POST /files` (`purpose: content_job`) +
+///   `PUT /files/{id}/content`, never `note_id` or full notes.
+/// - Resumes SSE `GET /content_jobs/{id}/events` with `?after=<seq>` and `Last-Event-ID`.
 class ContentJobService {
   static const maxSelectedFiles = 20;
   static const maxFileBytes = 100000000;
@@ -259,7 +259,7 @@ class ContentJobService {
         throw StateError('The selected file changed while it was uploaded.');
       }
       final reserved = await api.request(
-        '/me/files',
+        '/files',
         method: 'POST',
         headers: session.headers(mutation: true),
         body: {
@@ -275,7 +275,7 @@ class ContentJobService {
       final fileId = '${reserved['file_id'] ?? reserved['id']}';
       final putReq = http.Request(
         'PUT',
-        Uri.parse('${api.base}/me/files/$fileId/content'),
+        Uri.parse('${api.base}/files/$fileId/content'),
       );
       putReq.headers['content-type'] = file.contentType;
       putReq.headers.addAll(session.headers(mutation: true));
@@ -302,7 +302,7 @@ class ContentJobService {
 
     session.requireCurrent();
     final created = await api.request(
-      '/me/content_jobs',
+      '/content_jobs',
       method: 'POST',
       headers: session.headers(mutation: true),
       body: {
@@ -389,14 +389,14 @@ class ContentJobService {
           error is ApiError ? error.status : null,
         ),
         stack,
-        'GET /me/content_jobs/:job_id/events failure=$kind${error is ApiError && error.status >= 100 && error.status <= 599 ? ' status=${error.status}' : ''}',
+        'GET /content_jobs/:job_id/events failure=$kind${error is ApiError && error.status >= 100 && error.status <= 599 ? ' status=${error.status}' : ''}',
       );
     } on Object {
       // A failed diagnostic must not change the private result/retry flow.
     }
   }
 
-  /// Resumes SSE events from `GET /me/content_jobs/{id}/events?after=<seq>` with
+  /// Resumes SSE events from `GET /content_jobs/{id}/events?after=<seq>` with
   /// `Last-Event-ID` header without re-uploading any files.
   Future<ContentJobDraft?> resumeJob(
     String noteId, {
@@ -432,7 +432,7 @@ class ContentJobService {
     while (true) {
       final uri =
           Uri.parse(
-            '${api.base}/me/content_jobs/${currentRef.jobId}/events',
+            '${api.base}/content_jobs/${currentRef.jobId}/events',
           ).replace(
             queryParameters: {if (nextSeq > 0) 'after': '$nextSeq'},
           );
@@ -570,7 +570,7 @@ class ContentJobService {
     }
     // Read only the already accepted durable job; never POST/reexecute a model.
     final job = await api.request(
-      '/me/content_jobs/${ref.jobId}',
+      '/content_jobs/${ref.jobId}',
       headers: session.headers(mutation: false),
     );
     session.requireCurrent();
@@ -619,7 +619,7 @@ class ContentJobService {
     required int epoch,
   }) async {
     final job = await api.request(
-      '/me/content_jobs/${ref.jobId}',
+      '/content_jobs/${ref.jobId}',
       headers: session.headers(mutation: false),
     );
     session.requireCurrent();
@@ -715,7 +715,7 @@ class ContentJobService {
     try {
       session.requireCurrent();
       final receipt = await api.request(
-        '/me/content_jobs/${ref.jobId}/inputs',
+        '/content_jobs/${ref.jobId}/inputs',
         method: 'DELETE',
         headers: session.headers(mutation: true),
       );
@@ -820,7 +820,7 @@ class ContentJobService {
     }
     session.requireCurrent();
     final response = await api.request(
-      '/me/content_jobs/${ref.jobId}/execution',
+      '/content_jobs/${ref.jobId}/execution',
       method: 'DELETE',
       headers: session.headers(mutation: true),
     );

@@ -13,7 +13,7 @@ void main() {
       final queries = <Map<String, String>>[];
       var call = 0;
       final mock = MockClient((req) async {
-        expect(req.url.path, '/apps/annotations/v1/notes');
+        expect(req.url.path, '/apps/annotations/v1/public/notes');
         queries.add(req.url.queryParameters);
         call++;
         if (call == 1) {
@@ -123,7 +123,7 @@ void main() {
     'public reader parses real annotations_api views, default_view, can_switch_view, typed_uses_earlier_revision, representations[], and restricted embeds',
     () async {
       final mock = MockClient((req) async {
-        expect(req.url.path, '/apps/annotations/v1/notes/n_pub');
+        expect(req.url.path, '/apps/annotations/v1/public/notes/n_pub');
         return http.Response(
           jsonEncode({
             'note_id': 'n_pub',
@@ -224,25 +224,25 @@ void main() {
       final paths = <String>[];
       final mock = MockClient((req) async {
         paths.add('${req.method} ${req.url.path}');
-        if (req.url.path.endsWith('/authors/auth_1')) {
+        if (req.url.path.endsWith('/public/authors/auth_1')) {
           return http.Response(
             jsonEncode({'author_id': 'auth_1', 'name': 'Alice'}),
             200,
           );
         }
-        if (req.url.path.endsWith('/authors/auth_1/projects')) {
+        if (req.url.path.endsWith('/public/authors/auth_1/projects')) {
           return http.Response(
             jsonEncode({'items': [], 'next_cursor': null}),
             200,
           );
         }
-        if (req.url.path.endsWith('/projects/proj_1')) {
+        if (req.url.path.endsWith('/public/projects/proj_1')) {
           return http.Response(
             jsonEncode({'project_id': 'proj_1', 'name': 'Physics'}),
             200,
           );
         }
-        if (req.url.path.endsWith('/me/notes')) {
+        if (req.url.path.endsWith('/apps/annotations/v1/notes')) {
           return http.Response(
             jsonEncode({
               'items': [
@@ -291,11 +291,11 @@ void main() {
       expect(myView.canSwitchView, isFalse);
       expect(myView.hasTyped, isFalse);
       expect(paths, [
-        'GET /apps/annotations/v1/authors/auth_1',
-        'GET /apps/annotations/v1/authors/auth_1/projects',
-        'GET /apps/annotations/v1/projects/proj_1',
-        'GET /apps/annotations/v1/me/notes',
-        'GET /apps/annotations/v1/me/notes/my_1',
+        'GET /apps/annotations/v1/public/authors/auth_1',
+        'GET /apps/annotations/v1/public/authors/auth_1/projects',
+        'GET /apps/annotations/v1/public/projects/proj_1',
+        'GET /apps/annotations/v1/notes',
+        'GET /apps/annotations/v1/notes/my_1',
       ]);
     },
   );

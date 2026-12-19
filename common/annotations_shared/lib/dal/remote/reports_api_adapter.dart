@@ -94,8 +94,9 @@ final class ReportsApiAdapter {
     int page = 1,
     int pageSize = 12,
   }) => api.request(
-    '/me/projects/${Uri.encodeComponent(project)}/reports',
+    '/projects/${Uri.encodeComponent(project)}/reports',
     query: {
+      'readable': 'true',
       'page': '$page',
       'page_size': '${pageSize.clamp(1, 100)}',
       'lang': language,
@@ -295,7 +296,7 @@ final class ReportsApiAdapter {
       throw const ReportsUploadLimitException('payload_too_large');
     }
     return _post(
-      '/me/projects/${Uri.encodeComponent(project)}/items',
+      '/projects/${Uri.encodeComponent(project)}/items',
       {
         'title': title,
         'source_app': sourceApp,

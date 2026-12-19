@@ -655,7 +655,9 @@ class _StudySourceLineState extends State<_StudySourceLine> {
       return;
     }
     if (!mounted) return;
-    context.go('/v1/notes/${Uri.encodeComponent(source.noteId)}?view=typed');
+    context.go(
+      '/v1/public/notes/${Uri.encodeComponent(source.noteId)}?view=typed',
+    );
   }
 
   @override

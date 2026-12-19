@@ -316,7 +316,7 @@ final class TranscriptionApiAdapter {
     session.requireCurrent();
     return ModelDownloadGrant.fromJson(
       await api.request(
-        '/me/model_downloads',
+        '/model_downloads',
         method: 'POST',
         body: {'model_version': modelVersion, 'platform': platform},
         headers: session.headers(mutation: true),
@@ -332,7 +332,7 @@ final class TranscriptionApiAdapter {
     session.requireCurrent();
     return ModelDownloadGrant.fromJson(
       await api.request(
-        '/me/model_downloads/${Uri.encodeComponent(downloadId)}',
+        '/model_downloads/${Uri.encodeComponent(downloadId)}',
         headers: session.headers(mutation: false),
       ),
     );
@@ -349,7 +349,7 @@ final class TranscriptionApiAdapter {
     final request = http.Request(
       'GET',
       Uri.parse(
-        '${api.base}/me/model_downloads/${Uri.encodeComponent(downloadId)}/content',
+        '${api.base}/model_downloads/${Uri.encodeComponent(downloadId)}/content',
       ),
     )..headers.addAll(session.headers(mutation: false));
     request.headers['accept'] = 'application/octet-stream';
@@ -374,7 +374,7 @@ final class TranscriptionApiAdapter {
     session.requireCurrent();
     return TranscriptionRun.fromJson(
       await api.request(
-        '/me/transcriptions',
+        '/transcriptions',
         method: 'POST',
         body: request,
         headers: session.headers(mutation: true),
@@ -390,7 +390,7 @@ final class TranscriptionApiAdapter {
     session.requireCurrent();
     return TranscriptionRun.fromJson(
       await api.request(
-        '/me/transcriptions/${Uri.encodeComponent(runId)}',
+        '/transcriptions/${Uri.encodeComponent(runId)}',
         headers: session.headers(mutation: false),
       ),
     );
@@ -407,7 +407,7 @@ final class TranscriptionApiAdapter {
     final request = http.Request(
       'GET',
       Uri.parse(
-        '${api.base}/me/transcriptions/${Uri.encodeComponent(runId)}/events',
+        '${api.base}/transcriptions/${Uri.encodeComponent(runId)}/events',
       ).replace(queryParameters: {'after': '$after'}),
     )..headers.addAll(session.headers(mutation: false));
     request.headers['accept'] = 'text/event-stream';
@@ -533,7 +533,7 @@ final class TranscriptionApiAdapter {
     session.requireCurrent();
     return TranscriptionRun.fromJson(
       await api.request(
-        '/me/transcriptions/${Uri.encodeComponent(runId)}/result',
+        '/transcriptions/${Uri.encodeComponent(runId)}/result',
         method: 'PUT',
         body: result,
         headers: session.headers(mutation: true),
@@ -551,7 +551,7 @@ final class TranscriptionApiAdapter {
     if (events.isEmpty) return const {};
     session.requireCurrent();
     final result = await api.request(
-      '/me/transcriptions/${Uri.encodeComponent(runId)}/feedback',
+      '/transcriptions/${Uri.encodeComponent(runId)}/feedback',
       method: 'POST',
       body: {'schema_version': schemaVersion, 'events': events},
       headers: session.headers(mutation: true),
@@ -580,7 +580,7 @@ final class TranscriptionApiAdapter {
     session.requireCurrent();
     return TranscriptionRun.fromJson(
       await api.request(
-        '/me/transcriptions/${Uri.encodeComponent(runId)}/execution',
+        '/transcriptions/${Uri.encodeComponent(runId)}/execution',
         method: 'DELETE',
         headers: session.headers(mutation: true),
       ),

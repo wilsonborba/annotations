@@ -68,7 +68,7 @@ void main() {
           await openApp(
             tester,
             gateway,
-            '/v1/me/notes',
+            '/v1/notes',
             width: width,
             prefs: {'annotations.locale': locale},
           );
@@ -105,7 +105,7 @@ void main() {
     'historical records label missing origin and cloud receipt separately',
     (tester) async {
       final gateway = signedIn()..notes = [summary(historical: true)];
-      await openApp(tester, gateway, '/v1/me/notes', width: 320);
+      await openApp(tester, gateway, '/v1/notes', width: 320);
       expect(find.text('Created: Unavailable'), findsOneWidget);
       expect(find.text('Content edited: Unavailable'), findsOneWidget);
       expect(find.textContaining('First received:'), findsOneWidget);

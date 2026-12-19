@@ -345,7 +345,7 @@ void main() {
     final eventIds = <String>[];
     var feedbackAttempts = 0;
     final client = MockClient((request) async {
-      if (request.url.path != '/me/transcriptions/$runId/feedback') {
+      if (request.url.path != '/transcriptions/$runId/feedback') {
         return http.Response('unexpected route', 404);
       }
       final body = jsonDecode(request.body) as Map<String, dynamic>;
