@@ -36,10 +36,10 @@ class FakeGateway {
   bool alive;
   List<Map<String, Object?>> notes;
 
-  /// Forces the status of `/me/notes`, such as 404 like today's gateway.
+  /// Forces the status of `/notes`, such as 404 like today's gateway.
   int? notesStatus;
 
-  /// annotations#86: the notes as `GET /me/notes/{id}` answers them, the
+  /// annotations#86: the notes as `GET /notes/{id}` answers them, the
   /// account files, and the list page size (null: one page).
   Map<String, Map<String, Object?>> details = {};
   Map<String, ({String name, String type, List<int> bytes})> files = {};
@@ -52,7 +52,7 @@ class FakeGateway {
   final List<Map<String, dynamic>> recordedNotePatches = [];
   final List<String> recordedIfMatches = [];
 
-  /// Forces the status of `GET /me/notes/{id}`.
+  /// Forces the status of `GET /notes/{id}`.
   int? detailStatus;
   String uuid = 'user-ana';
   final cookies = <String, String>{};
@@ -99,7 +99,7 @@ class FakeGateway {
         }
         alive = false;
         return json({'message': 'Logged out successfully.'});
-      case ('GET', '/apps/annotations/v1/me/notes'):
+      case ('GET', '/apps/annotations/v1/notes'):
         if (notesStatus != null) return json({'detail': 'x'}, notesStatus!);
         // The gateway session route: no session, 401 (api_for_apps e3bc705).
         if (!alive) return json({'detail': 'Authentication required'}, 401);
@@ -120,7 +120,7 @@ class FakeGateway {
                 calls.add('NOTES_RESPONSE_RELEASED');
                 return result;
               });
-      case ('POST', '/apps/annotations/v1/me/notes'):
+      case ('POST', '/apps/annotations/v1/notes'):
         if (!alive) return json({'detail': 'Authentication required'}, 401);
         final body = jsonDecode(r.body) as Map<String, dynamic>;
         recordedNoteCreates.add(body);
@@ -160,10 +160,10 @@ class FakeGateway {
         notes = [createdDetail, ...notes];
         details[newId] = createdDetail;
         return json(createdDetail, 201);
-      case ('GET', '/apps/annotations/v1/me/projects'):
+      case ('GET', '/apps/annotations/v1/projects'):
         if (!alive) return json({'detail': 'Authentication required'}, 401);
         return json({'items': projects});
-      case ('POST', '/apps/annotations/v1/me/projects'):
+      case ('POST', '/apps/annotations/v1/projects'):
         if (!alive) return json({'detail': 'Authentication required'}, 401);
         final body = jsonDecode(r.body) as Map<String, dynamic>;
         final name = '${body['name'] ?? ''}'.trim();
@@ -177,7 +177,7 @@ class FakeGateway {
         };
         projects = [...projects, created];
         return json(created, 201);
-      case ('POST', '/apps/annotations/v1/me/files'):
+      case ('POST', '/apps/annotations/v1/files'):
         if (!alive) return json({'detail': 'Authentication required'}, 401);
         final body = jsonDecode(r.body) as Map<String, dynamic>;
         final purpose = body['purpose'];
@@ -212,11 +212,11 @@ class FakeGateway {
         }, 201);
     }
     final p = r.url.pathSegments;
-    if (p.length >= 6 && p.take(4).join('/') == 'apps/annotations/v1/me') {
+    if (p.length >= 5 && p.take(3).join('/') == 'apps/annotations/v1') {
       if (!alive) return json({'detail': 'Authentication required'}, 401);
-      if (p[4] == 'projects') {
-        final projectId = p[5];
-        if (p.length == 6 && r.method == 'PATCH') {
+      if (p[3] == 'projects') {
+        final projectId = p[4];
+        if (p.length == 5 && r.method == 'PATCH') {
           final body = jsonDecode(r.body) as Map<String, dynamic>;
           final idx = projects.indexWhere((e) => e['project_id'] == projectId);
           if (idx < 0) return json({'error': 'not_found'}, 404);
@@ -228,14 +228,14 @@ class FakeGateway {
           projects = [...projects]..[idx] = updated;
           return json(updated);
         }
-        if (p.length == 6 && r.method == 'DELETE') {
+        if (p.length == 5 && r.method == 'DELETE') {
           projects = projects
               .where((e) => e['project_id'] != projectId)
               .toList();
           return http.Response('', 204);
         }
-        if (p.length == 8 && p[6] == 'notes') {
-          final noteId = p[7];
+        if (p.length == 7 && p[5] == 'notes') {
+          final noteId = p[6];
           final idx = notes.indexWhere((e) => e['note_id'] == noteId);
           if (idx >= 0) {
             final currentProj = [
@@ -254,8 +254,8 @@ class FakeGateway {
           return http.Response('', 204);
         }
       }
-      if (p[4] == 'notes' && p.length == 6) {
-        final noteId = p[5];
+      if (p[3] == 'notes' && p.length == 5) {
+        final noteId = p[4];
         if (r.method == 'GET') {
           if (detailStatus != null) return json({'detail': 'x'}, detailStatus!);
           final detail = details[noteId];
@@ -348,8 +348,8 @@ class FakeGateway {
           return http.Response('', 204);
         }
       }
-      if (p[4] == 'notes' && p.length == 7 && p[6] == 'publication') {
-        final noteId = p[5];
+      if (p[3] == 'notes' && p.length == 6 && p[5] == 'publication') {
+        final noteId = p[4];
         final existing = details[noteId];
         if (r.method == 'GET') {
           final pub = existing?['published'] == true;
@@ -376,9 +376,9 @@ class FakeGateway {
           return http.Response('', 204);
         }
       }
-      if (p[4] == 'files') {
-        final fid = p[5];
-        if (r.method == 'PUT' && p.length == 7 && p[6] == 'content') {
+      if (p[3] == 'files') {
+        final fid = p[4];
+        if (r.method == 'PUT' && p.length == 6 && p[5] == 'content') {
           final prev = files[fid];
           files[fid] = (
             name: prev?.name ?? fid,
@@ -389,7 +389,7 @@ class FakeGateway {
         }
         final file = files[fid];
         if (file == null) return json({'error': 'not_found'}, 404);
-        if (r.method == 'GET' && p.length == 7 && p[6] == 'content') {
+        if (r.method == 'GET' && p.length == 6 && p[5] == 'content') {
           return http.Response.bytes(
             file.bytes,
             200,
@@ -596,7 +596,7 @@ void main() {
       expect(find.text('Ana Lima'), findsOneWidget);
       await tester.tap(find.byKey(const Key('account-my-notes')));
       await tester.pumpAndSettle();
-      expect(location(tester), '/v1/me/notes');
+      expect(location(tester), '/v1/notes');
       expect(g.opened, isEmpty);
     });
 
@@ -615,7 +615,7 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('overview-my-notes')));
       await tester.pumpAndSettle();
-      expect(location(tester), '/v1/me/notes');
+      expect(location(tester), '/v1/notes');
       expect(g.opened, isEmpty);
     });
 
@@ -635,7 +635,7 @@ void main() {
       tester,
     ) async {
       final g = signedIn();
-      await openApp(tester, g, '/v1/me/notes');
+      await openApp(tester, g, '/v1/notes');
       await tester.tap(find.byKey(const Key('account-avatar')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('account-log-out')));
@@ -789,7 +789,7 @@ void main() {
     testWidgets('a refused check signs out once: no loop, no login', (
       tester,
     ) async {
-      for (final page in [...landing, '/v1/me/notes']) {
+      for (final page in [...landing, '/v1/notes']) {
         final g = FakeGateway()..cookies['csrf'] = 'old';
         await openApp(tester, g, page);
         expect(find.byKey(const Key('bar-sign-in')), findsOneWidget);
@@ -810,7 +810,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('my-notes-signed-out')), findsOneWidget);
       expect(find.byKey(const Key('bar-sign-in')), findsOneWidget);
-      expect(g.count('GET /apps/annotations/v1/me/notes'), 1);
+      expect(g.count('GET /apps/annotations/v1/notes'), 1);
       expect(g.opened, isEmpty);
     });
   });
@@ -850,7 +850,7 @@ void main() {
         'javascript:alert(1)',
         null,
       ]) {
-        expect(AccountService.safeNext(bad), '/v1/me/notes', reason: bad);
+        expect(AccountService.safeNext(bad), '/v1/notes', reason: bad);
       }
     });
   });
@@ -860,13 +860,13 @@ void main() {
       tester,
     ) async {
       for (final (width, route) in [
-        (390.0, '/v1/me/notes'),
-        (820.0, '/v1/me/notes/?filter=recent'),
-        (1440.0, '/v1/me/notes?filter=recent'),
+        (390.0, '/v1/notes'),
+        (820.0, '/v1/notes/?filter=recent'),
+        (1440.0, '/v1/notes?filter=recent'),
       ]) {
         final g = signedIn();
         await openApp(tester, g, route, width: width);
-        expect(location(tester), startsWith('/v1/me/notes'));
+        expect(location(tester), startsWith('/v1/notes'));
         expect(find.byKey(const Key('my-notes-top-bar')), findsOneWidget);
         expect(find.byKey(const Key('account-avatar')), findsOneWidget);
         expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
@@ -918,7 +918,7 @@ void main() {
             'published': null,
           },
         ];
-      await openApp(tester, g, '/v1/me/notes');
+      await openApp(tester, g, '/v1/notes');
       expect(find.text('Biology'), findsOneWidget);
       expect(find.text(translate('untitledNote', 'en')), findsOneWidget);
       expect(
@@ -947,7 +947,7 @@ void main() {
     testWidgets('a failed load shows the error with Retry', (tester) async {
       // A server failure: the error state with Retry, still signed in.
       final g = signedIn()..notesStatus = 500;
-      await openApp(tester, g, '/v1/me/notes');
+      await openApp(tester, g, '/v1/notes');
       expect(find.byKey(const Key('my-notes-error')), findsOneWidget);
       expect(find.byKey(const Key('account-avatar')), findsOneWidget);
       g.notesStatus = null;
@@ -970,14 +970,14 @@ void main() {
         ];
       final delayed = Completer<http.Response>();
       g.holdNextNotesResponse = delayed;
-      await openApp(tester, g, '/v1/me/notes', settle: false);
+      await openApp(tester, g, '/v1/notes', settle: false);
       await tester.pump();
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
       await tester.pump();
       expect(g.count('GET /user/info/v1/'), 1);
-      expect(g.count('GET /apps/annotations/v1/me/notes'), 1);
+      expect(g.count('GET /apps/annotations/v1/notes'), 1);
       expect(find.byKey(const Key('my-notes-loading')), findsOneWidget);
       expect(g.holdNextNotesResponse, isNull, reason: 'the A request is held');
       expect(find.text('A private note'), findsNothing);
@@ -1033,7 +1033,7 @@ void main() {
             'published': null,
           },
         ];
-      await openApp(tester, g, '/v1/me/notes');
+      await openApp(tester, g, '/v1/notes');
       expect(find.text('A private note'), findsOneWidget);
 
       final delayedB = Completer<http.Response>();
@@ -1067,7 +1067,7 @@ void main() {
 
     testWidgets('signed out it asks to sign in', (tester) async {
       final g = FakeGateway();
-      await openApp(tester, g, '/v1/me/notes');
+      await openApp(tester, g, '/v1/notes');
       expect(find.byKey(const Key('my-notes-signed-out')), findsOneWidget);
       expect(g.calls, ['GET /user/info/v1/']);
     });
@@ -1092,7 +1092,7 @@ void main() {
 
         await tester.tap(find.byKey(const Key('bar-my-notes')));
         await tester.pumpAndSettle();
-        expect(location(tester), '/v1/me/notes');
+        expect(location(tester), '/v1/notes');
         expect(find.text('Private Synced Note'), findsOneWidget);
       },
     );

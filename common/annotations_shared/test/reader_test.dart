@@ -133,7 +133,7 @@ class FakeApi {
       }
       final p = r.url.pathSegments;
       final q = r.url.queryParameters;
-      if (path == '/notes') {
+      if (path == '/public/notes') {
         if (q['cursor'] == 'c1') {
           return json({
             'items': [summary('n3')],
@@ -150,11 +150,11 @@ class FakeApi {
           'browse_token': 'b1',
         });
       }
-      if (p.length == 2 && p[0] == 'notes') {
-        if (p[1] == 'missing') return json({'error': 'not_found'}, 404);
+      if (p.length == 3 && p[0] == 'public' && p[1] == 'notes') {
+        if (p[p.length - 1] == 'missing') return json({'error': 'not_found'}, 404);
         final view = q['view'];
         return json({
-          ...summary(p[1], views: views),
+          ...summary(p[2], views: views),
           'typed_uses_earlier_revision': stale,
           'representations': [
             if (view != 'typed' && views.contains('original'))
@@ -201,13 +201,13 @@ class FakeApi {
           headers: {'content-type': 'image/png'},
         );
       }
-      if (p.length == 2 && p[0] == 'authors') {
-        if (p[1] == 'missing' || authorLookupFails) {
+      if (p.length == 3 && p[0] == 'public' && p[1] == 'authors') {
+        if (p[p.length - 1] == 'missing' || authorLookupFails) {
           return json({'error': 'not_found'}, 404);
         }
-        return json({'author_id': p[1], 'name': 'Wilson'});
+        return json({'author_id': p[2], 'name': 'Wilson'});
       }
-      if (p.length == 3 && p[0] == 'authors' && p[2] == 'projects') {
+      if (p.length == 4 && p[0] == 'public' && p[1] == 'authors' && p[3] == 'projects') {
         // Real annotations_api omits author_name from public project responses.
         return json({
           'items': [
@@ -221,11 +221,11 @@ class FakeApi {
           'next_cursor': null,
         });
       }
-      if (p.length == 2 && p[0] == 'projects') {
-        if (p[1] == 'missing') return json({'error': 'not_found'}, 404);
+      if (p.length == 3 && p[0] == 'public' && p[1] == 'projects') {
+        if (p[p.length - 1] == 'missing') return json({'error': 'not_found'}, 404);
         // Real annotations_api omits author_name from public project responses.
         return json({
-          'project_id': p[1],
+          'project_id': p[2],
           if (includeProjectAuthorId) 'author_id': 'a1',
           'name': 'Biology',
           'note_count': 2,
@@ -275,7 +275,7 @@ void main() {
   setUpAll(loadAppFonts);
 
   group('Browse', () {
-    testWidgets('filters go to GET /notes; results show their fields', (
+    testWidgets('filters go to GET /public/notes; results show their fields', (
       tester,
     ) async {
       final api = FakeApi();
@@ -285,7 +285,7 @@ void main() {
         '/v1/menu?q=cell&tag=biology&author=a1&language=en&project=p1',
       );
       final q = api.requests
-          .firstWhere((u) => u.path == '/notes')
+          .firstWhere((u) => u.path == '/public/notes')
           .queryParameters;
       expect(q['q'], 'cell');
       expect(q['tag'], 'biology');
@@ -394,12 +394,12 @@ void main() {
           await open(
             tester,
             api,
-            '/v1/notes/source-typed?view=typed',
+            '/v1/public/notes/source-typed?view=typed',
             workspace: workspace,
           );
           List<int> sourceTypedReads() => [
             for (var i = 0; i < api.requests.length; i++)
-              if (api.requests[i].path == '/notes/source-typed' &&
+              if (api.requests[i].path == '/public/notes/source-typed' &&
                   api.requests[i].query == 'view=typed')
                 i,
           ];
@@ -483,7 +483,7 @@ void main() {
         await open(
           tester,
           api,
-          '/v1/notes/source-typed?view=typed',
+          '/v1/public/notes/source-typed?view=typed',
           workspace: workspace,
         );
         await tester.tap(
@@ -528,7 +528,7 @@ void main() {
         await open(
           tester,
           api,
-          '/v1/notes/source-typed?view=typed',
+          '/v1/public/notes/source-typed?view=typed',
           workspace: workspace,
         );
         expect(
@@ -547,7 +547,7 @@ void main() {
       tester,
     ) async {
       final api = FakeApi()..views = ['original', 'typed'];
-      await open(tester, api, '/v1/notes/n1?view=typed');
+      await open(tester, api, '/v1/public/notes/n1?view=typed');
       final small = tester.widget<QrShareControl>(
         find.byKey(const Key('reader-qr-share')),
       );
@@ -562,7 +562,7 @@ void main() {
       expect(
         small.url,
         publicAppUri(
-          pathSegments: ['v1', 'notes', 'n1'],
+          pathSegments: ['v1', 'public', 'notes', 'n1'],
           queryParameters: {'view': 'typed'},
         ),
       );
@@ -611,9 +611,9 @@ void main() {
       );
 
       final api = FakeApi()..views = ['original', 'typed'];
-      await open(tester, api, '/v1/notes/n1?view=typed');
+      await open(tester, api, '/v1/public/notes/n1?view=typed');
       final expected = publicAppUri(
-        pathSegments: ['v1', 'notes', 'n1'],
+        pathSegments: ['v1', 'public', 'notes', 'n1'],
         queryParameters: {'view': 'typed'},
       );
       await tester.tap(find.byKey(const Key('reader-qr-share')));
@@ -645,13 +645,13 @@ void main() {
       addTearDown(() => Settings.use(previousSettings));
       Settings.use(const Settings(development: false));
       final api = FakeApi()..views = ['original', 'typed'];
-      await open(tester, api, '/v1/notes/n1');
+      await open(tester, api, '/v1/public/notes/n1');
       final share = tester.widget<QrShareControl>(
         find.byKey(const Key('reader-qr-share')),
       );
       expect(
         share.url,
-        Uri.parse('https://annotations.asodya.com/v1/notes/n1?view=original'),
+        Uri.parse('https://annotations.asodya.com/v1/public/notes/n1?view=original'),
       );
       expect(
         api.requests.map((uri) => uri.path),
@@ -665,8 +665,8 @@ void main() {
       Settings.use(const Settings(development: true));
       expect(Uri.base.scheme, isNot(anyOf('http', 'https')));
       expect(
-        publicAppUri(pathSegments: ['v1', 'notes', 'n1']),
-        Uri.parse('https://annotations.asodya.com/v1/notes/n1'),
+        publicAppUri(pathSegments: ['v1', 'public', 'notes', 'n1']),
+        Uri.parse('https://annotations.asodya.com/v1/public/notes/n1'),
       );
     });
 
@@ -674,7 +674,7 @@ void main() {
       tester,
     ) async {
       final api = FakeApi()..views = ['original'];
-      await open(tester, api, '/v1/notes/n1');
+      await open(tester, api, '/v1/public/notes/n1');
       expect(find.byKey(const Key('reader-original')), findsOneWidget);
       expect(find.byType(ReportsEmbedCard), findsNothing);
       expect(tester.takeException(), isNull);
@@ -694,7 +694,7 @@ void main() {
       final api = FakeApi()
         ..views = ['original']
         ..withImage = true;
-      await open(tester, api, '/v1/notes/n1');
+      await open(tester, api, '/v1/public/notes/n1');
       final handler = tester
           .widget<NoteReader>(find.byKey(const Key('reader-original')))
           .handler;
@@ -719,7 +719,7 @@ void main() {
       'tapping restricted cards in Original and Typed causes zero side effects or leaks',
       (tester) async {
         final api = FakeApi()..views = ['original', 'typed'];
-        await open(tester, api, '/v1/notes/n1');
+        await open(tester, api, '/v1/public/notes/n1');
         final readerFinder = find.byKey(const Key('reader-original'));
         expect(readerFinder, findsOneWidget);
         final handler = tester.widget<NoteReader>(readerFinder).handler;
@@ -733,7 +733,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(api.requests.length, countBefore);
-        expect(location(tester), '/v1/notes/n1');
+        expect(location(tester), '/v1/public/notes/n1');
         expect(find.textContaining('rep1'), findsNothing);
         expect(find.textContaining('tk1'), findsNothing);
         expect(find.byType(Dialog), findsNothing);
@@ -747,7 +747,7 @@ void main() {
         await tester.tap(find.byKey(const Key('locked-k')));
         await tester.pumpAndSettle();
         expect(api.requests.length, countTyped);
-        expect(location(tester), '/v1/notes/n1?view=typed');
+        expect(location(tester), '/v1/public/notes/n1?view=typed');
         expect(find.textContaining('tk1'), findsNothing);
         expect(find.byType(Dialog), findsNothing);
       },
@@ -757,12 +757,12 @@ void main() {
       tester,
     ) async {
       final api = FakeApi()..stale = true;
-      await open(tester, api, '/v1/notes/n1');
+      await open(tester, api, '/v1/public/notes/n1');
       expect(find.byKey(const Key('reader-switch')), findsOneWidget);
       expect(find.byKey(const Key('reader-stale')), findsNothing);
       await tester.tap(find.text(t('viewTyped')));
       await tester.pumpAndSettle();
-      expect(location(tester), '/v1/notes/n1?view=typed');
+      expect(location(tester), '/v1/public/notes/n1?view=typed');
       expect(api.requests.last.queryParameters['view'], 'typed');
       expect(find.byKey(const Key('typed-reader')), findsOneWidget);
       expect(find.byKey(const Key('locked-k')), findsOneWidget);
@@ -778,7 +778,7 @@ void main() {
       'genuine 404 renders S01 without Retry on note, author, and project pages',
       (tester) async {
         for (final route in [
-          '/v1/notes/missing',
+          '/v1/public/notes/missing',
           '/v1/authors/missing',
           '/v1/projects/missing',
         ]) {
@@ -794,8 +794,8 @@ void main() {
     testWidgets(
       'transient 503 and network failure show LoadError and Retry preserves route query',
       (tester) async {
-        final noteApi = FakeApi()..failOnceStatus['/notes/n1'] = 503;
-        await open(tester, noteApi, '/v1/notes/n1?view=typed');
+        final noteApi = FakeApi()..failOnceStatus['/public/notes/n1'] = 503;
+        await open(tester, noteApi, '/v1/public/notes/n1?view=typed');
         expect(find.byKey(const Key('reader-error')), findsOneWidget);
         expect(find.byKey(const Key('not-found')), findsNothing);
         await tester.tap(find.text(t('retry')));
@@ -803,12 +803,12 @@ void main() {
         expect(find.byKey(const Key('typed-reader')), findsOneWidget);
         expect(
           noteApi.requests
-              .where((u) => u.path == '/notes/n1')
+              .where((u) => u.path == '/public/notes/n1')
               .map((u) => u.queryParameters['view']),
           ['typed', 'typed'],
         );
 
-        final authorApi = FakeApi()..failOnceNetwork.add('/authors/a1');
+        final authorApi = FakeApi()..failOnceNetwork.add('/public/authors/a1');
         await open(tester, authorApi, '/v1/authors/a1');
         expect(find.byKey(const Key('author-error')), findsOneWidget);
         expect(find.byKey(const Key('not-found')), findsNothing);
@@ -816,7 +816,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('author-name')), findsOneWidget);
 
-        final projectApi = FakeApi()..failOnceStatus['/projects/p1'] = 503;
+        final projectApi = FakeApi()..failOnceStatus['/public/projects/p1'] = 503;
         await open(tester, projectApi, '/v1/projects/p1');
         expect(find.byKey(const Key('project-error')), findsOneWidget);
         expect(find.byKey(const Key('not-found')), findsNothing);
@@ -829,7 +829,7 @@ void main() {
 
     testWidgets('readable on a phone', (tester) async {
       final api = FakeApi();
-      await open(tester, api, '/v1/notes/n1?view=typed', width: 390);
+      await open(tester, api, '/v1/public/notes/n1?view=typed', width: 390);
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('typed-reader')), findsOneWidget);
       await tester.ensureVisible(find.byKey(const Key('reader-qr-share')));
@@ -847,7 +847,7 @@ void main() {
     testWidgets('public readers keep the landing navigation', (tester) async {
       for (final width in [390.0, 1440.0]) {
         final api = FakeApi();
-        await open(tester, api, '/v1/notes/n1', width: width);
+        await open(tester, api, '/v1/public/notes/n1', width: width);
         expect(find.byKey(const Key('reader-original')), findsOneWidget);
         if (width >= tabsMenuWidth) {
           expect(find.byKey(const Key('tab-tabOverview')), findsOneWidget);
@@ -868,7 +868,7 @@ void main() {
         (390.0, 1.3, 300.0),
       ]) {
         final api = FakeApi();
-        await open(tester, api, '/v1/notes/n1', width: width);
+        await open(tester, api, '/v1/public/notes/n1', width: width);
         if (textScale > 1) {
           tester.platformDispatcher.textScaleFactorTestValue = textScale;
           addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -911,7 +911,7 @@ void main() {
             home: Scaffold(
               body: Center(
                 child: QrShareControl(
-                  url: Uri.parse('https://annotations.asodya.com/v1/notes/n1'),
+                  url: Uri.parse('https://annotations.asodya.com/v1/public/notes/n1'),
                   caption: 'Note n1',
                   labelKey: 'qrNote',
                 ),
@@ -945,7 +945,7 @@ void main() {
       (tester) async {
         for (final locale in ['pt-BR', 'th']) {
           for (final width in [1280.0, 390.0]) {
-            final api = FakeApi()..failOnceStatus['/notes/n1'] = 503;
+            final api = FakeApi()..failOnceStatus['/public/notes/n1'] = 503;
             await open(
               tester,
               api,
@@ -960,7 +960,7 @@ void main() {
             await open(
               tester,
               api,
-              '/v1/notes/n1?view=typed',
+              '/v1/public/notes/n1?view=typed',
               width: width,
               locale: locale,
               theme: locale == 'th' ? 'dark' : 'light',
@@ -979,11 +979,11 @@ void main() {
   });
 
   testWidgets(
-    'ProjectPage resolves author name via GET /authors/{id} and falls back cleanly',
+    'ProjectPage resolves author name via GET /public/authors/{id} and falls back cleanly',
     (tester) async {
       final api = FakeApi();
       await open(tester, api, '/v1/projects/p1');
-      expect(api.requests.any((u) => u.path == '/authors/a1'), isTrue);
+      expect(api.requests.any((u) => u.path == '/public/authors/a1'), isTrue);
       expect(find.text('by Wilson'), findsOneWidget);
       await tester.tap(find.byKey(const Key('project-author')));
       await tester.pumpAndSettle();
@@ -996,7 +996,7 @@ void main() {
       final noAuthorIdApi = FakeApi()..includeProjectAuthorId = false;
       await open(tester, noAuthorIdApi, '/v1/projects/p1');
       expect(
-        noAuthorIdApi.requests.any((u) => u.path.startsWith('/authors/')),
+        noAuthorIdApi.requests.any((u) => u.path.startsWith('/public/authors/')),
         isFalse,
       );
       expect(find.text('by Author'), findsOneWidget);

@@ -156,7 +156,7 @@ void main() {
               200,
             );
           }
-          if (request.method == 'POST' && path == '/me/model_downloads') {
+          if (request.method == 'POST' && path == '/model_downloads') {
             return http.Response(
               jsonEncode({
                 'download_id': 'dl-cloud-1',
@@ -170,7 +170,7 @@ void main() {
               201,
             );
           }
-          if (request.method == 'POST' && path == '/me/transcriptions') {
+          if (request.method == 'POST' && path == '/transcriptions') {
             final body = jsonDecode(request.body) as Map<String, dynamic>;
             expect(body['mode'], 'cloud');
             expect(body['source_hash'], 'b' * 64);
@@ -194,7 +194,7 @@ void main() {
             );
           }
           if (request.method == 'GET' &&
-              path == '/me/transcriptions/run-cloud-1/events') {
+              path == '/transcriptions/run-cloud-1/events') {
             return http.Response(
               'id: 2\nevent: preparing\ndata: {"event_id":2,"stage":"preparing"}\n\n'
               'id: 3\nevent: recognizing\ndata: {"event_id":3,"stage":"recognizing"}\n\n'
@@ -204,7 +204,7 @@ void main() {
             );
           }
           if (request.method == 'GET' &&
-              path == '/me/transcriptions/run-cloud-1') {
+              path == '/transcriptions/run-cloud-1') {
             getCount++;
             final completed = getCount >= 2;
             return http.Response(
@@ -451,7 +451,7 @@ void main() {
               200,
             );
           }
-          if (request.method == 'POST' && path == '/me/model_downloads') {
+          if (request.method == 'POST' && path == '/model_downloads') {
             return http.Response(
               jsonEncode({
                 'download_id': 'dl-ui-1',
@@ -465,7 +465,7 @@ void main() {
               201,
             );
           }
-          if (request.method == 'POST' && path == '/me/transcriptions') {
+          if (request.method == 'POST' && path == '/transcriptions') {
             lastSourceHash =
                 (jsonDecode(request.body) as Map)['source_hash'] as String?;
             return http.Response(
@@ -488,7 +488,7 @@ void main() {
             );
           }
           if (request.method == 'GET' &&
-              path == '/me/transcriptions/run-ui-1/events') {
+              path == '/transcriptions/run-ui-1/events') {
             return http.Response(
               'id: 2\nevent: result_received\ndata: {"event_id":2,"stage":"result_received"}\n\n',
               200,
@@ -496,7 +496,7 @@ void main() {
             );
           }
           if (request.method == 'GET' &&
-              path == '/me/transcriptions/run-ui-1') {
+              path == '/transcriptions/run-ui-1') {
             getCount++;
             final done = getCount >= 2;
             return http.Response(

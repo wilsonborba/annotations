@@ -94,7 +94,7 @@ class AccountService extends ChangeNotifier {
   String get name => _name;
 
   /// The account id of the live session (`uuid_id` of the user record), the
-  /// owner of every `/me` note; empty while signed out.
+  /// owner of every synced account note; empty while signed out.
   String get userUuidId => _userUuidId;
   bool get signedIn => _status == AccountStatus.signedIn;
 
@@ -241,7 +241,7 @@ class AccountService extends ChangeNotifier {
     return internal ? n : myNotesPath;
   }
 
-  static const myNotesPath = '/v1/me/notes';
+  static const myNotesPath = '/v1/notes';
 
   /// The auth_apps login address for this app.
   Future<Uri> loginUri() async {

@@ -120,7 +120,7 @@ void main() {
       expect(request.method, 'POST');
       expect(
         request.url.path,
-        '/apps/annotations/v1/me/notes/note%2F7/certifications/prepared',
+        '/apps/annotations/v1/notes/note%2F7/certifications/prepared',
       );
       expect(request.headers['cookie'], 'sid=sid-test; csrf=csrf-test');
       expect(request.headers['x-csrf-token'], 'csrf-test');
@@ -672,11 +672,11 @@ void main() {
       expect(requests.map((request) => request.method), ['GET', 'POST', 'PUT']);
       expect(
         requests.first.url.path,
-        '/apps/annotations/v1/me/files/local-file-1',
+        '/apps/annotations/v1/files/local-file-1',
       );
       expect(
         requests.last.url.path,
-        '/apps/annotations/v1/me/files/server-file-1/content',
+        '/apps/annotations/v1/files/server-file-1/content',
       );
       expect(requests.last.bodyBytes, [1, 2, 3]);
       expect(requests.last.headers['cookie'], 'sid=sid-test; csrf=csrf-test');
@@ -721,7 +721,7 @@ void main() {
 
     await expectLater(preparation, throwsA(isA<StateError>()));
     expect(requests.map((request) => '${request.method} ${request.url.path}'), [
-      'GET /apps/annotations/v1/me/files/local-file-2',
+      'GET /apps/annotations/v1/files/local-file-2',
     ]);
   });
 
@@ -770,8 +770,8 @@ void main() {
       expect(
         requests.map((request) => '${request.method} ${request.url.path}'),
         [
-          'GET /apps/annotations/v1/me/files/local-file-3',
-          'POST /apps/annotations/v1/me/files',
+          'GET /apps/annotations/v1/files/local-file-3',
+          'POST /apps/annotations/v1/files',
         ],
       );
     },

@@ -1,3 +1,17 @@
+## [2.11.0] - 2026-12-19
+
+### Refactoring
+
+- *(api)* Remove /me/ from operational resource routes across services, adapters, and tests (#105)
+- *(api)* Move public discovery API reads to /public/notes, /public/authors, and /public/projects (#105)
+- *(api)* Update Reports calls to GET /projects/{project}/reports?readable=true and POST /projects/{project}/items, and Certifications summary to /apps/certifications/v1/quizzes/{id}/summary (#105)
+- *(routing)* Move public reader route from /v1/notes/:id to /v1/public/notes/:id and move owner notes/tasks routes to /v1/notes and /v1/tasks (#105)
+
+### Bug Fixes
+
+- *(auth)* Redirect logout from /v1/notes and /v1/tasks back to /v1/home (#105)
+- *(share)* Build public reader QR URLs using /v1/public/notes/{id} (#105)
+
 ## [2.10.3] - 2026-12-16
 
 ### 🐛 Bug Fixes

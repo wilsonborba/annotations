@@ -40,7 +40,7 @@ void main() {
       expect(seen?.method, 'GET');
       expect(
         seen?.url.path,
-        '/apps/certifications/v1/me/quizzes/quiz%2Falpha/summary',
+        '/apps/certifications/v1/quizzes/quiz%2Falpha/summary',
       );
       expect(summary.quizId, 'quiz/alpha');
       expect(summary.activeVersionId, 'version-1');

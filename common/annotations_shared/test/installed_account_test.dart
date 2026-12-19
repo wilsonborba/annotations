@@ -470,7 +470,7 @@ void main() {
       await restarted.check();
       expect(restarted.signedIn, isFalse);
       expect(restarted.localOwnerId, 'user-1');
-      expect(g.calls.where((path) => path.contains('/me/')), isEmpty);
+      expect(g.calls.where((path) => path.contains('/')), isEmpty);
 
       await restarted.logOut();
       expect(restarted.localOwnerId, isNull);

@@ -297,7 +297,7 @@ void main() {
 
       await expectLater(
         failingApi.request(
-          '/me/notes?sid=sid_secret_99&handoff_id=hid_full_77',
+          '/notes?sid=sid_secret_99&handoff_id=hid_full_77',
           method: 'POST',
         ),
         throwsA(isA<ApiError>()),

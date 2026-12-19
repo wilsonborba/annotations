@@ -132,7 +132,7 @@ void main() {
               200,
             );
           }
-          if (request.url.path == '/me/files') {
+          if (request.url.path == '/files') {
             final body = jsonDecode(request.body) as Map;
             expect(body['purpose'], 'content_job');
             expect(body['temporary'], isTrue);
@@ -144,7 +144,7 @@ void main() {
             return http.Response('{"file_id":"snapshot-file"}', 201);
           }
           if (request.method == 'PUT') return http.Response('{}', 200);
-          if (request.url.path == '/me/content_jobs') {
+          if (request.url.path == '/content_jobs') {
             final body = jsonDecode(request.body) as Map;
             expect(body['text'], contains('What is the value?'));
             expect(body['file_ids'], ['snapshot-file', 'resource-file']);
@@ -286,7 +286,7 @@ void main() {
       );
       final client = MockClient((request) async {
         expect(request.method, 'DELETE');
-        expect(request.url.path, '/me/content_jobs/same-job/inputs');
+        expect(request.url.path, '/content_jobs/same-job/inputs');
         if (++cleanups == 1) {
           throw http.ClientException('Reply lost after server cleanup');
         }
@@ -458,14 +458,14 @@ void main() {
     final requests = <http.Request>[];
     final client = MockClient((request) async {
       requests.add(request);
-      if (request.method == 'POST' && request.url.path == '/me/files') {
+      if (request.method == 'POST' && request.url.path == '/files') {
         return http.Response(jsonEncode({'file_id': 'file-1'}), 201);
       }
       if (request.method == 'PUT' &&
-          request.url.path == '/me/files/file-1/content') {
+          request.url.path == '/files/file-1/content') {
         return http.Response('', 204);
       }
-      if (request.method == 'POST' && request.url.path == '/me/content_jobs') {
+      if (request.method == 'POST' && request.url.path == '/content_jobs') {
         return http.Response(
           jsonEncode({
             'job_id': 'job-1',
@@ -476,7 +476,7 @@ void main() {
         );
       }
       if (request.method == 'GET' &&
-          request.url.path == '/me/content_jobs/job-1/events') {
+          request.url.path == '/content_jobs/job-1/events') {
         return http.Response.bytes(
           utf8.encode(
             'id: 1\nevent: completed\ndata: {"status":"completed"}\n\n',
@@ -486,7 +486,7 @@ void main() {
         );
       }
       if (request.method == 'GET' &&
-          request.url.path == '/me/content_jobs/job-1') {
+          request.url.path == '/content_jobs/job-1') {
         return http.Response(
           jsonEncode({
             'job_id': 'job-1',
@@ -572,7 +572,7 @@ void main() {
 
     expect(find.text('Selected-file result'), findsOneWidget);
     expect(
-      requests.where((r) => r.method == 'POST' && r.url.path == '/me/files'),
+      requests.where((r) => r.method == 'POST' && r.url.path == '/files'),
       hasLength(1),
     );
     final upload = requests.singleWhere(
@@ -973,7 +973,7 @@ void main() {
       final persistence = InMemoryContentJobPersistence();
       var uploads = 0;
       final client = MockClient((request) async {
-        if (request.method == 'POST' && request.url.path == '/me/files') {
+        if (request.method == 'POST' && request.url.path == '/files') {
           uploads++;
           return http.Response(
             jsonEncode({'file_id': 'file-$uploads'}),
@@ -982,7 +982,7 @@ void main() {
           );
         }
         if (request.method == 'PUT' &&
-            request.url.path == '/me/files/file-1/content') {
+            request.url.path == '/files/file-1/content') {
           return http.Response(
             jsonEncode({'error': 'rejected_file'}),
             422,
@@ -993,7 +993,7 @@ void main() {
           return http.Response('{}', 200);
         }
         if (request.method == 'POST' &&
-            request.url.path == '/me/content_jobs') {
+            request.url.path == '/content_jobs') {
           return http.Response(
             jsonEncode({'job_id': 'job-ok', 'status': 'queued'}),
             200,
@@ -1001,7 +1001,7 @@ void main() {
           );
         }
         if (request.method == 'GET' &&
-            request.url.path == '/me/content_jobs/job-ok/events') {
+            request.url.path == '/content_jobs/job-ok/events') {
           return http.Response(
             'id: 1\nevent: completed\ndata: {"status":"completed"}\n\n',
             200,
@@ -1009,7 +1009,7 @@ void main() {
           );
         }
         if (request.method == 'GET' &&
-            request.url.path == '/me/content_jobs/job-ok') {
+            request.url.path == '/content_jobs/job-ok') {
           return http.Response(
             jsonEncode({
               'job_id': 'job-ok',
@@ -1023,7 +1023,7 @@ void main() {
           );
         }
         if (request.method == 'DELETE' &&
-            request.url.path == '/me/content_jobs/job-ok/inputs') {
+            request.url.path == '/content_jobs/job-ok/inputs') {
           return http.Response(
             jsonEncode({
               'job_id': 'job-ok',
@@ -1242,7 +1242,7 @@ void main() {
       String? capturedText;
       var failUpload = true;
       final client = MockClient((request) async {
-        if (request.method == 'POST' && request.url.path == '/me/files') {
+        if (request.method == 'POST' && request.url.path == '/files') {
           if (failUpload) {
             return http.Response(jsonEncode({'error': 'File rejected'}), 422);
           }
@@ -1252,7 +1252,7 @@ void main() {
           return http.Response('', 200);
         }
         if (request.method == 'POST' &&
-            request.url.path == '/me/content_jobs') {
+            request.url.path == '/content_jobs') {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           capturedText = body['text'] as String?;
           return http.Response(
@@ -1267,7 +1267,7 @@ void main() {
           );
         }
         if (request.method == 'GET' &&
-            request.url.path == '/me/content_jobs/job-clean') {
+            request.url.path == '/content_jobs/job-clean') {
           return http.Response(
             jsonEncode({
               'job_id': 'job-clean',
@@ -1280,7 +1280,7 @@ void main() {
           );
         }
         if (request.method == 'DELETE' &&
-            request.url.path == '/me/content_jobs/job-clean/inputs') {
+            request.url.path == '/content_jobs/job-clean/inputs') {
           return http.Response(
             jsonEncode({
               'job_id': 'job-clean',
