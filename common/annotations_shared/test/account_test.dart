@@ -63,6 +63,7 @@ class FakeGateway {
   Completer<void>? holdNextExchange;
   Completer<http.Response>? holdNextInfoResponse;
   Completer<http.Response>? holdNextNotesResponse;
+  bool delayCsrfOnExchange = false;
   String email = 'ana@example.com';
 
   Future<http.Response> handle(http.Request r) async {
@@ -91,7 +92,9 @@ class FakeGateway {
         }
         await holdNextExchange?.future;
         alive = true;
-        cookies['csrf'] = 'csrf-1';
+        if (!delayCsrfOnExchange) {
+          cookies['csrf'] = 'csrf-1';
+        }
         return json({'message': 'Success'});
       case ('POST', '/user/sync/v1/log-out'):
         if (!alive || r.headers['X-CSRF-Token'] != cookies['csrf']) {
@@ -826,7 +829,7 @@ void main() {
         '/sync?auth_exchange_token=good',
         prefs: {'annotations.after_login': '/v1/home/download'},
       );
-      expect(g.count('POST /apps/api/v1/exchange'), 1);
+      expect(g.calls, ['POST /apps/api/v1/exchange', 'GET /user/info/v1/']);
       expect(location(tester), '/v1/home/download');
       expect(find.byKey(const Key('account-avatar')), findsOneWidget);
     });
@@ -835,11 +838,122 @@ void main() {
       final g = FakeGateway();
       await openApp(tester, g, '/sync?auth_exchange_token=bad');
       expect(find.byKey(const Key('sync-failed')), findsOneWidget);
-      expect(g.count('POST /apps/api/v1/exchange'), 1);
+      expect(g.calls, ['POST /apps/api/v1/exchange']);
       await tester.tap(find.byKey(const Key('sync-retry')));
       await tester.pumpAndSettle();
       expect(g.opened, hasLength(1));
     });
+
+    test(
+      'exchange succeeds when csrf cookie arrives after check completes',
+      () async {
+        final g = FakeGateway()..delayCsrfOnExchange = true;
+        Timer(const Duration(milliseconds: 80), () {
+          g.cookies['csrf'] = 'csrf-delayed';
+        });
+
+        final ok = await g.account.exchange('good');
+
+        expect(ok, isTrue);
+        expect(g.account.signedIn, isTrue);
+        expect(g.account.currentCsrf, 'csrf-delayed');
+        expect(
+          g.account.isCurrentSession(g.account.captureSessionGuard()),
+          isTrue,
+        );
+        expect(g.calls, ['POST /apps/api/v1/exchange', 'GET /user/info/v1/']);
+      },
+    );
+
+    test(
+      'exchange succeeds when csrf cookie appears mid-check',
+      () async {
+        final g = FakeGateway()..delayCsrfOnExchange = true;
+        final infoGate = Completer<http.Response>();
+        g.holdNextInfoResponse = infoGate;
+
+        final exchanging = g.account.exchange('good');
+        await Future<void>.delayed(Duration.zero);
+        // Cookie becomes visible while the first /user/info/v1/ is in flight.
+        g.cookies['csrf'] = 'csrf-mid';
+        infoGate.complete(
+          FakeGateway.json({
+            'data': {
+              'email': 'ana@example.com',
+              'uuid_id': 'user-ana',
+              'first_name': 'Ana',
+              'last_name': 'Lima',
+            },
+          }),
+        );
+
+        expect(await exchanging, isTrue);
+        expect(g.account.signedIn, isTrue);
+        expect(g.account.currentCsrf, 'csrf-mid');
+        expect(
+          g.account.isCurrentSession(g.account.captureSessionGuard()),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'exchange succeeds with verified session even if csrf cookie stays hidden',
+      () async {
+        final g = FakeGateway()..delayCsrfOnExchange = true;
+
+        final ok = await g.account.exchange('good');
+
+        expect(ok, isTrue);
+        expect(g.account.signedIn, isTrue);
+        expect(g.account.email, 'ana@example.com');
+        expect(g.account.currentCsrf, isNull);
+        expect(g.calls, ['POST /apps/api/v1/exchange', 'GET /user/info/v1/']);
+      },
+    );
+
+    test(
+      'logout during delayed csrf polling aborts exchange safely',
+      () async {
+        final g = FakeGateway()..delayCsrfOnExchange = true;
+
+        final exchanging = g.account.exchange('good');
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(g.account.signedIn, isTrue);
+        await g.account.logOut();
+        g.cookies['csrf'] = 'csrf-late';
+
+        expect(await exchanging, isFalse);
+        expect(g.account.signedIn, isFalse);
+        expect(g.account.email, isEmpty);
+      },
+    );
+
+    test(
+      'exchange returns false if csrf cookie changes to a different session during check',
+      () async {
+        final g = FakeGateway();
+        final infoGate = Completer<http.Response>();
+        g.holdNextInfoResponse = infoGate;
+
+        final exchanging = g.account.exchange('good');
+        await Future<void>.delayed(Duration.zero);
+        g.cookies['csrf'] = 'csrf-other';
+        g.email = 'bea@example.com';
+        infoGate.complete(
+          FakeGateway.json({
+            'data': {
+              'email': 'bea@example.com',
+              'uuid_id': 'user-bea',
+              'first_name': 'Bea',
+              'last_name': 'Lima',
+            },
+          }),
+        );
+
+        expect(await exchanging, isFalse);
+      },
+    );
 
     test('only internal pages come back after a login', () {
       expect(AccountService.safeNext('/v1/home'), '/v1/home');

@@ -29,15 +29,20 @@ final class _PaperRoomEditor implements RoomEditor {
   InstantRoomDocument get document => paper.document as InstantRoomDocument;
 
   @override
-  bool get busy => paper.holding || paper.activeInk.value != null;
+  bool get busy =>
+      paper.holding ||
+      paper.activeInk.value != null ||
+      (owner.text?.controller?.composing ?? false);
 
   @override
   bool receive(InstantRoomDocument document) {
     final expired = owner.room?.state == InstantSharingState.expired;
-    if (!expired && (paper.holding || paper.activeInk.value != null)) {
+    final text = owner.text;
+    final composing = text?.controller?.composing ?? false;
+    if (!expired &&
+        (paper.holding || paper.activeInk.value != null || composing)) {
       return false;
     }
-    final text = owner.text;
     if (expired ||
         InstantRoomHandler.changesOpenBlock(
           paper.document,

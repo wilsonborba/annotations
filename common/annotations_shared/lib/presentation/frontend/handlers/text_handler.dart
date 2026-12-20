@@ -19,7 +19,7 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_quill/flutter_quill.dart'
-    show ChangeSource, QuillEditorState;
+    show ChangeSource, QuillEditorState, QuillRawEditorState;
 
 import '../../../core/note_limits.dart';
 import '../../../dal/local/quill_text_engine.dart';
@@ -48,7 +48,10 @@ class TextHandler extends ChangeNotifier {
     this.blocks = const TextBlocks(),
     String Function()? newId,
   }) : newId = newId ?? _randomId {
+    _lastViewSize = paper.view.value?.size;
+    _lastKeyboardInset = paper.keyboardBottomInset;
     paper.addListener(_paperChanged);
+    paper.view.addListener(_viewChanged);
     paper.registerBeforeFlush(_commitPendingComposition);
   }
 
@@ -91,28 +94,63 @@ class TextHandler extends ChangeNotifier {
   Rect? _resizeStartRect;
   TextBlockPlace? _resizePlace;
 
+  Size? _lastViewSize;
+  double _lastKeyboardInset = 0;
+
   Rect? get resizePreview => _resizePreview;
   bool get resizeValid => _resizeValid;
 
   void _paperChanged() {
-    if (_binding != null && _resizePreview == null) notifyListeners();
+    final keyboard = paper.keyboardBottomInset;
+    final keyboardChanged = keyboard != _lastKeyboardInset;
+    _lastKeyboardInset = keyboard;
+    if (_binding != null && _resizePreview == null) {
+      if (keyboardChanged && keyboard > 0) revealBlock();
+      notifyListeners();
+    }
+  }
+
+  void _viewChanged() {
+    final nextSize = paper.view.value?.size;
+    if (nextSize == _lastViewSize) return;
+    _lastViewSize = nextSize;
+    if (nextSize != null && _binding != null && _resizePreview == null) {
+      revealBlock();
+    }
+  }
+
+  /// Scrolls the viewport so the active text block stays clear of docked
+  /// toolbars and the on-screen keyboard.
+  void revealBlock() {
+    final openRect = block;
+    if (openRect != null) paper.revealRect(openRect);
   }
 
   // Opening and closing ---------------------------------------------------
 
   /// A click or tap on the page at [screen] that no editor took. In Type
-  /// mode it ends the open block, then opens the text block there or starts
-  /// a new block on empty paper. [global] places the cursor in a block.
+  /// mode it keeps focus when tapping the already open block, or otherwise
+  /// ends the open block, opens the text block there, or starts a new block
+  /// on empty paper. [global] places the cursor in a block.
   void tapAt(Offset screen, {Offset? global}) {
     if (!paper.editingEnabled) return;
     final view = paper.view.value;
     if (view == null || paper.tool != SelectionTool.type) return;
     if (paper.document is! PaperDocument) return;
-    end();
     final p = view.toPage(screen);
     final point = InkVec(p.dx, p.dy);
     final layout = paper.layout;
     if (layout == null) return;
+    final openId = editing;
+    final openRect = block;
+    if (openId != null &&
+        ((openRect?.contains(p) ?? false) ||
+            blocks.textAt(layout, point) == openId)) {
+      focus.requestFocus();
+      if (global != null) _placeCursor(global);
+      return;
+    }
+    end();
     final id = blocks.textAt(layout, point);
     if (id != null) {
       _open(id, null);
@@ -157,7 +195,14 @@ class TextHandler extends ChangeNotifier {
     focus.addListener(_focusChanged);
     paper.editingText = id;
     notifyListeners();
-    _afterFrame(focus.requestFocus);
+    // Request focus synchronously inside the user-activation turn so iPadOS
+    // Safari opens the virtual keyboard; keep a post-frame fallback.
+    focus.requestFocus();
+    _afterFrame(() {
+      if (editing != id) return;
+      if (!focus.hasFocus) focus.requestFocus();
+      revealBlock();
+    });
   }
 
   void _placeCursor(Offset global) => _afterFrame(() {
@@ -176,6 +221,13 @@ class TextHandler extends ChangeNotifier {
     if (c == null) return;
     _clearResize();
     c.commitComposition();
+    // Close the text input connection while the editor is still mounted so
+    // flutter_quill does not fire setState on a defunct element when clearing
+    // an active IME composing range during dispose.
+    final editable = editorKey.currentState?.editableTextKey.currentState;
+    if (editable is QuillRawEditorState && editable.mounted) {
+      editable.closeConnectionIfNeeded();
+    }
     focus.removeListener(_focusChanged);
     _controller = null;
     _binding = null;
@@ -389,6 +441,7 @@ class TextHandler extends ChangeNotifier {
       messageShown = false;
     }
     paper.edited();
+    revealBlock();
     notifyListeners();
   }
 
@@ -435,6 +488,7 @@ class TextHandler extends ChangeNotifier {
   @override
   void dispose() {
     paper.unregisterBeforeFlush(_commitPendingComposition);
+    paper.view.removeListener(_viewChanged);
     paper.removeListener(_paperChanged);
     _clearResize();
     final c = _controller;
