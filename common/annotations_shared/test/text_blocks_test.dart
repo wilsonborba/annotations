@@ -25,6 +25,7 @@ import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.
 import 'package:annotations_shared/presentation/frontend/handlers/text_handler.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
@@ -801,6 +802,134 @@ void main() {
         if (manualScroll != scrolled) {
           expect(paper.view.value!.scroll, manualScroll);
         }
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'multi-line block at zoom 0.74 places cursor on tapped line and leaves corners unobstructed',
+      (tester) async {
+        const line1 = 'First line words';
+        const line2 = 'Second line words';
+        const line3 = 'Third line words';
+        const spans = [
+          {'text': '$line1\n$line2\n$line3'},
+        ];
+        final height = engine.measureHeight(spans, 320);
+        final doc = NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': [text('multi', 100, 120, 320, height, spans)],
+        }, schema: schema);
+        await pump(tester, document: doc, size: const Size(1024, 768));
+        paper.zoomTo(0.74, focal: Offset.zero);
+        await tester.pump();
+        await tester.pump();
+        expect(paper.view.value!.zoom, closeTo(0.74, 0.001));
+
+        final lineH = height / 3;
+        Future<void> touchTapAt(Offset pagePos) async {
+          final screenPos = screenOf(pagePos.dx, pagePos.dy);
+          final g = await tester.startGesture(
+            screenPos,
+            kind: PointerDeviceKind.touch,
+          );
+          await g.up();
+          await tester.pump();
+          await tester.pump();
+        }
+
+        // Open by tapping Line 2.
+        await touchTapAt(Offset(180, 120 + lineH * 1.5));
+        expect(texts.editing, 'multi');
+        final quill = tester.widget<QuillEditor>(find.byType(QuillEditor));
+        expect(quill.config.detectWordBoundary, isFalse);
+
+        // Active frame and editor box cover the full multi-line height, and
+        // none of the 4 corner resize handles overlap the interior text rect.
+        final editorRect = tester.getRect(find.byType(QuillEditor));
+        final activeFrameRect = tester.getRect(
+          byKey('text-block-active-frame'),
+        );
+        expect(activeFrameRect.bottom, greaterThanOrEqualTo(editorRect.bottom));
+        for (final suffix in ['tl', 'tr', 'bl', 'br']) {
+          final handleRect = tester.getRect(
+            byKey('text-block-resize-handle-$suffix'),
+          );
+          expect(
+            handleRect.overlaps(editorRect),
+            isFalse,
+            reason: 'handle $suffix must not steal taps inside text bounds',
+          );
+        }
+
+        // Tapping Line 1 (near its first characters) places cursor on Line 1.
+        await touchTapAt(Offset(108, 120 + lineH * 0.5));
+        final off1 = texts.controller!.selection.baseOffset;
+        expect(off1, inInclusiveRange(0, line1.length));
+
+        // Tapping Line 2 places cursor on Line 2.
+        await touchTapAt(Offset(160, 120 + lineH * 1.5));
+        final off2 = texts.controller!.selection.baseOffset;
+        expect(
+          off2,
+          inInclusiveRange(line1.length + 1, line1.length + 1 + line2.length),
+        );
+
+        // Tapping Line 3 (near its first characters) places cursor on Line 3.
+        await touchTapAt(Offset(108, 120 + lineH * 2.5));
+        final off3 = texts.controller!.selection.baseOffset;
+        expect(
+          off3,
+          inInclusiveRange(
+            line1.length + 1 + line2.length + 1,
+            line1.length + 1 + line2.length + 1 + line3.length,
+          ),
+        );
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'opening a closed multi-line block that triggers revealBlock places cursor on tapped line',
+      (tester) async {
+        const line1 = 'Top line of block';
+        const line2 = 'Middle line of block';
+        const line3 = 'Bottom line of block';
+        const spans = [
+          {'text': '$line1\n$line2\n$line3'},
+        ];
+        final height = engine.measureHeight(spans, 320);
+        final lineH = height / 3;
+        // Place the block so Line 1 is visible near the bottom edge while the
+        // rest overflows below, causing revealBlock() to scroll > 50px.
+        const blockTop = 620.0;
+        final doc = NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': [text('low', 120, blockTop, 320, height, spans)],
+        }, schema: schema);
+        await pump(tester, document: doc, size: const Size(1024, 768));
+
+        final scrollBefore = paper.view.value!.scroll.dy;
+        // Tap Line 1 of the closed block.
+        await clickAt(tester, 170, blockTop + lineH * 0.5);
+        expect(texts.editing, 'low');
+        expect(
+          paper.view.value!.scroll.dy,
+          greaterThan(scrollBefore),
+          reason: 'revealBlock should scroll the block clear of the bottom edge',
+        );
+        final offset = texts.controller!.selection.baseOffset;
+        expect(
+          offset,
+          inInclusiveRange(0, line1.length),
+          reason: 'cursor must stay on Line 1 using pre-scroll coordinates',
+        );
         await finish(tester);
       },
     );
