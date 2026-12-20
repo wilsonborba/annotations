@@ -2925,21 +2925,39 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                       },
                                     ),
                                   if (cloudStore != null && note != null) ...[
-                                    AppMenuEntry(
-                                      key: const Key('editor-web-publish'),
-                                      label: context.tr(
-                                        cloudStore.isPublished(note.id)
-                                            ? 'unpublish'
-                                            : 'publish',
+                                    if (cloudStore.isPublished(note.id)) ...[
+                                      AppMenuEntry(
+                                        key: const Key(
+                                          'editor-web-update-published',
+                                        ),
+                                        label: context.tr('updatePublished'),
+                                        icon: AppIcons.upload,
+                                        onSelected: () => _publishWebNote(
+                                          cloudStore,
+                                          note,
+                                          updating: true,
+                                        ),
                                       ),
-                                      icon: cloudStore.isPublished(note.id)
-                                          ? AppIcons.lock
-                                          : AppIcons.openIn,
-                                      onSelected: () => _toggleWebPublication(
-                                        cloudStore,
-                                        note,
+                                      AppMenuEntry(
+                                        key: const Key('editor-web-publish'),
+                                        label: context.tr('unpublish'),
+                                        icon: AppIcons.lock,
+                                        onSelected: () => _unpublishWebNote(
+                                          cloudStore,
+                                          note,
+                                        ),
                                       ),
-                                    ),
+                                    ] else
+                                      AppMenuEntry(
+                                        key: const Key('editor-web-publish'),
+                                        label: context.tr('publish'),
+                                        icon: AppIcons.openIn,
+                                        onSelected: () => _publishWebNote(
+                                          cloudStore,
+                                          note,
+                                          updating: false,
+                                        ),
+                                      ),
                                     AppMenuEntry(
                                       key: const Key('editor-web-delete'),
                                       label: context.tr('delete'),
@@ -3438,7 +3456,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     );
   }
 
-  Future<void> _toggleWebPublication(
+  Future<void> _unpublishWebNote(
     WebCloudNoteStore cloudStore,
     LocalNote note,
   ) async {
@@ -3448,37 +3466,39 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       await _handler?.flushAll();
       final pub = await cloudStore.myNotes.getPublication(serverId);
       final pubRev = (pub?['revision'] as num?)?.toInt() ?? 0;
-      if (cloudStore.isPublished(note.id)) {
-        await cloudStore.myNotes.unpublishNote(
-          serverId,
-          publicationRevision: pubRev,
+      await cloudStore.myNotes.unpublishNote(
+        serverId,
+        publicationRevision: pubRev,
+      );
+      await cloudStore.reloadNoteFromCloud(note.id);
+      if (mounted) {
+        showAppToast(context, context.tr('notePrivate'));
+        setState(() {});
+      }
+    } on MyNotesError catch (e) {
+      if (mounted) {
+        showAppToast(
+          context,
+          e.message ?? context.tr('cloudFailed'),
+          tone: AppToastTone.danger,
         );
-        await cloudStore.reloadNoteFromCloud(note.id);
-        if (mounted) {
-          showAppToast(context, context.tr('notePrivate'));
-          setState(() {});
-        }
-        return;
       }
-      final reps = <String, String>{};
-      if (note.serverOriginalRevisionId != null &&
-          note.serverOriginalRevisionId!.isNotEmpty) {
-        reps['original'] = note.serverOriginalRevisionId!;
-      }
-      if (note.serverTypedRevisionId != null &&
-          note.serverTypedRevisionId!.isNotEmpty) {
-        reps['typed'] = note.serverTypedRevisionId!;
-      }
-      if (reps.isEmpty) {
-        final reloaded = await cloudStore.reloadNoteFromCloud(note.id);
-        if (reloaded?.serverOriginalRevisionId != null) {
-          reps['original'] = reloaded!.serverOriginalRevisionId!;
-        }
-        if (reloaded?.serverTypedRevisionId != null) {
-          reps['typed'] = reloaded!.serverTypedRevisionId!;
-        }
-      }
-      if (reps.isEmpty) {
+    }
+  }
+
+  Future<void> _publishWebNote(
+    WebCloudNoteStore cloudStore,
+    LocalNote note, {
+    required bool updating,
+  }) async {
+    final serverId = note.serverNoteId;
+    if (serverId == null) return;
+    try {
+      await _handler?.flushAll();
+      final pub = await cloudStore.myNotes.getPublication(serverId);
+      final pubRev = (pub?['revision'] as num?)?.toInt() ?? 0;
+      final detail = await cloudStore.myNotes.detail(serverId);
+      if (detail.revisionIds.isEmpty) {
         if (mounted) {
           showAppToast(
             context,
@@ -3489,16 +3509,24 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         return;
       }
       if (!mounted) return;
-      final lang = AppScope.of(context).preferences.locale;
+      final payload = publicationUpdatePayload(
+        publication: pub,
+        latestRevisions: detail.revisionIds,
+        fallbackLanguage: AppScope.of(context).preferences.locale,
+        updating: updating,
+      );
       await cloudStore.myNotes.publishNote(
         serverId,
         publicationRevision: pubRev,
-        language: lang,
-        representations: reps,
+        language: payload.language,
+        representations: payload.representations,
       );
       await cloudStore.reloadNoteFromCloud(note.id);
       if (mounted) {
-        showAppToast(context, context.tr('statePublished'));
+        showAppToast(
+          context,
+          context.tr(updating ? 'statePublishedUpdated' : 'statePublished'),
+        );
         setState(() {});
       }
     } on MyNotesError catch (e) {
