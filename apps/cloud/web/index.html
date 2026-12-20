@@ -34,11 +34,28 @@
       padding: 0;
     }
 
-    input, textarea, [contenteditable="true"] {
+    .flt-text-editing,
+    flt-text-editing-host input,
+    flt-text-editing-host textarea,
+    flt-text-editing-host [contenteditable="true"] {
+      pointer-events: none !important;
+      -webkit-touch-callout: none !important;
       -webkit-user-select: text;
       user-select: text;
-      -webkit-touch-callout: default;
+      caret-color: transparent !important;
       font-size: 16px !important;
+    }
+
+    .flt-text-editing::selection,
+    flt-text-editing-host textarea::selection,
+    flt-text-editing-host input::selection {
+      background: transparent !important;
+      color: transparent !important;
+    }
+
+    flt-glass-pane,
+    flutter-view {
+      touch-action: none;
     }
   </style>
   <script>

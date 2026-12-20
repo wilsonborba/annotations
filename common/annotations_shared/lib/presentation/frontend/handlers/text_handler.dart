@@ -146,15 +146,16 @@ class TextHandler extends ChangeNotifier {
     if (openId != null &&
         ((openRect?.contains(p) ?? false) ||
             blocks.textAt(layout, point) == openId)) {
-      focus.requestFocus();
-      if (global != null) _placeCursor(global);
+      if (!focus.hasFocus) focus.requestFocus();
+      if (global != null && editorKey.currentState == null) {
+        _placeCursor(global);
+      }
       return;
     }
     end();
     final id = blocks.textAt(layout, point);
     if (id != null) {
-      _open(id, null);
-      if (global != null) _placeCursor(global);
+      _open(id, null, cursorGlobal: global);
       return;
     }
     if (!blocks.isEmptyPaper(layout, point)) return;
@@ -172,7 +173,7 @@ class TextHandler extends ChangeNotifier {
     if (place != null) _open(created, place);
   }
 
-  void _open(String id, TextBlockPlace? place) {
+  void _open(String id, TextBlockPlace? place, {Offset? cursorGlobal}) {
     final binding = _binding = TextItemBinding(
       paper.session,
       id,
@@ -201,11 +202,12 @@ class TextHandler extends ChangeNotifier {
     _afterFrame(() {
       if (editing != id) return;
       if (!focus.hasFocus) focus.requestFocus();
+      if (cursorGlobal != null) _applyCursor(cursorGlobal);
       revealBlock();
     });
   }
 
-  void _placeCursor(Offset global) => _afterFrame(() {
+  void _applyCursor(Offset global) {
     final c = _controller;
     final offset = quillOffsetAt(editorKey, global);
     if (c == null || offset == null) return;
@@ -213,7 +215,9 @@ class TextHandler extends ChangeNotifier {
       TextSelection.collapsed(offset: offset),
       ChangeSource.local,
     );
-  });
+  }
+
+  void _placeCursor(Offset global) => _afterFrame(() => _applyCursor(global));
 
   /// Closes the open block. An open IME composition is committed first.
   void end() {
@@ -269,6 +273,18 @@ class TextHandler extends ChangeNotifier {
       place.width.toDouble(),
       engine.measureHeight(const [], place.width).toDouble(),
     );
+  }
+
+  /// The page rectangle currently covered by the live editor, including any
+  /// uncommitted lines that wrap beyond the stored block height.
+  Rect? get renderedBlock {
+    final rect = block;
+    if (rect == null) return null;
+    final box = editorKey.currentContext?.findRenderObject();
+    if (box is RenderBox && box.hasSize && box.size.height > rect.height) {
+      return Rect.fromLTWH(rect.left, rect.top, rect.width, box.size.height);
+    }
+    return rect;
   }
 
   // Active corner resize --------------------------------------------------
