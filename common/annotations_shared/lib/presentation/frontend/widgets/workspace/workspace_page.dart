@@ -540,7 +540,11 @@ class _NoteRow extends StatelessWidget {
                     ),
                   AppMenuEntry(
                     key: Key('publish-${note.id}'),
-                    label: context.tr('publish'),
+                    label: context.tr(
+                      handler.published.containsKey(note.id)
+                          ? 'updatePublished'
+                          : 'publish',
+                    ),
                     icon: AppIcons.upload,
                     onSelected: () => _publish(context),
                   ),
@@ -631,6 +635,8 @@ class _NoteRow extends StatelessWidget {
   /// The publish dialog: the bound account before the first publication
   /// (D1.5), Original, Typed or both, and the restricted embed warning.
   Future<void> _publish(BuildContext context) async {
+    final isUpdate = handler.published.containsKey(note.id);
+    final labelKey = isUpdate ? 'updatePublished' : 'publish';
     final typedOnly = note.schema.name == 'note-typed';
     var choice = typedOnly
         ? PublicationRepresentation.typed
@@ -641,7 +647,7 @@ class _NoteRow extends StatelessWidget {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, set) => AppDialog(
-          title: context.tr('publish'),
+          title: context.tr(labelKey),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -696,7 +702,7 @@ class _NoteRow extends StatelessWidget {
             ),
             AppButton.primary(
               key: const Key('publish-confirm'),
-              label: context.tr('publish'),
+              label: context.tr(labelKey),
               onPressed: restricted > 0 && !allow
                   ? null
                   : () => Navigator.pop(context, true),

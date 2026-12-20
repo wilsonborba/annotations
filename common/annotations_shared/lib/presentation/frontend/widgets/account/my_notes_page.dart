@@ -308,6 +308,52 @@ class _MyNotesPageState extends State<MyNotesPage> {
     return filtered;
   }
 
+  Future<void> _updatePublishedNote(
+    MyNotesService service,
+    MyNoteSummary note,
+  ) async {
+    try {
+      final pub = await service.getPublication(note.id);
+      final pubRev = (pub?['revision'] as num?)?.toInt() ?? 0;
+      final detail = await service.detail(note.id);
+      if (detail.revisionIds.isEmpty) {
+        if (mounted) {
+          showAppToast(
+            context,
+            context.tr('cloudFailed'),
+            tone: AppToastTone.warning,
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+      final payload = publicationUpdatePayload(
+        publication: pub,
+        latestRevisions: detail.revisionIds,
+        fallbackLanguage: AppScope.of(context).preferences.locale,
+        updating: true,
+      );
+      await service.publishNote(
+        note.id,
+        publicationRevision: pubRev,
+        language: payload.language,
+        representations: payload.representations,
+      );
+      if (mounted) {
+        showAppToast(context, context.tr('statePublishedUpdated'));
+      }
+      _refresh();
+    } on MyNotesError catch (e) {
+      if (mounted) {
+        showAppToast(
+          context,
+          e.message ?? context.tr('cloudFailed'),
+          tone: AppToastTone.danger,
+        );
+      }
+    }
+  }
+
   Future<void> _togglePublishNote(
     MyNotesService service,
     MyNoteSummary note,
@@ -801,6 +847,7 @@ class _MyNotesPageState extends State<MyNotesPage> {
               _NotesGridView(
                 notes: pageItems,
                 projectMap: projectMap,
+                onUpdatePublished: (n) => _updatePublishedNote(service!, n),
                 onPublishToggle: (n) => _togglePublishNote(service!, n),
                 onEditGroupTags: (n) =>
                     _editRowGroupAndTags(service!, n, projects),
@@ -824,6 +871,8 @@ class _MyNotesPageState extends State<MyNotesPage> {
                       _AlignedNoteRow(
                         note: pageItems[i],
                         projectMap: projectMap,
+                        onUpdatePublished: () =>
+                            _updatePublishedNote(service!, pageItems[i]),
                         onPublishToggle: () =>
                             _togglePublishNote(service!, pageItems[i]),
                         onEditGroupTags: () => _editRowGroupAndTags(
@@ -2119,6 +2168,7 @@ class _AlignedNoteRow extends StatelessWidget {
   const _AlignedNoteRow({
     required this.note,
     required this.projectMap,
+    required this.onUpdatePublished,
     required this.onPublishToggle,
     required this.onEditGroupTags,
     required this.onDelete,
@@ -2126,6 +2176,7 @@ class _AlignedNoteRow extends StatelessWidget {
 
   final MyNoteSummary note;
   final Map<String, CloudProject> projectMap;
+  final VoidCallback onUpdatePublished;
   final VoidCallback onPublishToggle;
   final VoidCallback onEditGroupTags;
   final VoidCallback onDelete;
@@ -2164,6 +2215,13 @@ class _AlignedNoteRow extends StatelessWidget {
               icon: AppIcons.openIn,
               onSelected: () => context.go(myNotePath(note.id)),
             ),
+            if (note.published)
+              AppMenuEntry(
+                key: Key('my-note-update-published-${note.id}'),
+                label: context.tr('updatePublished'),
+                icon: AppIcons.upload,
+                onSelected: onUpdatePublished,
+              ),
             AppMenuEntry(
               label: context.tr(note.published ? 'unpublish' : 'publish'),
               icon: note.published ? AppIcons.lock : AppIcons.openIn,
@@ -2367,6 +2425,7 @@ class _NotesGridView extends StatelessWidget {
   const _NotesGridView({
     required this.notes,
     required this.projectMap,
+    required this.onUpdatePublished,
     required this.onPublishToggle,
     required this.onEditGroupTags,
     required this.onDelete,
@@ -2374,6 +2433,7 @@ class _NotesGridView extends StatelessWidget {
 
   final List<MyNoteSummary> notes;
   final Map<String, CloudProject> projectMap;
+  final ValueChanged<MyNoteSummary> onUpdatePublished;
   final ValueChanged<MyNoteSummary> onPublishToggle;
   final ValueChanged<MyNoteSummary> onEditGroupTags;
   final ValueChanged<MyNoteSummary> onDelete;
@@ -2472,6 +2532,15 @@ class _NotesGridView extends StatelessWidget {
                                   onSelected: () =>
                                       context.go(myNotePath(note.id)),
                                 ),
+                                if (note.published)
+                                  AppMenuEntry(
+                                    key: Key(
+                                      'my-note-update-published-${note.id}',
+                                    ),
+                                    label: context.tr('updatePublished'),
+                                    icon: AppIcons.upload,
+                                    onSelected: () => onUpdatePublished(note),
+                                  ),
                                 AppMenuEntry(
                                   label: context.tr(
                                     note.published ? 'unpublish' : 'publish',
