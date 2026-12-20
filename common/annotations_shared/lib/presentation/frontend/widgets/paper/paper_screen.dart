@@ -835,7 +835,7 @@ class _PaperScreenState extends State<PaperScreen> {
       child: PaperCanvas(
         handler: widget.handler,
         focusNode: _canvasFocus,
-        openTextRect: () => text.block,
+        openTextRect: () => text.renderedBlock,
         onTap: widget.typedOnly
             ? (local, global) => text.tapAt(local, global: global)
             : selection.tap,

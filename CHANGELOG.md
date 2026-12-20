@@ -1,3 +1,10 @@
+## [2.11.3] - 2026-12-20
+
+### Bug Fixes
+
+- *(web)* Disable pointer events and native selection callout on Flutter's hidden `.flt-text-editing` DOM textarea so iPadOS Safari taps and selections hit the canvas directly
+- *(paper)* Allow `text-block-editor-pos` hit-testing and borders to grow with multi-line text, move corner resize handles outside text bounds, disable `detectWordBoundary` on touch, fix `_PaperScaleGestureRecognizer` single-finger handling inside open text, and place initial cursor before `revealBlock()`
+
 ## [2.11.2] - 2026-12-20
 
 ### Bug Fixes
