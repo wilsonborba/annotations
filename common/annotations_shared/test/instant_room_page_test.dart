@@ -16,6 +16,7 @@ import 'package:annotations_shared/presentation/frontend/components/qr_share.dar
 import 'package:annotations_shared/presentation/frontend/components/controls.dart';
 import 'package:annotations_shared/presentation/frontend/components/icons.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/instant_room_handler.dart';
+import 'package:annotations_shared/presentation/frontend/handlers/text_handler.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/instant/instant_room_page.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_canvas.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
@@ -523,4 +524,70 @@ void main() {
     expect(closes(withItems([t('b', 'other')]), 'a'), isTrue);
     expect(closes(withItems([t('a', 'theirs')]), null), isFalse);
   });
+
+  testWidgets(
+    'active IME composition blocks room receive from closing the open block '
+    'while room expiry still clears it',
+    (tester) async {
+      final server = FakeRoomServer(code: 'ime-room');
+      await openRoom(tester, server);
+      final roomState = tester.state(find.byType(InstantRoomPage)) as dynamic;
+      final InstantRoomHandler h = roomState.handler as InstantRoomHandler;
+      final TextHandler text = h.text!;
+      final canvas = find.byType(PaperCanvas);
+      await tester.tapAt(tester.getCenter(canvas));
+      await tester.pump();
+      final openId = text.editing!;
+
+      // First commit text so the block exists on the server.
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'hello\n',
+          selection: TextSelection.collapsed(offset: 5),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pump();
+
+      // Start an active IME composition in the open QuillEditor.
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'hello nihon\n',
+          selection: TextSelection.collapsed(offset: 11),
+          composing: TextRange(start: 6, end: 11),
+        ),
+      );
+      await tester.pump();
+      expect(text.controller!.composing, isTrue);
+
+      // Someone else changes the same block on the server while composing.
+      server.items[openId] = {
+        'id': openId,
+        'kind': 'text',
+        'x': 96,
+        'y': 32,
+        'width': 320,
+        'height': 32,
+        'spans': [
+          {'text': 'remote overwrite'},
+        ],
+      };
+      server.revision++;
+      server.itemRevisions[openId] = (server.itemRevisions[openId] ?? 0) + 1;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump();
+
+      // Because IME composition is active, the editor stays open.
+      expect(text.editing, openId);
+      expect(text.controller!.composing, isTrue);
+
+      // Room expiry still forces close and clears content even while composing.
+      h.room!.expire();
+      h.share!.retry();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(text.editing, isNull);
+      await closeRoom(tester);
+    },
+  );
 }
