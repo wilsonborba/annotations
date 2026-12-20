@@ -494,6 +494,63 @@ void main() {
     );
   });
 
+  testWidgets(
+    'published note shows Update published in menu and dialog and updates in place',
+    (tester) async {
+      final cloud = FakeCloud();
+      await signIn(cloud);
+      cloud.serverIds['a'] = 'srv-existing';
+      cloud.serverTypedRevisionIds['srv-existing'] = 'typed-existing';
+      cloud.publicationRevisions['srv-existing'] = 7;
+      cloud.published.add('srv-existing');
+      await tester.runAsync(() async {
+        await note('a', 'Plan');
+        await store.setSync(
+          'a',
+          state: LocalSyncState.synced,
+          accountId: 'user-1',
+          serverNoteId: 'srv-existing',
+          serverRevision: 3,
+          serverTypedRevisionId: 'typed-existing',
+        );
+      });
+      await openApp(tester, cloud);
+      await tester.tap(find.byKey(const Key('actions-a')));
+      await tester.pumpAndSettle();
+      final updateEntry = find.byKey(const Key('publish-a'));
+      expect(
+        find.descendant(
+          of: updateEntry,
+          matching: find.text(translate('updatePublished', 'en')),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('unpublish-a')), findsOneWidget);
+      await tester.tap(updateEntry);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('publish-confirm')),
+          matching: find.text(translate('updatePublished', 'en')),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(translate('updatePublished', 'en')), findsNWidgets(2));
+      await tester.tap(find.byKey(const Key('publish-confirm')));
+      await settle(tester);
+      expect(
+        cloud.calls.where((c) => c.startsWith('DELETE ')),
+        isEmpty,
+      );
+      expect(
+        cloud
+            .ifMatchHeaders['PUT /apps/annotations/v1/notes/srv-existing/publication'],
+        '"7"',
+      );
+      expect(cloud.publicationRevisions['srv-existing'], 8);
+    },
+  );
+
   testWidgets('a failed cloud call shows Failed with Retry', (tester) async {
     final cloud = FakeCloud()..createResponsesToFail = 1;
     await signIn(cloud);
