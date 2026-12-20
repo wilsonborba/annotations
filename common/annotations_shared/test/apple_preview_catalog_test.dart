@@ -1,92 +1,136 @@
+import 'dart:convert';
+
 import 'package:annotations_shared/core/landing_settings.dart';
+import 'package:annotations_shared/dal/remote/api_adapter.dart';
 import 'package:annotations_shared/dal/remote/apple_preview_catalog.dart';
 import 'package:annotations_shared/dal/remote/app_release_api_adapter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+Map<String, dynamic> _macMetadata({
+  String version = '2.11.0',
+  String filename = 'annotations-2.11.0-macos-universal-development.zip',
+  int sizeBytes = 38912602,
+  String? sha256,
+  String downloadPath = ApplePreviewCatalog.macDownloadPath,
+}) => {
+  'available': true,
+  'version': version,
+  'filename': filename,
+  'size_bytes': sizeBytes,
+  'sha256': sha256 ?? 'c' * 64,
+  'download_path': downloadPath,
+};
+
+Map<String, dynamic> _iosMetadata({
+  String version = '2.11.0',
+  String filename = 'annotations-2.11.0-ios-universal-manual.ipa',
+  int sizeBytes = 18458523,
+  String? sha256,
+  String downloadPath = ApplePreviewCatalog.iosDownloadPath,
+}) => {
+  'available': true,
+  'version': version,
+  'filename': filename,
+  'size_bytes': sizeBytes,
+  'sha256': sha256 ?? 'd' * 64,
+  'download_path': downloadPath,
+};
+
 void main() {
-  test(
-    'only verified fixed gateway HEAD metadata enables preview downloads',
-    () async {
-      final found = await ApplePreviewCatalog.load(
+  test('loads dynamic Apple development and manual metadata via ApiAdapter', () async {
+    final requests = <http.Request>[];
+    final found = await ApplePreviewCatalog.load(
+      api: ApiAdapter(
+        base: 'https://api.example/apps/annotations/v1',
         client: MockClient((request) async {
-          expect(request.method, 'HEAD');
-          expect(request.followRedirects, isFalse);
+          requests.add(request);
+          expect(request.method, 'GET');
           expect(request.headers.containsKey('authorization'), isFalse);
           expect(request.headers.containsKey('cookie'), isFalse);
-          expect(request.url.host, 'api.asodya.com');
-          final ios = request.url.toString() == ApplePreviewCatalog.iosUrl;
-          return http.Response(
-            '',
-            200,
-            headers: {
-              'content-length':
-                  '${ios ? ApplePreviewCatalog.iosSize : ApplePreviewCatalog.macSize}',
-              'x-content-sha256': ios
-                  ? ApplePreviewCatalog.iosSha256
-                  : ApplePreviewCatalog.macSha256,
-            },
-          );
+          final payload = request.url.path.endsWith('/downloads/ios')
+              ? _iosMetadata()
+              : _macMetadata();
+          return http.Response(jsonEncode(payload), 200);
         }),
-      );
-      expect(
-        found[DownloadPlatform.iosIpados]!.status,
-        AppReleaseStatus.available,
-      );
-      expect(
-        found[DownloadPlatform.iosIpados]!.release!.downloadUrl.toString(),
-        ApplePreviewCatalog.iosUrl,
-      );
-      expect(found[DownloadPlatform.iosIpados]!.release!.version, '2.9.2+69');
-      expect(
-        found[DownloadPlatform.mac]!.release!.channel,
-        AppDistributionChannel.development,
-      );
-    },
-  );
-  test(
-    'missing or incorrect digest and length never enable manual installation',
-    () async {
-      for (final headers in [
-        {},
-        {
-          'content-length': '1',
-          'x-content-sha256': ApplePreviewCatalog.iosSha256,
-        },
-        {
-          'content-length': '${ApplePreviewCatalog.iosSize}',
-          'x-content-sha256': '0' * 64,
-        },
-      ]) {
-        final found = await ApplePreviewCatalog.load(
-          client: MockClient(
-            (_) async =>
-                http.Response('', 200, headers: headers.cast<String, String>()),
-          ),
-        );
-        expect(
-          found.values.every(
-            (entry) =>
-                entry.status == AppReleaseStatus.error && entry.release == null,
-          ),
-          isTrue,
-        );
-      }
-    },
-  );
-  test(
-    'unpublished preview is unavailable without affecting official channels',
-    () async {
+      ),
+    );
+    expect(requests.map((r) => r.url.path).toSet(), {
+      '/apps/annotations/v1/downloads/macos',
+      '/apps/annotations/v1/downloads/ios',
+    });
+    expect(found[DownloadPlatform.mac]!.status, AppReleaseStatus.available);
+    expect(
+      found[DownloadPlatform.mac]!.release!.downloadUrl.toString(),
+      'https://api.example/apps/annotations/v1/downloads/macos/development.zip',
+    );
+    expect(found[DownloadPlatform.mac]!.release!.version, '2.11.0');
+    expect(
+      found[DownloadPlatform.mac]!.release!.channel,
+      AppDistributionChannel.development,
+    );
+    expect(
+      found[DownloadPlatform.iosIpados]!.status,
+      AppReleaseStatus.available,
+    );
+    expect(
+      found[DownloadPlatform.iosIpados]!.release!.downloadUrl.toString(),
+      'https://api.example/apps/annotations/v1/downloads/ios/manual.ipa',
+    );
+    expect(found[DownloadPlatform.iosIpados]!.release!.version, '2.11.0');
+    expect(
+      found[DownloadPlatform.iosIpados]!.release!.channel,
+      AppDistributionChannel.manualInstallation,
+    );
+  });
+
+  test('malformed Apple metadata fails closed without enabling downloads', () async {
+    for (final payload in [
+      _iosMetadata(sizeBytes: 0),
+      _iosMetadata(sha256: '0' * 10),
+      _iosMetadata(downloadPath: '/downloads/other/manual.ipa'),
+      _iosMetadata(filename: 'annotations.zip'),
+    ]) {
       final found = await ApplePreviewCatalog.load(
-        client: MockClient((_) async => http.Response('', 404)),
+        api: ApiAdapter(
+          base: 'https://api.example/apps/annotations/v1',
+          client: MockClient(
+            (request) async => http.Response(
+              jsonEncode(
+                request.url.path.endsWith('/downloads/ios')
+                    ? payload
+                    : _macMetadata(sizeBytes: 0),
+              ),
+              200,
+            ),
+          ),
+        ),
       );
       expect(
         found.values.every(
-          (entry) => entry.status == AppReleaseStatus.unavailable,
+          (entry) =>
+              entry.status == AppReleaseStatus.error && entry.release == null,
         ),
         isTrue,
       );
-    },
-  );
+    }
+  });
+
+  test('unpublished Apple preview is unavailable without affecting official channels', () async {
+    final found = await ApplePreviewCatalog.load(
+      api: ApiAdapter(
+        base: 'https://api.example/apps/annotations/v1',
+        client: MockClient(
+          (_) async => http.Response(jsonEncode({'available': false}), 200),
+        ),
+      ),
+    );
+    expect(
+      found.values.every(
+        (entry) => entry.status == AppReleaseStatus.unavailable,
+      ),
+      isTrue,
+    );
+  });
 }
