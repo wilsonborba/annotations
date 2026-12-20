@@ -1060,9 +1060,26 @@ class PaperHandler extends ChangeNotifier {
     return true;
   }
 
-  /// Scrolls the viewport smoothly so [rect] (in page units) is visible.
+  /// Height of the software keyboard covering the bottom of the viewport in
+  /// screen pixels (used by [revealRect] and scroll clamping so active text
+  /// stays reachable on iPadOS/mobile browsers).
+  double _keyboardBottomInset = 0;
+  double get keyboardBottomInset => _keyboardBottomInset;
+  set keyboardBottomInset(double value) {
+    final next = value > 0 && value.isFinite ? value : 0.0;
+    if (next == _keyboardBottomInset) return;
+    _keyboardBottomInset = next;
+    final v = view.value;
+    if (v != null && !_locked) {
+      view.value = _clamped(v.scroll, v.zoom, v.size);
+    }
+    notifyListeners();
+  }
+
+  /// Scrolls the viewport smoothly so [rect] (in page units) is visible inside
+  /// the safe area clear of docked toolbars and any software keyboard.
   /// Respects view lock (`_locked`).
-  void revealRect(Rect rect) {
+  void revealRect(Rect rect, {EdgeInsets? safeInsets}) {
     final v = view.value;
     if (v == null || _locked) return;
     if (_pageMode == PaperPageMode.a2Horizontal && a2SinglePageHeight > 0) {
@@ -1074,16 +1091,39 @@ class PaperHandler extends ChangeNotifier {
         _currentPage = targetPage;
       }
     }
-    final visible = v.visiblePage;
+    final insets =
+        safeInsets ??
+        EdgeInsets.fromLTRB(
+          _insets.left,
+          _insets.top,
+          _insets.right,
+          _insets.bottom + _keyboardBottomInset,
+        );
+    final rawLeft = v.scroll.dx + insets.left / v.zoom;
+    final rawTop = v.scroll.dy + insets.top / v.zoom;
+    final rawRight = v.scroll.dx + (v.size.width - insets.right) / v.zoom;
+    final rawBottom = v.scroll.dy + (v.size.height - insets.bottom) / v.zoom;
+    final hasSafeArea = rawRight > rawLeft && rawBottom > rawTop;
+    final visible = hasSafeArea
+        ? Rect.fromLTRB(rawLeft, rawTop, rawRight, rawBottom)
+        : v.visiblePage;
     const margin = 24.0;
     var dx = 0.0;
     var dy = 0.0;
-    if (rect.left - margin < visible.left) {
+    if (rect.width + 2 * margin > visible.width) {
+      if (rect.left - margin < visible.left) {
+        dx = rect.left - margin - visible.left;
+      }
+    } else if (rect.left - margin < visible.left) {
       dx = rect.left - margin - visible.left;
     } else if (rect.right + margin > visible.right) {
       dx = rect.right + margin - visible.right;
     }
-    if (rect.top - margin < visible.top) {
+    if (rect.height + 2 * margin > visible.height) {
+      if (rect.bottom + margin > visible.bottom) {
+        dy = rect.bottom + margin - visible.bottom;
+      }
+    } else if (rect.top - margin < visible.top) {
       dy = rect.top - margin - visible.top;
     } else if (rect.bottom + margin > visible.bottom) {
       dy = rect.bottom + margin - visible.bottom;
@@ -1096,7 +1136,8 @@ class PaperHandler extends ChangeNotifier {
   PaperView _clamped(Offset scroll, double zoom, Size size) {
     final d = settings.deskMargin;
     final left = (d + _insets.left) / zoom, right = (d + _insets.right) / zoom;
-    final top = (d + _insets.top) / zoom, bottom = (d + _insets.bottom) / zoom;
+    final top = (d + _insets.top) / zoom,
+        bottom = (d + _insets.bottom + _keyboardBottomInset) / zoom;
     final vw = size.width / zoom, vh = size.height / zoom;
     final w = pageWidth;
     final range = activePageRange;

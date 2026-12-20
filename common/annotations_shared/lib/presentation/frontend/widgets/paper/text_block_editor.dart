@@ -101,6 +101,7 @@ class TextBlockLayer extends StatelessWidget {
 
       final preview = text.resizePreview;
       return Stack(
+        clipBehavior: Clip.none,
         children: [
           Positioned(
             key: const Key('text-block-editor-pos'),
@@ -122,8 +123,12 @@ class TextBlockLayer extends StatelessWidget {
                     child: Transform.scale(
                       scale: view.zoom,
                       alignment: Alignment.topLeft,
-                      child: SizedBox(
-                        width: block.width,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minWidth: block.width,
+                          maxWidth: block.width,
+                          minHeight: block.height,
+                        ),
                         child: _editorTheme(
                           context,
                           QuillEditor(
@@ -132,6 +137,7 @@ class TextBlockLayer extends StatelessWidget {
                             focusNode: text.focus,
                             scrollController: text.scroll,
                             config: QuillEditorConfig(
+                              autoFocus: true,
                               customStyles: styles,
                               scrollable: false,
                               padding: EdgeInsets.zero,
