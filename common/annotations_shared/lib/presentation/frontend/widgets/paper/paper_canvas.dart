@@ -44,6 +44,10 @@ class PaperCanvas extends StatefulWidget {
   /// took it (a CSV table scrolls inside, annotations#34).
   final bool Function(Offset local, Offset delta)? onWheel;
   final FocusNode? focusNode;
+
+  /// The page rectangle of the currently open text block, including a newly
+  /// placed empty block that is not stored in the document layout yet.
+  final Rect? Function()? openTextRect;
   const PaperCanvas({
     super.key,
     required this.handler,
@@ -53,6 +57,7 @@ class PaperCanvas extends StatefulWidget {
     this.onKey,
     this.onWheel,
     this.focusNode,
+    this.openTextRect,
   });
 
   @override
@@ -77,6 +82,31 @@ class _PaperCanvasState extends State<PaperCanvas>
 
   /// True for a finger gesture while finger navigation is off.
   bool _fingerOff = false;
+
+  /// True for a single-finger touch gesture started inside the open text block.
+  bool _inTextBlock = false;
+
+  bool _isInsideOpenText(Offset local) {
+    final openId = handler.editingText;
+    final view = handler.view.value;
+    if (openId == null || view == null) return false;
+    final rect = widget.openTextRect?.call() ?? _layoutRectOf(openId);
+    if (rect == null) return false;
+    final padPage = handler.settings.framePadding / view.zoom;
+    return rect.inflate(padPage).contains(view.toPage(local));
+  }
+
+  Rect? _layoutRectOf(String id) {
+    final r = handler.layout?.rectOf(id);
+    return r == null
+        ? null
+        : Rect.fromLTRB(
+            r.left.toDouble(),
+            r.top.toDouble(),
+            r.right.toDouble(),
+            r.bottom.toDouble(),
+          );
+  }
 
   @override
   void initState() {
@@ -138,11 +168,29 @@ class _PaperCanvasState extends State<PaperCanvas>
     _lastFocal = d.localFocalPoint;
     _lastScale = 1;
     _blocked = handler.navigationBlocked;
+    _inTextBlock =
+        d.kind == PointerDeviceKind.touch &&
+        d.pointerCount < 2 &&
+        _isInsideOpenText(d.localFocalPoint);
   }
 
   void _scaleUpdate(ScaleUpdateDetails d) {
     if (_fingerOff) return;
-    if (handler.navigationBlocked) _blocked = true;
+    if (handler.navigationBlocked) {
+      _blocked = true;
+      return;
+    }
+    if (_blocked) {
+      // Allow two fingers to take over after cancelling a finger stroke or
+      // selection drag (which clears navigationBlocked).
+      if (d.pointerCount >= 2) {
+        _blocked = false;
+        _lastFocal = d.localFocalPoint;
+        _lastScale = d.scale > 0 ? d.scale : 1;
+      }
+      return;
+    }
+    if (_inTextBlock && d.pointerCount < 2) return;
     final last = _lastFocal ?? d.localFocalPoint;
     if (d.scale != _lastScale && d.scale > 0) {
       handler.zoomBy(d.scale / _lastScale, focal: d.localFocalPoint);
@@ -154,8 +202,11 @@ class _PaperCanvasState extends State<PaperCanvas>
 
   void _scaleEnd(ScaleEndDetails d) {
     _lastFocal = null;
+    final inText = _inTextBlock;
+    _inTextBlock = false;
     final v = d.velocity.pixelsPerSecond;
     if (_fingerOff ||
+        inText ||
         d.pointerCount > 1 ||
         handler.navigationBlocked ||
         _blocked) {
@@ -248,7 +299,7 @@ class _PaperCanvasState extends State<PaperCanvas>
         }
         return Focus(
           focusNode: widget.focusNode,
-          autofocus: true,
+          autofocus: handler.editingText == null,
           onKeyEvent: _key,
           child: MouseRegion(
             // Draw mode shows a precise pointer over the page.
@@ -283,11 +334,12 @@ class _PaperCanvasState extends State<PaperCanvas>
               onPointerSignal: _signal,
               child: RawGestureDetector(
                 gestures: {
-                  ScaleGestureRecognizer:
+                  _PaperScaleGestureRecognizer:
                       GestureRecognizerFactoryWithHandlers<
-                        ScaleGestureRecognizer
+                        _PaperScaleGestureRecognizer
                       >(
-                        () => ScaleGestureRecognizer(
+                        () => _PaperScaleGestureRecognizer(
+                          isInsideOpenText: _isInsideOpenText,
                           supportedDevices: const {
                             PointerDeviceKind.touch,
                             PointerDeviceKind.trackpad,
@@ -298,11 +350,13 @@ class _PaperCanvasState extends State<PaperCanvas>
                           ..onUpdate = _scaleUpdate
                           ..onEnd = _scaleEnd,
                       ),
-                  TapGestureRecognizer:
+                  _PaperTapGestureRecognizer:
                       GestureRecognizerFactoryWithHandlers<
-                        TapGestureRecognizer
+                        _PaperTapGestureRecognizer
                       >(
-                        TapGestureRecognizer.new,
+                        () => _PaperTapGestureRecognizer(
+                          isInsideOpenText: _isInsideOpenText,
+                        ),
                         (r) => r.onTapUp = widget.onTap == null
                             ? null
                             : (d) => widget.onTap!(
@@ -423,5 +477,80 @@ class _PaperCanvasState extends State<PaperCanvas>
         ],
       ),
     );
+  }
+}
+
+/// Keeps single-finger touch taps inside the open text block out of the
+/// canvas gesture arena so the live QuillEditor keeps cursor placement and
+/// text selection on iPadOS/touch browsers.
+final class _PaperTapGestureRecognizer extends TapGestureRecognizer {
+  _PaperTapGestureRecognizer({required this.isInsideOpenText});
+
+  final bool Function(Offset localPosition) isInsideOpenText;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (event.kind == PointerDeviceKind.touch &&
+        isInsideOpenText(event.localPosition)) {
+      return;
+    }
+    super.addAllowedPointer(event);
+  }
+}
+
+/// Prevents single-finger ScaleGestureRecognizer from winning the arena inside
+/// the open text block, while keeping two-finger pinch/pan navigation active.
+final class _PaperScaleGestureRecognizer extends ScaleGestureRecognizer {
+  _PaperScaleGestureRecognizer({
+    required this.isInsideOpenText,
+    super.supportedDevices,
+  });
+
+  final bool Function(Offset localPosition) isInsideOpenText;
+  final Set<int> _touchesInTextBlock = <int>{};
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    if (event.kind == PointerDeviceKind.touch &&
+        isInsideOpenText(event.localPosition)) {
+      _touchesInTextBlock.add(event.pointer);
+    }
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void handleEvent(PointerEvent event) {
+    super.handleEvent(event);
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _touchesInTextBlock.remove(event.pointer);
+    }
+  }
+
+  @override
+  void resolve(GestureDisposition disposition) {
+    if (disposition == GestureDisposition.accepted &&
+        pointerCount < 2 &&
+        _touchesInTextBlock.isNotEmpty) {
+      return;
+    }
+    super.resolve(disposition);
+  }
+
+  @override
+  void rejectGesture(int pointer) {
+    _touchesInTextBlock.remove(pointer);
+    super.rejectGesture(pointer);
+  }
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    _touchesInTextBlock.clear();
+    super.didStopTrackingLastPointer(pointer);
+  }
+
+  @override
+  void dispose() {
+    _touchesInTextBlock.clear();
+    super.dispose();
   }
 }

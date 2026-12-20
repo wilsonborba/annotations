@@ -177,7 +177,7 @@ final class RoomShare implements PaperSaver {
   void _show() {
     if (_disposed || room.state == InstantSharingState.expired) return;
     final editor = _editor;
-    if (editor == null) return;
+    if (editor == null || editor.busy) return;
     final next = sync.rebase(editor.document.toJson());
     if (!InstantRoomSync.same(next, editor.document.toJson())) {
       editor.receive(documentOf(next));

@@ -6,7 +6,7 @@
     "background_color": "#7C3AED",
     "theme_color": "#7C3AED",
     "description": "Study notes and research from Asodya.",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {
