@@ -545,6 +545,7 @@ class _TypedNoteEditorState extends State<TypedNoteEditor> {
                   focusNode: _editorFocus,
                   scrollController: _editorScroll,
                   config: QuillEditorConfig(
+                    detectWordBoundary: false,
                     padding: const EdgeInsets.all(16),
                     placeholder: context.tr('typedPlaceholder'),
                     customStyles: _styles(context),
