@@ -279,6 +279,14 @@ class AccountService extends ChangeNotifier {
     await platform.open(await loginUri());
   }
 
+  static const _csrfPollDelays = <Duration>[
+    Duration(milliseconds: 50),
+    Duration(milliseconds: 100),
+    Duration(milliseconds: 100),
+    Duration(milliseconds: 100),
+    Duration(milliseconds: 150),
+  ];
+
   /// Redeems the one-time token, then reads the account. True when a
   /// session opened.
   Future<bool> exchange(String token) async {
@@ -322,11 +330,45 @@ class AccountService extends ChangeNotifier {
     }
     if (!exchanged || generation != _sessionGeneration) return false;
     final exchangedCsrf = platform.readCookie('csrf');
-    if (exchangedCsrf == null) return false;
     await check();
-    return signedIn &&
-        platform.readCookie('csrf') == exchangedCsrf &&
-        _sessionCsrf == exchangedCsrf;
+    // If a delayed csrf cookie arrived mid-check, _check schedules a fresh
+    // check() and returns while status is still checking.
+    for (
+      var i = 0;
+      i < 2 && _checking != null && _status == AccountStatus.checking;
+      i++
+    ) {
+      await _checking;
+    }
+    final verifiedGeneration = _sessionGeneration;
+    if (!signedIn) return false;
+    var csrf = platform.readCookie('csrf');
+    if (exchangedCsrf != null && csrf != null && csrf != exchangedCsrf) {
+      return false;
+    }
+    if (csrf == null) {
+      // On Safari/iPadOS WebKit, document.cookie can lag behind Set-Cookie
+      // from a cross-subdomain POST on the same tick. Poll briefly so
+      // _sessionCsrf stays synced once the readable cookie becomes visible.
+      for (final delay in _csrfPollDelays) {
+        await Future<void>.delayed(delay);
+        if (verifiedGeneration != _sessionGeneration || !signedIn) {
+          return false;
+        }
+        csrf = platform.readCookie('csrf');
+        if (csrf != null) break;
+      }
+    }
+    if (verifiedGeneration != _sessionGeneration || !signedIn) {
+      return false;
+    }
+    if (csrf != null) {
+      if (exchangedCsrf != null && csrf != exchangedCsrf) {
+        return false;
+      }
+      _sessionCsrf = csrf;
+    }
+    return true;
   }
 
   /// Ends this device session; public reading and Instant keep working.
