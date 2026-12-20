@@ -1253,5 +1253,145 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       });
     }
+
+    testWidgets(
+      'stylus WebKit all-zero pressure keeps fixed width and pointerCancel '
+      'commits a sampled stroke',
+      (tester) async {
+        await pump(tester);
+        await toDraw(tester);
+        draw.selectTool(DrawTool.brush);
+        await tester.pump();
+
+        // Simulate iPadOS Safari Apple Pencil reporting pressure 0.0 for all samples.
+        tester.binding.handlePointerEvent(
+          PointerDownEvent(
+            pointer: 91,
+            kind: PointerDeviceKind.stylus,
+            position: screenOf(80, 620),
+            pressure: 0,
+            pressureMin: 0,
+            pressureMax: 1,
+          ),
+        );
+        for (var i = 1; i <= 4; i++) {
+          tester.binding.handlePointerEvent(
+            PointerMoveEvent(
+              pointer: 91,
+              kind: PointerDeviceKind.stylus,
+              position: screenOf(80 + i * 25, 620),
+              pressure: 0,
+              pressureMin: 0,
+              pressureMax: 1,
+              timeStamp: Duration(milliseconds: 8 * i),
+            ),
+          );
+        }
+        tester.binding.handlePointerEvent(
+          PointerUpEvent(
+            pointer: 91,
+            kind: PointerDeviceKind.stylus,
+            position: screenOf(180, 620),
+            pressureMin: 0,
+            pressureMax: 1,
+          ),
+        );
+        await tester.pump();
+
+        final stroke0 = item('new0')!;
+        expect(
+          cols(stroke0['samples']).pressure,
+          isNull,
+          reason:
+              'all-zero WebKit stylus pressure must not squash width to 0.4x',
+        );
+
+        // Simulate Safari firing pointerCancel mid-stroke instead of pointerUp.
+        tester.binding.handlePointerEvent(
+          PointerDownEvent(
+            pointer: 92,
+            kind: PointerDeviceKind.stylus,
+            position: screenOf(80, 680),
+            pressure: 0.4,
+            pressureMin: 0,
+            pressureMax: 1,
+          ),
+        );
+        tester.binding.handlePointerEvent(
+          PointerMoveEvent(
+            pointer: 92,
+            kind: PointerDeviceKind.stylus,
+            position: screenOf(140, 685),
+            pressure: 0.5,
+            pressureMin: 0,
+            pressureMax: 1,
+            timeStamp: const Duration(milliseconds: 8),
+          ),
+        );
+        tester.binding.handlePointerEvent(
+          PointerMoveEvent(
+            pointer: 92,
+            kind: PointerDeviceKind.stylus,
+            position: screenOf(200, 690),
+            pressure: 0.6,
+            pressureMin: 0,
+            pressureMax: 1,
+            timeStamp: const Duration(milliseconds: 16),
+          ),
+        );
+        tester.binding.handlePointerEvent(
+          PointerCancelEvent(
+            pointer: 92,
+            kind: PointerDeviceKind.stylus,
+            position: screenOf(200, 690),
+          ),
+        );
+        await tester.pump();
+
+        expect(item('new1'), isNotNull);
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'finger drawing blocks navigation immediately and two fingers cancel '
+      'the stroke to navigate',
+      (tester) async {
+        await pump(tester);
+        await toDraw(tester);
+        await preferences.setFingerDrawing(true);
+        await tester.pump();
+
+        // Single finger starts drawing and blocks navigation on pointerDown.
+        final f1 = await tester.createGesture(
+          kind: PointerDeviceKind.touch,
+          pointer: 101,
+        );
+        await f1.down(screenOf(120, 620));
+        expect(draw.isDrawing, isTrue);
+        expect(paper.navigationBlocked, isTrue);
+
+        // Second finger cancels the finger stroke and unblocks navigation.
+        final f2 = await tester.createGesture(
+          kind: PointerDeviceKind.touch,
+          pointer: 102,
+        );
+        await f2.down(screenOf(320, 620));
+        await tester.pump();
+        expect(draw.isDrawing, isFalse);
+        expect(paper.navigationBlocked, isFalse);
+
+        final scrollBefore = paper.view.value!.scroll;
+        await f1.moveTo(screenOf(120, 500));
+        await f2.moveTo(screenOf(320, 500));
+        await tester.pump();
+        await f1.up();
+        await f2.up();
+        await tester.pump();
+        expect(items(), hasLength(5), reason: 'cancelled finger stroke is not saved');
+        expect(paper.view.value!.scroll.dy, greaterThan(scrollBefore.dy));
+        await finish(tester);
+      },
+    );
   });
 }

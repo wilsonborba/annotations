@@ -832,15 +832,13 @@ void main() {
         ]) {
           final mobile = platform != InstallPlatform.mac;
           final file = PlatformRelease(
-            version: ApplePreviewCatalog.version,
-            checksum: mobile
-                ? ApplePreviewCatalog.iosSha256
-                : ApplePreviewCatalog.macSha256,
-            sizeBytes: mobile
-                ? ApplePreviewCatalog.iosSize
-                : ApplePreviewCatalog.macSize,
+            version: '2.11.0',
+            checksum: mobile ? 'd' * 64 : 'c' * 64,
+            sizeBytes: mobile ? 18458523 : 38912602,
             downloadUrl: Uri.parse(
-              mobile ? ApplePreviewCatalog.iosUrl : ApplePreviewCatalog.macUrl,
+              mobile
+                  ? 'https://api.asodya.com/apps/annotations/v1${ApplePreviewCatalog.iosDownloadPath}'
+                  : 'https://api.asodya.com/apps/annotations/v1${ApplePreviewCatalog.macDownloadPath}',
             ),
           );
           await tester.pumpWidget(
@@ -904,16 +902,45 @@ void main() {
           final key = platform == InstallPlatform.mac
               ? DownloadPlatform.mac
               : DownloadPlatform.iosIpados;
-          for (final uri in [
-            'https://apps.apple.com/app/id123456',
-            ApplePreviewCatalog.iosUrl,
-          ]) {
-            final bad = PlatformRelease(
-              version: '2.9.2+69',
-              downloadUrl: Uri.parse(uri),
-              checksum: '0' * 64,
-              sizeBytes: 1,
-            );
+          final wrongPath = platform == InstallPlatform.mac
+              ? ApplePreviewCatalog.iosDownloadPath
+              : ApplePreviewCatalog.macDownloadPath;
+          final validPath = platform == InstallPlatform.mac
+              ? ApplePreviewCatalog.macDownloadPath
+              : ApplePreviewCatalog.iosDownloadPath;
+          final badCases = [
+            PlatformRelease(
+              version: '2.11.0',
+              downloadUrl: Uri.parse('https://apps.apple.com/app/id123456'),
+              checksum: 'a' * 64,
+              sizeBytes: 1024,
+            ),
+            PlatformRelease(
+              version: '2.11.0',
+              downloadUrl: Uri.parse(
+                'https://api.asodya.com/apps/annotations/v1$wrongPath',
+              ),
+              checksum: 'a' * 64,
+              sizeBytes: 1024,
+            ),
+            PlatformRelease(
+              version: '2.11.0',
+              downloadUrl: Uri.parse(
+                'https://api.asodya.com/apps/annotations/v1$validPath',
+              ),
+              checksum: 'bad-checksum',
+              sizeBytes: 1024,
+            ),
+            PlatformRelease(
+              version: '2.11.0',
+              downloadUrl: Uri.parse(
+                'https://api.asodya.com/apps/annotations/v1$validPath',
+              ),
+              checksum: 'a' * 64,
+              sizeBytes: 0,
+            ),
+          ];
+          for (final bad in badCases) {
             await tester.pumpWidget(
               bare(
                 InstallBlock(
@@ -939,6 +966,47 @@ void main() {
             );
             expect(find.byType(AppButton), findsOneWidget);
           }
+        }
+      },
+    );
+    testWidgets(
+      'dynamic Apple API metadata enables macOS, iPad, and iPhone buttons',
+      (tester) async {
+        final service = fixtureService(
+          releaseHandler: (request) async {
+            final path = request.url.path;
+            final payload = switch (path) {
+              '/downloads/macos' => {
+                'available': true,
+                'version': '2.11.0',
+                'filename': 'annotations-2.11.0-macos-universal-development.zip',
+                'size_bytes': 38912602,
+                'sha256': 'c' * 64,
+                'download_path': ApplePreviewCatalog.macDownloadPath,
+              },
+              '/downloads/ios' => {
+                'available': true,
+                'version': '2.11.0',
+                'filename': 'annotations-2.11.0-ios-universal-manual.ipa',
+                'size_bytes': 18458523,
+                'sha256': 'd' * 64,
+                'download_path': ApplePreviewCatalog.iosDownloadPath,
+              },
+              _ => {'available': false},
+            };
+            return http.Response(jsonEncode(payload), 200);
+          },
+        );
+        await open(tester, '/v1/home/download', service: service);
+        for (final key in [
+          'install-mac-action',
+          'install-ipad-action',
+          'install-iphone-action',
+        ]) {
+          expect(
+            tester.widget<AppButton>(find.byKey(Key(key))).onPressed,
+            isNotNull,
+          );
         }
       },
     );
@@ -1040,6 +1108,10 @@ void main() {
       );
       final service = fixtureService(
         releaseHandler: (request) async {
+          if (request.url.path.endsWith('/macos') ||
+              request.url.path.endsWith('/ios')) {
+            return http.Response(jsonEncode({'available': false}), 200);
+          }
           final android = request.url.path.endsWith('/android');
           return http.Response(
             jsonEncode({

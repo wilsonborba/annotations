@@ -250,7 +250,8 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
   bool _insideOpenText(Offset page) {
     final id = paper.editingText;
     if (id == null) return false;
-    return _pageRect(id)?.contains(page) ?? false;
+    final rect = _pageRect(id) ?? text.block;
+    return rect?.contains(page) ?? false;
   }
 
   // Pointer input --------------------------------------------------------

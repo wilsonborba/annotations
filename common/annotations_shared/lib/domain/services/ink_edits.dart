@@ -77,6 +77,7 @@ final class StrokeCapture {
   }
 
   JsonObject _item(String id, List<InkNode> nodes) {
+    final allZeroPressure = _pressure.every((p) => p == null || p == 0);
     return {
       'id': id,
       'kind': 'stroke',
@@ -91,7 +92,7 @@ final class StrokeCapture {
           x: [..._x],
           y: [..._y],
           t: [..._t],
-          pressure: _pressure.contains(null)
+          pressure: _pressure.contains(null) || allZeroPressure
               ? null
               : [..._pressure.cast<int>()],
           tilt: _tilt.contains(null) ? null : [..._tilt.cast<int>()],
