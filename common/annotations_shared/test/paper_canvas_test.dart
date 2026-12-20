@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:annotations_shared/core/local_store_settings.dart';
 import 'package:annotations_shared/core/paper_settings.dart';
+import 'package:annotations_shared/dal/local/quill_text_engine.dart';
 import 'package:annotations_shared/domain/models/local_note.dart';
 import 'package:annotations_shared/domain/models/note_document.dart';
 import 'package:annotations_shared/domain/services/editor_rules.dart';
@@ -27,6 +28,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:annotations_shared/domain/models/stroke_samples_codec.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1037,6 +1039,134 @@ void main() {
         await tester.pump();
         expect(handler.view.value!.scroll, blockedScroll);
         handler.activeInk.value = null;
+
+        textHandler.end();
+        await tester.pump();
+        textHandler.dispose();
+        handler.dispose();
+      },
+    );
+
+    testWidgets(
+      'single-finger touch tap and drag inside open text does not deadlock scale and two-finger touch navigates',
+      (tester) async {
+        await setWindow(tester, const Size(1024, 768));
+        const line1 = 'First selectable line';
+        const line2 = 'Second selectable line';
+        const spans = [
+          {'text': '$line1\n$line2'},
+        ];
+        final height = const QuillTextEngine().measureHeight(spans, 360);
+        final doc = NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': [text('t-touch', 120, 120, 360, height, spans)],
+        }, schema: schema);
+        final handler = handlerFor(doc);
+        final prefs = Preferences();
+        final textHandler = TextHandler(paper: handler, preferences: prefs);
+        await tester.pumpWidget(
+          AppScope(
+            preferences: prefs,
+            service: fixtureService(),
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              localizationsDelegates:
+                  FlutterQuillLocalizations.localizationsDelegates,
+              home: Material(
+                child: PaperScreen(handler: handler, text: textHandler),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open the text block on Line 1.
+        final lineH = height / 2;
+        final line1Pos = handler.view.value!.toScreen(
+          Offset(200, 120 + lineH * 0.5),
+        );
+        await tester.tapAt(line1Pos);
+        await tester.pump();
+        await tester.pump();
+        expect(textHandler.editing, 't-touch');
+
+        // Single-finger touch tap on Line 2 moves cursor accurately.
+        final line2Pos = handler.view.value!.toScreen(
+          Offset(200, 120 + lineH * 1.5),
+        );
+        final tap2 = await tester.startGesture(
+          line2Pos,
+          kind: PointerDeviceKind.touch,
+        );
+        await tap2.up();
+        await tester.pump();
+        await tester.pump();
+        expect(
+          textHandler.controller!.selection.baseOffset,
+          inInclusiveRange(line1.length + 1, line1.length + 1 + line2.length),
+        );
+
+        // Single-finger touch drag inside open text does not pan and does not
+        // corrupt/deadlock _PaperScaleGestureRecognizer.
+        final scrollBefore = handler.view.value!.scroll;
+        final inDrag = await tester.startGesture(
+          line1Pos,
+          kind: PointerDeviceKind.touch,
+        );
+        for (var i = 0; i < 4; i++) {
+          await inDrag.moveBy(const Offset(10, -25));
+          await tester.pump();
+        }
+        await inDrag.up();
+        await tester.pump();
+        expect(handler.view.value!.scroll, scrollBefore);
+
+        // Immediately after, a single-finger drag outside the open text block
+        // pans the canvas normally (proving the gesture arena was not wedged).
+        final outside = handler.view.value!.toScreen(const Offset(700, 500));
+        final outDrag = await tester.startGesture(
+          outside,
+          kind: PointerDeviceKind.touch,
+        );
+        for (var i = 0; i < 4; i++) {
+          await outDrag.moveBy(const Offset(0, -30));
+          await tester.pump();
+        }
+        await outDrag.up();
+        await tester.pumpAndSettle();
+        expect(handler.view.value!.scroll.dy, greaterThan(scrollBefore.dy));
+
+        // Starting with finger 1 inside open text and adding finger 2 outside
+        // allows navigation without deadlocking.
+        final scrollBeforeTwo = handler.view.value!.scroll;
+        final openLine1Screen = handler.view.value!.toScreen(
+          Offset(200, 120 + lineH * 0.5),
+        );
+        final f1 = await tester.startGesture(
+          openLine1Screen,
+          kind: PointerDeviceKind.touch,
+          pointer: 201,
+        );
+        final f2 = await tester.startGesture(
+          outside,
+          kind: PointerDeviceKind.touch,
+          pointer: 202,
+        );
+        for (var i = 0; i < 4; i++) {
+          await f1.moveBy(const Offset(0, -30));
+          await f2.moveBy(const Offset(0, -30));
+          await tester.pump();
+        }
+        await f1.up();
+        await f2.up();
+        await tester.pumpAndSettle();
+        expect(
+          handler.view.value!.scroll.dy,
+          greaterThan(scrollBeforeTwo.dy),
+        );
 
         textHandler.end();
         await tester.pump();
