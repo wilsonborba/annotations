@@ -1,3 +1,10 @@
+## [2.12.0] - 2026-12-20
+
+### Features
+
+- *(publication)* Add explicit Update published action in Web My Notes (list and grid), Web Note Editor, and installed Workspace menus/dialogs to update published snapshots in place without unpublishing first
+- *(publication)* Fetch fresh saved revision IDs after flushing edits and preserve previously published representations and language via `publicationUpdatePayload`
+
 ## [2.11.3] - 2026-12-20
 
 ### Bug Fixes
