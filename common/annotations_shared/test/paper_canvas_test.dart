@@ -19,6 +19,7 @@ import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/paper_handler.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/text_handler.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_canvas.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_layers.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_screen.dart';
 import 'package:flutter/gestures.dart';
@@ -945,6 +946,100 @@ void main() {
                 .toDouble();
         expect(afterTouchWidth, lessThan(afterWidth));
 
+        textHandler.dispose();
+        handler.dispose();
+      },
+    );
+
+    testWidgets(
+      'canvas Focus autofocus yields while editing text and scale ignores '
+      'blocked navigation and single-finger drags inside the open block',
+      (tester) async {
+        await setWindow(tester, const Size(1024, 768));
+        final doc = NoteDocument.fromJson({
+          'page': {
+            'width': 1000,
+            'background': {'kind': 'blank'},
+          },
+          'items': [
+            text('t-safari', 120, 120, 360, 120, [
+              {'text': 'Tap and select inside this block on tablet'},
+            ]),
+          ],
+        }, schema: schema);
+        final handler = handlerFor(doc);
+        final prefs = Preferences();
+        final textHandler = TextHandler(paper: handler, preferences: prefs);
+        await tester.pumpWidget(
+          AppScope(
+            preferences: prefs,
+            service: fixtureService(),
+            child: MaterialApp(
+              theme: appTheme(Brightness.light),
+              home: Material(
+                child: PaperScreen(handler: handler, text: textHandler),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final canvasFocusBefore = tester.widget<Focus>(
+          find
+              .descendant(
+                of: find.byType(PaperCanvas),
+                matching: find.byType(Focus),
+              )
+              .first,
+        );
+        expect(canvasFocusBefore.autofocus, isTrue);
+
+        // Open the text block and check Focus autofocus yields.
+        final center = handler.view.value!.toScreen(const Offset(240, 160));
+        await tester.tapAt(center);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 10));
+        expect(textHandler.editing, 't-safari');
+        final canvasFocusEditing = tester.widget<Focus>(
+          find
+              .descendant(
+                of: find.byType(PaperCanvas),
+                matching: find.byType(Focus),
+              )
+              .first,
+        );
+        expect(canvasFocusEditing.autofocus, isFalse);
+
+        // A single-finger drag inside the open text block must not pan.
+        final scrollBefore = handler.view.value!.scroll;
+        final touch = await tester.startGesture(
+          center,
+          kind: PointerDeviceKind.touch,
+        );
+        await touch.moveBy(const Offset(0, -140));
+        await tester.pump();
+        await touch.up();
+        await tester.pump();
+        expect(handler.view.value!.scroll, scrollBefore);
+
+        // When navigationBlocked is true (e.g., active ink stroke), scale
+        // updates must not pan or zoom the canvas.
+        handler.activeInk.value = const InkOutline([], '#000000FF', 1);
+        final blockedScroll = handler.view.value!.scroll;
+        final outside = handler.view.value!.toScreen(const Offset(700, 500));
+        final blockedTouch = await tester.startGesture(
+          outside,
+          kind: PointerDeviceKind.touch,
+        );
+        await blockedTouch.moveBy(const Offset(-100, -120));
+        await tester.pump();
+        await blockedTouch.up();
+        await tester.pump();
+        expect(handler.view.value!.scroll, blockedScroll);
+        handler.activeInk.value = null;
+
+        textHandler.end();
+        await tester.pump();
         textHandler.dispose();
         handler.dispose();
       },

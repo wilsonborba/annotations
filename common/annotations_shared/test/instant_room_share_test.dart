@@ -308,4 +308,26 @@ void main() {
       await until(() => b.texts.single == 'A wins');
     },
   );
+
+  test('busy editor does not advance sync base on remote poll updates', () async {
+    final server = FakeRoomServer();
+    final (shareA, a) = await open(server);
+    final (shareB, b) = await open(server);
+    a.edit(shareA, [text('t1', 'initial')]);
+    await until(() => b.texts.contains('initial'));
+
+    final baseBefore = shareB.sync.base;
+    b.busy = true;
+    a.edit(shareA, [text('t1', 'initial'), text('t2', 'remote-while-busy')]);
+    await until(() => server.items.containsKey('t2'));
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+
+    // Because b is busy, neither its document nor sync base should advance yet.
+    expect(b.texts, ['initial']);
+    expect(shareB.sync.base, baseBefore);
+
+    // Once b is no longer busy, the next poll applies the remote change cleanly.
+    b.busy = false;
+    await until(() => b.texts.contains('remote-while-busy'));
+  });
 }

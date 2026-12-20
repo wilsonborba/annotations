@@ -541,7 +541,17 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
   @override
   void pointerCancel(PointerCancelEvent e) {
     _touches.remove(e.pointer);
-    if (e.pointer == _pointer) cancel();
+    if (e.pointer != _pointer) return;
+    if (e.kind == PointerDeviceKind.stylus &&
+        _capture != null &&
+        _capture!.length >= 2) {
+      // Safari/WebKit may emit pointerCancel instead of pointerUp when
+      // Apple Pencil leaves proximity or the browser interrupts a gesture.
+      _commitStroke(_capture!);
+      _reset();
+      return;
+    }
+    cancel();
   }
 
   /// Drops the stroke or shape in progress without a history step.
@@ -590,8 +600,9 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
       family: DocumentFamily.original,
     );
     paper.activeInk.value = item is StrokeItem
-        ? strokeOutline(item, settings: paper.selector.ink)
-        : null;
+        ? (strokeOutline(item, settings: paper.selector.ink) ??
+              const InkOutline([], '#00000000', 1))
+        : const InkOutline([], '#00000000', 1);
   }
 
   void _commitStroke(StrokeCapture capture) {
@@ -628,6 +639,11 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
   /// Nothing is made up from speed (B6.1).
   static double? _pressure(PointerEvent e) {
     if (e.kind != PointerDeviceKind.stylus) return null;
+    if (!e.pressure.isFinite ||
+        !e.pressureMin.isFinite ||
+        !e.pressureMax.isFinite) {
+      return null;
+    }
     final range = e.pressureMax - e.pressureMin;
     if (range <= 0) return null;
     return ((e.pressure - e.pressureMin) / range).clamp(0.0, 1.0);
@@ -635,7 +651,7 @@ class DrawHandler extends ChangeNotifier implements PaperInput {
 
   /// Pen tilt in radians as the device reports it.
   static double? _tilt(PointerEvent e) =>
-      e.kind == PointerDeviceKind.stylus ? e.tilt : null;
+      e.kind == PointerDeviceKind.stylus && e.tilt.isFinite ? e.tilt : null;
 
   @override
   void dispose() {
