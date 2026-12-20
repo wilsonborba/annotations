@@ -965,15 +965,22 @@ class InstallBlock extends StatelessWidget {
 
 bool _verifiedAppleFile(AppReleaseLookup? lookup, {required bool mobile}) {
   final info = lookup?.release;
+  final uri = info?.downloadUrl;
+  final expectedPath = mobile
+      ? ApplePreviewCatalog.iosDownloadPath
+      : ApplePreviewCatalog.macDownloadPath;
+  final checksum = info?.checksum;
   return lookup?.status == AppReleaseStatus.available &&
-      info?.downloadUrl.toString() ==
-          (mobile ? ApplePreviewCatalog.iosUrl : ApplePreviewCatalog.macUrl) &&
-      info?.checksum ==
-          (mobile
-              ? ApplePreviewCatalog.iosSha256
-              : ApplePreviewCatalog.macSha256) &&
-      info?.sizeBytes ==
-          (mobile ? ApplePreviewCatalog.iosSize : ApplePreviewCatalog.macSize);
+      uri != null &&
+      (uri.scheme == 'https' || uri.scheme == 'http') &&
+      uri.hasAuthority &&
+      uri.userInfo.isEmpty &&
+      !uri.hasQuery &&
+      !uri.hasFragment &&
+      uri.path.endsWith(expectedPath) &&
+      (info?.sizeBytes ?? 0) > 0 &&
+      checksum != null &&
+      RegExp(r'^[0-9a-f]{64}$').hasMatch(checksum);
 }
 
 Future<void> _showManualIosInstructions(

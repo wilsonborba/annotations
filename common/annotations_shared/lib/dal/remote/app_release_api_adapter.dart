@@ -43,7 +43,7 @@ class AppReleaseApiAdapter {
 
   Future<AppReleaseCatalog> load({bool includeMac = false}) async {
     final preview = includeMac
-        ? ApplePreviewCatalog.load()
+        ? loadAppleDevelopment()
         : Future.value(<DownloadPlatform, AppReleaseLookup>{});
     final results = await Future.wait([
       _loadPlatform(
@@ -79,11 +79,33 @@ class AppReleaseApiAdapter {
     }, development: await preview);
   }
 
+  Future<Map<DownloadPlatform, AppReleaseLookup>> loadAppleDevelopment() async {
+    final results = await Future.wait([
+      _loadPlatform(
+        endpoint: ApplePreviewCatalog.macEndpoint,
+        downloadPath: ApplePreviewCatalog.macDownloadPath,
+        extension: '.zip',
+        channel: AppDistributionChannel.development,
+      ),
+      _loadPlatform(
+        endpoint: ApplePreviewCatalog.iosEndpoint,
+        downloadPath: ApplePreviewCatalog.iosDownloadPath,
+        extension: '.ipa',
+        channel: AppDistributionChannel.manualInstallation,
+      ),
+    ]);
+    return {
+      DownloadPlatform.mac: results[0],
+      DownloadPlatform.iosIpados: results[1],
+    };
+  }
+
   Future<AppReleaseLookup> _loadPlatform({
     required String endpoint,
     required String downloadPath,
     required String extension,
     String? installCommand,
+    AppDistributionChannel? channel,
   }) async {
     try {
       final metadata = await api.request(endpoint);
@@ -132,6 +154,7 @@ class AppReleaseApiAdapter {
           filename: filename,
           sizeBytes: sizeBytes,
           downloadUrl: uri,
+          channel: channel ?? AppDistributionChannel.direct,
         ),
       );
     } catch (_) {
