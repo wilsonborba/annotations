@@ -733,6 +733,77 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       });
     }
+
+    testWidgets(
+      'tapping inside an already open text block keeps the editor and focus '
+      'and sets QuillEditorConfig.autoFocus',
+      (tester) async {
+        await pump(tester);
+        await clickAt(tester, 60, 400);
+        final firstController = texts.controller!;
+        expect(texts.editing, 'new0');
+        final quill = tester.widget<QuillEditor>(find.byType(QuillEditor));
+        expect(quill.config.autoFocus, isTrue);
+        expect(texts.focus.hasFocus, isTrue);
+
+        // Tap inside the newly opened empty block: must not end/recreate it.
+        await clickAt(tester, 100, 410);
+        expect(texts.editing, 'new0');
+        expect(identical(texts.controller, firstController), isTrue);
+        expect(texts.focus.hasFocus, isTrue);
+
+        // Type text so the block is stored, then tap inside it again.
+        await input(tester, 'iPad Safari typing');
+        await clickAt(tester, 120, 410);
+        expect(texts.editing, 'new0');
+        expect(identical(texts.controller, firstController), isTrue);
+        expect(texts.focus.hasFocus, isTrue);
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'viewport shrink and keyboardBottomInset keep the open text block visible',
+      (tester) async {
+        await pump(tester, size: const Size(1024, 768));
+        await clickAt(tester, 240, 580);
+        await input(tester, 'Near the bottom edge');
+        final block = texts.block!;
+
+        // Simulate iPadOS Safari shrinking viewport when keyboard opens.
+        await setWindow(tester, const Size(1024, 380));
+        await tester.pump();
+        await tester.pump();
+        final afterResize = paper.view.value!;
+        final visibleAfterResize = afterResize.visiblePage;
+        expect(block.bottom, lessThanOrEqualTo(visibleAfterResize.bottom));
+        expect(block.top, greaterThanOrEqualTo(visibleAfterResize.top));
+
+        // Simulate full-height viewport with keyboard inset reported via MediaQuery.
+        await setWindow(tester, const Size(1024, 768));
+        await tester.pump();
+        await tester.pump();
+        paper.keyboardBottomInset = 420;
+        await tester.pump();
+        await tester.pump();
+        final afterInset = paper.view.value!;
+        final safeBottom =
+            afterInset.scroll.dy + (afterInset.size.height - 420) / afterInset.zoom;
+        expect(block.bottom, lessThanOrEqualTo(safeBottom));
+
+        // Manual pan is not undone when only scroll changes.
+        paper.keyboardBottomInset = 0;
+        await tester.pump();
+        final scrolled = paper.view.value!.scroll;
+        paper.scrollBy(const Offset(0, -120));
+        final manualScroll = paper.view.value!.scroll;
+        await tester.pump();
+        if (manualScroll != scrolled) {
+          expect(paper.view.value!.scroll, manualScroll);
+        }
+        await finish(tester);
+      },
+    );
   });
 }
 

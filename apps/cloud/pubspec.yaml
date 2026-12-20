@@ -1,7 +1,7 @@
 name: annotations_cloud
 description: Asodya public notes, articles and temporary browser sharing.
 publish_to: none
-version: 2.11.1+75
+version: 2.11.2+76
 environment:
   sdk: ^3.11.1
 resolution: workspace
