@@ -155,13 +155,31 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
   void trackRoute() =>
       tracker.view(router.routeInformationProvider.value.uri.path);
 
+  static bool _isSyncRoute(String? location) {
+    if (location == null || location.isEmpty) return false;
+    final path = Uri.tryParse(location)?.path;
+    return path == AccountService.syncPath ||
+        path == '${AccountService.syncPath}/';
+  }
+
   @override
   void initState() {
     super.initState();
     registerDesignLicenses();
     preferences.load();
-    // The live session check on load (never a stored flag).
-    account?.check();
+    // Skip the boot session check on /sync so SyncPage._redeem() owns the
+    // exchange and subsequent identity check without a racing 403.
+    final bootRoute = widget.initialLocation;
+    final skipBootCheck =
+        _isSyncRoute(bootRoute) ||
+        (bootRoute == null &&
+            (_isSyncRoute(
+                  WidgetsBinding.instance.platformDispatcher.defaultRouteName,
+                ) ||
+                (kIsWeb && _isSyncRoute(Uri.base.path))));
+    if (!skipBootCheck) {
+      account?.check();
+    }
     widget.installed?.check();
     if (widget.trackingEnabled) errors.install();
     service.api.onError = (error, stack, operation) => errors.report(
