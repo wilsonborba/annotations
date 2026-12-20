@@ -1,3 +1,11 @@
+## [2.11.2] - 2026-12-20
+
+### Bug Fixes
+
+- *(auth)* Wait for delayed `csrf` cookie after `/apps/api/v1/exchange` and skip racing boot check on `/sync`
+- *(downloads)* Load macOS, iPad, and iPhone release metadata dynamically from `/downloads/macos` and `/downloads/ios`
+- *(paper)* Resolve iPadOS Safari typing, virtual keyboard focus/resize, Apple Pencil pressure/cancel, and Instant room IME issues
+
 ## [2.11.1] - 2026-12-19
 
 ### Features
