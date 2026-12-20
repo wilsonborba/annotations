@@ -85,6 +85,7 @@ class _PaperCanvasState extends State<PaperCanvas>
 
   /// True for a single-finger touch gesture started inside the open text block.
   bool _inTextBlock = false;
+  final Set<int> _activeTouches = <int>{};
 
   bool _isInsideOpenText(Offset local) {
     final openId = handler.editingText;
@@ -127,6 +128,7 @@ class _PaperCanvasState extends State<PaperCanvas>
 
   @override
   void dispose() {
+    _activeTouches.clear();
     handler.removeListener(_documentChanged);
     handler.files.removeListener(_documentChanged);
     _fling.dispose();
@@ -171,6 +173,7 @@ class _PaperCanvasState extends State<PaperCanvas>
     _inTextBlock =
         d.kind == PointerDeviceKind.touch &&
         d.pointerCount < 2 &&
+        _activeTouches.length < 2 &&
         _isInsideOpenText(d.localFocalPoint);
   }
 
@@ -208,6 +211,7 @@ class _PaperCanvasState extends State<PaperCanvas>
     if (_fingerOff ||
         inText ||
         d.pointerCount > 1 ||
+        _activeTouches.length > 1 ||
         handler.navigationBlocked ||
         _blocked) {
       return;
@@ -312,6 +316,9 @@ class _PaperCanvasState extends State<PaperCanvas>
               // A press on a control on the page, such as the Open button
               // of a card, never reaches the page input (annotations#88).
               onPointerDown: (e) {
+                if (e.kind == PointerDeviceKind.touch) {
+                  _activeTouches.add(e.pointer);
+                }
                 if (PaperControl.claimed(e.pointer)) return;
                 handler.pointerDown(e.kind);
                 widget.input?.pointerDown(e);
@@ -322,11 +329,13 @@ class _PaperCanvasState extends State<PaperCanvas>
                 }
               },
               onPointerUp: (e) {
+                _activeTouches.remove(e.pointer);
                 if (!PaperControl.claimed(e.pointer)) {
                   widget.input?.pointerUp(e);
                 }
               },
               onPointerCancel: (e) {
+                _activeTouches.remove(e.pointer);
                 if (!PaperControl.claimed(e.pointer)) {
                   widget.input?.pointerCancel(e);
                 }
@@ -340,6 +349,7 @@ class _PaperCanvasState extends State<PaperCanvas>
                       >(
                         () => _PaperScaleGestureRecognizer(
                           isInsideOpenText: _isInsideOpenText,
+                          hasActiveTouch: () => _activeTouches.isNotEmpty,
                           supportedDevices: const {
                             PointerDeviceKind.touch,
                             PointerDeviceKind.trackpad,
@@ -498,22 +508,30 @@ final class _PaperTapGestureRecognizer extends TapGestureRecognizer {
   }
 }
 
-/// Prevents single-finger ScaleGestureRecognizer from winning the arena inside
-/// the open text block, while keeping two-finger pinch/pan navigation active.
+/// Keeps single-finger touch interactions inside the open text block out of
+/// ScaleGestureRecognizer so QuillEditor owns taps, word selection, long-press
+/// and handle drags, while keeping two-finger pinch/pan navigation active.
 final class _PaperScaleGestureRecognizer extends ScaleGestureRecognizer {
   _PaperScaleGestureRecognizer({
     required this.isInsideOpenText,
+    required this.hasActiveTouch,
     super.supportedDevices,
   });
 
   final bool Function(Offset localPosition) isInsideOpenText;
-  final Set<int> _touchesInTextBlock = <int>{};
+  final bool Function() hasActiveTouch;
+  final Set<int> _activeTouchPointers = <int>{};
 
   @override
   void addAllowedPointer(PointerDownEvent event) {
+    final hasOtherTouch = _activeTouchPointers.isNotEmpty || hasActiveTouch();
     if (event.kind == PointerDeviceKind.touch &&
-        isInsideOpenText(event.localPosition)) {
-      _touchesInTextBlock.add(event.pointer);
+        isInsideOpenText(event.localPosition) &&
+        !hasOtherTouch) {
+      return;
+    }
+    if (event.kind == PointerDeviceKind.touch) {
+      _activeTouchPointers.add(event.pointer);
     }
     super.addAllowedPointer(event);
   }
@@ -522,35 +540,25 @@ final class _PaperScaleGestureRecognizer extends ScaleGestureRecognizer {
   void handleEvent(PointerEvent event) {
     super.handleEvent(event);
     if (event is PointerUpEvent || event is PointerCancelEvent) {
-      _touchesInTextBlock.remove(event.pointer);
+      _activeTouchPointers.remove(event.pointer);
     }
-  }
-
-  @override
-  void resolve(GestureDisposition disposition) {
-    if (disposition == GestureDisposition.accepted &&
-        pointerCount < 2 &&
-        _touchesInTextBlock.isNotEmpty) {
-      return;
-    }
-    super.resolve(disposition);
   }
 
   @override
   void rejectGesture(int pointer) {
-    _touchesInTextBlock.remove(pointer);
+    _activeTouchPointers.remove(pointer);
     super.rejectGesture(pointer);
   }
 
   @override
   void didStopTrackingLastPointer(int pointer) {
-    _touchesInTextBlock.clear();
+    _activeTouchPointers.clear();
     super.didStopTrackingLastPointer(pointer);
   }
 
   @override
   void dispose() {
-    _touchesInTextBlock.clear();
+    _activeTouchPointers.clear();
     super.dispose();
   }
 }

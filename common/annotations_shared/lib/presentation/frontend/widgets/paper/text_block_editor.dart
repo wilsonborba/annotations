@@ -45,7 +45,6 @@ class TextBlockLayer extends StatelessWidget {
       final styles = QuillTextEngine(
         style: text.engine.style.copyWith(color: c.text),
       ).styles;
-      final frameRect = screen.inflate(pad);
       final touch = text.paper.pointer.value == PointerDeviceKind.touch;
       final handleSide = (touch ? settings.touchHandle : settings.mouseHandle)
           .toDouble();
@@ -57,13 +56,14 @@ class TextBlockLayer extends StatelessWidget {
 
       Widget cornerHandle(
         String suffix,
-        Offset corner,
+        int dx,
+        int dy,
         ResizeAnchor anchor,
         MouseCursor cursor,
       ) => Positioned(
         key: Key('text-block-resize-pos-$suffix'),
-        left: corner.dx - hitSide / 2,
-        top: corner.dy - hitSide / 2,
+        left: dx < 0 ? screen.left - hitSide : screen.right,
+        top: dy < 0 ? screen.top - hitSide : screen.bottom,
         width: hitSide,
         height: hitSide,
         child: PaperControl(
@@ -83,14 +83,23 @@ class TextBlockLayer extends StatelessWidget {
               },
               onPanEnd: (_) => text.endResize(),
               onPanCancel: text.cancelResize,
-              child: Center(
-                child: Container(
-                  width: handleSide,
-                  height: handleSide,
-                  decoration: BoxDecoration(
-                    color: c.selection,
-                    borderRadius: BorderRadius.circular(2),
-                    border: Border.all(color: c.selectionOutline),
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: dx > 0 ? pad : 0,
+                  right: dx < 0 ? pad : 0,
+                  top: dy > 0 ? pad : 0,
+                  bottom: dy < 0 ? pad : 0,
+                ),
+                child: Align(
+                  alignment: Alignment(-dx.toDouble(), -dy.toDouble()),
+                  child: Container(
+                    width: handleSide,
+                    height: handleSide,
+                    decoration: BoxDecoration(
+                      color: c.selection,
+                      borderRadius: BorderRadius.circular(2),
+                      border: Border.all(color: c.selectionOutline),
+                    ),
                   ),
                 ),
               ),
@@ -108,7 +117,6 @@ class TextBlockLayer extends StatelessWidget {
             left: screen.left - pad,
             top: screen.top - pad,
             width: screen.width + 2 * pad,
-            height: screen.height + 2 * pad,
             child: _Shake(
               key: const Key('text-limit-shake'),
               ticks: text.shakes,
@@ -117,33 +125,36 @@ class TextBlockLayer extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Positioned(
-                    left: pad,
-                    top: pad,
-                    child: Transform.scale(
-                      scale: view.zoom,
-                      alignment: Alignment.topLeft,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minWidth: block.width,
-                          maxWidth: block.width,
-                          minHeight: block.height,
-                        ),
-                        child: _editorTheme(
-                          context,
-                          QuillEditor(
-                            key: text.editorKey,
-                            controller: controller,
-                            focusNode: text.focus,
-                            scrollController: text.scroll,
-                            config: QuillEditorConfig(
-                              autoFocus: true,
-                              customStyles: styles,
-                              scrollable: false,
-                              padding: EdgeInsets.zero,
-                              // The page decides when a block closes: a click
-                              // elsewhere on the page or a new block.
-                              onTapOutside: (_, _) {},
+                  Padding(
+                    padding: EdgeInsets.all(pad),
+                    child: SizedBox(
+                      width: screen.width,
+                      child: FittedBox(
+                        fit: BoxFit.fitWidth,
+                        alignment: Alignment.topLeft,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minWidth: block.width,
+                            maxWidth: block.width,
+                            minHeight: block.height,
+                          ),
+                          child: _editorTheme(
+                            context,
+                            QuillEditor(
+                              key: text.editorKey,
+                              controller: controller,
+                              focusNode: text.focus,
+                              scrollController: text.scroll,
+                              config: QuillEditorConfig(
+                                autoFocus: true,
+                                detectWordBoundary: false,
+                                customStyles: styles,
+                                scrollable: false,
+                                padding: EdgeInsets.zero,
+                                // The page decides when a block closes: a click
+                                // elsewhere on the page or a new block.
+                                onTapOutside: (_, _) {},
+                              ),
                             ),
                           ),
                         ),
@@ -212,25 +223,29 @@ class TextBlockLayer extends StatelessWidget {
           if (text.paper.editingEnabled) ...[
             cornerHandle(
               'tl',
-              frameRect.topLeft,
+              -1,
+              -1,
               ResizeAnchor.bottomRight,
               SystemMouseCursors.resizeUpLeftDownRight,
             ),
             cornerHandle(
               'tr',
-              frameRect.topRight,
+              1,
+              -1,
               ResizeAnchor.bottomLeft,
               SystemMouseCursors.resizeUpRightDownLeft,
             ),
             cornerHandle(
               'bl',
-              frameRect.bottomLeft,
+              -1,
+              1,
               ResizeAnchor.topRight,
               SystemMouseCursors.resizeUpRightDownLeft,
             ),
             cornerHandle(
               'br',
-              frameRect.bottomRight,
+              1,
+              1,
               ResizeAnchor.topLeft,
               SystemMouseCursors.resizeUpLeftDownRight,
             ),
