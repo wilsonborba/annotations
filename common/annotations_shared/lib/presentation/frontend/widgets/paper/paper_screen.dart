@@ -494,7 +494,14 @@ class _PaperScreenState extends State<PaperScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) {
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    if (widget.handler.keyboardBottomInset != keyboard) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.handler.keyboardBottomInset = keyboard;
+      });
+    }
+    return LayoutBuilder(
     builder: (context, constraints) {
       final shortestSide = MediaQuery.sizeOf(context).shortestSide;
       final compact =
@@ -626,6 +633,7 @@ class _PaperScreenState extends State<PaperScreen> {
       );
     },
   );
+  }
 
   void _openMobileOptions(BuildContext context) {
     Navigator.of(context).push<void>(
@@ -827,6 +835,7 @@ class _PaperScreenState extends State<PaperScreen> {
       child: PaperCanvas(
         handler: widget.handler,
         focusNode: _canvasFocus,
+        openTextRect: () => text.block,
         onTap: widget.typedOnly
             ? (local, global) => text.tapAt(local, global: global)
             : selection.tap,
