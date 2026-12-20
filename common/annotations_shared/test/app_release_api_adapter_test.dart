@@ -158,4 +158,76 @@ void main() {
       expect(catalog.platforms[DownloadPlatform.android]?.release, isNull);
     }
   });
+
+  test(
+    'includeMac loads dynamic macOS and iOS development releases via api',
+    () async {
+      final requests = <http.Request>[];
+      final adapter = AppReleaseApiAdapter(
+        ApiAdapter(
+          base: 'https://api.example/apps/annotations/v1',
+          client: MockClient((request) async {
+            requests.add(request);
+            final path = request.url.path;
+            final payload = switch (path) {
+              '/apps/annotations/v1/downloads/android' => androidMetadata(),
+              '/apps/annotations/v1/downloads/linux-x64' => linuxMetadata(),
+              '/apps/annotations/v1/downloads/macos' => {
+                'available': true,
+                'version': '2.11.0',
+                'filename': 'annotations-2.11.0-macos-universal-development.zip',
+                'size_bytes': 38912602,
+                'sha256': 'c' * 64,
+                'download_path': '/downloads/macos/development.zip',
+              },
+              '/apps/annotations/v1/downloads/ios' => {
+                'available': true,
+                'version': '2.11.0',
+                'filename': 'annotations-2.11.0-ios-universal-manual.ipa',
+                'size_bytes': 18458523,
+                'sha256': 'd' * 64,
+                'download_path': '/downloads/ios/manual.ipa',
+              },
+              _ => throw StateError('Unexpected path $path'),
+            };
+            return http.Response(jsonEncode(payload), 200);
+          }),
+        ),
+        macReleaseLookup: () async =>
+            const AppReleaseLookup(AppReleaseStatus.unavailable),
+      );
+
+      final catalog = await adapter.load(includeMac: true);
+      expect(requests.map((r) => r.url.path).toSet(), {
+        '/apps/annotations/v1/downloads/android',
+        '/apps/annotations/v1/downloads/linux-x64',
+        '/apps/annotations/v1/downloads/macos',
+        '/apps/annotations/v1/downloads/ios',
+      });
+      final mac = catalog.development[DownloadPlatform.mac]!;
+      final ios = catalog.development[DownloadPlatform.iosIpados]!;
+      expect(mac.status, AppReleaseStatus.available);
+      expect(mac.release?.version, '2.11.0');
+      expect(mac.release?.channel, AppDistributionChannel.development);
+      expect(
+        mac.release?.downloadUrl?.toString(),
+        'https://api.example/apps/annotations/v1/downloads/macos/development.zip',
+      );
+      expect(ios.status, AppReleaseStatus.available);
+      expect(ios.release?.version, '2.11.0');
+      expect(ios.release?.channel, AppDistributionChannel.manualInstallation);
+      expect(
+        ios.release?.downloadUrl?.toString(),
+        'https://api.example/apps/annotations/v1/downloads/ios/manual.ipa',
+      );
+      expect(
+        catalog.platforms[DownloadPlatform.mac]?.status,
+        AppReleaseStatus.unavailable,
+      );
+      expect(
+        catalog.platforms[DownloadPlatform.iosIpados]?.status,
+        AppReleaseStatus.unavailable,
+      );
+    },
+  );
 }
