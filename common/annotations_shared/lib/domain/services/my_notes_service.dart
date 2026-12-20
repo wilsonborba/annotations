@@ -252,6 +252,52 @@ final class MyNotesConflictError extends MyNotesError {
   final int? serverRevision;
 }
 
+/// Builds the `PUT /notes/{note_id}/publication` payload.
+///
+/// When updating an existing publication, keeps only the representations that
+/// were already published (mapped to their latest revision IDs) so private
+/// drafts in the other representation are not published accidentally. Falls
+/// back to all [latestRevisions] on initial publish or when there is no
+/// intersection. Preserves the existing publication language when non-empty.
+({String language, Map<String, String> representations})
+publicationUpdatePayload({
+  required Map<String, Object?>? publication,
+  required Map<String, String> latestRevisions,
+  required String fallbackLanguage,
+  bool? updating,
+}) {
+  final isUpdating = updating ?? (publication?['published'] == true);
+  final publishedKeys = <String>{};
+  if (isUpdating) {
+    final rawReps = publication?['representations'];
+    if (rawReps is List) {
+      for (final item in rawReps) {
+        if (item is Map) {
+          final key = item['representation'];
+          if (key == 'original' || key == 'typed') {
+            publishedKeys.add(key as String);
+          }
+        }
+      }
+    }
+  }
+  final filtered = <String, String>{};
+  for (final key in publishedKeys) {
+    final revId = latestRevisions[key];
+    if (revId != null && revId.isNotEmpty) {
+      filtered[key] = revId;
+    }
+  }
+  final representations = filtered.isNotEmpty
+      ? filtered
+      : Map<String, String>.from(latestRevisions);
+  final existingLang = publication?['language'];
+  final language = existingLang is String && existingLang.trim().isNotEmpty
+      ? existingLang.trim()
+      : fallbackLanguage;
+  return (language: language, representations: representations);
+}
+
 /// The authenticated routes of annotations_api through the gateway, with session cookies
 /// and CSRF tokens on mutations.
 class MyNotesService {

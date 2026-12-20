@@ -868,6 +868,16 @@ const strings = <String, List<String>>{
   'stateWorking': ['Working...', 'Em andamento...', 'กำลังทำงาน...'],
   'stateFailed': ['Failed', 'Falhou', 'ไม่สำเร็จ'],
   'statePublished': ['Published', 'Publicada', 'เผยแพร่แล้ว'],
+  'updatePublished': [
+    'Update published',
+    'Atualizar publicação',
+    'อัปเดตที่เผยแพร่',
+  ],
+  'statePublishedUpdated': [
+    'Published note updated',
+    'Publicação atualizada',
+    'อัปเดตบันทึกที่เผยแพร่แล้ว',
+  ],
   'cloudOffline': [
     'No connection to the server. Check the internet and try again.',
     'Sem conexão com o servidor. Verifique a internet e tente novamente.',
