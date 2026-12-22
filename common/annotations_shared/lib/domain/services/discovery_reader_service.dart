@@ -356,6 +356,7 @@ class DiscoveryFeedController {
   DiscoveryQuery query;
   final List<PublicNoteSummary> items = [];
   final Set<String> _seenIds = {};
+  final _loadedCursors = <String>{};
   String? browseToken;
   String? nextCursor;
   double scrollOffset = 0;
@@ -369,6 +370,7 @@ class DiscoveryFeedController {
     query = newQuery;
     items.clear();
     _seenIds.clear();
+    _loadedCursors.clear();
     browseToken = null;
     nextCursor = null;
     scrollOffset = 0;
@@ -377,18 +379,24 @@ class DiscoveryFeedController {
   }
 
   Future<void> loadMore() async {
-    if (nextCursor == null || nextCursor!.isEmpty) return;
+    final cursor = nextCursor;
+    if (cursor == null) return;
     final page = await adapter.listPublicNotes(
       query,
       browseToken: browseToken,
-      cursor: nextCursor,
+      cursor: cursor,
     );
+    _loadedCursors.add(cursor);
     _appendPage(page);
   }
 
   void _appendPage(DiscoveryPage page) {
     browseToken = page.browseToken ?? browseToken;
-    nextCursor = page.nextCursor;
+    final cursor = page.nextCursor;
+    nextCursor =
+        cursor == null || cursor.isEmpty || _loadedCursors.contains(cursor)
+        ? null
+        : cursor;
     for (final item in page.items) {
       if (_seenIds.add(item.id)) {
         items.add(item);
@@ -414,9 +422,7 @@ Map<String, dynamic> readablePublicDocument(Map<String, dynamic> document) {
         'mode': item['mode'] ?? 'live',
         'source': item['source'] ?? 'reports',
       },
-      if (kind == 'task_card') ...{
-        'task_id': item['task_id'] ?? '',
-      },
+      if (kind == 'task_card') ...{'task_id': item['task_id'] ?? ''},
       if (kind == 'quiz_card' &&
           item['study_id'] == null &&
           item['quiz_id'] == null) ...{
