@@ -414,6 +414,22 @@ void main() {
       await tester.tap(find.byKey(const Key('public-page-prev')));
       await tester.pumpAndSettle();
       expect(find.text('Page 1 of 2'), findsOneWidget);
+
+      await tester.ensureVisible(canvas);
+      await tester.pumpAndSettle();
+      final fit = handler.view.value!.zoom;
+      final center = tester.getCenter(canvas);
+      final left = await tester.startGesture(center - const Offset(24, 0));
+      final right = await tester.startGesture(center + const Offset(24, 0));
+      for (var i = 0; i < 5; i++) {
+        await left.moveBy(const Offset(-10, 0));
+        await right.moveBy(const Offset(10, 0));
+        await tester.pump();
+      }
+      await left.up();
+      await right.up();
+      await tester.pumpAndSettle();
+      expect(handler.view.value!.zoom, greaterThan(fit));
       expect(tester.takeException(), isNull);
     },
   );
