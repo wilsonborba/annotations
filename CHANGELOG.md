@@ -1,3 +1,10 @@
+## [2.13.0] - 2026-12-23
+
+### Features
+
+- *(voice)* Add cross-platform audio capture, playback and timed captions
+- *(notes)* Integrate dictation and editable voice transcripts into notes
+
 ## [2.12.0] - 2026-12-20
 
 ### Features
