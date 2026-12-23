@@ -770,7 +770,20 @@ class PaperHandler extends ChangeNotifier {
         jsonEncode(old['voice_cues']) != jsonEncode(expected['voice_cues'])) {
       return false;
     }
-    if (jsonEncode(old['voice_cues']) == jsonEncode(cues)) return true;
+    // The editor can correct words; it cannot change model timestamps.
+    final original = old['voice_cues'] as List;
+    if (original.isNotEmpty) {
+      if (original.length != cues.length) return false;
+      for (var i = 0; i < original.length; i++) {
+        final part = original[i];
+        if (part is! Map ||
+            part['start_ms'] != cues[i]['start_ms'] ||
+            part['end_ms'] != cues[i]['end_ms']) {
+          return false;
+        }
+      }
+    }
+    if (jsonEncode(original) == jsonEncode(cues)) return true;
     final replacement = {...old, 'voice_cues': cues};
     return apply(HistoryCommand(CommandKind.card), (rules, doc) {
       if (doc is PaperDocument) {

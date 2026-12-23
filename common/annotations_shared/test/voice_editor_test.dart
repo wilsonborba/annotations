@@ -24,6 +24,8 @@ import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/voice_note.dart';
 import 'package:flutter/material.dart';
 import 'account_test.dart' show signedIn, FakeGateway, apiBase;
+import 'package:annotations_shared/domain/services/web_cloud_note_store.dart';
+import 'my_note_reader_test.dart' show withNote;
 import 'attachment_fixtures.dart';
 import 'paper_canvas_test.dart' show host;
 
@@ -115,6 +117,68 @@ void main() {
     expect(isVoiceCard(card), isFalse);
     expect(isVoiceCard({...card, ...recording, 'restricted': true}), isFalse);
   });
+  test(
+    'Web sync uploads audio once, then updates only the note on caption corrections',
+    () async {
+      final auth = withNote();
+      await auth.account.check();
+      final workspace = openWebCloudWorkspace(
+        account: auth.account,
+        myNotes: auth.myNotes,
+      );
+      final store = workspace.store as WebCloudNoteStore;
+      final loaded = await store.openCloudNote('n1');
+      final h = PaperHandler(
+        noteId: loaded.id,
+        document: loaded.document,
+        autosave: NoteAutosave(store),
+      );
+      addTearDown(h.dispose);
+      final files = AttachmentHandler(paper: h);
+      addTearDown(files.dispose);
+      expect(
+        await files.addVoiceRecording(
+          Uint8List.fromList([1, 2, 3]),
+          'note.wav',
+          'audio/wav',
+          recording: recording,
+        ),
+        isTrue,
+      );
+      await h.flushAll();
+      expect(h.saveState.value, SaveState.saved);
+      expect(auth.recordedNotePuts, hasLength(1));
+      final old = card(h);
+      expect(
+        h.saveVoiceCues(old, [
+          {...cue, 'end_ms': 470},
+        ]),
+        isFalse,
+      );
+      expect(
+        h.saveVoiceCues(old, [
+          {...cue, 'text': 'Corrected'},
+        ]),
+        isTrue,
+      );
+      await h.flushAll();
+      expect(h.saveState.value, SaveState.saved);
+      expect(auth.recordedNotePuts, hasLength(2));
+      final filesByRevision = auth.recordedNotePuts
+          .map(
+            (put) => ((put['document'] as Map)['items'] as List)
+                .cast<Map<String, Object?>>()
+                .singleWhere(isVoiceCard),
+          )
+          .toList();
+      expect(filesByRevision.first['file_id'], startsWith('file-'));
+      expect(filesByRevision.last['file_id'], filesByRevision.first['file_id']);
+      expect(filesByRevision.last['voice_cues'], [
+        {...cue, 'text': 'Corrected'},
+      ]);
+      expect(auth.files[filesByRevision.first['file_id']]?.bytes, [1, 2, 3]);
+    },
+  );
   for (final typed in [false, true]) {
     testWidgets(
       'Capture dialog uses authenticated browser transport and keeps an offline recording (typed=$typed)',
