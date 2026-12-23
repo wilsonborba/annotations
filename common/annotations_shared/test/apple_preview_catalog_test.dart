@@ -10,7 +10,7 @@ import 'package:http/testing.dart';
 
 Map<String, dynamic> _macMetadata({
   String version = '2.11.0',
-  String filename = 'annotations-2.11.0-macos-universal-development.zip',
+  String filename = 'annotations-2.11.0-macos-universal-development.dmg',
   int sizeBytes = 38912602,
   String? sha256,
   String downloadPath = ApplePreviewCatalog.macDownloadPath,
@@ -57,13 +57,13 @@ void main() {
       ),
     );
     expect(requests.map((r) => r.url.path).toSet(), {
-      '/apps/annotations/v1/downloads/macos',
+      '/apps/annotations/v1/downloads/macos/installer',
       '/apps/annotations/v1/downloads/ios',
     });
     expect(found[DownloadPlatform.mac]!.status, AppReleaseStatus.available);
     expect(
       found[DownloadPlatform.mac]!.release!.downloadUrl.toString(),
-      'https://api.example/apps/annotations/v1/downloads/macos/development.zip',
+      'https://api.example/apps/annotations/v1/downloads/macos/installer.dmg',
     );
     expect(found[DownloadPlatform.mac]!.release!.version, '2.11.0');
     expect(
@@ -83,6 +83,28 @@ void main() {
       found[DownloadPlatform.iosIpados]!.release!.channel,
       AppDistributionChannel.manualInstallation,
     );
+  });
+
+  test('legacy ZIP metadata cannot enable the DMG action', () async {
+    for (final mac in [
+      _macMetadata(filename: 'annotations-2.11.0-macos-universal-development.zip'),
+      _macMetadata(downloadPath: '/downloads/macos/development.zip'),
+    ]) {
+      final found = await ApplePreviewCatalog.load(
+        api: ApiAdapter(
+          base: 'https://api.example/apps/annotations/v1',
+          client: MockClient(
+            (r) async => http.Response(
+              jsonEncode(r.url.path.endsWith('/downloads/ios') ? _iosMetadata() : mac),
+              200,
+            ),
+          ),
+        ),
+      );
+      expect(found[DownloadPlatform.mac]!.status, AppReleaseStatus.error);
+      expect(found[DownloadPlatform.mac]!.release, isNull);
+      expect(found[DownloadPlatform.iosIpados]!.status, AppReleaseStatus.available);
+    }
   });
 
   test('malformed Apple metadata fails closed without enabling downloads', () async {

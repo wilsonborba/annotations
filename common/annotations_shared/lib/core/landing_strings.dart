@@ -67,11 +67,6 @@ const landingStrings = <String, List<String>>{
     'Baixar IPA (instalação manual)',
     'ดาวน์โหลด IPA (ติดตั้งด้วยตนเอง)',
   ],
-  'downloadDevelopmentMac': [
-    'Download development ZIP',
-    'Baixar ZIP de desenvolvimento',
-    'ดาวน์โหลด ZIP รุ่นพัฒนา',
-  ],
   'developmentNotPublished': [
     'This package is not published yet.',
     'Este pacote ainda não foi publicado.',
@@ -695,11 +690,6 @@ const landingStrings = <String, List<String>>{
     'Download Linux archive (.tar.gz)',
     'Baixar arquivo Linux (.tar.gz)',
     'ดาวน์โหลดไฟล์ Linux (.tar.gz)',
-  ],
-  'downloadMacArchive': [
-    'Download Mac app (.zip)',
-    'Baixar app para Mac (.zip)',
-    'ดาวน์โหลดแอป Mac (.zip)',
   ],
   'openAppStore': ['Open App Store', 'Abrir App Store', 'เปิด App Store'],
   'openTestFlight': ['Open TestFlight', 'Abrir TestFlight', 'เปิด TestFlight'],
