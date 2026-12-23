@@ -17,6 +17,8 @@ import '../../../dal/local/text_engine.dart';
 import '../../../dal/local/typed_blocks.dart';
 import '../../../domain/models/note_document.dart';
 import '../../../domain/services/note_history.dart';
+import '../../../domain/services/note_views.dart';
+import '../../../domain/services/rich_paste.dart' show sanitizePlainTextString;
 import 'paper_handler.dart';
 
 /// The paragraph styles of the phone editor.
@@ -55,7 +57,9 @@ class TypedNoteHandler extends ChangeNotifier {
 
   void _load() {
     _blocks = _blocksOf(paper.document);
-    final document = Document.fromDelta(blocksToDelta(_blocks));
+    final document = Document.fromDelta(
+      blocksToDelta(_blocks.where((b) => !isVoiceCard(b)).toList()),
+    );
     controller = QuillController(
       document: document,
       selection: const TextSelection.collapsed(offset: 0),
@@ -87,15 +91,18 @@ class TypedNoteHandler extends ChangeNotifier {
   }
 
   /// Writes the editor content to the note now (also on close).
-  void commit() {
+  void commit() => commitPending();
+
+  bool commitPending() {
     _pending?.cancel();
     _pending = null;
     final blocks = documentToBlocks(
       controller.document,
-      previous: _blocks,
+      previous: _blocks.where((b) => !isVoiceCard(b)).toList(),
       newId: newId,
     );
-    if (jsonEncode(blocks) == jsonEncode(_blocks)) return;
+    blocks.addAll(_blocks.where(isVoiceCard));
+    if (jsonEncode(blocks) == jsonEncode(_blocks)) return true;
     final schema = paper.document.schema;
     _writing = true;
     final decision = paper.apply(
@@ -107,6 +114,72 @@ class TypedNoteHandler extends ChangeNotifier {
     );
     _writing = false;
     if (decision.accepted) _blocks = blocks;
+    return decision.accepted;
+  }
+
+  bool _replaceBlocks(List<Map<String, Object?>> blocks) {
+    final next = NoteDocument.fromJson({
+      'blocks': blocks,
+    }, schema: paper.document.schema);
+    return paper
+        .apply(
+          HistoryCommand(CommandKind.paste),
+          (rules, _) => rules.check(next),
+        )
+        .accepted;
+  }
+
+  bool changeRecording(
+    String id, {
+    String? fileId,
+    Map<String, Object?> recording = const {},
+  }) {
+    if (!paper.editingEnabled ||
+        paper.controlsLocked ||
+        paper.isDisposed ||
+        !isSimpleTyped(paper.document)) {
+      return false;
+    }
+    if (!commitPending()) return false;
+    return _replaceBlocks([
+      for (final block in _blocks)
+        if (!(isVoiceCard(block) && block['id'] == id)) block,
+      if (fileId != null)
+        {'id': id, 'kind': 'file_card', 'file_id': fileId, ...recording},
+    ]);
+  }
+
+  bool insertTranscript(String text, int offset) {
+    final clean = sanitizePlainTextString(text);
+    if (clean.trim().isEmpty ||
+        paper.isDisposed ||
+        !paper.editingEnabled ||
+        paper.controlsLocked ||
+        !isSimpleTyped(paper.document)) {
+      return false;
+    }
+    if (!commitPending()) return false;
+    final copy = Document.fromDelta(controller.document.toDelta());
+    final at = offset.clamp(0, copy.length - 1);
+    try {
+      copy.insert(at, clean);
+      final blocks = documentToBlocks(
+        copy,
+        previous: _blocks.where((b) => !isVoiceCard(b)).toList(),
+        newId: newId,
+      );
+      blocks.addAll(_blocks.where(isVoiceCard));
+      if (!_replaceBlocks(blocks)) return false;
+      controller.updateSelection(
+        TextSelection.collapsed(
+          offset: (at + clean.length).clamp(0, controller.document.length - 1),
+        ),
+        ChangeSource.local,
+      );
+      return true;
+    } finally {
+      copy.close();
+    }
   }
 
   /// The formatting of the selection, in stored span fields.

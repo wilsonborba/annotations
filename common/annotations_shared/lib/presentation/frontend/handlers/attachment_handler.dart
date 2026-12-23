@@ -147,6 +147,41 @@ class AttachmentHandler extends ChangeNotifier {
     }
   }
 
+  Future<bool> addVoiceRecording(
+    Uint8List bytes,
+    String name,
+    String type, {
+    required Map<String, Object?> recording,
+    bool Function(String id, String fileId)? addTyped,
+  }) async {
+    bool writable() =>
+        !paper.isDisposed &&
+        paper.editingEnabled &&
+        !paper.controlsLocked &&
+        paper.hasHistory;
+    if (!writable()) return false;
+    final store = paper.autosave.files;
+    final file = await store.importBytes(bytes, name: name, type: type);
+    var accepted = false;
+    try {
+      if (!writable()) return false;
+      final id = 'voice-${newId()}';
+      paper.files.remember(file);
+      if (addTyped != null) {
+        accepted = addTyped(id, file.id);
+      } else {
+        final item = await _itemFor(file);
+        if (!writable()) return false;
+        item['id'] = id;
+        item.addAll(recording);
+        accepted = _placeNew(item, defaultPlace(null));
+      }
+      return accepted;
+    } finally {
+      if (!accepted) await store.discardAttachment(file.id);
+    }
+  }
+
   /// Copies [source] into the store and adds its card at [at]. The job
   /// shows until the card is there or the user cancels.
   void add(AttachmentSource source, Offset at, {String? replacing}) {

@@ -34,6 +34,12 @@ const strings = <String, List<String>>{
     'As cores usam o tema do relatório. Os rótulos são espaçados para manter a leitura.',
     'สีใช้ธีมรายงานและเว้นระยะป้ายเพื่อให้อ่านกราฟได้',
   ],
+  'recordVoiceNote': [
+    'Record a voice note',
+    'Gravar nota de voz',
+    'บันทึกโน้ตเสียง',
+  ],
+  'voiceNote': ['Voice note', 'Nota de voz', 'โน้ตเสียง'],
   'readerResources': ['Resources', 'Recursos', 'ทรัพยากร'],
   'readerFileLoading': [
     'Loading file…',
