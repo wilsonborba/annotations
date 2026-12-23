@@ -48,7 +48,11 @@ class PaperCanvas extends StatefulWidget {
   /// The page rectangle of the currently open text block, including a newly
   /// placed empty block that is not stored in the document layout yet.
   final Rect? Function()? openTextRect;
+
+  /// Let the surrounding public reader scroll when a complete sheet is visible.
+  final bool scrollPageAtFit;
   const PaperCanvas({
+    this.scrollPageAtFit = false,
     super.key,
     required this.handler,
     this.foreground,
@@ -140,8 +144,20 @@ class _PaperCanvasState extends State<PaperCanvas>
 
   // Navigation ----------------------------------------------------------
 
+  bool get _scrollOuterPage {
+    final v = handler.view.value;
+    return widget.scrollPageAtFit &&
+        v != null &&
+        (handler.locked || v.zoom <= handler.fitZoom(v.size) + 0.0001);
+  }
+
   void _signal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
+    if (_scrollOuterPage &&
+        !HardwareKeyboard.instance.isControlPressed &&
+        !HardwareKeyboard.instance.isMetaPressed) {
+      return;
+    }
     GestureBinding.instance.pointerSignalResolver.register(event, (e) {
       final scroll = e as PointerScrollEvent;
       final keys = HardwareKeyboard.instance;
@@ -349,6 +365,7 @@ class _PaperCanvasState extends State<PaperCanvas>
                       >(
                         () => _PaperScaleGestureRecognizer(
                           isInsideOpenText: _isInsideOpenText,
+                          scrollOuterPage: () => _scrollOuterPage,
                           hasActiveTouch: () => _activeTouches.isNotEmpty,
                           supportedDevices: const {
                             PointerDeviceKind.touch,
@@ -515,11 +532,13 @@ final class _PaperScaleGestureRecognizer extends ScaleGestureRecognizer {
   _PaperScaleGestureRecognizer({
     required this.isInsideOpenText,
     required this.hasActiveTouch,
+    required this.scrollOuterPage,
     super.supportedDevices,
   });
 
   final bool Function(Offset localPosition) isInsideOpenText;
   final bool Function() hasActiveTouch;
+  final bool Function() scrollOuterPage;
   final Set<int> _activeTouchPointers = <int>{};
 
   @override
@@ -538,6 +557,14 @@ final class _PaperScaleGestureRecognizer extends ScaleGestureRecognizer {
 
   @override
   void handleEvent(PointerEvent event) {
+    // Stay in the arena for a pinch, but let the enclosing vertical scroll
+    // win a one-finger drag before the paper starts panning.
+    if (event is PointerMoveEvent &&
+        event.kind == PointerDeviceKind.touch &&
+        _activeTouchPointers.length == 1 &&
+        scrollOuterPage()) {
+      return;
+    }
     super.handleEvent(event);
     if (event is PointerUpEvent || event is PointerCancelEvent) {
       _activeTouchPointers.remove(event.pointer);

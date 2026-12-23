@@ -181,6 +181,7 @@ class NoteReader extends StatefulWidget {
   final Future<QuizSummary?> Function(String quizId)? loadQuizCard;
   final Future<void> Function(String itemId)? onOpenCard;
   final bool shrinkWrap;
+  final bool scrollPageAtFit;
   const NoteReader({
     super.key,
     required this.handler,
@@ -193,6 +194,7 @@ class NoteReader extends StatefulWidget {
     this.loadQuizCard,
     this.onOpenCard,
     this.shrinkWrap = false,
+    this.scrollPageAtFit = false,
   });
 
   @override
@@ -281,6 +283,7 @@ class _NoteReaderState extends State<NoteReader> {
             handler: widget.handler,
             onTap: _tap,
             onWheel: cards.wheel,
+            scrollPageAtFit: widget.scrollPageAtFit,
           ),
           if (document is PaperDocument &&
               (widget.publicProjection ||
@@ -942,12 +945,15 @@ class TypedNoteReader extends StatelessWidget {
     return ColoredBox(
       key: const Key('typed-reader'),
       color: c.page,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        shrinkWrap: shrinkWrap,
-        physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
-        children: children,
-      ),
+      child: shrinkWrap
+          ? Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
+            )
+          : ListView(padding: const EdgeInsets.all(16), children: children),
     );
   }
 

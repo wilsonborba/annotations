@@ -5,11 +5,13 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/tracking_manifest.dart';
 import '../../../../core/platform_profile.dart';
+import '../../../../core/paper_settings.dart';
 import '../../../../domain/models/local_note.dart';
 import '../../../../dal/remote/api_adapter.dart';
 import '../../../../domain/models/note_document.dart';
 import '../../../../domain/services/discovery_reader_service.dart';
 import '../../../../domain/services/note_autosave.dart';
+import '../../../../domain/services/paper_page.dart';
 import '../../../../domain/services/read_only_store.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
@@ -165,7 +167,7 @@ class BrowsePage extends StatelessWidget {
   }
 }
 
-/// The result list of a query, with Show more, S03 when empty and Retry on
+/// The paged result list of a query, with S03 when empty and Retry on
 /// a failed load.
 class NoteFeed extends StatefulWidget {
   const NoteFeed({super.key, required this.query, this.onTag});
@@ -193,9 +195,41 @@ class _NoteFeedState extends State<NoteFeed> {
     _loading = _feed!.refresh(widget.query);
   });
 
-  void _more() => setState(() {
-    _loading = _feed!.loadMore();
-  });
+  final _starts = [0];
+  int _page = 0;
+  bool _changing = false;
+
+  void _showPage(int page) {
+    setState(() => _page = page);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context);
+    });
+  }
+
+  Future<void> _next() async {
+    if (_changing) return;
+    trackSubmit(context, 'discovery.more');
+    if (_page + 1 < _starts.length) {
+      _showPage(_page + 1);
+      return;
+    }
+    final feed = _feed!;
+    final start = feed.items.length;
+    setState(() => _changing = true);
+    try {
+      do {
+        await feed.loadMore();
+      } while (feed.items.length == start && feed.nextCursor != null);
+      if (mounted && feed.items.length > start) {
+        _starts.add(start);
+        _showPage(_page + 1);
+      }
+    } catch (_) {
+      if (mounted) showAppToast(context, context.tr('error'));
+    } finally {
+      if (mounted) setState(() => _changing = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<void>(
@@ -225,24 +259,56 @@ class _NoteFeedState extends State<NoteFeed> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final note in feed.items)
+          for (final note in feed.items.getRange(
+            _starts[_page],
+            _page + 1 < _starts.length ? _starts[_page + 1] : feed.items.length,
+          ))
             NoteResult(note: note, onTag: widget.onTag),
-          if (feed.nextCursor != null) ...[
-            const SizedBox(height: 16),
-            Center(
-              child: track(
-                'discovery.more',
-                AppButton(
-                  key: const Key('feed-more'),
-                  label: context.tr('loadMore'),
-                  onPressed: waiting ? null : _more,
-                ),
-              ),
+          if (_starts.length > 1 || feed.nextCursor != null)
+            _PublicPager(
+              label: context.tr('visitorPage', {'page': '${_page + 1}'}),
+              previous: _page > 0 && !_changing
+                  ? () => _showPage(_page - 1)
+                  : null,
+              next:
+                  !_changing &&
+                      (_page + 1 < _starts.length || feed.nextCursor != null)
+                  ? _next
+                  : null,
             ),
-          ],
         ],
       );
     },
+  );
+}
+
+class _PublicPager extends StatelessWidget {
+  const _PublicPager({required this.label, this.previous, this.next});
+
+  final String label;
+  final VoidCallback? previous;
+  final VoidCallback? next;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 8,
+    children: [
+      IconButton(
+        key: const Key('public-page-prev'),
+        tooltip: context.tr('paperPreviousPage'),
+        onPressed: previous,
+        icon: const AppIcon(AppIcons.chevronLeft),
+      ),
+      Semantics(liveRegion: true, child: Text(label)),
+      IconButton(
+        key: const Key('public-page-next'),
+        tooltip: context.tr('paperNextPage'),
+        onPressed: next,
+        icon: const AppIcon(AppIcons.chevronRight),
+      ),
+    ],
   );
 }
 
@@ -618,8 +684,9 @@ class _ReaderPageState extends State<ReaderPage> {
         note.activeView == NoteViewMode.typed ? 'note-typed' : 'note-original',
         note.activeSchemaVersion,
       );
-      _paper = PaperHandler(
+      final paper = PaperHandler(
         noteId: note.noteId,
+        settings: const PaperSettings(minZoom: 0.01),
         document: NoteDocument.fromJson(
           readablePublicDocument(doc),
           schema: schema,
@@ -636,6 +703,10 @@ class _ReaderPageState extends State<ReaderPage> {
           ),
         ),
       );
+      if (paper.document is PaperDocument && paper.a2PagesCount > 1) {
+        paper.setPageMode(PaperPageMode.a2Horizontal);
+      }
+      _paper = paper;
     }
     return note;
   }
@@ -680,7 +751,7 @@ class _ReaderPageState extends State<ReaderPage> {
           pathSegments: ['v1', 'public', 'notes', note.noteId],
           queryParameters: {'view': note.activeView.name},
         );
-        final height = MediaQuery.sizeOf(context).height * .8;
+        final phone = isPhone(context);
         return _Page(
           children: [
             Text(
@@ -795,27 +866,61 @@ class _ReaderPageState extends State<ReaderPage> {
               ),
             ],
             const SizedBox(height: 16),
-            SizedBox(
-              height: height < 480 ? 480 : height,
-              child: typed
-                  ? Align(
-                      // The formal page lines up with the title above it.
-                      alignment: Alignment.topLeft,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 760),
-                        child: NoteReader(
-                          key: const Key('reader-typed'),
-                          handler: paper,
-                          publicProjection: true,
-                        ),
-                      ),
-                    )
-                  : NoteReader(
+            if (typed)
+              Align(
+                alignment: Alignment.topLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: NoteReader(
+                    key: const Key('reader-typed'),
+                    handler: paper,
+                    publicProjection: true,
+                    shrinkWrap: true,
+                  ),
+                ),
+              )
+            else ...[
+              LayoutBuilder(
+                builder: (context, box) {
+                  final height = phone
+                      ? paper.fitZoom(Size(box.maxWidth, 0)) *
+                                paper.a2SinglePageHeight +
+                            2 * paper.settings.deskMargin +
+                            2
+                      : (MediaQuery.sizeOf(context).height * .8).clamp(
+                          480.0,
+                          double.infinity,
+                        );
+                  return SizedBox(
+                    height: height,
+                    child: NoteReader(
                       key: const Key('reader-original'),
                       handler: paper,
                       publicProjection: true,
+                      scrollPageAtFit: phone,
                     ),
-            ),
+                  );
+                },
+              ),
+              if (paper.a2PagesCount > 1)
+                ListenableBuilder(
+                  listenable: paper,
+                  builder: (context, _) => _PublicPager(
+                    label: context.tr('reportsPageCount', {
+                      'page': '${paper.currentPage + 1}',
+                      'pages': '${paper.a2PagesCount}',
+                    }),
+                    previous: !paper.locked && paper.currentPage > 0
+                        ? paper.previousPage
+                        : null,
+                    next:
+                        !paper.locked &&
+                            paper.currentPage + 1 < paper.a2PagesCount
+                        ? paper.nextPage
+                        : null,
+                  ),
+                ),
+            ],
           ],
         );
       },
