@@ -43,6 +43,7 @@ import '../paper/attachment_layer.dart' show openCard;
 import '../paper/paper_canvas.dart';
 import '../paper/note_embedded_cards_layer.dart';
 import '../paper/paper_screen.dart';
+import '../voice_note.dart';
 
 class NoteScreen extends StatelessWidget {
   final PaperHandler handler;
@@ -114,7 +115,10 @@ class NoteScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final view = switch (noteViewFor(profile, handler.document)) {
+    final mode = publicProjection
+        ? NoteView.readOnly
+        : noteViewFor(profile, handler.document);
+    final view = switch (mode) {
       NoteView.paper => PaperScreen(
         handler: handler,
         onFocusChanged: onFocusChanged,
@@ -149,17 +153,25 @@ class NoteScreen extends StatelessWidget {
         loadQuizCard: loadQuizCard,
       ),
     };
+    final screen = mode == NoteView.paper
+        ? Column(
+            children: [
+              Expanded(child: view),
+              if (!focusMode) VoiceStrip(paper: handler, editable: true),
+            ],
+          )
+        : view;
     final source = studySource;
     if (focusMode ||
         source == null ||
         handler.document.schema.family != DocumentFamily.original) {
-      return view;
+      return screen;
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _StudySourceLine(source: source, onOpen: onOpenStudySource),
-        Expanded(child: view),
+        Expanded(child: screen),
       ],
     );
   }
@@ -265,7 +277,7 @@ class _NoteReaderState extends State<NoteReader> {
       );
     }
     final c = context.colors;
-    return Container(
+    final frame = Container(
       key: const Key('reader-paper-frame'),
       decoration: BoxDecoration(
         color: c.subtle,
@@ -339,6 +351,12 @@ class _NoteReaderState extends State<NoteReader> {
         ],
       ),
     );
+    return Column(
+      children: [
+        Expanded(child: frame),
+        VoiceStrip(paper: widget.handler),
+      ],
+    );
   }
 
   void _openQuiz(String quizId) {
@@ -363,6 +381,7 @@ class TypedNoteEditor extends StatefulWidget {
 }
 
 class _TypedNoteEditorState extends State<TypedNoteEditor> {
+  late final attachments = AttachmentHandler(paper: widget.paper);
   late final typed = TypedNoteHandler(paper: widget.paper);
   late final title = TextEditingController(text: widget.paper.title ?? '');
   final _editorFocus = FocusNode();
@@ -370,6 +389,7 @@ class _TypedNoteEditorState extends State<TypedNoteEditor> {
 
   @override
   void dispose() {
+    attachments.dispose();
     typed.dispose();
     title.dispose();
     _editorFocus.dispose();
@@ -485,6 +505,17 @@ class _TypedNoteEditorState extends State<TypedNoteEditor> {
                               runSpacing: 4,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
+                                if (paper.hasHistory && paper.editingEnabled)
+                                  AppIconButton(
+                                    key: const Key('typed-voice-note'),
+                                    icon: AppIcons.microphone,
+                                    label: context.tr('recordVoiceNote'),
+                                    onPressed: () => recordVoiceNote(
+                                      context,
+                                      attachments,
+                                      typed: typed,
+                                    ),
+                                  ),
                                 AppMenuButton(
                                   key: const Key('typed-line-style'),
                                   icon: AppIcons.type,
@@ -536,6 +567,7 @@ class _TypedNoteEditorState extends State<TypedNoteEditor> {
                 ),
               ),
             ),
+            VoiceStrip(paper: paper, typed: typed, editable: true),
             Expanded(
               child: ListenableBuilder(
                 listenable: typed,
@@ -903,7 +935,9 @@ class TypedNoteReader extends StatelessWidget {
               ),
             );
           } else {
-            if (j['kind'] == 'quiz_card') {
+            if (isVoiceCard(j)) {
+              children.add(VoiceRecording(files: files, item: j));
+            } else if (j['kind'] == 'quiz_card') {
               children.add(
                 _TypedQuizCard(
                   key: ValueKey('typed-quiz-${j['id']}'),
