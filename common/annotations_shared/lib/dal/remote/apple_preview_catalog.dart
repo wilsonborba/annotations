@@ -6,9 +6,9 @@ import 'app_release_api_adapter.dart';
 /// Dynamic Apple development release metadata paths. All bytes traverse the
 /// verified api_for_apps download gateway.
 abstract final class ApplePreviewCatalog {
-  static const macEndpoint = '/downloads/macos';
+  static const macEndpoint = '/downloads/macos/installer';
   static const iosEndpoint = '/downloads/ios';
-  static const macDownloadPath = '/downloads/macos/development.zip';
+  static const macDownloadPath = '/downloads/macos/installer.dmg';
   static const iosDownloadPath = '/downloads/ios/manual.ipa';
 
   static Future<Map<DownloadPlatform, AppReleaseLookup>> load({

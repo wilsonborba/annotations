@@ -172,13 +172,13 @@ void main() {
             final payload = switch (path) {
               '/apps/annotations/v1/downloads/android' => androidMetadata(),
               '/apps/annotations/v1/downloads/linux-x64' => linuxMetadata(),
-              '/apps/annotations/v1/downloads/macos' => {
+              '/apps/annotations/v1/downloads/macos/installer' => {
                 'available': true,
                 'version': '2.11.0',
-                'filename': 'annotations-2.11.0-macos-universal-development.zip',
+                'filename': 'annotations-2.11.0-macos-universal-development.dmg',
                 'size_bytes': 38912602,
                 'sha256': 'c' * 64,
-                'download_path': '/downloads/macos/development.zip',
+                'download_path': '/downloads/macos/installer.dmg',
               },
               '/apps/annotations/v1/downloads/ios' => {
                 'available': true,
@@ -201,7 +201,7 @@ void main() {
       expect(requests.map((r) => r.url.path).toSet(), {
         '/apps/annotations/v1/downloads/android',
         '/apps/annotations/v1/downloads/linux-x64',
-        '/apps/annotations/v1/downloads/macos',
+        '/apps/annotations/v1/downloads/macos/installer',
         '/apps/annotations/v1/downloads/ios',
       });
       final mac = catalog.development[DownloadPlatform.mac]!;
@@ -211,7 +211,7 @@ void main() {
       expect(mac.release?.channel, AppDistributionChannel.development);
       expect(
         mac.release?.downloadUrl?.toString(),
-        'https://api.example/apps/annotations/v1/downloads/macos/development.zip',
+        'https://api.example/apps/annotations/v1/downloads/macos/installer.dmg',
       );
       expect(ios.status, AppReleaseStatus.available);
       expect(ios.release?.version, '2.11.0');
