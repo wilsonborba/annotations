@@ -891,6 +891,7 @@ class AttachmentHandler extends ChangeNotifier {
   Future<bool> open(String id) async {
     final it = _json(id);
     if (it == null || it['restricted'] == true) return false;
+    if (paper.playRecording(id)) return true;
     if (it['url'] case final String url) return _launch(Uri.parse(url));
     final fileId = it['file_id'] as String?;
     final file = fileId == null

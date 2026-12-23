@@ -12,6 +12,11 @@ import 'audio_note_transcript.dart';
 import 'icons.dart';
 import 'tokens.dart';
 
+/// Serializes handoff between explicitly opened recordings in a single note.
+final class AudioNoteSession {
+  Future<void> _released = Future.value();
+}
+
 /// Playback loads private audio on demand through the caller's session.
 class AudioNotePlayer extends StatefulWidget {
   const AudioNotePlayer({
@@ -24,8 +29,13 @@ class AudioNotePlayer extends StatefulWidget {
     this.cues = const [],
     this.onSaveCues,
     this.onGenerateCues,
+    this.session,
+    this.onClose,
   });
 
+  // Only an explicit open supplies a session. The recorder preview stays idle.
+  final AudioNoteSession? session;
+  final VoidCallback? onClose;
   final Future<Uint8List> Function() loadBytes;
   final String contentType;
   final String label;
@@ -61,6 +71,13 @@ class _AudioNotePlayerState extends State<AudioNotePlayer>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _cues = ValueNotifier(widget.cues);
+    if (widget.session case final session?) {
+      // Flutter disposes the previous card at the end of the frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await session._released;
+        if (mounted && _generation == 0) await _toggle();
+      });
+    }
   }
 
   @override
@@ -146,7 +163,7 @@ class _AudioNotePlayerState extends State<AudioNotePlayer>
     });
     try {
       final player = await _prepare(generation);
-      if (player == null) return;
+      if (player == null || !mounted || generation != _generation) return;
       if (seekTo != null) {
         await player.seek(seekTo).timeout(const Duration(seconds: 10));
       } else if (_playing) {
@@ -236,8 +253,19 @@ class _AudioNotePlayerState extends State<AudioNotePlayer>
     final pending = List.of(_subscriptions);
     _subscriptions.clear();
     try {
+      if (player != null) {
+        try {
+          await player.stop();
+        } catch (_) {
+          // The source may still be preparing. Always release the player.
+        }
+      }
       for (final subscription in pending) {
-        await subscription.cancel();
+        try {
+          await subscription.cancel();
+        } catch (_) {
+          // A closed event stream must not prevent player disposal.
+        }
       }
       await player?.dispose();
     } catch (_) {
@@ -255,7 +283,13 @@ class _AudioNotePlayerState extends State<AudioNotePlayer>
   void dispose() {
     ++_generation;
     WidgetsBinding.instance.removeObserver(this);
-    unawaited(_releasePlayer());
+    final released = _releasePlayer();
+    if (widget.session case final session?) {
+      session._released = Future.wait([
+        session._released,
+        released,
+      ]).then((_) {});
+    }
     _cues.dispose();
     _playhead.dispose();
     _revision.dispose();
@@ -263,7 +297,18 @@ class _AudioNotePlayerState extends State<AudioNotePlayer>
   }
 
   @override
-  Widget build(BuildContext context) => renderPlayer(context);
+  Widget build(BuildContext context) {
+    final player = renderPlayer(context);
+    if (widget.onClose == null) return player;
+    // An idle player should leave room for the next edit. An ongoing clip
+    // can continue while the reader scrolls, types or selects other cards.
+    return TapRegion(
+      onTapOutside: (_) {
+        if (!_playing && !_loading) widget.onClose?.call();
+      },
+      child: player,
+    );
+  }
 
   Widget renderPlayer(BuildContext context, {bool transcript = false}) {
     final expanded = transcript || _expanded;
@@ -338,6 +383,17 @@ class _AudioNotePlayerState extends State<AudioNotePlayer>
                       _expanded ? AppIcons.chevronUp : AppIcons.chevronDown,
                     ),
                   ),
+                ),
+              if (!transcript && widget.onClose != null)
+                IconButton(
+                  key: const Key('close-voice-player'),
+                  tooltip: _label(
+                    'Close audio player',
+                    'Fechar reprodutor de áudio',
+                    'ปิดเครื่องเล่นเสียง',
+                  ),
+                  onPressed: widget.onClose,
+                  icon: const AppIcon(AppIcons.close),
                 ),
             ],
           ),

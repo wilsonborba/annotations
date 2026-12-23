@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import '../../../domain/services/note_views.dart';
 import '../../../domain/services/rich_paste.dart' show sanitizePlainTextString;
 import '../components/audio_note_capture.dart';
 import '../components/audio_note_player.dart';
+import '../components/audio_note_labels.dart';
 import '../components/controls.dart';
 import '../components/icons.dart';
 import '../components/scope.dart';
@@ -156,9 +158,13 @@ class VoiceRecording extends StatelessWidget {
     super.key,
     required this.files,
     required this.item,
+    required this.session,
+    required this.onClose,
     this.editor,
     this.typed,
   });
+  final AudioNoteSession session;
+  final VoidCallback onClose;
   final AttachmentCache files;
   final Map<String, Object?> item;
   final PaperHandler? editor;
@@ -207,6 +213,8 @@ class VoiceRecording extends StatelessWidget {
 
     return AudioNotePlayer(
       key: ValueKey(fileId),
+      session: session,
+      onClose: onClose,
       label: context.tr('voiceNote'),
       contentType: 'audio/wav',
       loadBytes: load,
@@ -238,69 +246,147 @@ class VoiceRecording extends StatelessWidget {
   }
 }
 
-/// Outside the canvas so expanding a player never changes persisted geometry.
-class VoiceStrip extends StatelessWidget {
-  const VoiceStrip({
+/// A typed recording stays available even after its player is dismissed.
+class VoiceCardButton extends StatelessWidget {
+  const VoiceCardButton({
     super.key,
-    required this.paper,
-    this.editable = false,
-    this.typed,
+    required this.item,
+    required this.onPlay,
+    required this.index,
   });
+  final Map<String, Object?> item;
+  final ValueChanged<String> onPlay;
+  final int index;
+  @override
+  Widget build(BuildContext context) {
+    final id = item['id'] as String;
+    final ms = item['voice_duration_ms'];
+    final time = ms is int ? ' · ${audioTime(Duration(milliseconds: ms))}' : '';
+    return AppButton.subtle(
+      key: ValueKey('play-recording-$id'),
+      icon: AppIcons.play,
+      label: "${context.tr('voiceNote')} $index$time",
+      onPressed: () => onPlay(id),
+    );
+  }
+}
+
+/// Typed recordings are separate from the text delta and the active player.
+class TypedVoiceCards extends StatelessWidget {
+  const TypedVoiceCards({super.key, required this.typed});
+  final TypedNoteHandler typed;
+  @override
+  Widget build(BuildContext context) {
+    final paper = typed.paper;
+    return ListenableBuilder(
+      listenable: paper,
+      builder: (context, _) {
+        final document = paper.document;
+        if (document is! TypedDocument) return const SizedBox.shrink();
+        final cards = document.blocks
+            .map((b) => b.toJson())
+            .where(isVoiceCard)
+            .toList();
+        if (cards.isEmpty) return const SizedBox.shrink();
+        return SizedBox(
+          height: 52,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: cards.length,
+            separatorBuilder: (_, _) => const VerticalDivider(),
+            itemBuilder: (context, index) {
+              final item = cards[index];
+              final id = item['id'] as String;
+              return Row(
+                children: [
+                  VoiceCardButton(
+                    item: item,
+                    index: index + 1,
+                    onPlay: paper.playRecording,
+                  ),
+                  if (paper.editingEnabled && !paper.controlsLocked)
+                    AppIconButton(
+                      icon: AppIcons.delete,
+                      label: context.tr('cardRemove'),
+                      onPressed: () async {
+                        if (await confirmRemove(context) && context.mounted) {
+                          typed.changeRecording(id);
+                        }
+                      },
+                    ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Only an explicit gesture opens a player. Selection, loading and history
+/// updates cannot restore a dismissed attachment or a previous note.
+class VoiceStrip extends StatefulWidget {
+  VoiceStrip({required this.paper, this.editable = false, this.typed})
+    : super(key: ObjectKey(paper));
   final PaperHandler paper;
   final bool editable;
   final TypedNoteHandler? typed;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: paper,
-    builder: (context, _) {
-      final items = switch (paper.document) {
-        PaperDocument d => d.itemsJson,
-        TypedDocument d => d.blocks.map((b) => b.toJson()),
-        _ => const <Map<String, Object?>>[],
-      };
-      final cards = items.where(isVoiceCard).toList();
-      if (cards.isEmpty) return const SizedBox.shrink();
-      return ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.25,
+  State<VoiceStrip> createState() => _VoiceStripState();
+}
+
+class _VoiceStripState extends State<VoiceStrip> {
+  final _session = AudioNoteSession();
+  late final StreamSubscription<String> _requests;
+  Map<String, Object?>? _active;
+
+  @override
+  void initState() {
+    super.initState();
+    _requests = widget.paper.playRequests.listen((id) {
+      if (mounted) setState(() => _active = widget.paper.recording(id));
+    });
+    widget.paper.addListener(_refresh);
+  }
+
+  void _refresh() {
+    final item = _active;
+    if (item == null) return;
+    final current = widget.paper.recording(item['id'] as String);
+    setState(
+      () => _active = current?['file_id'] == item['file_id'] ? current : null,
+    );
+  }
+
+  @override
+  void dispose() {
+    unawaited(_requests.cancel());
+    widget.paper.removeListener(_refresh);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = _active;
+    if (item == null) return const SizedBox.shrink();
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.35,
+      ),
+      child: SingleChildScrollView(
+        primary: false,
+        child: VoiceRecording(
+          key: ValueKey((item['id'], item['file_id'])),
+          files: widget.paper.files,
+          item: item,
+          session: _session,
+          onClose: () => setState(() => _active = null),
+          editor: widget.editable ? widget.paper : null,
+          typed: widget.typed,
         ),
-        child: ListView.builder(
-          primary: false,
-          shrinkWrap: true,
-          itemCount: cards.length,
-          itemBuilder: (context, index) {
-            final item = cards[index];
-            final id = item['id'] as String;
-            return Row(
-              key: ValueKey(id),
-              children: [
-                Expanded(
-                  child: VoiceRecording(
-                    files: paper.files,
-                    item: item,
-                    editor: editable ? paper : null,
-                    typed: typed,
-                  ),
-                ),
-                if (editable &&
-                    typed != null &&
-                    paper.editingEnabled &&
-                    !paper.controlsLocked)
-                  AppIconButton(
-                    icon: AppIcons.delete,
-                    label: context.tr('cardRemove'),
-                    onPressed: () async {
-                      if (await confirmRemove(context) && context.mounted) {
-                        typed!.changeRecording(id);
-                      }
-                    },
-                  ),
-              ],
-            );
-          },
-        ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }

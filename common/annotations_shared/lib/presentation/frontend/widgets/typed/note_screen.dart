@@ -141,7 +141,11 @@ class NoteScreen extends StatelessWidget {
         onAutoSyncChanged: onAutoSyncChanged,
         status: status,
       ),
-      NoteView.typed => TypedNoteEditor(paper: handler, status: status),
+      NoteView.typed => TypedNoteEditor(
+        key: ObjectKey(handler),
+        paper: handler,
+        status: status,
+      ),
       NoteView.readOnly => NoteReader(
         handler: handler,
         publicProjection: publicProjection,
@@ -212,7 +216,16 @@ class NoteReader extends StatefulWidget {
 }
 
 class _NoteReaderState extends State<NoteReader> {
-  late final cards = AttachmentHandler(paper: widget.handler);
+  late AttachmentHandler cards = AttachmentHandler(paper: widget.handler);
+
+  @override
+  void didUpdateWidget(NoteReader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.handler != widget.handler) {
+      cards.dispose();
+      cards = AttachmentHandler(paper: widget.handler);
+    }
+  }
 
   @override
   void dispose() {
@@ -246,6 +259,7 @@ class _NoteReaderState extends State<NoteReader> {
         }
         if (it['restricted'] == true) return;
         final id = it['id'] as String;
+        if (widget.handler.playRecording(id)) return;
         if (widget.onOpenCard != null) {
           widget.onOpenCard!(id);
         } else {
@@ -260,7 +274,8 @@ class _NoteReaderState extends State<NoteReader> {
   Widget build(BuildContext context) {
     final document = widget.handler.document;
     if (document is TypedDocument) {
-      return TypedNoteReader(
+      final reader = TypedNoteReader(
+        onPlay: widget.handler.playRecording,
         document: document,
         files: widget.handler.files,
         title: widget.handler.title,
@@ -274,6 +289,13 @@ class _NoteReaderState extends State<NoteReader> {
         loadQuizCard: widget.loadQuizCard,
         onOpenQuiz: _openQuiz,
         shrinkWrap: widget.shrinkWrap,
+      );
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.shrinkWrap) reader else Expanded(child: reader),
+          VoiceStrip(paper: widget.handler),
+        ],
       );
     }
     final c = context.colors;
@@ -567,6 +589,7 @@ class _TypedNoteEditorState extends State<TypedNoteEditor> {
                 ),
               ),
             ),
+            TypedVoiceCards(typed: typed),
             VoiceStrip(paper: paper, typed: typed, editable: true),
             Expanded(
               child: ListenableBuilder(
@@ -775,7 +798,9 @@ class TypedNoteReader extends StatelessWidget {
   final Future<QuizSummary?> Function(String quizId)? loadQuizCard;
   final ValueChanged<String>? onOpenQuiz;
   final bool shrinkWrap;
+  final ValueChanged<String> onPlay;
   const TypedNoteReader({
+    required this.onPlay,
     super.key,
     required this.document,
     required this.files,
@@ -795,6 +820,7 @@ class TypedNoteReader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    var voiceIndex = 0;
     final c = context.colors;
     final base = annotationsTextStyle.copyWith(color: c.text);
     InlineSpan spans(Object? raw, TextStyle style) => TextSpan(
@@ -936,7 +962,9 @@ class TypedNoteReader extends StatelessWidget {
             );
           } else {
             if (isVoiceCard(j)) {
-              children.add(VoiceRecording(files: files, item: j));
+              children.add(
+                VoiceCardButton(item: j, onPlay: onPlay, index: ++voiceIndex),
+              );
             } else if (j['kind'] == 'quiz_card') {
               children.add(
                 _TypedQuizCard(
