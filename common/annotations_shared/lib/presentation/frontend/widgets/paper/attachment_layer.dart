@@ -24,6 +24,7 @@ import '../../components/theme.dart';
 import '../../components/tokens.dart';
 import '../../handlers/attachment_handler.dart';
 import '../../handlers/paper_handler.dart';
+import '../voice_note.dart';
 
 /// Add: a file or picture through the file picker, or a link.
 class AddMenu extends StatelessWidget {
@@ -51,6 +52,13 @@ class AddMenu extends StatelessWidget {
         icon: AppIcons.upload,
         onSelected: () => attachments.pick(),
       ),
+      if (attachments.paper.hasHistory && attachments.paper.editingEnabled)
+        AppMenuEntry(
+          key: const Key('add-voice-note'),
+          label: context.tr('recordVoiceNote'),
+          icon: AppIcons.microphone,
+          onSelected: () => recordVoiceNote(context, attachments),
+        ),
       AppMenuEntry(
         key: const Key('add-link'),
         label: context.tr('addLink'),

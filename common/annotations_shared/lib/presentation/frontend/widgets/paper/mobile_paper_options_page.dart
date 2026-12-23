@@ -19,6 +19,7 @@ import '../../handlers/text_handler.dart';
 import 'attachment_layer.dart';
 import 'point_edit_layer.dart';
 import 'selection_layer.dart';
+import '../voice_note.dart';
 
 /// Full-screen options page for narrow mobile screens so the writing,
 /// drawing and attachment canvas stays uncluttered.
@@ -313,6 +314,16 @@ class MobilePaperOptionsPage extends StatelessWidget {
                           files.pick();
                         },
                       ),
+                      if (paper.hasHistory && paper.editingEnabled)
+                        AppButton(
+                          key: const Key('mobile-opt-add-voice'),
+                          icon: AppIcons.microphone,
+                          label: context.tr('recordVoiceNote'),
+                          onPressed: () async {
+                            await recordVoiceNote(context, files);
+                            if (context.mounted) Navigator.of(context).pop();
+                          },
+                        ),
                       AppButton(
                         key: const Key('mobile-opt-add-link'),
                         label: context.tr('addLink'),

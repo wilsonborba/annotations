@@ -284,7 +284,53 @@ final class _Ctx {
 
   void card(_Obj item, String kind, List<String> base) {
     switch (kind) {
-      case 'file_card' || 'pdf_preview':
+      case 'file_card':
+        item.allow([
+          ...base,
+          'file_id',
+          'voice_cues',
+          'voice_duration_ms',
+          'voice_peaks',
+        ]);
+        file(item, 'file_id');
+        if (item.map.containsKey('voice_duration_ms')) {
+          final duration = item.integer('voice_duration_ms');
+          if (duration < 1 ||
+              duration > 600000 ||
+              !item.map.containsKey('voice_cues')) {
+            _fail('invalid_range', item.at('voice_duration_ms'));
+          }
+        }
+        if (item.map.containsKey('voice_peaks')) {
+          final peaks = item.arr('voice_peaks');
+          if (peaks.isEmpty ||
+              peaks.length > 96 ||
+              !item.map.containsKey('voice_cues') ||
+              peaks.any((v) => v is! num || !v.isFinite || v < 0 || v > 1)) {
+            _fail('invalid_range', item.at('voice_peaks'));
+          }
+        }
+        if (item.map.containsKey('voice_cues')) {
+          final cues = item.arr('voice_cues');
+          if (cues.length > 1000) _fail('invalid_count', item.at('voice_cues'));
+          var previous = 0;
+          for (var i = 0; i < cues.length; i++) {
+            final cue = _Obj(cues[i], '${item.at('voice_cues')}[$i]');
+            cue.allow(['start_ms', 'end_ms', 'text']);
+            final start = cue.integer('start_ms');
+            final next = cue.integer('end_ms');
+            if (start < previous || next <= start || next > 600000) {
+              _fail('invalid_range', cue.path);
+            }
+            final text = cue.str('text');
+            if (text.trim().isEmpty || text.runes.length > 2000) {
+              _fail('invalid_text', cue.at('text'));
+            }
+            _plainText(text, cue.at('text'));
+            previous = start;
+          }
+        }
+      case 'pdf_preview':
         item.allow([...base, 'file_id']);
         file(item, 'file_id');
       case 'csv_table':
