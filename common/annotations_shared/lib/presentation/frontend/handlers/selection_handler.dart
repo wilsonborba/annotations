@@ -729,9 +729,10 @@ class SelectionHandler extends ChangeNotifier implements PaperInput {
     }
     if (hit != null && !_opensText(hit)) {
       text.end();
-      // A tap selects; it never opens a link or a file. The Open button
-      // next to the selected card opens it (annotations#88).
+      // Only the explicit tap can play an embedded recording. Generic files
+      // and links still require Open (annotations#88).
       paper.select(paper.selector.select(_document, hit));
+      paper.playRecording(hit);
       return;
     }
     if (hit == null && selection.isNotEmpty) {

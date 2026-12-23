@@ -34,6 +34,7 @@ import '../../../domain/services/editor_rules.dart';
 import '../../../domain/services/ink_outline.dart';
 import '../../../domain/services/note_autosave.dart';
 import '../../../domain/services/note_history.dart';
+import '../../../domain/services/note_views.dart';
 import '../../../domain/services/object_selection.dart';
 import '../../../domain/services/paper_page.dart';
 import '../../../domain/services/rich_paste.dart' show sanitizePlainTextString;
@@ -155,6 +156,30 @@ class PaperHandler extends ChangeNotifier {
   );
 
   final String noteId;
+
+  // A play request is a user gesture, never part of selection or note history.
+  final _playRequests = StreamController<String>.broadcast(sync: true);
+  Stream<String> get playRequests => _playRequests.stream;
+
+  Map<String, Object?>? recording(String id) {
+    final items = switch (document) {
+      PaperDocument d => d.itemsJson,
+      TypedDocument d => d.blocks.map((b) => b.toJson()),
+      _ => const <Map<String, Object?>>[],
+    };
+    for (final item in items) {
+      if (item['id'] == id && isVoiceCard(item)) return item;
+    }
+    return null;
+  }
+
+  bool playRecording(String id) {
+    if (isDisposed || !_playRequests.hasListener || recording(id) == null) {
+      return false;
+    }
+    _playRequests.add(id);
+    return true;
+  }
 
   /// The note title (annotations#35: the phone editor renames it).
   String? get title => _title;
@@ -1231,6 +1256,7 @@ class PaperHandler extends ChangeNotifier {
     _disposed = true;
     _beforeFlush.clear();
     lifetimeRevision.value++;
+    unawaited(_playRequests.close());
     lifetimeRevision.dispose();
     _taskCardWidthMeasurements.clear();
     _measuredTaskCardHeights.clear();
