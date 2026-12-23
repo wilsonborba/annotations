@@ -1,3 +1,10 @@
+## [2.13.2] - 2026-12-23
+
+### Android
+
+- *(voice)* Tap a recording to play it. Close the player to stop listening and keep the attachment. Switching clips starts the new one from the beginning.
+- *(voice)* Dismiss idle playback controls when editing elsewhere. Opening a note and restoring selections no longer bring up the player.
+
 ## [2.13.1] - 2026-12-23
 
 ### Web and packaging
