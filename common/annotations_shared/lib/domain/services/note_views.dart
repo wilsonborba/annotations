@@ -28,11 +28,26 @@ enum NoteView {
 const simpleTypedBlockKinds = {'heading', 'paragraph', 'list'};
 
 /// Whether [document] is a simple typed note.
-bool isSimpleTyped(NoteDocument document) =>
-    document is TypedDocument &&
-    document.blocks.every(
-      (b) => simpleTypedBlockKinds.contains(b.toJson()['kind']),
-    );
+bool isSimpleTyped(NoteDocument document) {
+  if (document is! TypedDocument) return false;
+  var inRecordings = false;
+  for (final block in document.blocks) {
+    final item = block.toJson();
+    if (isVoiceCard(item)) {
+      inRecordings = true;
+    } else if (inRecordings || !simpleTypedBlockKinds.contains(item['kind'])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// These trailing file cards stay outside the editable Quill delta.
+bool isVoiceCard(Map<String, Object?> item) =>
+    item['kind'] == 'file_card' &&
+    item['restricted'] != true &&
+    item['voice_cues'] is List &&
+    item['file_id'] is String;
 
 /// The view of [document] on a device of [profile].
 NoteView noteViewFor(PlatformProfile profile, NoteDocument document) {
