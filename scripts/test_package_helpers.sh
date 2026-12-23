@@ -21,8 +21,9 @@ dist="$work/dist"
 mkdir -p "$dist"
 printf 'arm archive\n' > "$dist/annotations-macos-arm64.zip"
 printf 'x64 archive\n' > "$dist/annotations-macos-x64.zip"
+printf 'disk image\n' > "$dist/annotations-macos-universal.dmg"
 write_package_checksums "$dist" macos > "$dist/SHA256SUMS"
-for asset in annotations-macos-arm64.zip annotations-macos-x64.zip; do
+for asset in annotations-macos-arm64.zip annotations-macos-x64.zip annotations-macos-universal.dmg; do
   expected="$(shasum -a 256 "$dist/$asset" | awk '{print $1}')"
   recorded="$(awk -v name="$asset" '$2 == name { print $1 }' "$dist/SHA256SUMS")"
   [[ "$recorded" == "$expected" ]]

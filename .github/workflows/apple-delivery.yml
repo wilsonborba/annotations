@@ -114,6 +114,7 @@ jobs:
           name: annotations-${{ matrix.target }}-package-${{ github.sha }}
           path: |
             dist/annotations-macos-*.zip
+            dist/annotations-macos-*.dmg
             dist/*SHA256SUMS
             dist/annotations-macos-build.json
             dist/apple-native-feature-scope.json
@@ -186,6 +187,7 @@ jobs:
           name: annotations-${{ matrix.target }}-${{ github.sha }}
           path: |
             dist/annotations-macos-*.zip
+            dist/annotations-macos-*.dmg
             dist/SHA256SUMS
             dist/annotations-macos-build.json
             dist/apple-native-feature-scope.json

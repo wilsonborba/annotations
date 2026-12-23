@@ -84,7 +84,7 @@ class AppReleaseApiAdapter {
       _loadPlatform(
         endpoint: ApplePreviewCatalog.macEndpoint,
         downloadPath: ApplePreviewCatalog.macDownloadPath,
-        extension: '.zip',
+        extension: '.dmg',
         channel: AppDistributionChannel.development,
       ),
       _loadPlatform(
