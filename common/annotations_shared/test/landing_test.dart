@@ -976,10 +976,10 @@ void main() {
           releaseHandler: (request) async {
             final path = request.url.path;
             final payload = switch (path) {
-              '/downloads/macos' => {
+              '/downloads/macos/installer' => {
                 'available': true,
                 'version': '2.11.0',
-                'filename': 'annotations-2.11.0-macos-universal-development.zip',
+                'filename': 'annotations-2.11.0-macos-universal-development.dmg',
                 'size_bytes': 38912602,
                 'sha256': 'c' * 64,
                 'download_path': ApplePreviewCatalog.macDownloadPath,
@@ -1034,11 +1034,17 @@ void main() {
                 findsOneWidget,
               );
             }
+            final mac = tester.widget<AppButton>(
+              find.byKey(const Key('install-mac-action')),
+            );
+            expect(
+              mac.label,
+              landingStrings['downloadForMac']![['en', 'pt-BR', 'th'].indexOf(locale)],
+            );
             for (final key in [
               'officialAppleChannel',
               'developmentMacTitle',
               'downloadManualIpa',
-              'downloadDevelopmentMac',
             ]) {
               expect(
                 find.text(
