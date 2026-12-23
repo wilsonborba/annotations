@@ -1,6 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:annotations_shared/core/platform_profile.dart';
+import 'package:annotations_shared/domain/services/local_note_store.dart';
+import 'package:annotations_shared/domain/models/local_note.dart';
+import 'package:annotations_shared/domain/services/object_selection.dart';
+import 'package:annotations_shared/presentation/frontend/widgets/paper/paper_canvas.dart';
 import 'package:annotations_shared/dal/remote/api_adapter.dart';
 import 'package:annotations_shared/dal/remote/voice_transcription_api_adapter.dart';
 import 'package:annotations_shared/domain/models/transcription_session.dart';
@@ -63,6 +69,52 @@ Map<String, Object?> card(PaperHandler h) {
   return ((doc['blocks'] ?? doc['items']) as List)
       .whereType<Map<String, Object?>>()
       .singleWhere(isVoiceCard);
+}
+
+class _PendingAudio implements LocalNoteStore {
+  final reads = <(String, Completer<Uint8List?>)>[];
+  @override
+  Future<LocalAttachment?> attachment(String id) async => null;
+  @override
+  Future<Uint8List?> readAttachment(String id) {
+    final read = Completer<Uint8List?>();
+    reads.add((id, read));
+    return read.future;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _tapVoice(
+  WidgetTester tester,
+  PaperHandler h,
+  String id,
+  Offset page,
+) async {
+  if (h.document is TypedDocument) {
+    final target = find.byKey(ValueKey('play-recording-$id'));
+    if (find.byType(TypedVoiceCards).evaluate().isNotEmpty) {
+      await tester.scrollUntilVisible(
+        target,
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byType(TypedVoiceCards),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+        maxScrolls: 5,
+      );
+      await tester.pump();
+    }
+    await tester.tap(target);
+  } else {
+    final offset = tester.getTopLeft(find.byType(PaperCanvas));
+    await tester.tapAt(offset + h.view.value!.toScreen(page));
+  }
+  await tester.pump();
+  await tester.pump();
 }
 
 void main() {
@@ -284,6 +336,8 @@ void main() {
           host(NoteReader(handler: h, publicProjection: true)),
         );
         await tester.pump();
+        expect(find.byType(AudioNotePlayer), findsNothing);
+        await _tapVoice(tester, h, 'recording', const Offset(150, 100));
         final player = tester.widget<AudioNotePlayer>(
           find.byType(AudioNotePlayer),
         );
@@ -292,6 +346,130 @@ void main() {
         expect(player.peaks, [0.1, 0.9]);
         expect(player.onGenerateCues, isNull);
         expect(player.onSaveCues, isNull);
+      },
+    );
+    testWidgets(
+      'Only deliberate taps open audio, switching and dismissing survive late loads (typed=$typed)',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 844);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final store = _PendingAudio();
+        final base = empty(typed);
+        final key = typed ? 'blocks' : 'items';
+        final data = base.toJson();
+        final document = NoteDocument.fromJson({
+          ...data,
+          key: [
+            ...data[key] as List,
+            if (!typed)
+              {
+                'id': 'ordinary',
+                'kind': 'file_card',
+                'file_id': 'ordinary-file',
+                'x': 490,
+                'y': 200,
+                'width': 200,
+                'height': 96,
+              },
+            for (final i in [1, 2])
+              {
+                'kind': 'file_card',
+                'id': 'r$i',
+                'file_id': 'file$i',
+                if (!typed) ...{
+                  'x': 200,
+                  'y': i == 1 ? 200 : 655,
+                  'width': 220,
+                  'height': 96,
+                },
+                ...recording,
+              },
+          ],
+        }, schema: base.schema);
+        PaperHandler handler(String id) {
+          final h = PaperHandler(
+            noteId: id,
+            document: document,
+            autosave: NoteAutosave(store),
+          );
+          addTearDown(h.dispose);
+          return h;
+        }
+
+        final first = handler('first');
+        final second = handler('second');
+        Future<void> show(PaperHandler h) async {
+          await tester.pumpWidget(
+            host(
+              NoteScreen(
+                key: ValueKey(h.noteId),
+                handler: h,
+                profile: PlatformProfile.phone,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        await show(first);
+        expect(find.byType(AudioNotePlayer), findsNothing);
+        expect(store.reads, isEmpty);
+        await _tapVoice(tester, first, 'r1', const Offset(310, 248));
+        expect(find.byType(AudioNotePlayer), findsOneWidget);
+        expect(store.reads.single.$1, 'file1');
+        await _tapVoice(tester, first, 'r2', const Offset(310, 703));
+        expect(find.byType(AudioNotePlayer), findsOneWidget);
+        expect(store.reads.last.$1, 'file2');
+        await tester.tap(find.byKey(const Key('close-voice-player')));
+        await tester.pump();
+        for (final read in store.reads) {
+          read.$2.complete(Uint8List(3));
+        }
+        first.select(ObjectSelection.empty);
+        first.select(ObjectSelection(['r1']));
+        await tester.pumpAndSettle();
+        expect(find.byType(AudioNotePlayer), findsNothing);
+        expect(store.reads, hasLength(2));
+        expect(first.document.toJson(), document.toJson());
+        await _tapVoice(tester, first, 'r2', const Offset(310, 703));
+        expect(store.reads, hasLength(3));
+        await show(second);
+        store.reads.last.$2.complete(Uint8List(3));
+        await tester.pump();
+        expect(find.byType(AudioNotePlayer), findsNothing);
+        await show(first);
+        expect(find.byType(AudioNotePlayer), findsNothing);
+        expect(store.reads, hasLength(3));
+
+        // An interrupted load leaves an idle player, like pausing a clip.
+        await _tapVoice(tester, first, 'r1', const Offset(310, 248));
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await tester.pump();
+        expect(find.byType(AudioNotePlayer), findsOneWidget);
+        if (typed) {
+          await tester.tap(find.byKey(const Key('typed-title')));
+        } else {
+          await tester.tapAt(
+            tester.getTopLeft(find.byType(PaperCanvas)) +
+                first.view.value!.toScreen(const Offset(590, 248)),
+          );
+        }
+        store.reads.last.$2.complete(Uint8List(3));
+        await tester.pump();
+        expect(find.byType(AudioNotePlayer), findsNothing);
+        expect(store.reads, hasLength(4));
+        await tester.pumpWidget(const SizedBox());
       },
     );
     test(
