@@ -8,7 +8,7 @@ DIST_DIR="${ANNOTATIONS_DIST_DIR:-$ROOT_DIR/dist}"
 
 usage() {
   cat <<'EOF'
-Build a local Annotations desktop release archive.
+Package an Annotations desktop archive and, for universal macOS builds, a DMG.
 
 Usage:
   scripts/package_installed_apps.sh linux
@@ -123,6 +123,9 @@ case "$platform" in
     ditto -c -k --sequesterRsrc --keepParent "$app" "$tmp_artifact"
     mv "$tmp_artifact" "$DIST_DIR/$asset"
     tmp_artifact=""
+    if [[ "$arch" == universal ]]; then
+      "$ROOT_DIR/scripts/package_macos_dmg.sh" "$app" "$DIST_DIR/${asset%.zip}.dmg"
+    fi
     ;;
 esac
 
