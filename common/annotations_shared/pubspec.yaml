@@ -43,6 +43,8 @@ dependencies:
     git:
       url: https://github.com/wilsonborba/reports_view.git
       ref: v0.3.3
+  record: ^6.0.0
+  audioplayers: 6.7.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
