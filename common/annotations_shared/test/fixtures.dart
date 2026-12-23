@@ -14,7 +14,7 @@ AnnotationsService fixtureService({
     client: MockClient((request) async {
       if (request.url.path == '/downloads/android' ||
           request.url.path == '/downloads/linux-x64' ||
-          request.url.path == '/downloads/macos' ||
+          request.url.path == '/downloads/macos/installer' ||
           request.url.path == '/downloads/ios') {
         if (releaseHandler != null) return releaseHandler(request);
         return http.Response(
