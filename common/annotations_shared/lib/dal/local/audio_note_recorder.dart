@@ -105,6 +105,7 @@ class PluginAudioNoteRecorder implements AudioNoteRecorder {
 
   @override
   Future<void> dispose() async {
+    if (_disposed) return;
     _disposed = true;
     await cancel();
     await _levels.close();
@@ -133,14 +134,21 @@ class _Recording {
     if (cancelled) throw StateError('Cancelled');
     final target = file = await RecordingFile.create();
     if (cancelled) throw StateError('Cancelled');
-    await recorder.start(
-      const RecordConfig(
-        encoder: AudioEncoder.wav,
-        sampleRate: 16000,
-        numChannels: 1,
-      ),
-      path: target.path,
-    );
+    try {
+      await recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.wav,
+          sampleRate: 16000,
+          numChannels: 1,
+        ),
+        path: target.path,
+      );
+    } catch (error) {
+      if (kIsWeb && error.toString().contains('NotAllowedError')) {
+        throw const MicrophonePermissionDenied();
+      }
+      rethrow;
+    }
   }
 
   Future<RecordedAudioNote> capture() => stopping ??= _capture();
@@ -156,7 +164,11 @@ class _Recording {
       }
       final bytes = await file!.read(path);
       try {
-        return await compute(inspectAudioNoteWav, bytes);
+        final audio = await compute(inspectAudioNoteWav, bytes);
+        if (!identical(audio.bytes, bytes)) {
+          bytes.fillRange(0, bytes.length, 0);
+        }
+        return audio;
       } catch (_) {
         bytes.fillRange(0, bytes.length, 0);
         rethrow;

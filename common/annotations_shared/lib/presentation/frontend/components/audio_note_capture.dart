@@ -12,15 +12,34 @@ Future<void> showAudioNoteCapture(
   BuildContext context, {
   required Future<void> Function(RecordedAudioNote audio) save,
   required Future<void> Function(RecordedAudioNote audio) transcribe,
-}) => showDialog<void>(
-  context: context,
-  barrierDismissible: false,
-  builder: (_) => AudioNoteCaptureDialog(
-    recorder: createAudioNoteRecorder(),
-    save: save,
-    transcribe: transcribe,
-  ),
-);
+}) async {
+  final recorder = createAudioNoteRecorder();
+  // Request the microphone from the launch tap, before the dialog animates.
+  final pending = recorder.supported ? _beginCapture(recorder) : null;
+  try {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AudioNoteCaptureDialog(
+        recorder: recorder,
+        pendingStart: pending,
+        save: save,
+        transcribe: transcribe,
+      ),
+    );
+  } finally {
+    await recorder.dispose();
+  }
+}
+
+Future<Object?> _beginCapture(AudioNoteRecorder recorder) async {
+  try {
+    await recorder.start();
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
 
 enum _CapturePhase { idle, starting, recording, stopping, preview, submitting }
 
@@ -30,9 +49,11 @@ class AudioNoteCaptureDialog extends StatefulWidget {
     required this.recorder,
     required this.save,
     required this.transcribe,
+    this.pendingStart,
   });
 
   final AudioNoteRecorder recorder;
+  final Future<Object?>? pendingStart;
   final Future<void> Function(RecordedAudioNote audio) save;
   final Future<void> Function(RecordedAudioNote audio) transcribe;
 
@@ -66,6 +87,10 @@ class _AudioNoteCaptureDialogState extends State<AudioNoteCaptureDialog>
       });
       if (level.elapsed >= audioNoteMaxDuration) unawaited(_stop());
     });
+    if (widget.pendingStart case final Future<Object?> pending) {
+      _phase = _CapturePhase.starting;
+      unawaited(_finishStart(pending, ++_generation));
+    }
   }
 
   @override
@@ -92,21 +117,22 @@ class _AudioNoteCaptureDialogState extends State<AudioNoteCaptureDialog>
       _elapsed = Duration.zero;
       _peaks.clear();
     });
-    try {
-      await widget.recorder.start();
-      if (mounted && generation == _generation) {
-        setState(() => _phase = _CapturePhase.recording);
+    await _finishStart(_beginCapture(widget.recorder), generation);
+  }
+
+  Future<void> _finishStart(Future<Object?> pending, int generation) async {
+    final error = await pending;
+    if (!mounted || generation != _generation) return;
+    setState(() {
+      if (error == null) {
+        _phase = _CapturePhase.recording;
+      } else {
+        _phase = _CapturePhase.idle;
+        _failure = error is MicrophonePermissionDenied
+            ? 'permission'
+            : 'record';
       }
-    } catch (error) {
-      if (mounted && generation == _generation) {
-        setState(() {
-          _phase = _CapturePhase.idle;
-          _failure = error is MicrophonePermissionDenied
-              ? 'permission'
-              : 'record';
-        });
-      }
-    }
+    });
   }
 
   Future<void> _stop() async {
@@ -260,11 +286,17 @@ class _AudioNoteCaptureDialogState extends State<AudioNoteCaptureDialog>
               onPressed: _start,
               icon: const AppIcon(AppIcons.microphone),
               label: Text(
-                _label(
-                  'Start recording',
-                  'Iniciar gravação',
-                  'เริ่มบันทึกเสียง',
-                ),
+                _failure == null
+                    ? _label(
+                        'Start recording',
+                        'Iniciar gravação',
+                        'เริ่มบันทึกเสียง',
+                      )
+                    : _label(
+                        'Retry microphone',
+                        'Tentar o microfone novamente',
+                        'ลองใช้ไมโครโฟนอีกครั้ง',
+                      ),
               ),
             ),
           if (_phase == _CapturePhase.recording)

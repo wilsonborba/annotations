@@ -211,6 +211,11 @@ class _AudioNotePlayerState extends State<AudioNotePlayer>
   Future<void> _showTranscript() => showAudioNoteSurface<void>(
     context,
     title: _label('Transcript', 'Transcrição', 'ข้อความถอดเสียง'),
+    preferredHeight: audioNoteTranscriptHeight(
+      _cues.value,
+      owner: widget.onSaveCues != null,
+      waveform: widget.peaks.isNotEmpty,
+    ),
     builder: (_) => AudioNoteTranscript(
       cues: _cues,
       position: _playhead,
@@ -313,26 +318,27 @@ class _AudioNotePlayerState extends State<AudioNotePlayer>
                   padding: const EdgeInsetsDirectional.only(start: 4),
                   child: Text(audioTime(duration)),
                 ),
-              Semantics(
-                expanded: _expanded,
-                child: IconButton(
-                  tooltip: _expanded
-                      ? _label(
-                          'Collapse player',
-                          'Recolher player',
-                          'ย่อเครื่องเล่น',
-                        )
-                      : _label(
-                          'Expand player',
-                          'Expandir player',
-                          'ขยายเครื่องเล่น',
-                        ),
-                  onPressed: () => setState(() => _expanded = !_expanded),
-                  icon: AppIcon(
-                    _expanded ? AppIcons.chevronUp : AppIcons.chevronDown,
+              if (!transcript)
+                Semantics(
+                  expanded: _expanded,
+                  child: IconButton(
+                    tooltip: _expanded
+                        ? _label(
+                            'Collapse player',
+                            'Recolher player',
+                            'ย่อเครื่องเล่น',
+                          )
+                        : _label(
+                            'Expand player',
+                            'Expandir player',
+                            'ขยายเครื่องเล่น',
+                          ),
+                    onPressed: () => setState(() => _expanded = !_expanded),
+                    icon: AppIcon(
+                      _expanded ? AppIcons.chevronUp : AppIcons.chevronDown,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
           if (widget.peaks.isNotEmpty)
