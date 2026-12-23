@@ -1,3 +1,10 @@
+## [2.13.1] - 2026-12-23
+
+### Web and packaging
+
+- *(downloads)* Use the verified macOS disk image for web downloads and keep ZIP access for existing clients.
+- *(macos)* Package and verify the drag-and-drop installer alongside the ZIP. Installed apps remain on 2.13.0 build 79.
+
 ## [2.13.0] - 2026-12-23
 
 ### Features
