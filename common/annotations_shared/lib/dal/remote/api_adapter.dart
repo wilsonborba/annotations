@@ -26,6 +26,7 @@ class ApiAdapter {
     String path, {
     String method = 'GET',
     Map<String, dynamic>? body,
+    List<int>? bodyBytes,
     Map<String, String>? query,
     Map<String, String>? headers,
     bool compress = false,
@@ -35,6 +36,7 @@ class ApiAdapter {
         path,
         method: method,
         body: body,
+        bodyBytes: bodyBytes,
         query: query,
         headers: headers,
         compress: compress,
@@ -50,6 +52,7 @@ class ApiAdapter {
     String path, {
     String method = 'GET',
     Map<String, dynamic>? body,
+    List<int>? bodyBytes,
     Map<String, String>? query,
     Map<String, String>? headers,
     bool compress = false,
@@ -62,7 +65,12 @@ class ApiAdapter {
       request.headers['content-type'] = 'application/json';
     }
     if (headers != null) request.headers.addAll(headers);
-    if (body != null) {
+    if (body != null && bodyBytes != null) {
+      throw ArgumentError('Choose a JSON or binary request body.');
+    }
+    if (bodyBytes != null) {
+      request.bodyBytes = bodyBytes;
+    } else if (body != null) {
       final rawJson = jsonEncode(body);
       if (compress) {
         final packed = gzipBody(utf8.encode(rawJson));
@@ -90,9 +98,13 @@ class ApiAdapter {
       );
     }
     if (response.statusCode >= 400) {
+      final message = value['message'];
       throw ApiError(
         response.statusCode,
-        (value['error'] ?? value['message'] ?? 'Request failed').toString(),
+        (value['error'] ??
+                (message is Map<String, dynamic> ? message['text'] : message) ??
+                'Request failed')
+            .toString(),
         details: value,
       );
     }

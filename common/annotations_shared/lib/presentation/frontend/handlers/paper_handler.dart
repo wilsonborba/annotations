@@ -695,13 +695,15 @@ class PaperHandler extends ChangeNotifier {
 
   /// Inserts a reviewed content-job result as one ordinary text item.
   /// Repeating the same job is idempotent by its stable local item id.
-  bool insertContentJobText(String jobId, String text) {
+  bool insertContentJobText(String jobId, String text) =>
+      insertTextPart(_contentJobItemId(jobId), text);
+
+  bool insertTextPart(String id, String text) {
     final paper = _paper;
     final cleanText = sanitizePlainTextString(text);
     if (!editingEnabled || paper == null || cleanText.trim().isEmpty) {
       return false;
     }
-    final id = _contentJobItemId(jobId);
     final layout = DocumentLayout.of(document);
     if (layout?.ids.contains(id) == true) return true;
     final pageBottom = layout?.boundsOf(layout.units)?.bottom ?? 0;
@@ -746,6 +748,54 @@ class PaperHandler extends ChangeNotifier {
       );
     }
     return accepted;
+  }
+
+  /// Replace only the subtitle data on the same revision of the recording.
+  bool saveVoiceCues(
+    Map<String, Object?> expected,
+    List<Map<String, Object?>> cues,
+  ) {
+    if (isDisposed || !editingEnabled || !hasHistory || controlsLocked) {
+      return false;
+    }
+    final data = document.toJson();
+    final key = document is TypedDocument ? 'blocks' : 'items';
+    final items = data[key] as List;
+    final index = items.indexWhere((item) => item['id'] == expected['id']);
+    if (index < 0) return false;
+    final old = items[index] as Map<String, Object?>;
+    if (old['restricted'] == true ||
+        old['file_id'] != expected['file_id'] ||
+        old['voice_cues'] is! List ||
+        jsonEncode(old['voice_cues']) != jsonEncode(expected['voice_cues'])) {
+      return false;
+    }
+    // The editor can correct words; it cannot change model timestamps.
+    final original = old['voice_cues'] as List;
+    if (original.isNotEmpty) {
+      if (original.length != cues.length) return false;
+      for (var i = 0; i < original.length; i++) {
+        final part = original[i];
+        if (part is! Map ||
+            part['start_ms'] != cues[i]['start_ms'] ||
+            part['end_ms'] != cues[i]['end_ms']) {
+          return false;
+        }
+      }
+    }
+    if (jsonEncode(original) == jsonEncode(cues)) return true;
+    final replacement = {...old, 'voice_cues': cues};
+    return apply(HistoryCommand(CommandKind.card), (rules, doc) {
+      if (doc is PaperDocument) {
+        return rules.check(doc, {'op': 'replace', 'item': replacement});
+      }
+      return rules.check(
+        NoteDocument.fromJson({
+          ...data,
+          key: [...items.take(index), replacement, ...items.skip(index + 1)],
+        }, schema: doc.schema),
+      );
+    }).accepted;
   }
 
   /// Persist one standalone table; repeated local-save retries replace its stable ID.

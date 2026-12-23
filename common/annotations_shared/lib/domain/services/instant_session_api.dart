@@ -22,6 +22,7 @@ class InstantSessionApi extends ApiAdapter {
     String path, {
     String method = 'GET',
     Map<String, dynamic>? body,
+    List<int>? bodyBytes,
     Map<String, String>? query,
     Map<String, String>? headers,
     bool compress = false,
@@ -36,6 +37,7 @@ class InstantSessionApi extends ApiAdapter {
         path,
         method: method,
         body: body,
+        bodyBytes: bodyBytes,
         query: query,
         headers: {...auth, ...?headers},
         compress: compress,
@@ -47,6 +49,7 @@ class InstantSessionApi extends ApiAdapter {
       path,
       method: method,
       body: body,
+      bodyBytes: bodyBytes,
       query: query,
       headers: {...auth, ...?headers},
       compress: compress,

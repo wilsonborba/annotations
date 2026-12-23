@@ -51,6 +51,16 @@ Build this frontend with:
 API_BASE_URL=http://127.0.0.1:18111 ./scripts/build_cloudflare.sh
 ```
 
+### Linux audio dependencies
+
+Voice-note playback uses GStreamer. Debian and Ubuntu builders need
+`libgstreamer1.0-dev` and `libgstreamer-plugins-base1.0-dev`.
+On a desktop installation, provide GStreamer base/good plug-ins with an audio
+sink for the host sound server, plus `ffmpeg` and the PulseAudio utilities
+`pactl` and `parecord` for recording. PipeWire installations can use their
+PulseAudio compatibility service. The Linux release archive and existing
+installer use the system audio stack.
+
 ### Apple build checks
 
 `scripts/build_apple_app.sh macos` builds the desktop app. The `ios` argument builds an unsigned device archive for subsequent signing and export. Installing on a physical iPhone or iPad still requires a valid provisioning profile. Both use the existing approved client app-context build setting from the environment. No account or signing secret belongs in source.
