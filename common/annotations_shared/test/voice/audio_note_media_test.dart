@@ -179,6 +179,7 @@ void main() {
             contentType: 'audio/wav',
             label: 'Voice note',
             cues: cues,
+            onClose: () => fail('Transcript interaction dismissed the player'),
             onSaveCues: (value) async => saved = value,
           ),
         ),
