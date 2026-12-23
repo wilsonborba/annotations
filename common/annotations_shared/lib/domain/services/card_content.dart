@@ -51,6 +51,7 @@ String mediaTypeFor(String name) {
     'pptx' =>
       'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     'zip' => 'application/zip',
+    'wav' => 'audio/wav',
     'mp3' => 'audio/mpeg',
     'mp4' => 'video/mp4',
     _ => 'application/octet-stream',
