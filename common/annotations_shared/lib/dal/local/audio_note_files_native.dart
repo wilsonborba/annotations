@@ -12,6 +12,13 @@ bool get supportsMicrophone =>
     Platform.isMacOS ||
     Platform.isLinux;
 
+Future<Directory> _createAudioCache(String prefix) async {
+  final cache = await getTemporaryDirectory();
+  // On a fresh install the platform may return a cache path before it exists.
+  await cache.create(recursive: true);
+  return cache.createTemp(prefix);
+}
+
 class RecordingFile {
   RecordingFile._(this._directory);
 
@@ -19,8 +26,7 @@ class RecordingFile {
   String get path => '${_directory.path}/voice.wav';
 
   static Future<RecordingFile> create() async {
-    final cache = await getTemporaryDirectory();
-    return RecordingFile._(await cache.createTemp('annotations-record-'));
+    return RecordingFile._(await _createAudioCache('annotations-record-'));
   }
 
   Future<Uint8List> read(String result) async {
@@ -46,8 +52,7 @@ class PlaybackFile {
     Uint8List bytes,
     String contentType,
   ) async {
-    final cache = await getTemporaryDirectory();
-    final directory = await cache.createTemp('annotations-playback-');
+    final directory = await _createAudioCache('annotations-playback-');
     try {
       final file = File('${directory.path}/audio.wav');
       await file.writeAsBytes(bytes);
