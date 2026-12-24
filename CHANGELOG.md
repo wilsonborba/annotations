@@ -1,3 +1,9 @@
+## [2.13.3] - 2026-12-24
+
+### Installed apps
+
+- *(voice)* Create the native audio cache on first use so fresh installations can record and play voice notes.
+
 ## [2.13.2] - 2026-12-23
 
 ### Android
