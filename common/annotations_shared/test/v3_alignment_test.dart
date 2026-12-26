@@ -559,10 +559,10 @@ void main() {
   );
 
   test(
-    'LegalConsentService persists local acceptance and syncs with domain_api',
+    'AnnotationsLegalConsentService persists local acceptance and syncs with domain_api',
     () async {
       SharedPreferences.setMockInitialValues({});
-      const consent = LegalConsentService();
+      const consent = AnnotationsLegalConsentService();
       expect(await consent.hasAcceptedLocally(), isFalse);
 
       final recorded = await consent.recordLocalAcceptance(

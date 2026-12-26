@@ -34,7 +34,7 @@ class IntroPage extends StatefulWidget {
 }
 
 class _IntroPageState extends State<IntroPage> {
-  static const _consentService = LegalConsentService();
+  static const _consentService = AnnotationsLegalConsentService();
 
   int _step = 0;
   bool _acceptedLegal = false;

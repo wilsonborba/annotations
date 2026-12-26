@@ -68,8 +68,8 @@ final class LocalLegalConsent {
 
 /// Manages local native onboarding legal consent persistence and post-sign-in
 /// synchronization with `domain_api` (`ASB.2`).
-class LegalConsentService {
-  const LegalConsentService();
+class AnnotationsLegalConsentService {
+  const AnnotationsLegalConsentService();
 
   static const storageNamespace = 'domain.legal';
   static const anonAcknowledgedKey = '$storageNamespace::anon_acknowledged';
