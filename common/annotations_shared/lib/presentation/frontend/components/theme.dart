@@ -1,3 +1,4 @@
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -61,6 +62,15 @@ TextTheme appTextTheme(AppColors c) {
 /// see-through layer.
 ThemeData appTheme(Brightness brightness) {
   final c = AppColors.of(brightness);
+  final asodyaTokens = brightness == Brightness.dark
+      ? AsodyaColors.darkTokens
+      : AsodyaColors.lightTokens;
+  final asodyaMotion = AsodyaMotionTheme.standard();
+  final asodyaExt = AsodyaThemeExtension(
+    colors: asodyaTokens,
+    minimal3dMode: false,
+    motion: asodyaMotion,
+  );
   final text = appTextTheme(c);
   final scheme = ColorScheme(
     brightness: brightness,
@@ -112,7 +122,7 @@ ThemeData appTheme(Brightness brightness) {
     useMaterial3: true,
     brightness: brightness,
     colorScheme: scheme,
-    extensions: [c],
+    extensions: [c, asodyaExt, asodyaMotion],
     fontFamily: appFontFamily,
     fontFamilyFallback: appFontFallback,
     textTheme: text,

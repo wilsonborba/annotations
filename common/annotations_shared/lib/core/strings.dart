@@ -178,6 +178,23 @@ const strings = <String, List<String>>{
   ],
   'logOut': ['Log out', 'Sair', 'ออกจากระบบ'],
   'account': ['Account', 'Conta', 'บัญชี'],
+  'profile': ['Profile', 'Perfil', 'โปรไฟล์'],
+  'support': ['Support', 'Suporte', 'ช่วยเหลือ'],
+  'legalConsentTitle': [
+    'Terms and Privacy',
+    'Termos e Privacidade',
+    'ข้อกำหนดและความเป็นส่วนตัว',
+  ],
+  'legalConsentCheckbox': [
+    'I read and accept the Privacy Policy and Terms of Service.',
+    'Li e aceito a Política de Privacidade e os Termos de Uso.',
+    'ฉันได้อ่านและยอมรับนโยบายความเป็นส่วนตัวและข้อกำหนดการใช้งาน',
+  ],
+  'legalConsentRequired': [
+    'Accept the Privacy Policy and Terms of Service to continue.',
+    'Aceite a Política de Privacidade e os Termos de Uso para continuar.',
+    'ยอมรับนโยบายความเป็นส่วนตัวและข้อกำหนดการใช้งานเพื่อดำเนินการต่อ',
+  ],
   // Export and print preview (annotations#42).
   'exportPdf': ['Export PDF', 'Exportar PDF', 'ส่งออก PDF'],
   'paperA4': ['A4', 'A4', 'A4'],
@@ -1614,6 +1631,52 @@ const strings = <String, List<String>>{
     'A tarefa não está disponível.',
     'งานนี้ไม่พร้อมใช้งาน',
   ],
+  'tasksOpenExternal': ['Open in Tasks', 'Abrir no Tasks', 'เปิดใน Tasks'],
+  'taskStatusIdea': ['Idea', 'Ideia', 'ไอเดีย'],
+  'taskPublicBadge': ['Public task', 'Tarefa pública', 'งานสาธารณะ'],
+  'tasksAiDrafts': ['AI drafts', 'Rascunhos IA', 'ร่างงาน AI'],
+  'tasksAiDraftsEmpty': [
+    'No pending AI task drafts.',
+    'Nenhum rascunho de tarefa por IA pendente.',
+    'ไม่มีร่างงานจาก AI ที่รอดำเนินการ',
+  ],
+  'tasksAiExtractAction': [
+    'Extract tasks from text',
+    'Extrair tarefas do texto',
+    'สกัดงานจากข้อความ',
+  ],
+  'tasksAiExtractHint': [
+    'Paste or type note text to draft simple tasks',
+    'Cole ou digite texto da nota para criar rascunhos de tarefas simples',
+    'วางหรือพิมพ์ข้อความจากบันทึกเพื่อร่างงานแบบง่าย',
+  ],
+  'tasksAiExtractSubmit': [
+    'Create AI draft',
+    'Criar rascunho IA',
+    'สร้างร่างงาน AI',
+  ],
+  'tasksAiDraftApply': [
+    'Apply to Tasks',
+    'Aplicar no Tasks',
+    'นำไปใช้ใน Tasks',
+  ],
+  'tasksAiDraftDiscard': ['Discard', 'Descartar', 'ละทิ้ง'],
+  'tasksAiDraftApplied': [
+    'AI task draft applied.',
+    'Rascunho de tarefas aplicado.',
+    'นำร่างงานจาก AI ไปใช้แล้ว',
+  ],
+  'tasksAiDraftDiscarded': [
+    'AI task draft discarded.',
+    'Rascunho de tarefas descartado.',
+    'ละทิ้งร่างงานจาก AI แล้ว',
+  ],
+  'tasksAiDraftFailed': [
+    'Could not process the AI task draft. Try again.',
+    'Não foi possível processar o rascunho de tarefa por IA. Tente novamente.',
+    'ประมวลผลร่างงานจาก AI ไม่ได้ ลองอีกครั้ง',
+  ],
+  'tasksAiOutputBadge': ['AI OUTPUT', 'SAÍDA IA', 'ผลลัพธ์ AI'],
   'taskLoading': ['Loading task…', 'Carregando tarefa…', 'กำลังโหลดงาน…'],
   'taskRetry': ['Retry', 'Tentar novamente', 'ลองอีกครั้ง'],
   'quizCardTitleUnavailable': [

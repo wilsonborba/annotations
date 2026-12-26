@@ -96,6 +96,11 @@ class AccountService extends ChangeNotifier {
   /// The account id of the live session (`uuid_id` of the user record), the
   /// owner of every synced account note; empty while signed out.
   String get userUuidId => _userUuidId;
+
+  /// Canonical shared avatar URL (`/user/avatar/v1/{user_uuid_id}`), or null
+  /// when signed out or without a verified account UUID.
+  Uri? get avatarUri => Settings.userAvatarUriForGateway(gateway, _userUuidId);
+
   bool get signedIn => _status == AccountStatus.signedIn;
 
   Future<void>? _checking;
@@ -253,8 +258,8 @@ class AccountService extends ChangeNotifier {
       'url_app': origin,
       'two_fa_auth': false,
       'primary_color': '#0B0C10',
-      'secondary_color': '#12151E',
-      'tertiary_color': '#A201FF',
+      'secondary_color': '#14161D',
+      'tertiary_color': '#8C52FF',
       'quartary_color': null,
       'created_at': DateTime.now().toUtc().toIso8601String(),
     });
