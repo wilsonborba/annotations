@@ -393,49 +393,66 @@ class _NoteEmbeddedCardsLayerState extends State<NoteEmbeddedCardsLayer> {
                     ),
                   )
                 else if (item['kind'] == 'task_card')
-                  Positioned(
-                    key: ValueKey('embedded-task-card-position-${item['id']}'),
-                    left: widget.view.toScreen(Offset(rect.left, rect.top)).dx,
-                    top: widget.view.toScreen(Offset(rect.left, rect.top)).dy,
-                    width: rect.width * widget.view.zoom,
-                    // The card fills at least its stored frame, so the frame
-                    // that the editor rules and a move outline use is the
-                    // card that the user sees (annotations#72). The reporter
-                    // stays inside: its dry height is the natural height.
-                    child: PageCardTransform(
-                      width: rect.width,
-                      height: rect.height,
-                      zoom: widget.view.zoom,
-                      fixedHeight: false,
-                      child: _TaskCardSizeReporter(
-                        key: _taskCardReporterKeys.putIfAbsent(
-                          item['id'] as String,
-                          () => GlobalKey<_TaskCardSizeReporterState>(),
-                        ),
-                        id: item['id'] as String,
+                  () {
+                    final publicTask = widget.publicProjection
+                        ? TaskSummary.tryFromPublicTaskCard(item)
+                        : null;
+                    final resolvedTask = publicTask ?? _tasks[item['id']];
+                    return Positioned(
+                      key: ValueKey('embedded-task-card-position-${item['id']}'),
+                      left: widget.view.toScreen(Offset(rect.left, rect.top)).dx,
+                      top: widget.view.toScreen(Offset(rect.left, rect.top)).dy,
+                      width: rect.width * widget.view.zoom,
+                      // The card fills at least its stored frame, so the frame
+                      // that the editor rules and a move outline use is the
+                      // card that the user sees (annotations#72). The reporter
+                      // stays inside: its dry height is the natural height.
+                      child: PageCardTransform(
                         width: rect.width,
-                        onMeasurementChanged:
-                            widget.onTaskCardMeasurementChanged,
-                        child: TaskCardView(
-                          key: Key('embedded-task-card-${item['id']}'),
-                          task: _tasks[item['id']],
-                          loading: _loading.contains(item['id']),
-                          restricted: widget.publicProjection,
-                          unavailable:
-                              !widget.publicProjection &&
-                              !_loading.contains(item['id']) &&
-                              _tasks[item['id']] == null,
-                          onOpen: _tasks[item['id']] == null
-                              ? null
-                              : () => _openTask(item['id'] as String),
-                          onRetry:
-                              widget.publicProjection || widget.loadTask == null
-                              ? null
-                              : () => _loadTask(item, item['id'] as String),
+                        height: rect.height,
+                        zoom: widget.view.zoom,
+                        fixedHeight: false,
+                        child: _TaskCardSizeReporter(
+                          key: _taskCardReporterKeys.putIfAbsent(
+                            item['id'] as String,
+                            () => GlobalKey<_TaskCardSizeReporterState>(),
+                          ),
+                          id: item['id'] as String,
+                          width: rect.width,
+                          onMeasurementChanged:
+                              widget.onTaskCardMeasurementChanged,
+                          child: TaskCardView(
+                            key: Key('embedded-task-card-${item['id']}'),
+                            task: resolvedTask,
+                            loading:
+                                !widget.publicProjection &&
+                                _loading.contains(item['id']),
+                            restricted:
+                                widget.publicProjection && publicTask == null,
+                            unavailable:
+                                !widget.publicProjection &&
+                                !_loading.contains(item['id']) &&
+                                _tasks[item['id']] == null,
+                            onOpen: publicTask != null
+                                ? () => launchUrl(
+                                    LandingSettings.publicTaskUri(
+                                      publicTask.publicShareId!,
+                                    ),
+                                    mode: LaunchMode.externalApplication,
+                                  )
+                                : _tasks[item['id']] == null
+                                ? null
+                                : () => _openTask(item['id'] as String),
+                            onRetry:
+                                widget.publicProjection ||
+                                    widget.loadTask == null
+                                ? null
+                                : () => _loadTask(item, item['id'] as String),
+                          ),
                         ),
                       ),
-                    ),
-                  )
+                    );
+                  }()
                 else if (item['kind'] == 'quiz_card')
                   Positioned(
                     left: widget.view.toScreen(Offset(rect.left, rect.top)).dx,

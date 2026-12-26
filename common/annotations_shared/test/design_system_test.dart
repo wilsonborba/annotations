@@ -1,6 +1,7 @@
 import 'package:annotations_shared/presentation/frontend/components/icons.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
 import 'package:annotations_shared/presentation/frontend/components/tokens.dart';
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -79,16 +80,21 @@ void main() {
       expect(theme.textTheme.bodyMedium!.fontFamily, appFontFamily);
       expect(theme.textTheme.bodyMedium!.fontFamilyFallback, appFontFallback);
       expect(theme.extension<AppColors>(), colors);
+      expect(theme.extension<AsodyaThemeExtension>(), isNotNull);
     });
   }
 
-  test('the color pairs are the asodya.com pairs', () {
+  test('the color pairs use Asodya v3 tokens with zero orange brand color', () {
     expect(AppPalette.pairs, [
-      (const Color(0xFF6EFF00), const Color(0xFFA201FF)),
-      (const Color(0xFF00E5FF), const Color(0xFF3D5AFE)),
-      (const Color(0xFFFF9100), const Color(0xFFFF1744)),
-      (const Color(0xFF00E676), const Color(0xFF1DE9B6)),
+      (AsodyaColors.brandGreenDarkHover, AsodyaColors.brandPurpleLight),
+      (AsodyaColors.brandCyanDark, AsodyaColors.brandCyanDarkSecondary),
+      (AsodyaColors.brandPurpleDarkHover, AsodyaColors.brandCyanDark),
+      (AsodyaColors.brandGreenDark, AsodyaColors.brandCyanDark),
     ]);
+    for (final (a, b) in AppPalette.pairs) {
+      expect(a, isNot(AppPalette.orange));
+      expect(b, isNot(AppPalette.orange));
+    }
   });
 
   test('every Spectrum icon parses inside the 20 x 20 grid', () {

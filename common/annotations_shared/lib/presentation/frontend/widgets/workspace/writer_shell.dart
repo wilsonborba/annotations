@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/landing_settings.dart';
 import '../../../../core/platform_profile.dart';
 import '../../../../core/tracking_manifest.dart';
 import '../../../../domain/services/account_service.dart' show AccountStatus;
@@ -104,6 +106,33 @@ class InstalledAccountControl extends StatelessWidget {
             ),
             const Divider(height: 1),
             track(
+              'shell.account.profile',
+              MenuItemButton(
+                key: const Key('account-profile'),
+                requestFocusOnHover: false,
+                leadingIcon: const AppIcon(AppIcons.openIn, size: 18),
+                onPressed: () => launchUrl(
+                  Uri.parse(LandingSettings.profile),
+                  mode: LaunchMode.externalApplication,
+                ),
+                child: Text(context.tr('profile')),
+              ),
+            ),
+            track(
+              'shell.account.support',
+              MenuItemButton(
+                key: const Key('account-support'),
+                requestFocusOnHover: false,
+                leadingIcon: const AppIcon(AppIcons.infoCircle, size: 18),
+                onPressed: () => launchUrl(
+                  Uri.parse(LandingSettings.support),
+                  mode: LaunchMode.externalApplication,
+                ),
+                child: Text(context.tr('support')),
+              ),
+            ),
+            const Divider(height: 1),
+            track(
               'shell.account.log_out',
               MenuItemButton(
                 key: const Key('account-log-out'),
@@ -121,6 +150,8 @@ class InstalledAccountControl extends StatelessWidget {
               letter: account.email.isEmpty
                   ? '?'
                   : account.email.characters.first.toUpperCase(),
+              avatarUrl: account.avatarUri,
+              avatarHeaders: account.headers(),
               open: controller.isOpen,
               onTap: () =>
                   controller.isOpen ? controller.close() : controller.open(),

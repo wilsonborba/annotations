@@ -68,12 +68,40 @@ abstract final class LandingSettings {
   /// The public address of the browser app.
   static const siteAddress = 'https://annotations.asodya.com';
   static const asodya = 'https://asodya.com';
+  static const about = 'https://asodya.com/about';
   static const terms = 'https://asodya.com/terms-of-service';
   static const privacy = 'https://asodya.com/privacy-policy';
+  static const consent = 'https://asodya.com/consent';
+  static const support = 'https://supports.asodya.com?app=annotations';
+  static const profile = 'https://profile.asodya.com';
+  static const tasks = 'https://tasks.asodya.com';
   static const reports = 'https://reports.asodya.com';
   static const certifications = 'https://certifications.asodya.com';
   static const cortex = 'https://cortex.asodya.com';
   static const apiDocs = 'https://api.asodya.com/docs';
+
+  /// Deep link to the standalone Tasks v3 web application (`tasks.asodya.com`).
+  static Uri tasksUri({String? taskId, String? draftId}) {
+    final base = Uri.parse(tasks);
+    final trimmedDraft = draftId?.trim();
+    if (trimmedDraft != null && trimmedDraft.isNotEmpty) {
+      return base.replace(
+        path: '/drafts/${Uri.encodeComponent(trimmedDraft)}',
+      );
+    }
+    final trimmedTask = taskId?.trim();
+    if (trimmedTask != null && trimmedTask.isNotEmpty) {
+      return base.replace(
+        path: '/tasks/${Uri.encodeComponent(trimmedTask)}',
+      );
+    }
+    return base;
+  }
+
+  /// Public shared task URL on `tasks.asodya.com` (`T2.25`).
+  static Uri publicTaskUri(String publicShareId) => Uri.parse(
+    '$tasks/public/tasks/${Uri.encodeComponent(publicShareId.trim())}',
+  );
 
   /// The public repositories of the architecture (H6 section 3 point 11).
   /// screen_trail is the public usage tracking package; asodya_tracking is

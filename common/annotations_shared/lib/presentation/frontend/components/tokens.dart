@@ -1,29 +1,36 @@
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 
-/// The Asodya colors (H7 section 2, from the asodya.com code).
+/// The Asodya v3 brand and semantic palette aligned with `asodya_ui`.
+///
+/// Brand accents use Purple, Green, Cyan, Obsidian Black, and Ceramic White
+/// only. Orange exists strictly as a semantic warning status tone and never
+/// appears in brand or decorative pairs.
 ///
 /// Ink colors of a note are not here: they never change with the mode, so
 /// the theme never touches them.
 abstract final class AppPalette {
-  static const green = Color(0xFF6EFF00);
-  static const purple = Color(0xFFA201FF);
-  static const cyan = Color(0xFF00E5FF);
-  static const blue = Color(0xFF3D5AFE);
+  static const green = AsodyaColors.brandGreenDarkHover;
+  static const purple = AsodyaColors.brandPurpleLight;
+  static const purpleDark = AsodyaColors.brandPurpleDark;
+  static const cyan = AsodyaColors.brandCyanDark;
+  static const blue = AsodyaColors.brandCyanDarkSecondary;
+
+  /// Semantic warning status color only. Never use for brand or decoration.
   static const orange = Color(0xFFFF9100);
-  static const red = Color(0xFFFF1744);
-  static const mint = Color(0xFF00E676);
-  static const teal = Color(0xFF1DE9B6);
+  static const red = Color(0xFFF43F5E);
+  static const mint = AsodyaColors.brandGreenDark;
+  static const teal = AsodyaColors.brandCyanDark;
 
-  /// The dark page of asodya.com.
-  static const night = Color(0xFF0B0C10);
-  static const white = Color(0xFFFFFFFF);
+  /// The dark canvas of Asodya v3.
+  static const night = AsodyaColors.darkCanvas;
+  static const white = AsodyaColors.ceramicWhite;
 
-  /// The color pairs. They appear in small amounts, one pair per Features
-  /// group, for its icon tile and its marks.
+  /// Decorative color pairs for Features groups and marks (zero Orange).
   static const pairs = <(Color, Color)>[
     (green, purple),
     (cyan, blue),
-    (orange, red),
+    (AsodyaColors.brandPurpleDarkHover, cyan),
     (mint, teal),
   ];
 }
