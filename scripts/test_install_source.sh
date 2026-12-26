@@ -21,10 +21,10 @@ from pathlib import Path
 
 root = Path(sys.argv[1]) / 'apps/local'
 expected_hashes = {
-    'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png': '8b5ded55794bfaa3970b08728f1043bd6488cdf954a0367b4c3c4f0f5c8ac345',
-    'ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png': 'f8b32ffb5eaf1bb8496afd04deba6f8f25a3755ec7bd524b7ad829e6fe551747',
-    'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_1024.png': 'e2e0485536fe293aa12bc19aef22946032916e4c09ed335947315cf44fcb67e2',
-    'linux/annotations.png': 'af4abc2033f25b495dc2edb821d4165c9dcb33b312820c751ff7b3f4ddbaff7f',
+    'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png': '4ac006be23a4278c5d931d2ab848f8921208e96c70acb92510d785ed31437e6d',
+    'ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png': 'c4709af1753672cf529e00f55fdf8c2b28e36d2b067884f94f9774882a7bfd9c',
+    'macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_1024.png': 'e7789bfe8fd9783f6db1b424cf91679d4b31c9fd37c643df97bc3f45e906fe16',
+    'linux/annotations.png': '9d0abc02644fe91c724d0d55562daf67513fb9504a9864dc9e8401454269087d',
 }
 
 def dimensions(path):

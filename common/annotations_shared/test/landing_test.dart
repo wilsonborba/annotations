@@ -384,7 +384,9 @@ void main() {
           _ => '$image',
         };
         expect(
-          name.endsWith('asodya_logo.png') || name.contains('/showcase_'),
+          name.endsWith('asodya_logo.png') ||
+              RegExp(r'annotations_(48|128|512)\.png$').hasMatch(name) ||
+              name.contains('/showcase_'),
           isTrue,
           reason: '$route $name',
         );
@@ -1493,11 +1495,11 @@ void main() {
   ) async {
     await open(tester, '/v1/home/engineering');
     final expectedUrls = [
-      'https://asodya.com',
-      'https://api.asodya.com/docs',
-      LandingSettings.app.url,
-      'https://asodya.com/terms-of-service',
       'https://asodya.com/privacy-policy',
+      'https://asodya.com/terms-of-service',
+      'https://asodya.com/consent',
+      'https://supports.asodya.com?app=annotations',
+      'https://asodya.com/about',
     ];
     for (final url in expectedUrls) {
       expect(
@@ -1509,6 +1511,20 @@ void main() {
         reason: url,
       );
     }
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('footer')),
+        matching: find.text('Annotations'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('footer')),
+        matching: find.text('Asodya Annotations'),
+      ),
+      findsNothing,
+    );
     expect(
       find.descendant(
         of: find.byKey(const Key('footer')),

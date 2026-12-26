@@ -938,7 +938,24 @@ class TypedNoteReader extends StatelessWidget {
           );
         default:
           final kind = j['kind'];
-          if (j['restricted'] == true ||
+          final publicTask = (publicProjection && kind == 'task_card')
+              ? TaskSummary.tryFromPublicTaskCard(j)
+              : null;
+          if (publicTask != null) {
+            children.add(
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: TaskCardView(
+                  key: ValueKey('public-typed-task-${j['id']}'),
+                  task: publicTask,
+                  onOpen: () => launchUrl(
+                    LandingSettings.publicTaskUri(publicTask.publicShareId!),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                ),
+              ),
+            );
+          } else if (j['restricted'] == true ||
               (publicProjection &&
                   const {
                     'reports_embed',

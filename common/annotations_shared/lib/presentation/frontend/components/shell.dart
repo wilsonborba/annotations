@@ -1,4 +1,5 @@
 import 'package:annotations_shared/core/tracking_manifest.dart';
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -480,9 +481,13 @@ class Footer extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AppIcon(AppIcons.paper, size: 18, color: c.text),
+            const AsodyaLogo(
+              AsodyaAppId.annotations,
+              size: 22,
+              excludeFromSemantics: true,
+            ),
             const SizedBox(width: 8),
-            Text('Asodya Annotations', style: text.titleSmall),
+            Text('Annotations', style: text.titleSmall),
           ],
         ),
         const SizedBox(height: 6),
@@ -501,11 +506,11 @@ class Footer extends StatelessWidget {
       runSpacing: 8,
       children: [
         for (final (label, url) in [
-          ('Asodya', LandingSettings.asodya),
-          (context.tr('footerApiDocs'), LandingSettings.apiDocs),
-          ('GitHub', LandingSettings.app.url),
-          (context.tr('terms'), LandingSettings.terms),
-          (context.tr('privacy'), LandingSettings.privacy),
+          (context.tr('footerPrivacy'), LandingSettings.privacy),
+          (context.tr('footerTerms'), LandingSettings.terms),
+          (context.tr('footerConsent'), LandingSettings.consent),
+          (context.tr('footerSupport'), LandingSettings.support),
+          (context.tr('footerAbout'), LandingSettings.about),
         ])
           FooterLink(label: label, url: url),
       ],
