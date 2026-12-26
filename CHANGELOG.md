@@ -1,3 +1,19 @@
+## [2.15.0] - 2026-12-26
+
+### Features
+
+- *(v3)* Align Annotations chrome, locked icon, tasks_api drafts, and legal consent gate (#121)
+
+### Bug Fixes
+
+- *(v3)* Pin asodya_ui v0.1.0, scope brand test, and update 4 palette goldens (#121)
+
+### Miscellaneous Tasks
+
+- *(gitflow)* Synchronize development with Annotations v2.14.0
+- *(gitflow)* Synchronize feature line with Annotations v2.14.0
+- *(gitflow)* Promote feature/main to development for v2.15.0
+
 ## [2.14.0] - 2026-12-26
 
 ### Web
