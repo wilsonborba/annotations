@@ -197,6 +197,7 @@ class AppIconButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final bool round;
+  final bool bordered;
   final double iconSize;
   final bool? selected;
 
@@ -211,7 +212,8 @@ class AppIconButton extends StatelessWidget {
     this.iconSize = 20,
     this.selected,
     this.danger = false,
-  }) : round = false;
+  }) : round = false,
+       bordered = false;
 
   const AppIconButton.navigation({
     super.key,
@@ -219,6 +221,18 @@ class AppIconButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
   }) : round = true,
+       bordered = false,
+       iconSize = 20,
+       selected = null,
+       danger = false;
+
+  const AppIconButton.bordered({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+  }) : round = false,
+       bordered = true,
        iconSize = 20,
        selected = null,
        danger = false;
@@ -226,6 +240,14 @@ class AppIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    if (bordered) {
+      return _BorderedIconButton(
+        icon: icon,
+        label: label,
+        iconSize: iconSize,
+        onPressed: onPressed,
+      );
+    }
     final side = round ? 40.0 : 36.0;
     final on = selected == true;
     final button = Semantics(
@@ -292,6 +314,95 @@ class AppIconButton extends StatelessWidget {
           ? button
           : AppTooltip(message: label, child: button),
     );
+  }
+}
+
+class _BorderedIconButton extends StatefulWidget {
+  const _BorderedIconButton({
+    required this.icon,
+    required this.label,
+    required this.iconSize,
+    required this.onPressed,
+  });
+
+  final AppIconData icon;
+  final String label;
+  final double iconSize;
+  final VoidCallback? onPressed;
+
+  @override
+  State<_BorderedIconButton> createState() => _BorderedIconButtonState();
+}
+
+class _BorderedIconButtonState extends State<_BorderedIconButton> {
+  bool _hovered = false;
+  bool _focused = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final enabled = widget.onPressed != null;
+    final box = Semantics(
+      label: widget.label,
+      button: true,
+      enabled: enabled,
+      excludeSemantics: true,
+      child: FocusableActionDetector(
+        enabled: enabled,
+        mouseCursor:
+            enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        onShowHoverHighlight: (v) => setState(() => _hovered = v),
+        onShowFocusHighlight: (v) => setState(
+          () => _focused =
+              v &&
+              FocusManager.instance.highlightMode ==
+                  FocusHighlightMode.traditional,
+        ),
+        actions: enabled
+            ? {
+                ActivateIntent: CallbackAction<ActivateIntent>(
+                  onInvoke: (_) {
+                    widget.onPressed!();
+                    return null;
+                  },
+                ),
+              }
+            : const {},
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+          onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
+          onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+          onTap: widget.onPressed,
+          child: Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: !enabled
+                  ? Colors.transparent
+                  : _pressed
+                  ? c.pressed
+                  : _hovered
+                  ? c.subtle
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(appRadius),
+              border: Border.all(
+                color: _focused ? c.selectionOutline : c.border,
+                width: _focused ? 2 : 1,
+              ),
+            ),
+            child: AppIcon(
+              widget.icon,
+              size: widget.iconSize,
+              color: enabled ? c.icon : c.iconSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+    return enabled ? AppTooltip(message: widget.label, child: box) : box;
   }
 }
 
@@ -588,43 +699,57 @@ class AppBrand extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => _Focusable(
-    child: Semantics(
-      link: true,
-      label: homeLabel,
-      excludeSemantics: !showTitle,
-      child: TextButton(
-        key: const Key('brand-home'),
-        onPressed: onHome,
-        style:
-            appButtonStyle(
-              context.colors,
-              Theme.of(context).textTheme,
-              AppButtonKind.subtle,
-            ).copyWith(
-              padding: const WidgetStatePropertyAll(
-                EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 380;
+    return _Focusable(
+      child: Semantics(
+        link: true,
+        label: homeLabel,
+        excludeSemantics: !showTitle,
+        child: TextButton(
+          key: const Key('brand-home'),
+          onPressed: onHome,
+          style:
+              appButtonStyle(
+                context.colors,
+                Theme.of(context).textTheme,
+                AppButtonKind.subtle,
+              ).copyWith(
+                padding: WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(
+                    horizontal: compact ? 4 : 6,
+                    vertical: 4,
+                  ),
+                ),
+                backgroundColor: const WidgetStatePropertyAll(
+                  Colors.transparent,
+                ),
               ),
-              backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
-            ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const AsodyaLogo(
-              AsodyaAppId.annotations,
-              size: 30,
-              excludeFromSemantics: true,
-            ),
-            if (showTitle) ...[
-              const SizedBox(width: 10),
-              Text(
-                'Annotations',
-                style: Theme.of(context).textTheme.titleLarge,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AsodyaLogo(
+                AsodyaAppId.annotations,
+                size: compact ? 26 : 30,
+                excludeFromSemantics: true,
               ),
+              if (showTitle) ...[
+                SizedBox(width: compact ? 8 : 10),
+                Flexible(
+                  child: Text(
+                    'Annotations',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontSize: compact ? 17 : null,
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

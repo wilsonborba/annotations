@@ -9,6 +9,7 @@ import '../../../domain/services/account_service.dart';
 import 'controls.dart';
 import 'icons.dart';
 import 'scope.dart';
+import 'theme.dart';
 import 'tokens.dart';
 
 /// The page to open after the login, kept across the auth_apps round trip.
@@ -75,17 +76,39 @@ class AccountControl extends StatelessWidget {
           width: 36,
           height: 36,
         ),
-        AccountStatus.signedOut when compact => const SizedBox.shrink(),
         AccountStatus.signedOut => track(
           'shell.account.sign_in',
-          AppButton.subtle(
-            key: const Key('bar-sign-in'),
-            label: context.tr('signIn'),
-            onPressed: () => signInOrOpen(
-              context,
-              returnTo: location.startsWith('/v1/') ? location : null,
-            ),
-          ),
+          compact
+              ? TextButton(
+                  key: const Key('bar-sign-in'),
+                  onPressed: () => signInOrOpen(
+                    context,
+                    returnTo: location.startsWith('/v1/') ? location : null,
+                  ),
+                  style: appButtonStyle(
+                    context.colors,
+                    Theme.of(context).textTheme,
+                    AppButtonKind.subtle,
+                  ).copyWith(
+                    padding: const WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    ),
+                    minimumSize: const WidgetStatePropertyAll(Size(0, 36)),
+                  ),
+                  child: Text(
+                    context.tr('signIn'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
+              : AppButton.subtle(
+                  key: const Key('bar-sign-in'),
+                  label: context.tr('signIn'),
+                  onPressed: () => signInOrOpen(
+                    context,
+                    returnTo: location.startsWith('/v1/') ? location : null,
+                  ),
+                ),
         ),
         AccountStatus.signedIn => _AccountMenu(account: account),
       },
@@ -137,6 +160,16 @@ class _AccountMenu extends StatelessWidget {
           ),
         ),
         track(
+          'shell.navigation.tasks',
+          MenuItemButton(
+            key: const Key('account-tasks'),
+            requestFocusOnHover: false,
+            leadingIcon: const AppIcon(AppIcons.checkmarkCircle, size: 18),
+            onPressed: () => context.go('/v1/tasks'),
+            child: Text(context.tr('tasksTitle')),
+          ),
+        ),
+        track(
           'shell.account.profile',
           MenuItemButton(
             key: const Key('account-profile'),
@@ -161,6 +194,44 @@ class _AccountMenu extends StatelessWidget {
             ),
             child: Text(context.tr('support')),
           ),
+        ),
+        const Divider(height: 1),
+        track(
+          'shell.theme.toggle',
+          MenuItemButton(
+            key: const Key('account-theme-toggle'),
+            requestFocusOnHover: false,
+            leadingIcon: const AppIcon(AppIcons.contrast, size: 18),
+            onPressed: () {
+              final dark = Theme.of(context).brightness == Brightness.dark;
+              AppScope.of(context).preferences.toggle(dark);
+            },
+            child: Text(context.tr('theme')),
+          ),
+        ),
+        SubmenuButton(
+          key: const Key('account-language-menu'),
+          leadingIcon: const AppIcon(AppIcons.translate, size: 18),
+          menuChildren: [
+            for (final (code, name) in const <(String, String)>[
+              ('en', 'English'),
+              ('pt-BR', 'Português'),
+              ('th', 'ไทย'),
+            ])
+              MenuItemButton(
+                key: Key('account-language-$code'),
+                requestFocusOnHover: false,
+                trailingIcon: AppScope.of(context).preferences.locale == code
+                    ? const AppIcon(AppIcons.checkmarkCircle, size: 16)
+                    : null,
+                onPressed: () {
+                  trackChoice(context, 'shell.language.select', code);
+                  AppScope.of(context).preferences.language(code);
+                },
+                child: Text(name),
+              ),
+          ],
+          child: Text(context.tr('language')),
         ),
         const Divider(height: 1),
         track(

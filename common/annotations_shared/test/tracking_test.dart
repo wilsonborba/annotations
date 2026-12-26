@@ -71,6 +71,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tabs-menu')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('theme-toggle')));
       await tester.pumpAndSettle();
       await tester.enterText(
