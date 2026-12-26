@@ -1,10 +1,12 @@
+import '../../core/landing_settings.dart';
 import '../../dal/remote/api_adapter.dart';
 import '../models/local_note.dart';
 import '../models/note_document.dart';
 import 'local_note_store.dart';
 
-/// Workflow statuses supported by `/tasks` (`annotations_api v2.8.0`).
+/// Workflow statuses supported by `/tasks` (`annotations_api` backed by `tasks_api`).
 enum TaskStatus {
+  idea('idea'),
   open('open'),
   inProgress('in_progress'),
   completed('completed'),
@@ -15,6 +17,8 @@ enum TaskStatus {
 
   static TaskStatus fromApi(String? raw) {
     switch (raw?.trim().toLowerCase()) {
+      case 'idea':
+        return TaskStatus.idea;
       case 'in_progress':
         return TaskStatus.inProgress;
       case 'completed':
@@ -22,6 +26,8 @@ enum TaskStatus {
       case 'cancelled':
       case 'canceled':
         return TaskStatus.cancelled;
+      case 'todo':
+      case 'open':
       default:
         return TaskStatus.open;
     }
@@ -34,10 +40,15 @@ final class TaskSummary {
   final String? description;
   final String? dueDate;
   final TaskStatus status;
+  final String? visibility;
+  final String? publicShareId;
+  final int? revision;
   final String? createdAt;
   final String? updatedAt;
 
   bool get completed => status == TaskStatus.completed;
+  bool get isPublic =>
+      visibility == 'public' || (publicShareId?.trim().isNotEmpty ?? false);
 
   const TaskSummary({
     required this.taskId,
@@ -46,6 +57,9 @@ final class TaskSummary {
     this.dueDate,
     bool completed = false,
     TaskStatus? status,
+    this.visibility,
+    this.publicShareId,
+    this.revision,
     this.createdAt,
     this.updatedAt,
   }) : status = status ?? (completed ? TaskStatus.completed : TaskStatus.open);
@@ -55,14 +69,44 @@ final class TaskSummary {
     final status = rawStatus != null && rawStatus.isNotEmpty
         ? TaskStatus.fromApi(rawStatus)
         : (j['completed'] == true ? TaskStatus.completed : TaskStatus.open);
+    final rawShareId = j['public_share_id']?.toString().trim();
     return TaskSummary(
       taskId: '${j['task_id'] ?? j['id'] ?? ''}',
       title: '${j['title'] ?? ''}',
       description: j['description'] as String?,
       dueDate: j['due_date'] as String?,
       status: status,
+      visibility: j['visibility'] as String?,
+      publicShareId: rawShareId != null && rawShareId.isNotEmpty
+          ? rawShareId
+          : null,
+      revision: (j['revision'] as num?)?.toInt(),
       createdAt: j['created_at'] as String?,
       updatedAt: j['updated_at'] as String?,
+    );
+  }
+
+  /// Extracts a safe read-only public task card projection from a published note
+  /// item (`T2.25.D`). Returns `null` when the task is private (`restricted != false`)
+  /// or lacks an explicit `public_share_id` and `title`.
+  static TaskSummary? tryFromPublicTaskCard(Map<Object?, Object?> item) {
+    if (item['kind'] != 'task_card' || item['restricted'] != false) {
+      return null;
+    }
+    final shareId = item['public_share_id']?.toString().trim() ?? '';
+    final title = item['title']?.toString().trim() ?? '';
+    if (shareId.isEmpty || title.isEmpty) {
+      return null;
+    }
+    final taskId = item['task_id']?.toString().trim();
+    final dueDate = item['due_date']?.toString().trim();
+    return TaskSummary(
+      taskId: taskId != null && taskId.isNotEmpty ? taskId : shareId,
+      title: title,
+      dueDate: dueDate != null && dueDate.isNotEmpty ? dueDate : null,
+      status: TaskStatus.fromApi(item['status']?.toString()),
+      visibility: 'public',
+      publicShareId: shareId,
     );
   }
 
@@ -75,6 +119,9 @@ final class TaskSummary {
           other.description == description &&
           other.dueDate == dueDate &&
           other.status == status &&
+          other.visibility == visibility &&
+          other.publicShareId == publicShareId &&
+          other.revision == revision &&
           other.createdAt == createdAt &&
           other.updatedAt == updatedAt;
 
@@ -85,9 +132,114 @@ final class TaskSummary {
     description,
     dueDate,
     status,
+    visibility,
+    publicShareId,
+    revision,
     createdAt,
     updatedAt,
   );
+}
+
+/// One proposed task item inside an AI task draft (`T2.12`).
+final class AiTaskDraftItem {
+  final String title;
+  final String? description;
+  final String? suggestedStartDate;
+  final String? suggestedDueDate;
+
+  const AiTaskDraftItem({
+    required this.title,
+    this.description,
+    this.suggestedStartDate,
+    this.suggestedDueDate,
+  });
+
+  factory AiTaskDraftItem.fromJson(Map<String, dynamic> j) => AiTaskDraftItem(
+    title: '${j['title'] ?? ''}',
+    description: j['description'] as String?,
+    suggestedStartDate: j['suggested_start_date'] as String?,
+    suggestedDueDate: j['suggested_due_date'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    if (description != null && description!.trim().isNotEmpty)
+      'description': description!.trim(),
+    if (suggestedStartDate != null && suggestedStartDate!.trim().isNotEmpty)
+      'suggested_start_date': suggestedStartDate!.trim(),
+    if (suggestedDueDate != null && suggestedDueDate!.trim().isNotEmpty)
+      'suggested_due_date': suggestedDueDate!.trim(),
+  };
+}
+
+/// Synchronized AI task draft shared between Annotations and `tasks.asodya.com`.
+final class AiTaskDraft {
+  final String draftId;
+  final String status;
+  final String draftKind;
+  final String? sourceNoteId;
+  final String? sourceExcerpt;
+  final List<AiTaskDraftItem> items;
+  final String? expiresAt;
+  final String? createdAt;
+  final String? updatedAt;
+
+  const AiTaskDraft({
+    required this.draftId,
+    required this.status,
+    this.draftKind = 'simple_tasks',
+    this.sourceNoteId,
+    this.sourceExcerpt,
+    this.items = const [],
+    this.expiresAt,
+    this.createdAt,
+    this.updatedAt,
+  });
+
+  factory AiTaskDraft.fromJson(Map<String, dynamic> j) {
+    final rawItems = (j['items'] as List?) ?? const [];
+    return AiTaskDraft(
+      draftId: '${j['draft_id'] ?? j['id'] ?? ''}',
+      status: '${j['status'] ?? 'pending_review'}',
+      draftKind: '${j['draft_kind'] ?? 'simple_tasks'}',
+      sourceNoteId: j['source_note_id'] as String?,
+      sourceExcerpt: j['source_excerpt'] as String?,
+      items: [
+        for (final raw in rawItems)
+          if (raw is Map)
+            AiTaskDraftItem.fromJson(Map<String, dynamic>.from(raw)),
+      ],
+      expiresAt: j['expires_at'] as String?,
+      createdAt: j['created_at'] as String?,
+      updatedAt: j['updated_at'] as String?,
+    );
+  }
+}
+
+/// Outcome returned by `POST /tasks/drafts/{draft_id}/apply`.
+final class AiTaskDraftApplyResult {
+  final AiTaskDraft draft;
+  final List<TaskSummary> createdTasks;
+
+  const AiTaskDraftApplyResult({
+    required this.draft,
+    required this.createdTasks,
+  });
+
+  factory AiTaskDraftApplyResult.fromJson(Map<String, dynamic> j) {
+    final draftMap = j['draft'] is Map
+        ? Map<String, dynamic>.from(j['draft'] as Map)
+        : j;
+    final rawTasks =
+        (j['created_tasks'] as List?) ?? (j['tasks'] as List?) ?? const [];
+    return AiTaskDraftApplyResult(
+      draft: AiTaskDraft.fromJson(draftMap),
+      createdTasks: [
+        for (final raw in rawTasks)
+          if (raw is Map) TaskSummary.fromJson(Map<String, dynamic>.from(raw)),
+      ],
+    );
+  }
 }
 
 final class TaskSummaryPage {
@@ -422,5 +574,127 @@ class TaskCardService {
         );
       }
     }
+  }
+
+  /// Unwraps Rule 28 Option 2 envelopes (`{"message":{...},"data":{...}}`)
+  /// defensively while still accepting raw object bodies.
+  static Map<String, dynamic> unwrapEnvelopeData(Map<String, dynamic> raw) {
+    final data = raw['data'];
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return raw;
+  }
+
+  static AiTaskDraft _parseDraftEnvelope(Map<String, dynamic> raw) {
+    final data = unwrapEnvelopeData(raw);
+    final inner = data['draft'] is Map
+        ? Map<String, dynamic>.from(data['draft'] as Map)
+        : data;
+    return AiTaskDraft.fromJson(inner);
+  }
+
+  /// Canonical web handoff URL for `tasks.asodya.com`.
+  static Uri tasksAppUri({String? taskId, String? draftId}) =>
+      LandingSettings.tasksUri(taskId: taskId, draftId: draftId);
+
+  /// Extracts simple task proposals from selected note text via Cortex
+  /// (`POST /tasks/ai-extract`, returning HTTP 201 with Option 2 envelope).
+  Future<AiTaskDraft> extractAiTaskDraft({
+    required String selectionText,
+    String? sourceNoteId,
+    bool isInstant = false,
+  }) async {
+    if (isInstant) {
+      throw StateError(
+        'Tasks are allowed in notes only, never in Instant rooms.',
+      );
+    }
+    final trimmed = selectionText.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError.value(
+        selectionText,
+        'selectionText',
+        'Selection text must not be empty.',
+      );
+    }
+    final resp = await api.request(
+      '/tasks/ai-extract',
+      method: 'POST',
+      body: {
+        'selection_text': trimmed,
+        'draft_kind': 'simple_tasks',
+        if (sourceNoteId != null && sourceNoteId.trim().isNotEmpty)
+          'source_note_id': sourceNoteId.trim(),
+      },
+    );
+    return _parseDraftEnvelope(resp);
+  }
+
+  /// Lists synchronized AI task drafts (`GET /tasks/drafts`).
+  Future<List<AiTaskDraft>> listAiTaskDrafts({String? status}) async {
+    final resp = await api.request(
+      '/tasks/drafts',
+      method: 'GET',
+      query: {
+        if (status != null && status.trim().isNotEmpty)
+          'status': status.trim(),
+      },
+    );
+    final data = unwrapEnvelopeData(resp);
+    final rawList =
+        (data['drafts'] as List?) ?? (data['items'] as List?) ?? const [];
+    return [
+      for (final raw in rawList)
+        if (raw is Map) AiTaskDraft.fromJson(Map<String, dynamic>.from(raw)),
+    ];
+  }
+
+  /// Loads one AI task draft with full proposed items (`GET /tasks/drafts/{id}`).
+  Future<AiTaskDraft> getAiTaskDraft(String draftId) async {
+    final resp = await api.request(
+      '/tasks/drafts/${Uri.encodeComponent(draftId)}',
+      method: 'GET',
+    );
+    return _parseDraftEnvelope(resp);
+  }
+
+  /// Updates items inside a pending AI task draft (`PATCH /tasks/drafts/{id}`).
+  Future<AiTaskDraft> updateAiTaskDraft(
+    String draftId, {
+    required List<AiTaskDraftItem> items,
+    String? sourceExcerpt,
+  }) async {
+    final resp = await api.request(
+      '/tasks/drafts/${Uri.encodeComponent(draftId)}',
+      method: 'PATCH',
+      body: {
+        'draft_kind': 'simple_tasks',
+        'source_excerpt': ?sourceExcerpt,
+        'items': [for (final item in items) item.toJson()],
+      },
+    );
+    return _parseDraftEnvelope(resp);
+  }
+
+  /// Applies a pending AI task draft into real tasks (`POST /tasks/drafts/{id}/apply`).
+  Future<AiTaskDraftApplyResult> applyAiTaskDraft(
+    String draftId, {
+    List<int>? selectedIndices,
+  }) async {
+    final resp = await api.request(
+      '/tasks/drafts/${Uri.encodeComponent(draftId)}/apply',
+      method: 'POST',
+      body: {'selected_indices': ?selectedIndices},
+    );
+    return AiTaskDraftApplyResult.fromJson(unwrapEnvelopeData(resp));
+  }
+
+  /// Discards a pending AI task draft (`POST /tasks/drafts/{id}/discard`).
+  Future<AiTaskDraft> discardAiTaskDraft(String draftId) async {
+    final resp = await api.request(
+      '/tasks/drafts/${Uri.encodeComponent(draftId)}/discard',
+      method: 'POST',
+      body: const <String, dynamic>{},
+    );
+    return _parseDraftEnvelope(resp);
   }
 }

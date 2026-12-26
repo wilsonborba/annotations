@@ -470,7 +470,10 @@ void main() {
       await restarted.check();
       expect(restarted.signedIn, isFalse);
       expect(restarted.localOwnerId, 'user-1');
-      expect(g.calls.where((path) => path.contains('/')), isEmpty);
+      expect(
+        g.calls.where((path) => path.contains('/apps/annotations/v1/')),
+        isEmpty,
+      );
 
       await restarted.logOut();
       expect(restarted.localOwnerId, isNull);

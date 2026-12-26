@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/landing_settings.dart';
 import '../../../../dal/remote/api_adapter.dart';
 import '../../../../dal/remote/browser_session_client.dart';
 import '../../../../domain/services/account_service.dart';
@@ -330,6 +332,18 @@ class _TasksWorkspacePageState extends State<TasksWorkspacePage> {
     Navigator.of(context).maybePop();
   }
 
+  Future<void> _openAiDrafts() async {
+    final service = _resolvedService;
+    if (service == null) return;
+    final applied = await showDialog<bool>(
+      context: context,
+      builder: (_) => _AiTaskDraftsDialog(service: service),
+    );
+    if (applied == true && mounted) {
+      _reloadFromFirstPage();
+    }
+  }
+
   Future<void> _openCreate(bool splitLayout) async {
     if (splitLayout) {
       setState(() {
@@ -583,11 +597,32 @@ class _TasksWorkspacePageState extends State<TasksWorkspacePage> {
           ],
         ),
         if (!_signedOut)
-          AppButton.primary(
-            key: const Key('tasks-new-button'),
-            label: context.tr('taskCreateTitle'),
-            icon: AppIcons.add,
-            onPressed: () => _openCreate(splitLayout),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              AppButton(
+                key: const Key('tasks-ai-drafts-button'),
+                label: context.tr('tasksAiDrafts'),
+                icon: AppIcons.fileText,
+                onPressed: _openAiDrafts,
+              ),
+              AppButton(
+                key: const Key('tasks-open-external'),
+                label: context.tr('tasksOpenExternal'),
+                icon: AppIcons.openIn,
+                onPressed: () => launchUrl(
+                  LandingSettings.tasksUri(),
+                  mode: LaunchMode.externalApplication,
+                ),
+              ),
+              AppButton.primary(
+                key: const Key('tasks-new-button'),
+                label: context.tr('taskCreateTitle'),
+                icon: AppIcons.add,
+                onPressed: () => _openCreate(splitLayout),
+              ),
+            ],
           ),
       ],
     );
@@ -711,6 +746,7 @@ class _TasksWorkspacePageState extends State<TasksWorkspacePage> {
   }
 
   static String _workspaceStatusLabelKey(TaskStatus status) => switch (status) {
+    TaskStatus.idea => 'taskStatusIdea',
     TaskStatus.open => 'taskStatusOpen',
     TaskStatus.inProgress => 'taskInProgress',
     TaskStatus.completed => 'taskCompleted',
@@ -1401,6 +1437,306 @@ class _TaskInspectorFormState extends State<_TaskInspectorForm> {
               onPressed: _canSubmit ? _submit : null,
             ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Review and create synchronized `tasks_api` AI task drafts (`POST /tasks/ai-extract`,
+/// `GET /tasks/drafts`, `POST /tasks/drafts/{id}/apply`, `POST /tasks/drafts/{id}/discard`).
+class _AiTaskDraftsDialog extends StatefulWidget {
+  const _AiTaskDraftsDialog({required this.service});
+
+  final TaskCardService service;
+
+  @override
+  State<_AiTaskDraftsDialog> createState() => _AiTaskDraftsDialogState();
+}
+
+class _AiTaskDraftsDialogState extends State<_AiTaskDraftsDialog> {
+  final TextEditingController _input = TextEditingController();
+  List<AiTaskDraft> _drafts = const [];
+  bool _loading = true;
+  bool _busy = false;
+  bool _appliedAny = false;
+  String? _errorKey;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadDrafts());
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadDrafts() async {
+    setState(() {
+      _loading = true;
+      _errorKey = null;
+    });
+    try {
+      final drafts = await widget.service.listAiTaskDrafts(
+        status: 'pending_review',
+      );
+      if (!mounted) return;
+      setState(() {
+        _drafts = drafts;
+        _loading = false;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _errorKey = 'tasksAiDraftFailed';
+      });
+    }
+  }
+
+  Future<void> _extractDraft() async {
+    final text = _input.text.trim();
+    if (text.isEmpty || _busy) return;
+    setState(() {
+      _busy = true;
+      _errorKey = null;
+    });
+    try {
+      final created = await widget.service.extractAiTaskDraft(
+        selectionText: text,
+      );
+      if (!mounted) return;
+      _input.clear();
+      setState(() {
+        _drafts = [created, ..._drafts.where((d) => d.draftId != created.draftId)];
+        _busy = false;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _errorKey = 'tasksAiDraftFailed';
+      });
+    }
+  }
+
+  Future<void> _applyDraft(AiTaskDraft draft) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _errorKey = null;
+    });
+    try {
+      await widget.service.applyAiTaskDraft(draft.draftId);
+      if (!mounted) return;
+      _appliedAny = true;
+      setState(() {
+        _drafts = _drafts.where((d) => d.draftId != draft.draftId).toList();
+        _busy = false;
+      });
+      showAppToast(context, context.tr('tasksAiDraftApplied'));
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _errorKey = 'tasksAiDraftFailed';
+      });
+    }
+  }
+
+  Future<void> _discardDraft(AiTaskDraft draft) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _errorKey = null;
+    });
+    try {
+      await widget.service.discardAiTaskDraft(draft.draftId);
+      if (!mounted) return;
+      setState(() {
+        _drafts = _drafts.where((d) => d.draftId != draft.draftId).toList();
+        _busy = false;
+      });
+      showAppToast(context, context.tr('tasksAiDraftDiscarded'));
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _errorKey = 'tasksAiDraftFailed';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text = Theme.of(context).textTheme;
+    return AlertDialog(
+      key: const Key('tasks-ai-drafts-dialog'),
+      title: Row(
+        children: [
+          Expanded(child: Text(context.tr('tasksAiDrafts'))),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: c.subtle,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: c.border),
+            ),
+            child: Text(
+              context.tr('tasksAiOutputBadge'),
+              style: text.labelSmall?.copyWith(color: c.textSecondary),
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const Key('tasks-ai-extract-input'),
+                controller: _input,
+                enabled: !_busy,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: context.tr('tasksAiExtractAction'),
+                  hintText: context.tr('tasksAiExtractHint'),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: AppButton.primary(
+                  key: const Key('tasks-ai-extract-submit'),
+                  label: context.tr('tasksAiExtractSubmit'),
+                  onPressed: !_busy && _input.text.trim().isNotEmpty
+                      ? _extractDraft
+                      : null,
+                ),
+              ),
+              if (_errorKey != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  context.tr(_errorKey!),
+                  key: const Key('tasks-ai-drafts-error'),
+                  style: TextStyle(color: c.danger),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Divider(height: 1, color: c.border),
+              const SizedBox(height: 12),
+              if (_loading)
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              else if (_drafts.isEmpty)
+                Text(
+                  context.tr('tasksAiDraftsEmpty'),
+                  key: const Key('tasks-ai-drafts-empty'),
+                  style: text.bodyMedium?.copyWith(color: c.textSecondary),
+                )
+              else
+                for (final draft in _drafts)
+                  Container(
+                    key: Key('tasks-ai-draft-${draft.draftId}'),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: c.subtle,
+                      borderRadius: BorderRadius.circular(appRadius),
+                      border: Border.all(color: c.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if ((draft.sourceExcerpt ?? '').trim().isNotEmpty) ...[
+                          Text(
+                            draft.sourceExcerpt!.trim(),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.bodySmall?.copyWith(
+                              color: c.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        for (final item in draft.items)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.check_box_outline_blank,
+                                  size: 16,
+                                  color: c.iconSecondary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    item.suggestedDueDate != null
+                                        ? '${item.title} (${item.suggestedDueDate})'
+                                        : item.title,
+                                    style: text.bodyMedium,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            AppButton.primary(
+                              key: Key('tasks-ai-draft-apply-${draft.draftId}'),
+                              label: context.tr('tasksAiDraftApply'),
+                              onPressed: _busy ? null : () => _applyDraft(draft),
+                            ),
+                            AppButton(
+                              key: Key(
+                                'tasks-ai-draft-discard-${draft.draftId}',
+                              ),
+                              label: context.tr('tasksAiDraftDiscard'),
+                              onPressed: _busy
+                                  ? null
+                                  : () => _discardDraft(draft),
+                            ),
+                            AppButton.subtle(
+                              key: Key('tasks-ai-draft-open-${draft.draftId}'),
+                              label: context.tr('tasksOpenExternal'),
+                              onPressed: () => launchUrl(
+                                LandingSettings.tasksUri(
+                                  draftId: draft.draftId,
+                                ),
+                                mode: LaunchMode.externalApplication,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        AppButton(
+          key: const Key('tasks-ai-drafts-close'),
+          label: context.tr('close'),
+          onPressed: () => Navigator.of(context).pop(_appliedAny),
         ),
       ],
     );
