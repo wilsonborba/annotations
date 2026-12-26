@@ -1,3 +1,9 @@
+## [2.14.0] - 2026-12-26
+
+### Web
+
+- *(my-notes)* Replace dense raw provenance lines on My notes rows with compact icon metadata, aligned revision and visibility badges, and an expandable inline Details drawer for Note history and Cloud copy (#120).
+
 ## [2.13.3] - 2026-12-24
 
 ### Installed apps
