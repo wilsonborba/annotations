@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/features.dart';
+import '../../../../core/settings.dart';
 import '../../../../core/tracking_manifest.dart';
 
 import '../../../../dal/remote/api_adapter.dart';
@@ -360,6 +361,17 @@ class _WorkspacePageState extends State<WorkspacePage> {
                     ),
                   ],
                 ],
+                const SizedBox(height: 24),
+                Text(
+                  Settings.current.footerVersionLabel,
+                  key: const Key('workspace-version'),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: text.bodySmall?.copyWith(
+                    color: context.colors.textSecondary,
+                  ),
+                ),
               ],
             ),
           ),

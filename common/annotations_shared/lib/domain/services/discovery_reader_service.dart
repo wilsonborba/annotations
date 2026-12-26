@@ -98,25 +98,48 @@ final class ReaderEmbed {
   final String kind;
   final String refId;
   final bool restricted;
+  final String? publicShareId;
   final Map<String, dynamic>? payload;
 
   const ReaderEmbed({
     required this.kind,
     required this.refId,
     required this.restricted,
+    this.publicShareId,
     this.payload,
   });
 
   factory ReaderEmbed.fromJson(Map<String, dynamic> j) {
     final isRestricted = (j['restricted'] as bool?) ?? false;
+    final shareId = (j['public_share_id'] as String?)?.trim();
+    final hasPublicTask =
+        !isRestricted &&
+        j['kind'] == 'task_card' &&
+        shareId != null &&
+        shareId.isNotEmpty &&
+        (j['title'] as String?)?.trim().isNotEmpty == true;
+    Map<String, dynamic>? parsedPayload;
+    if (!isRestricted) {
+      if (j['payload'] is Map) {
+        parsedPayload = Map<String, dynamic>.from(j['payload'] as Map);
+      } else if (hasPublicTask) {
+        parsedPayload = {
+          'public_share_id': shareId,
+          'title': j['title'],
+          if (j['status'] != null) 'status': j['status'],
+          if (j['due_date'] != null) 'due_date': j['due_date'],
+        };
+      }
+    }
     return ReaderEmbed(
       kind: '${j['kind'] ?? 'embed'}',
       refId:
           '${j['report_id'] ?? j['task_id'] ?? j['quiz_id'] ?? j['ref_id'] ?? j['id'] ?? ''}',
       restricted: isRestricted,
-      payload: isRestricted || j['payload'] is! Map
-          ? null
-          : Map<String, dynamic>.from(j['payload'] as Map),
+      publicShareId: !isRestricted && shareId != null && shareId.isNotEmpty
+          ? shareId
+          : null,
+      payload: parsedPayload,
     );
   }
 }

@@ -333,7 +333,7 @@ class AnnotationsApiContract {
       return null;
     }
 
-    // POST /tasks -> annotations_api/lib/domain/plane_tasks.rs
+    // POST /tasks -> annotations_api/lib/domain/task_cards.rs (backed by tasks_api)
     if (method == 'POST' && path == '/tasks') {
       final b = body ?? const {};
       final unknown = _unknownField(b, const {
@@ -344,14 +344,44 @@ class AnnotationsApiContract {
       }, '');
       if (unknown != null) return unknown;
       if (b['status'] != null &&
-          b['status'] != 'open' &&
-          b['status'] != 'completed') {
-        return _err(422, 'invalid_status', 'status must be open or completed');
+          !const {
+            'idea',
+            'todo',
+            'open',
+            'in_progress',
+            'completed',
+            'cancelled',
+          }.contains(b['status'])) {
+        return _err(
+          422,
+          'invalid_task_status',
+          'status must be idea, todo, open, in_progress, completed or cancelled',
+        );
       }
       return null;
     }
 
-    // PATCH /tasks/{id} -> annotations_api/lib/domain/plane_tasks.rs
+    // POST /tasks/ai-extract -> annotations_api/lib/domain/task_cards.rs
+    if (method == 'POST' && path == '/tasks/ai-extract') {
+      final b = body ?? const {};
+      final unknown = _unknownField(b, const {
+        'selection_text',
+        'source_note_id',
+        'draft_kind',
+      }, '');
+      if (unknown != null) return unknown;
+      if (b['selection_text'] is! String ||
+          (b['selection_text'] as String).trim().isEmpty) {
+        return _err(
+          422,
+          'invalid_selection_text',
+          'selection_text must not be empty',
+        );
+      }
+      return null;
+    }
+
+    // PATCH /tasks/{id} -> annotations_api/lib/domain/task_cards.rs (backed by tasks_api)
     if (method == 'PATCH' && RegExp(r'^/tasks/[^/]+$').hasMatch(path)) {
       final b = body ?? const {};
       final unknown = _unknownField(b, const {
@@ -359,12 +389,23 @@ class AnnotationsApiContract {
         'description',
         'due_date',
         'status',
+        'revision',
       }, '');
       if (unknown != null) return unknown;
       if (b['status'] != null &&
-          b['status'] != 'open' &&
-          b['status'] != 'completed') {
-        return _err(422, 'invalid_status', 'status must be open or completed');
+          !const {
+            'idea',
+            'todo',
+            'open',
+            'in_progress',
+            'completed',
+            'cancelled',
+          }.contains(b['status'])) {
+        return _err(
+          422,
+          'invalid_task_status',
+          'status must be idea, todo, open, in_progress, completed or cancelled',
+        );
       }
       return null;
     }

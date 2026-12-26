@@ -1,3 +1,4 @@
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'icons.dart';
 import 'theme.dart';
@@ -609,10 +610,9 @@ class AppBrand extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Image.asset(
-              'lib/presentation/frontend/assets/images/asodya_logo.png',
-              package: 'annotations_shared',
-              height: 30,
+            const AsodyaLogo(
+              AsodyaAppId.annotations,
+              size: 30,
               excludeFromSemantics: true,
             ),
             if (showTitle) ...[

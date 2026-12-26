@@ -382,7 +382,7 @@ class _TaskCreateDialogState extends State<_TaskCreateDialog> {
       final rejected = error.status == 400 || error.status == 422;
       setState(() {
         _error = rejected ? context.tr('taskCreateFailed') : null;
-        // Task API validation errors happen before Plane creation. Transport,
+        // Task API validation errors happen before tasks_api creation. Transport,
         // service and other failures may have happened after the POST.
         _uncertain = !rejected;
         _checkedTasks = null;

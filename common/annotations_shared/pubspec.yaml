@@ -1,7 +1,7 @@
 name: annotations_shared
 description: Shared Annotations code for the browser and installed applications.
 publish_to: none
-version: 2.14.0+83
+version: 2.15.0+84
 environment:
   sdk: ^3.11.1
 resolution: workspace
@@ -43,6 +43,10 @@ dependencies:
     git:
       url: https://github.com/wilsonborba/reports_view.git
       ref: v0.3.3
+  asodya_ui:
+    git:
+      url: https://github.com/wilsonborba/asodya_ui.git
+      ref: v0.1.0
   record: ^6.0.0
   audioplayers: 6.7.1
 dev_dependencies:
