@@ -60,6 +60,15 @@ class _MyNotesPageState extends State<MyNotesPage> {
   String? _selectedTag;
   int _page = 0;
   bool _creatingNote = false;
+  final Set<String> _expandedNoteIds = <String>{};
+
+  void _toggleNoteDetails(String noteId) {
+    setState(() {
+      if (!_expandedNoteIds.remove(noteId)) {
+        _expandedNoteIds.add(noteId);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -847,6 +856,8 @@ class _MyNotesPageState extends State<MyNotesPage> {
               _NotesGridView(
                 notes: pageItems,
                 projectMap: projectMap,
+                expandedNoteIds: _expandedNoteIds,
+                onToggleDetails: _toggleNoteDetails,
                 onUpdatePublished: (n) => _updatePublishedNote(service!, n),
                 onPublishToggle: (n) => _togglePublishNote(service!, n),
                 onEditGroupTags: (n) =>
@@ -871,6 +882,9 @@ class _MyNotesPageState extends State<MyNotesPage> {
                       _AlignedNoteRow(
                         note: pageItems[i],
                         projectMap: projectMap,
+                        expanded: _expandedNoteIds.contains(pageItems[i].id),
+                        onToggleDetails: () =>
+                            _toggleNoteDetails(pageItems[i].id),
                         onUpdatePublished: () =>
                             _updatePublishedNote(service!, pageItems[i]),
                         onPublishToggle: () =>
@@ -2168,6 +2182,8 @@ class _AlignedNoteRow extends StatelessWidget {
   const _AlignedNoteRow({
     required this.note,
     required this.projectMap,
+    required this.expanded,
+    required this.onToggleDetails,
     required this.onUpdatePublished,
     required this.onPublishToggle,
     required this.onEditGroupTags,
@@ -2176,6 +2192,8 @@ class _AlignedNoteRow extends StatelessWidget {
 
   final MyNoteSummary note;
   final Map<String, CloudProject> projectMap;
+  final bool expanded;
+  final VoidCallback onToggleDetails;
   final VoidCallback onUpdatePublished;
   final VoidCallback onPublishToggle;
   final VoidCallback onEditGroupTags;
@@ -2184,237 +2202,908 @@ class _AlignedNoteRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
+    final tint = _greenTint(c);
     final text = Theme.of(context).textTheme;
     final title = note.title.isEmpty ? context.tr('untitledNote') : note.title;
-    final createdLine =
-        '${context.tr('noteHistoryCreated')}: ${_formatActivity(context, note.provenance?.origin)}';
-    final editedLine =
-        '${context.tr('noteHistoryEdited')}: ${_formatActivity(context, note.provenance?.lastContentEdit)}';
-    final cloudTitle = [
-      context.tr('noteHistoryCloud'),
-      if (note.revision != null)
-        context.tr('noteHistoryRevision', {'revision': '${note.revision}'}),
-    ].join(' · ');
-    final receivedLine =
-        '${context.tr('noteHistoryReceived')}: ${_formatStampOrUnavailable(context, note.createdAt)}';
-    final savedLine =
-        '${context.tr('noteHistorySaved')}: ${note.updatedAt.millisecondsSinceEpoch <= 0 ? context.tr('noteHistoryUnavailable') : _formatStamp(note.updatedAt)}';
+    final lastEdit = note.provenance?.lastContentEdit;
+    final hasCloudSaved = note.updatedAt.millisecondsSinceEpoch > 0;
+    final summaryIcon = lastEdit != null
+        ? AppIcons.edit
+        : (hasCloudSaved ? AppIcons.cloud : AppIcons.edit);
+    final editedSummary = lastEdit != null
+        ? '${context.tr('noteHistoryEditedShort')} ${_formatStamp(lastEdit.at)}'
+        : (hasCloudSaved
+              ? '${context.tr('noteHistorySaved')} ${_formatStamp(note.updatedAt)}'
+              : '${context.tr('noteHistoryEditedShort')} ${context.tr('noteHistoryUnavailable')}');
+    final actor = _activityActor(lastEdit);
 
-    final statusAndMenu = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _StateChip(published: note.published),
-        const SizedBox(width: 4),
-        AppMenuButton(
-          buttonKey: Key('my-note-more-${note.id}'),
-          icon: AppIcons.more,
-          label: context.tr('editorMoreActions'),
-          entries: [
-            AppMenuEntry(
-              label: context.tr('open'),
-              icon: AppIcons.openIn,
-              onSelected: () => context.go(myNotePath(note.id)),
-            ),
-            if (note.published)
-              AppMenuEntry(
-                key: Key('my-note-update-published-${note.id}'),
-                label: context.tr('updatePublished'),
-                icon: AppIcons.upload,
-                onSelected: onUpdatePublished,
-              ),
-            AppMenuEntry(
-              label: context.tr(note.published ? 'unpublish' : 'publish'),
-              icon: note.published ? AppIcons.lock : AppIcons.openIn,
-              onSelected: onPublishToggle,
-            ),
-            AppMenuEntry(
-              label: context.tr('assignGroupAndTags'),
-              icon: AppIcons.group,
-              onSelected: onEditGroupTags,
-            ),
-            AppMenuEntry(
-              label: context.tr('delete'),
-              icon: AppIcons.delete,
-              dividerBefore: true,
-              onSelected: onDelete,
-            ),
-          ],
+    final menuButton = AppMenuButton(
+      buttonKey: Key('my-note-more-${note.id}'),
+      icon: AppIcons.more,
+      label: context.tr('editorMoreActions'),
+      entries: [
+        AppMenuEntry(
+          label: context.tr('open'),
+          icon: AppIcons.openIn,
+          onSelected: () => context.go(myNotePath(note.id)),
+        ),
+        if (note.published)
+          AppMenuEntry(
+            key: Key('my-note-update-published-${note.id}'),
+            label: context.tr('updatePublished'),
+            icon: AppIcons.upload,
+            onSelected: onUpdatePublished,
+          ),
+        AppMenuEntry(
+          label: context.tr(note.published ? 'unpublish' : 'publish'),
+          icon: note.published ? AppIcons.lock : AppIcons.openIn,
+          onSelected: onPublishToggle,
+        ),
+        AppMenuEntry(
+          label: context.tr('assignGroupAndTags'),
+          icon: AppIcons.group,
+          onSelected: onEditGroupTags,
+        ),
+        AppMenuEntry(
+          label: context.tr('delete'),
+          icon: AppIcons.delete,
+          dividerBefore: true,
+          onSelected: onDelete,
         ),
       ],
     );
 
-    final metaBadges = Wrap(
+    final metaChips = <Widget>[
+      for (final pid in note.projectIds)
+        if (projectMap[pid] case final proj?)
+          _MetaLabelChip(label: proj.name, isGroup: true),
+      for (final tag in note.tags)
+        _MetaLabelChip(label: '#$tag', isGroup: false),
+    ];
+
+    final detailsButton = _DetailsToggleButton(
+      buttonKey: Key('my-note-details-${note.id}'),
+      expanded: expanded,
+      onPressed: onToggleDetails,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final desktop = constraints.maxWidth >= 820;
+        final expandedRowTint = c.isDark
+            ? tint.background.withValues(alpha: 0.35)
+            : const Color(0xFFFAFCF8);
+        return Container(
+          decoration: expanded
+              ? BoxDecoration(
+                  border: Border(
+                    left: BorderSide(color: c.selectionOutline, width: 3),
+                  ),
+                )
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Material(
+                color: expanded ? expandedRowTint : Colors.transparent,
+                child: track(
+                  'account.notes.open',
+                  InkWell(
+                    key: Key('my-note-${note.id}'),
+                    hoverColor: c.subtle,
+                    onTap: () => context.go(myNotePath(note.id)),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: desktop ? 16 : 14,
+                        vertical: desktop ? 14 : 12,
+                      ),
+                      child: desktop
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: note.published
+                                        ? tint.background
+                                        : c.subtle,
+                                    borderRadius: BorderRadius.circular(
+                                      appRadius,
+                                    ),
+                                    border: Border.all(
+                                      color: note.published
+                                          ? tint.border
+                                          : c.border,
+                                    ),
+                                  ),
+                                  child: AppIcon(
+                                    AppIcons.fileText,
+                                    size: 17,
+                                    color: note.published
+                                        ? tint.accentText
+                                        : c.icon,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: text.titleSmall!.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          ...metaChips,
+                                        ],
+                                      ),
+                                      const SizedBox(height: 5),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              AppIcon(
+                                                summaryIcon,
+                                                size: 12,
+                                                color: c.iconSecondary,
+                                              ),
+                                              const SizedBox(width: 5),
+                                              Text(
+                                                editedSummary,
+                                                style: text.bodySmall!.copyWith(
+                                                  color: c.textSecondary,
+                                                  fontFeatures: const [
+                                                    FontFeature.tabularFigures(),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          if (lastEdit != null)
+                                            _PlatformChip(
+                                              platform: lastEdit.platform,
+                                            ),
+                                          if (actor != null) ...[
+                                            Container(
+                                              width: 3,
+                                              height: 3,
+                                              decoration: BoxDecoration(
+                                                color: c.control,
+                                                shape: BoxShape.circle,
+                                              ),
+                                            ),
+                                            Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.person_outline_rounded,
+                                                  size: 13,
+                                                  color: c.iconSecondary,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  actor,
+                                                  style: text.bodySmall!
+                                                      .copyWith(
+                                                        color: c.textSecondary,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (note.revision != null) ...[
+                                      _RevisionPill(
+                                        revision: note.revision!,
+                                        minWidth: 90,
+                                      ),
+                                      const SizedBox(width: 10),
+                                    ],
+                                    _StateChip(
+                                      published: note.published,
+                                      minWidth: 96,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    detailsButton,
+                                    const SizedBox(width: 4),
+                                    menuButton,
+                                  ],
+                                ),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Expanded(
+                                      child: Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            title,
+                                            style: text.titleSmall!.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          ...metaChips,
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    _StateChip(
+                                      published: note.published,
+                                      compact: constraints.maxWidth < 380,
+                                    ),
+                                    const SizedBox(width: 2),
+                                    menuButton,
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 5,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          editedSummary,
+                                          style: text.bodySmall!.copyWith(
+                                            color: c.textSecondary,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                        if (lastEdit != null)
+                                          _PlatformChip(
+                                            platform: lastEdit.platform,
+                                            compact: true,
+                                          ),
+                                        if (note.revision != null)
+                                          _RevisionPill(
+                                            revision: note.revision!,
+                                            compact: true,
+                                          ),
+                                      ],
+                                    ),
+                                    detailsButton,
+                                  ],
+                                ),
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: expanded
+                    ? _NoteDetailsDrawer(
+                        key: Key('note-history-${note.id}'),
+                        note: note,
+                        desktopIndent: desktop,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _NoteDetailsDrawer extends StatelessWidget {
+  const _NoteDetailsDrawer({
+    super.key,
+    required this.note,
+    required this.desktopIndent,
+  });
+
+  final MyNoteSummary note;
+  final bool desktopIndent;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final tint = _greenTint(c);
+    final text = Theme.of(context).textTheme;
+    final origin = note.provenance?.origin;
+    final lastEdit = note.provenance?.lastContentEdit;
+    final receivedStamp = _formatStampOrUnavailable(context, note.createdAt);
+    final savedStamp = note.updatedAt.millisecondsSinceEpoch <= 0
+        ? context.tr('noteHistoryUnavailable')
+        : _formatStamp(note.updatedAt);
+
+    final cloudCard = _DetailSectionCard(
+      header: Row(
+        children: [
+          AppIcon(AppIcons.cloud, size: 13, color: c.iconSecondary),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              context.tr('noteHistoryCloud').toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.labelSmall!.copyWith(
+                color: c.textSecondary,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ),
+          if (note.revision != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: tint.background,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: tint.border),
+              ),
+              child: Text(
+                context.tr('noteHistoryRevision', {
+                  'revision': '${note.revision}',
+                }),
+                style: text.labelSmall!.copyWith(
+                  color: tint.accentText,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+        ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CloudSyncRow(
+            icon: AppIcons.upload,
+            accent: false,
+            label: context.tr('noteHistoryReceived'),
+            value: receivedStamp,
+          ),
+          const SizedBox(height: 10),
+          _CloudSyncRow(
+            icon: AppIcons.checkmarkCircle,
+            accent: note.updatedAt.millisecondsSinceEpoch > 0,
+            label: context.tr('noteHistorySaved'),
+            value: savedStamp,
+          ),
+        ],
+      ),
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: c.subtle,
+        border: Border(top: BorderSide(color: c.border)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        desktopIndent ? 66 : 14,
+        12,
+        desktopIndent ? 16 : 14,
+        14,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final sideBySide = constraints.maxWidth >= 620;
+          final historyWide = sideBySide
+              ? (constraints.maxWidth - 12) * (125 / 225) >= 360
+              : constraints.maxWidth >= 360;
+
+          final historyCard = _DetailSectionCard(
+            header: Row(
+              children: [
+                AppIcon(AppIcons.clock, size: 13, color: c.iconSecondary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    context.tr('noteHistoryTitle').toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.labelSmall!.copyWith(
+                      color: c.textSecondary,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+                Tooltip(
+                  message: context.tr('noteHistoryHelp'),
+                  child: AppIcon(
+                    AppIcons.infoCircle,
+                    size: 13,
+                    color: c.iconSecondary,
+                  ),
+                ),
+              ],
+            ),
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _HistoryActivityRow(
+                  icon: AppIcons.add,
+                  accent: false,
+                  label: context.tr('noteHistoryCreated'),
+                  activity: origin,
+                  wide: historyWide,
+                ),
+                const SizedBox(height: 10),
+                _HistoryActivityRow(
+                  icon: AppIcons.edit,
+                  accent: lastEdit != null,
+                  label: context.tr('noteHistoryEdited'),
+                  activity: lastEdit,
+                  wide: historyWide,
+                ),
+              ],
+            ),
+          );
+
+          if (sideBySide) {
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(flex: 125, child: historyCard),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 100, child: cloudCard),
+                ],
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [historyCard, const SizedBox(height: 10), cloudCard],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DetailSectionCard extends StatelessWidget {
+  const _DetailSectionCard({required this.header, required this.body});
+
+  final Widget header;
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(appRadius),
+        border: Border.all(color: c.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Divider(height: 1, thickness: 1, color: c.border),
+          ),
+          body,
+        ],
+      ),
+    );
+  }
+}
+
+class _HistoryActivityRow extends StatelessWidget {
+  const _HistoryActivityRow({
+    required this.icon,
+    required this.accent,
+    required this.label,
+    required this.activity,
+    required this.wide,
+  });
+
+  final AppIconData icon;
+  final bool accent;
+  final String label;
+  final NoteActivity? activity;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final tint = _greenTint(c);
+    final text = Theme.of(context).textTheme;
+    final stamp = activity != null
+        ? _formatStamp(activity!.at)
+        : context.tr('noteHistoryUnavailable');
+    final actor = _activityActor(activity);
+
+    final iconBadge = Container(
+      width: 26,
+      height: 26,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: accent ? tint.background : c.subtle,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: accent ? tint.border : c.border),
+      ),
+      child: AppIcon(
+        icon,
+        size: 13,
+        color: accent ? tint.accentText : c.iconSecondary,
+      ),
+    );
+
+    final chips = Wrap(
       spacing: 6,
       runSpacing: 4,
       children: [
-        for (final pid in note.projectIds)
-          if (projectMap[pid] case final proj?)
-            _MetaLabelChip(label: proj.name, isGroup: true),
-        for (final tag in note.tags)
-          _MetaLabelChip(label: '#$tag', isGroup: false),
+        if (activity != null)
+          _PlatformChip(platform: activity!.platform, compact: true),
+        if (actor != null) _ActorChip(label: actor),
       ],
     );
 
-    return track(
-      'account.notes.open',
-      InkWell(
-        key: Key('my-note-${note.id}'),
-        hoverColor: c.subtle,
-        onTap: () => context.go(myNotePath(note.id)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth >= 820) {
-                return Tooltip(
-                  message: context.tr('noteHistoryHelp'),
-                  child: Row(
-                    key: Key('note-history-${note.id}'),
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: c.subtle,
-                          borderRadius: BorderRadius.circular(appRadius),
-                        ),
-                        child: AppIcon(
-                          AppIcons.fileText,
-                          size: 18,
-                          color: c.icon,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        flex: 3,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.titleSmall!.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            if (note.projectIds.isNotEmpty ||
-                                note.tags.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              metaBadges,
-                            ],
-                            const SizedBox(height: 4),
-                            Text(
-                              createdLine,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.bodySmall!.copyWith(
-                                color: c.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              editedLine,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.bodySmall!.copyWith(
-                                color: c.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        width: 1,
-                        height: 54,
-                        margin: const EdgeInsets.symmetric(horizontal: 16),
-                        color: c.control.withValues(
-                          alpha: c.isDark ? 0.45 : 0.65,
-                        ),
-                      ),
-                      SizedBox(
-                        width: 240,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              cloudTitle,
-                              style: text.labelMedium!.copyWith(
-                                color: c.text,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              receivedLine,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.bodySmall!.copyWith(
-                                color: c.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              savedLine,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.bodySmall!.copyWith(
-                                color: c.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      statusAndMenu,
-                    ],
+    if (wide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          iconBadge,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: text.labelSmall!.copyWith(color: c.textSecondary),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  stamp,
+                  style: text.labelMedium!.copyWith(
+                    color: activity != null ? c.text : c.textSecondary,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                );
-              }
+                ),
+              ],
+            ),
+          ),
+          if (activity != null || actor != null) ...[
+            const SizedBox(width: 8),
+            Flexible(
+              child: Align(alignment: Alignment.centerRight, child: chips),
+            ),
+          ],
+        ],
+      );
+    }
 
-              return Column(
-                key: Key('note-history-${note.id}'),
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        iconBadge,
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 2,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: text.titleSmall!.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      statusAndMenu,
-                    ],
-                  ),
-                  if (note.projectIds.isNotEmpty || note.tags.isNotEmpty) ...[
-                    const SizedBox(height: 6),
-                    metaBadges,
-                  ],
-                  const SizedBox(height: 6),
                   Text(
-                    createdLine,
-                    style: text.bodySmall!.copyWith(color: c.textSecondary),
+                    label,
+                    style: text.labelSmall!.copyWith(color: c.textSecondary),
                   ),
-                  const SizedBox(height: 2),
                   Text(
-                    editedLine,
-                    style: text.bodySmall!.copyWith(color: c.textSecondary),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '$cloudTitle · $receivedLine · $savedLine',
-                    style: text.bodySmall!.copyWith(color: c.textSecondary),
+                    stamp,
+                    style: text.labelMedium!.copyWith(
+                      color: activity != null ? c.text : c.textSecondary,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ],
-              );
-            },
+              ),
+              if (activity != null || actor != null) ...[
+                const SizedBox(height: 4),
+                chips,
+              ],
+            ],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CloudSyncRow extends StatelessWidget {
+  const _CloudSyncRow({
+    required this.icon,
+    required this.accent,
+    required this.label,
+    required this.value,
+  });
+
+  final AppIconData icon;
+  final bool accent;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final tint = _greenTint(c);
+    final text = Theme.of(context).textTheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          width: 26,
+          height: 26,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: accent ? tint.background : c.subtle,
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(color: accent ? tint.border : c.border),
+          ),
+          child: AppIcon(
+            icon,
+            size: 13,
+            color: accent ? tint.accentText : c.iconSecondary,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 2,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                label,
+                style: text.bodySmall!.copyWith(color: c.textSecondary),
+              ),
+              Text(
+                value,
+                style: text.labelMedium!.copyWith(
+                  color: c.text,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DetailsToggleButton extends StatelessWidget {
+  const _DetailsToggleButton({
+    required this.buttonKey,
+    required this.expanded,
+    required this.onPressed,
+  });
+
+  final Key buttonKey;
+  final bool expanded;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final tint = _greenTint(c);
+    final label = context.tr('noteHistoryDetails');
+    final tooltip = context.tr(
+      expanded ? 'noteHistoryHideDetails' : 'noteHistoryDetails',
+    );
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        toggled: expanded,
+        label: tooltip,
+        child: Material(
+          color: expanded ? tint.background : c.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(7),
+            side: BorderSide(color: expanded ? tint.border : c.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            key: buttonKey,
+            onTap: onPressed,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                      color: expanded ? tint.accentText : c.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  AppIcon(
+                    expanded ? AppIcons.chevronUp : AppIcons.chevronDown,
+                    size: 12,
+                    color: expanded ? tint.accentText : c.iconSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlatformChip extends StatelessWidget {
+  const _PlatformChip({required this.platform, this.compact = false});
+
+  final String platform;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 6 : 7,
+        vertical: compact ? 1.5 : 2,
+      ),
+      decoration: BoxDecoration(
+        color: c.subtle,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            _platformIcon(platform),
+            size: compact ? 11 : 12,
+            color: c.iconSecondary,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            _formatPlatform(platform),
+            style: Theme.of(context).textTheme.labelSmall!.copyWith(
+              color: c.text,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActorChip extends StatelessWidget {
+  const _ActorChip({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: c.subtle,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: c.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.person_outline_rounded, size: 11, color: c.iconSecondary),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall!.copyWith(color: c.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RevisionPill extends StatelessWidget {
+  const _RevisionPill({
+    required this.revision,
+    this.minWidth,
+    this.compact = false,
+  });
+
+  final int revision;
+  final double? minWidth;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: minWidth ?? 0),
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 7 : 9,
+          vertical: compact ? 2 : 4,
+        ),
+        decoration: BoxDecoration(
+          color: c.subtle,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: c.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AppIcon(
+              AppIcons.cloud,
+              size: compact ? 11 : 12,
+              color: c.iconSecondary,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              context.tr('noteHistoryRevShort', {'revision': '$revision'}),
+              style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                color: c.text,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -2425,6 +3114,8 @@ class _NotesGridView extends StatelessWidget {
   const _NotesGridView({
     required this.notes,
     required this.projectMap,
+    required this.expandedNoteIds,
+    required this.onToggleDetails,
     required this.onUpdatePublished,
     required this.onPublishToggle,
     required this.onEditGroupTags,
@@ -2433,6 +3124,8 @@ class _NotesGridView extends StatelessWidget {
 
   final List<MyNoteSummary> notes;
   final Map<String, CloudProject> projectMap;
+  final Set<String> expandedNoteIds;
+  final ValueChanged<String> onToggleDetails;
   final ValueChanged<MyNoteSummary> onUpdatePublished;
   final ValueChanged<MyNoteSummary> onPublishToggle;
   final ValueChanged<MyNoteSummary> onEditGroupTags;
@@ -2462,111 +3155,179 @@ class _NotesGridView extends StatelessWidget {
                   color: c.surface,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(appPanelRadius),
-                    side: BorderSide(color: c.border),
+                    side: BorderSide(
+                      color: expandedNoteIds.contains(note.id)
+                          ? c.selectionOutline
+                          : c.border,
+                    ),
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    key: Key('my-note-${note.id}'),
-                    onTap: () => context.go(myNotePath(note.id)),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      InkWell(
+                        key: Key('my-note-${note.id}'),
+                        onTap: () => context.go(myNotePath(note.id)),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  note.title.isEmpty
-                                      ? context.tr('untitledNote')
-                                      : note.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: text.titleSmall!.copyWith(
-                                    fontWeight: FontWeight.w600,
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      note.title.isEmpty
+                                          ? context.tr('untitledNote')
+                                          : note.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: text.titleSmall!.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  const SizedBox(width: 8),
+                                  _StateChip(
+                                    published: note.published,
+                                    compact: true,
+                                  ),
+                                ],
                               ),
-                              _StateChip(published: note.published),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    note.provenance?.lastContentEdit != null
+                                        ? '${context.tr('noteHistoryEditedShort')} ${_formatStamp(note.provenance!.lastContentEdit!.at)}'
+                                        : (note
+                                                      .updatedAt
+                                                      .millisecondsSinceEpoch >
+                                                  0
+                                              ? '${context.tr('noteHistorySaved')} ${_formatStamp(note.updatedAt)}'
+                                              : '${context.tr('noteHistoryEditedShort')} ${context.tr('noteHistoryUnavailable')}'),
+                                    style: text.bodySmall!.copyWith(
+                                      color: c.textSecondary,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  if (note.provenance?.lastContentEdit != null)
+                                    _PlatformChip(
+                                      platform: note
+                                          .provenance!
+                                          .lastContentEdit!
+                                          .platform,
+                                      compact: true,
+                                    ),
+                                  if (note.revision != null)
+                                    _RevisionPill(
+                                      revision: note.revision!,
+                                      compact: true,
+                                    ),
+                                ],
+                              ),
+                              if (note.projectIds.isNotEmpty ||
+                                  note.tags.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  children: [
+                                    for (final pid in note.projectIds)
+                                      if (projectMap[pid] case final proj?)
+                                        _MetaLabelChip(
+                                          label: proj.name,
+                                          isGroup: true,
+                                        ),
+                                    for (final tag in note.tags)
+                                      _MetaLabelChip(
+                                        label: '#$tag',
+                                        isGroup: false,
+                                      ),
+                                  ],
+                                ),
+                              ],
+                              const SizedBox(height: 10),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  _DetailsToggleButton(
+                                    buttonKey: Key(
+                                      'my-note-details-${note.id}',
+                                    ),
+                                    expanded: expandedNoteIds.contains(note.id),
+                                    onPressed: () => onToggleDetails(note.id),
+                                  ),
+                                  AppMenuButton(
+                                    buttonKey: Key('my-note-more-${note.id}'),
+                                    icon: AppIcons.more,
+                                    label: context.tr('editorMoreActions'),
+                                    entries: [
+                                      AppMenuEntry(
+                                        label: context.tr('open'),
+                                        icon: AppIcons.openIn,
+                                        onSelected: () =>
+                                            context.go(myNotePath(note.id)),
+                                      ),
+                                      if (note.published)
+                                        AppMenuEntry(
+                                          key: Key(
+                                            'my-note-update-published-${note.id}',
+                                          ),
+                                          label: context.tr('updatePublished'),
+                                          icon: AppIcons.upload,
+                                          onSelected: () =>
+                                              onUpdatePublished(note),
+                                        ),
+                                      AppMenuEntry(
+                                        label: context.tr(
+                                          note.published
+                                              ? 'unpublish'
+                                              : 'publish',
+                                        ),
+                                        icon: note.published
+                                            ? AppIcons.lock
+                                            : AppIcons.openIn,
+                                        onSelected: () => onPublishToggle(note),
+                                      ),
+                                      AppMenuEntry(
+                                        label: context.tr('assignGroupAndTags'),
+                                        icon: AppIcons.group,
+                                        onSelected: () => onEditGroupTags(note),
+                                      ),
+                                      AppMenuEntry(
+                                        label: context.tr('delete'),
+                                        icon: AppIcons.delete,
+                                        dividerBefore: true,
+                                        onSelected: () => onDelete(note),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            '${context.tr('noteHistorySaved')}: ${_formatStamp(note.updatedAt)}',
-                            style: text.bodySmall!.copyWith(
-                              color: c.textSecondary,
-                            ),
-                          ),
-                          if (note.projectIds.isNotEmpty ||
-                              note.tags.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: [
-                                for (final pid in note.projectIds)
-                                  if (projectMap[pid] case final proj?)
-                                    _MetaLabelChip(
-                                      label: proj.name,
-                                      isGroup: true,
-                                    ),
-                                for (final tag in note.tags)
-                                  _MetaLabelChip(
-                                    label: '#$tag',
-                                    isGroup: false,
-                                  ),
-                              ],
-                            ),
-                          ],
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: AppMenuButton(
-                              buttonKey: Key('my-note-more-${note.id}'),
-                              icon: AppIcons.more,
-                              label: context.tr('editorMoreActions'),
-                              entries: [
-                                AppMenuEntry(
-                                  label: context.tr('open'),
-                                  icon: AppIcons.openIn,
-                                  onSelected: () =>
-                                      context.go(myNotePath(note.id)),
-                                ),
-                                if (note.published)
-                                  AppMenuEntry(
-                                    key: Key(
-                                      'my-note-update-published-${note.id}',
-                                    ),
-                                    label: context.tr('updatePublished'),
-                                    icon: AppIcons.upload,
-                                    onSelected: () => onUpdatePublished(note),
-                                  ),
-                                AppMenuEntry(
-                                  label: context.tr(
-                                    note.published ? 'unpublish' : 'publish',
-                                  ),
-                                  icon: note.published
-                                      ? AppIcons.lock
-                                      : AppIcons.openIn,
-                                  onSelected: () => onPublishToggle(note),
-                                ),
-                                AppMenuEntry(
-                                  label: context.tr('assignGroupAndTags'),
-                                  icon: AppIcons.group,
-                                  onSelected: () => onEditGroupTags(note),
-                                ),
-                                AppMenuEntry(
-                                  label: context.tr('delete'),
-                                  icon: AppIcons.delete,
-                                  dividerBefore: true,
-                                  onSelected: () => onDelete(note),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: expandedNoteIds.contains(note.id)
+                            ? _NoteDetailsDrawer(
+                                key: Key('note-history-${note.id}'),
+                                note: note,
+                                desktopIndent: false,
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -2815,25 +3576,54 @@ class _PageNumberButton extends StatelessWidget {
 }
 
 class _StateChip extends StatelessWidget {
-  const _StateChip({required this.published});
+  const _StateChip({
+    required this.published,
+    this.minWidth,
+    this.compact = false,
+  });
 
   final bool published;
+  final double? minWidth;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final tint = _greenTint(c);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: published ? tint.background : c.subtle,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: published ? tint.border : c.border),
-      ),
-      child: Text(
-        context.tr(published ? 'notePublished' : 'notePrivate'),
-        style: Theme.of(context).textTheme.labelMedium!.copyWith(
-          color: published ? tint.accentText : c.text,
+    return ConstrainedBox(
+      constraints: BoxConstraints(minWidth: minWidth ?? 0),
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 10,
+          vertical: compact ? 3 : 4,
+        ),
+        decoration: BoxDecoration(
+          color: published ? tint.background : c.subtle,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: published ? tint.border : c.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AppIcon(
+              published ? AppIcons.cloud : AppIcons.lock,
+              size: compact ? 11 : 12,
+              color: published ? tint.accentText : c.iconSecondary,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              context.tr(published ? 'notePublished' : 'notePrivate'),
+              style:
+                  (compact
+                          ? Theme.of(context).textTheme.labelSmall!
+                          : Theme.of(context).textTheme.labelMedium!)
+                      .copyWith(
+                        color: published ? tint.accentText : c.text,
+                        fontWeight: FontWeight.w600,
+                      ),
+            ),
+          ],
         ),
       ),
     );
@@ -3243,22 +4033,30 @@ String _formatStamp(DateTime value) {
 String _formatStampOrUnavailable(BuildContext context, DateTime? value) =>
     value == null ? context.tr('noteHistoryUnavailable') : _formatStamp(value);
 
-String _formatActivity(BuildContext context, NoteActivity? activity) {
-  final unknown = context.tr('noteHistoryUnavailable');
-  if (activity == null) return unknown;
-  final platform = switch (activity.platform) {
-    'linux' => 'Linux',
-    'android' => 'Android',
-    'macos' => 'macOS',
-    'windows' => 'Windows',
-    'ios' => 'iOS',
-    'web' => 'Web',
-    _ => activity.platform,
-  };
-  final actor = activity.actorName?.trim().isNotEmpty == true
-      ? activity.actorName!
-      : activity.actorId?.trim().isNotEmpty == true
-      ? activity.actorId!
-      : unknown;
-  return '${_formatStamp(activity.at)} · $platform · $actor';
+String _formatPlatform(String platform) => switch (platform) {
+  'linux' => 'Linux',
+  'android' => 'Android',
+  'macos' => 'macOS',
+  'windows' => 'Windows',
+  'ios' => 'iOS',
+  'web' => 'Web',
+  _ => platform,
+};
+
+IconData _platformIcon(String platform) => switch (platform) {
+  'web' => Icons.language_rounded,
+  'android' || 'ios' => Icons.smartphone_rounded,
+  'linux' || 'macos' || 'windows' => Icons.computer_rounded,
+  _ => Icons.devices_other_rounded,
+};
+
+String? _activityActor(NoteActivity? activity) {
+  if (activity == null) return null;
+  if (activity.actorName?.trim().isNotEmpty == true) {
+    return activity.actorName!.trim();
+  }
+  if (activity.actorId?.trim().isNotEmpty == true) {
+    return activity.actorId!.trim();
+  }
+  return null;
 }

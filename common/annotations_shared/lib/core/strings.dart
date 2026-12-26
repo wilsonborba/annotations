@@ -1045,6 +1045,19 @@ const strings = <String, List<String>>{
     'Criação e edição usam registros salvos no dispositivo. O histórico ausente fica indisponível. Os horários da nuvem indicam o recebimento; outros dispositivos podem ter alterações não sincronizadas. Os horários usam o fuso deste dispositivo.',
     'การสร้างและแก้ไขใช้ข้อมูลที่บันทึกไว้บนอุปกรณ์ ประวัติที่ไม่มีจะแสดงว่าไม่มีข้อมูล เวลาบนคลาวด์คือเวลารับข้อมูล อุปกรณ์อื่นอาจมีการเปลี่ยนแปลงที่ยังไม่ซิงก์ เวลาใช้เขตเวลาของอุปกรณ์นี้',
   ],
+  'noteHistoryTitle': ['Note history', 'Histórico da nota', 'ประวัติบันทึก'],
+  'noteHistoryDetails': ['Details', 'Detalhes', 'รายละเอียด'],
+  'noteHistoryHideDetails': [
+    'Hide details',
+    'Ocultar detalhes',
+    'ซ่อนรายละเอียด',
+  ],
+  'noteHistoryEditedShort': ['Edited', 'Editado', 'แก้ไข'],
+  'noteHistoryRevShort': [
+    'Rev {revision}',
+    'Rev {revision}',
+    'รุ่น {revision}',
+  ],
   'myNotesEmpty': [
     'No synced notes yet. Create a note here or sync one from another device.',
     'Nenhuma anotação ainda. Crie uma anotação aqui ou sincronize de outro dispositivo.',
