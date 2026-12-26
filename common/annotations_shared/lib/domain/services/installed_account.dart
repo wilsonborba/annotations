@@ -161,7 +161,7 @@ class InstalledAccount extends ChangeNotifier {
         _userUuidId = userUuidId;
         _set(AccountStatus.signedIn);
         unawaited(
-          const LegalConsentService().syncPendingWithGateway(
+          const AnnotationsLegalConsentService().syncPendingWithGateway(
             client: client,
             gatewayOrigin: auth.gatewayBaseUrl,
             headersFor: ({bool mutation = false}) =>
