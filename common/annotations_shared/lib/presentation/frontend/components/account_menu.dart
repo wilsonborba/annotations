@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/landing_settings.dart';
 import '../../../core/tracking_manifest.dart';
 import '../../../domain/services/account_service.dart';
 import 'controls.dart';
@@ -135,6 +137,33 @@ class _AccountMenu extends StatelessWidget {
           ),
         ),
         track(
+          'shell.account.profile',
+          MenuItemButton(
+            key: const Key('account-profile'),
+            requestFocusOnHover: false,
+            leadingIcon: const AppIcon(AppIcons.openIn, size: 18),
+            onPressed: () => launchUrl(
+              Uri.parse(LandingSettings.profile),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: Text(context.tr('profile')),
+          ),
+        ),
+        track(
+          'shell.account.support',
+          MenuItemButton(
+            key: const Key('account-support'),
+            requestFocusOnHover: false,
+            leadingIcon: const AppIcon(AppIcons.infoCircle, size: 18),
+            onPressed: () => launchUrl(
+              Uri.parse(LandingSettings.support),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: Text(context.tr('support')),
+          ),
+        ),
+        const Divider(height: 1),
+        track(
           'shell.account.log_out',
           MenuItemButton(
             key: const Key('account-log-out'),
@@ -163,6 +192,7 @@ class _AccountMenu extends StatelessWidget {
           child: AccountAvatar(
             key: const Key('account-avatar'),
             letter: label.isEmpty ? '?' : label.characters.first.toUpperCase(),
+            avatarUrl: account.avatarUri,
             open: controller.isOpen,
             onTap: () =>
                 controller.isOpen ? controller.close() : controller.open(),
@@ -173,19 +203,24 @@ class _AccountMenu extends StatelessWidget {
   }
 }
 
-/// The round account avatar with hover, focus and pressed states: purple
-/// fill with white text, the H7 main-action pair.
+/// The round account avatar with hover, focus and pressed states: loads the
+/// shared avatar from `/user/avatar/v1/{user_uuid_id}` when available and falls
+/// back cleanly to the purple circle with the user's initial.
 class AccountAvatar extends StatefulWidget {
   const AccountAvatar({
     super.key,
     required this.letter,
     required this.open,
     required this.onTap,
+    this.avatarUrl,
+    this.avatarHeaders,
   });
 
   final String letter;
   final bool open;
   final VoidCallback onTap;
+  final Uri? avatarUrl;
+  final Map<String, String>? avatarHeaders;
 
   @override
   State<AccountAvatar> createState() => _AvatarState();
@@ -194,10 +229,20 @@ class AccountAvatar extends StatefulWidget {
 class _AvatarState extends State<AccountAvatar> {
   bool _hover = false, _focus = false, _pressed = false;
 
+  Widget _initial(AppColors c) => Text(
+    widget.letter,
+    style: TextStyle(
+      color: c.onAccent,
+      fontWeight: FontWeight.w700,
+      fontSize: 16,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final ring = _focus || widget.open;
+    final avatarUrl = widget.avatarUrl;
     return FocusableActionDetector(
       onShowFocusHighlight: (v) => setState(() => _focus = v),
       onShowHoverHighlight: (v) => setState(() => _hover = v),
@@ -231,14 +276,21 @@ class _AvatarState extends State<AccountAvatar> {
                 width: 2,
               ),
             ),
-            child: Text(
-              widget.letter,
-              style: TextStyle(
-                color: c.onAccent,
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-              ),
-            ),
+            child: avatarUrl == null
+                ? _initial(c)
+                : ClipOval(
+                    child: Image.network(
+                      avatarUrl.toString(),
+                      key: const Key('account-avatar-image'),
+                      headers: widget.avatarHeaders,
+                      width: 32,
+                      height: 32,
+                      fit: BoxFit.cover,
+                      excludeFromSemantics: true,
+                      errorBuilder: (_, _, _) =>
+                          Center(child: _initial(c)),
+                    ),
+                  ),
           ),
         ),
       ),
