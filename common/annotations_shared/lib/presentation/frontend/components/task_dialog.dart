@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/landing_settings.dart';
 import '../../../domain/services/task_card_service.dart';
 import 'controls.dart';
 import 'scope.dart';
@@ -224,6 +226,16 @@ class _TaskDialogState extends State<_TaskDialog> {
               ),
             ]
           : [
+              TextButton(
+                key: const Key('task-dialog-open-in-tasks'),
+                onPressed: _busy
+                    ? null
+                    : () => launchUrl(
+                        LandingSettings.tasksUri(taskId: _task.taskId),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                child: Text(context.tr('tasksOpenExternal')),
+              ),
               if (widget.onDelete != null)
                 TextButton(
                   key: const Key('task-dialog-delete'),

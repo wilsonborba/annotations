@@ -744,6 +744,34 @@
       "path": "shell > navigation > my_notes",
       "description": "Open the signed-in user's synchronized private notes in the browser.",
       "source": "lib/presentation/frontend/components/shell.dart"
+    },
+    {
+      "id": "shell.navigation.tasks",
+      "label": "Shell navigation tasks",
+      "path": "shell > navigation > tasks",
+      "description": "Open the Tasks workspace from the signed-in top bar.",
+      "source": "lib/presentation/frontend/widgets/account/my_notes_page.dart"
+    },
+    {
+      "id": "shell.account.profile",
+      "label": "Shell account profile",
+      "path": "shell > account > profile",
+      "description": "Open the centralized Asodya Profile portal.",
+      "source": "lib/presentation/frontend/components/account_menu.dart"
+    },
+    {
+      "id": "shell.account.support",
+      "label": "Shell account support",
+      "path": "shell > account > support",
+      "description": "Open the centralized Asodya Support portal with app=annotations.",
+      "source": "lib/presentation/frontend/components/account_menu.dart"
+    },
+    {
+      "id": "intro.legal.accept",
+      "label": "Intro legal accept",
+      "path": "intro > legal > accept",
+      "description": "Accept Privacy Policy and Terms of Service in native onboarding.",
+      "source": "lib/presentation/frontend/widgets/workspace/intro_page.dart"
     }
   ]
 }

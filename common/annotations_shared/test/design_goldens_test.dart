@@ -87,7 +87,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Annotations'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('brand-home')),
+        matching: find.text('Annotations'),
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('overview-download')), findsNothing);
     await tester.tap(find.byKey(const Key('brand-home')));
     await tester.pumpAndSettle();

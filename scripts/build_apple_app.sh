@@ -20,7 +20,7 @@ key=os.environ['APP_CONTEXT_KEY']
 if os.environ.get('GITHUB_ACTIONS')=='true':
  print('::add-mask::'+base64.b64encode(('APP_CONTEXT_KEY='+key).encode()).decode())
 p=pathlib.Path(sys.argv[1]);p.chmod(0o600)
-p.write_text(json.dumps({'APP_CONTEXT_KEY':key,'API_BASE_URL':'https://api.asodya.com/apps/annotations/v1','AUTH_BASE_URL':'https://auth.asodya.com','BUILD_NAME':version,'BUILD_TIMESTAMP':datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).strftime('%Y-%m-%d %H:%M +07'),'DEVELOPMENT_MODE':False,'APPLE_AUTH_LAUNCH_QA':sys.argv[2]=='ios-login-smoke'}))
+p.write_text(json.dumps({'APP_CONTEXT_KEY':key,'API_BASE_URL':'https://api.asodya.com/apps/annotations/v1','AUTH_BASE_URL':'https://auth.asodya.com','BUILD_NAME':version,'BUILD_TIMESTAMP':datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).isoformat(timespec='seconds'),'DEVELOPMENT_MODE':False,'APPLE_AUTH_LAUNCH_QA':sys.argv[2]=='ios-login-smoke'}))
 PY
 # Keep complete build output private; emit only bounded, redacted diagnostics on failure.
 run_logged_build() {

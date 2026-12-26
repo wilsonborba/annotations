@@ -550,6 +550,21 @@ const annotationElements = <String, TrailElement>{
     label: 'Reader view switch',
     path: 'reader > view > switch',
   ),
+  'shell.account.profile': TrailElement(
+    id: 'shell.account.profile',
+    label: 'Shell account profile',
+    path: 'shell > account > profile',
+  ),
+  'shell.account.support': TrailElement(
+    id: 'shell.account.support',
+    label: 'Shell account support',
+    path: 'shell > account > support',
+  ),
+  'intro.legal.accept': TrailElement(
+    id: 'intro.legal.accept',
+    label: 'Intro legal accept',
+    path: 'intro > legal > accept',
+  ),
 };
 
 /// Fields whose typed value never leaves the device. Add every field that
