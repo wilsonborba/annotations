@@ -733,6 +733,11 @@ const landingStrings = <String, List<String>>{
   'repoLink': ['Source on GitHub', 'Código no GitHub', 'ซอร์ส​บน GitHub'],
 
   // Footer
+  'footerPrivacy': ['Privacy', 'Privacidade', 'ความเป็นส่วนตัว'],
+  'footerTerms': ['Terms', 'Termos', 'ข้อกำหนด'],
+  'footerConsent': ['Consent', 'Consentimento', 'ความยินยอม'],
+  'footerSupport': ['Support', 'Suporte', 'ช่วยเหลือ'],
+  'footerAbout': ['About', 'Sobre', 'เกี่ยวกับ'],
   'footerApiDocs': ['API docs', 'Documentação da API', 'เอกสาร API'],
   'footerSource': ['Public source', 'Código público', 'ซอร์ส​สาธารณะ'],
   'footerBuild': ['Build', 'Versão', 'บิลด์'],

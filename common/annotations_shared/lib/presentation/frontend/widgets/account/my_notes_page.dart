@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/landing_settings.dart';
 import '../../../../core/tracking_manifest.dart';
 import '../../../../domain/models/note_provenance.dart';
 import '../../../../domain/services/account_service.dart';
@@ -1531,6 +1533,31 @@ class _WorkspaceSidebar extends StatelessWidget {
             label: context.tr('navPublished'),
             selected: section == _SidebarSection.published,
             onTap: () => onSelectSection(_SidebarSection.published),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Divider(height: 1, thickness: 1, color: c.border),
+          ),
+          _SidebarItem(
+            key: const Key('sidebar-profile'),
+            icon: AppIcons.openIn,
+            label: context.tr('profile'),
+            selected: false,
+            onTap: () => launchUrl(
+              Uri.parse(LandingSettings.profile),
+              mode: LaunchMode.externalApplication,
+            ),
+          ),
+          const SizedBox(height: 4),
+          _SidebarItem(
+            key: const Key('sidebar-support'),
+            icon: AppIcons.infoCircle,
+            label: context.tr('support'),
+            selected: false,
+            onTap: () => launchUrl(
+              Uri.parse(LandingSettings.support),
+              mode: LaunchMode.externalApplication,
+            ),
           ),
           const Spacer(),
           Container(

@@ -3,7 +3,7 @@
     "short_name": "Annotations",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#7C3AED",
+    "background_color": "#0B0C10",
     "theme_color": "#7C3AED",
     "description": "Study notes and research from Asodya.",
     "orientation": "any",

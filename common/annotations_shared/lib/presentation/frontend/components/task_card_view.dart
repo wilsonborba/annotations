@@ -10,6 +10,13 @@ import 'tokens.dart';
 ({IconData icon, String labelKey, Color bg, Color fg, Color border})
 taskStatusStyle(AppColors c, TaskStatus status) {
   return switch (status) {
+    TaskStatus.idea => (
+      icon: Icons.lightbulb_outline,
+      labelKey: 'taskStatusIdea',
+      bg: c.isDark ? const Color(0xFF112638) : const Color(0xFFE0F2FE),
+      fg: c.isDark ? const Color(0xFFBAE6FD) : const Color(0xFF0C4A6E),
+      border: c.isDark ? const Color(0xFF1E4E6D) : const Color(0xFF7DD3FC),
+    ),
     TaskStatus.open => (
       icon: Icons.radio_button_unchecked,
       labelKey: 'taskOpen',

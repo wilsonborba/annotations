@@ -1,3 +1,5 @@
+import 'package:asodya_ui/asodya_ui.dart' show formatAsodyaVersionLabel;
+
 /// Runtime settings of one Annotations application.
 ///
 /// Each application declares its values in its own `lib/core/settings.dart`
@@ -49,19 +51,31 @@ class Settings {
 
   /// One-line footer label per Rule 29: `v{version} · YYYY-MM-DD HH:mm:ss ICT`.
   String get footerVersionLabel {
-    final v = version.startsWith('v') ? version : 'v$version';
     final raw = buildTime.trim();
     final parsed = DateTime.tryParse(raw);
     if (parsed != null) {
-      final ict = parsed.toUtc().add(const Duration(hours: 7));
-      String p2(int n) => n.toString().padLeft(2, '0');
-      final stamp =
-          '${ict.year}-${p2(ict.month)}-${p2(ict.day)} '
-          '${p2(ict.hour)}:${p2(ict.minute)}:${p2(ict.second)} ICT';
-      return '$v · $stamp';
+      return formatAsodyaVersionLabel(version: version, deployedAt: parsed);
     }
+    final v = version.startsWith('v') ? version : 'v$version';
     return raw.isEmpty ? v : '$v · $raw';
   }
+
+  /// Shared user avatar URL strictly under `/user/avatar/v1/{user_uuid_id}`
+  /// (`ASB.2`). Returns `null` when [userUuidId] is empty.
+  static Uri? userAvatarUriForGateway(
+    String gatewayOrigin,
+    String userUuidId,
+  ) {
+    final trimmed = userUuidId.trim();
+    if (trimmed.isEmpty) return null;
+    final origin = gatewayOrigin.trim().replaceFirst(RegExp(r'/+$'), '');
+    if (origin.isEmpty) return null;
+    return Uri.parse('$origin/user/avatar/v1/${Uri.encodeComponent(trimmed)}');
+  }
+
+  /// Shared user avatar URL against this build's gateway origin.
+  Uri? userAvatarUri(String userUuidId) =>
+      userAvatarUriForGateway(Uri.parse(apiBase).origin, userUuidId);
 
   /// The shared gateway route that receives usage events.
   Uri get telemetryEvents =>

@@ -423,7 +423,7 @@ void main() {
     expect(ws.catalog.tagsForNotes(accountA), ['private-a-tag']);
   });
 
-  testWidgets('first start: at most three intro screens, then Notes', (
+  testWidgets('first start: at most three intro screens, legal gate, then Notes', (
     tester,
   ) async {
     await openApp(tester, workspace(), introSeen: false);
@@ -435,15 +435,34 @@ void main() {
       screens++;
     }
     expect(screens, lessThanOrEqualTo(3));
+    // Legal consent gate blocks finishing until Privacy and Terms are accepted.
+    await tester.tap(find.byKey(const Key('intro-next')));
+    await tester.pumpAndSettle();
+    expect(location(tester), '/v1/welcome');
+    expect(find.byKey(const Key('intro-legal-error')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('intro-legal-checkbox')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('intro-next')));
     await settle(tester);
     expect(location(tester), '/v1/write');
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('annotations.intro_seen'), isTrue);
+    expect(prefs.getString('domain.legal::anon_acknowledged'), 'true');
+    expect(prefs.getString('domain.legal::consent_record'), isNotNull);
   });
 
-  testWidgets('Skip leaves the intro at once', (tester) async {
+  testWidgets('Skip leaves the intro after legal consent is accepted', (
+    tester,
+  ) async {
     await openApp(tester, workspace(), introSeen: false);
+    await tester.tap(find.byKey(const Key('intro-skip')));
+    await tester.pumpAndSettle();
+    expect(location(tester), '/v1/welcome');
+    expect(find.byKey(const Key('intro-legal-error')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('intro-legal-checkbox')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('intro-skip')));
     await settle(tester);
     expect(location(tester), '/v1/write');

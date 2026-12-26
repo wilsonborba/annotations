@@ -4,8 +4,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../../core/settings.dart';
 import '../../dal/remote/fernet_token.dart';
 import 'account_service.dart' show AccountStatus;
+import 'legal_consent_service.dart';
 import 'native_auth_service.dart';
 
 /// The account of an installed app (annotations#38 scope 2, with #36): the
@@ -46,6 +48,11 @@ class InstalledAccount extends ChangeNotifier {
   /// The account the notes are bound to: the user UUID that the gateway
   /// sends to every app as `x-uuid` (`uuid_id` in the user info).
   String get userUuidId => _userUuidId;
+
+  /// Canonical shared avatar URL (`/user/avatar/v1/{user_uuid_id}`), or null
+  /// when signed out or without a verified account UUID.
+  Uri? get avatarUri =>
+      Settings.userAvatarUriForGateway(auth.gatewayBaseUrl, _userUuidId);
 
   /// Moves local data bound to an earlier account id to the user UUID.
   /// Earlier builds bound notes to the integer gateway `id`. Each
@@ -152,7 +159,16 @@ class InstalledAccount extends ChangeNotifier {
         if (!_isCurrent(generation, session, revision) || !saved) return;
         _session = verified;
         _userUuidId = userUuidId;
-        return _set(AccountStatus.signedIn);
+        _set(AccountStatus.signedIn);
+        unawaited(
+          const LegalConsentService().syncPendingWithGateway(
+            client: client,
+            gatewayOrigin: auth.gatewayBaseUrl,
+            headersFor: ({bool mutation = false}) =>
+                verified.authHeaders(isMutation: mutation),
+          ),
+        );
+        return;
       }
       if (res.statusCode == 401 || res.statusCode == 403) {
         return expire(expected: session);
@@ -197,8 +213,8 @@ class InstalledAccount extends ChangeNotifier {
       'url_app': '',
       'two_fa_auth': false,
       'primary_color': '#0B0C10',
-      'secondary_color': '#12151E',
-      'tertiary_color': '#A201FF',
+      'secondary_color': '#14161D',
+      'tertiary_color': '#8C52FF',
       'quartary_color': null,
       'created_at': DateTime.now().toUtc().toIso8601String(),
       'handoff_id': handoff.handoffId,

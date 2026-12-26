@@ -197,7 +197,7 @@ class TrainingNotice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          IconTile(SketchGlyph.notice, fill: AppPalette.orange),
+          IconTile(SketchGlyph.notice, fill: AppPalette.cyan),
           const SizedBox(width: 20),
           Expanded(
             child: Column(
