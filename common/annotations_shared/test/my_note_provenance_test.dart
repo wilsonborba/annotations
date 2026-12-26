@@ -55,9 +55,9 @@ void main() {
   );
 
   testWidgets(
-    'owner list and reader show factual history at desktop and320dp in EN/PT',
+    'owner list shows compact summary and expands factual history at desktop and 320dp in EN/PT/TH',
     (tester) async {
-      for (final locale in ['en', 'pt-BR']) {
+      for (final locale in ['en', 'pt-BR', 'th']) {
         for (final width in [320.0, 1300.0]) {
           final row = summary();
           final gateway = signedIn()
@@ -72,17 +72,83 @@ void main() {
             width: width,
             prefs: {'annotations.locale': locale},
           );
-          expect(find.textContaining('Linux · Ana Lima'), findsOneWidget);
-          expect(find.textContaining('Android · Ana Silva'), findsOneWidget);
+          // Collapsed row shows compact latest edit summary and revision badge.
+          final rowCard = find.byKey(const Key('my-note-history'));
+          expect(find.byKey(const Key('note-history-history')), findsNothing);
           expect(
-            find.textContaining(translate('noteHistoryCloud', locale)),
+            find.descendant(
+              of: rowCard,
+              matching: find.textContaining(
+                translate('noteHistoryEditedShort', locale),
+              ),
+            ),
             findsOneWidget,
           );
           expect(
-            find.textContaining(translate('noteHistoryReceived', locale)),
+            find.descendant(of: rowCard, matching: find.text('Android')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: rowCard,
+              matching: find.text(
+                translate('noteHistoryRevShort', locale, {'revision': '7'}),
+              ),
+            ),
             findsOneWidget,
           );
           expect(tester.takeException(), isNull);
+
+          // Expanding Details reveals structured Note history and Cloud copy.
+          final detailsBtn = find.byKey(const Key('my-note-details-history'));
+          await tester.ensureVisible(detailsBtn);
+          await tester.tap(detailsBtn);
+          await tester.pumpAndSettle();
+
+          final drawer = find.byKey(const Key('note-history-history'));
+          expect(drawer, findsOneWidget);
+          expect(
+            find.descendant(of: drawer, matching: find.text('Linux')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: drawer, matching: find.text('Ana Lima')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: drawer, matching: find.text('Android')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: drawer, matching: find.text('Ana Silva')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: drawer,
+              matching: find.text(
+                translate('noteHistoryCloud', locale).toUpperCase(),
+              ),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: drawer,
+              matching: find.text(translate('noteHistoryReceived', locale)),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: drawer,
+              matching: find.text(translate('noteHistorySaved', locale)),
+            ),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+
+          // Tapping the note row still opens the note editor.
           final rowFinder = find.byKey(const Key('my-note-history'));
           await tester.ensureVisible(rowFinder);
           await tester.tap(rowFinder);
@@ -102,14 +168,35 @@ void main() {
   );
 
   testWidgets(
-    'historical records label missing origin and cloud receipt separately',
+    'historical records label missing origin and cloud receipt separately when expanded',
     (tester) async {
       final gateway = signedIn()..notes = [summary(historical: true)];
       await openApp(tester, gateway, '/v1/notes', width: 320);
-      expect(find.text('Created: Unavailable'), findsOneWidget);
-      expect(find.text('Content edited: Unavailable'), findsOneWidget);
-      expect(find.textContaining('First received:'), findsOneWidget);
-      expect(find.textContaining('Cloud copy'), findsOneWidget);
+      expect(find.textContaining('Last saved to cloud'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('my-note-details-history')));
+      await tester.pumpAndSettle();
+      final drawer = find.byKey(const Key('note-history-history'));
+      expect(drawer, findsOneWidget);
+      expect(
+        find.descendant(of: drawer, matching: find.text('Created')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: drawer, matching: find.text('Content edited')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: drawer, matching: find.text('Unavailable')),
+        findsNWidgets(2),
+      );
+      expect(
+        find.descendant(of: drawer, matching: find.text('First received')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: drawer, matching: find.text('CLOUD COPY')),
+        findsOneWidget,
+      );
       expect(find.textContaining('Synced'), findsNothing);
       expect(tester.takeException(), isNull);
     },
