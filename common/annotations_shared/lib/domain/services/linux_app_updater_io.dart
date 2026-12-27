@@ -11,7 +11,7 @@ LinuxAppUpdater createLinuxAppUpdater() => _IoLinuxAppUpdater();
 
 final class _IoLinuxAppUpdater implements LinuxAppUpdater {
   @override
-  bool get supported => Platform.isLinux;
+  bool get supported => Platform.isLinux || Platform.isMacOS;
 
   @override
   Future<LinuxUpdateStatus> checkForUpdate({
@@ -30,15 +30,18 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
       } catch (_) {}
     }
     final catalog = await api.load();
-    final linux = catalog.platforms[DownloadPlatform.linux]?.release;
+    final targetRelease = Platform.isMacOS
+        ? (catalog.platforms[DownloadPlatform.mac]?.release ??
+              catalog.development[DownloadPlatform.mac]?.release)
+        : catalog.platforms[DownloadPlatform.linux]?.release;
     final available =
-        linux != null &&
-        linux.version != null &&
-        linux.downloadUrl != null &&
-        compareReleaseVersions(linux.version!, current) > 0;
+        targetRelease != null &&
+        targetRelease.version != null &&
+        targetRelease.downloadUrl != null &&
+        compareReleaseVersions(targetRelease.version!, current) > 0;
     return LinuxUpdateStatus(
       currentVersion: current,
-      release: linux,
+      release: targetRelease,
       updateAvailable: available,
     );
   }
@@ -48,9 +51,21 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
     PlatformRelease release, {
     LinuxUpdateProgressCallback? onProgress,
   }) async {
+    if (Platform.isMacOS) {
+      final downloadUrl = release.downloadUrl;
+      if (downloadUrl == null || downloadUrl.scheme != 'https') {
+        throw StateError('Missing verified macOS download URL.');
+      }
+      onProgress?.call(const LinuxUpdateProgress(LinuxUpdateStage.downloading));
+      final res = await Process.run('open', [downloadUrl.toString()]);
+      if (res.exitCode != 0) {
+        throw StateError('Could not open macOS installer download.');
+      }
+      return;
+    }
     if (!Platform.isLinux) {
       throw UnsupportedError(
-        'Linux in-app updates are only supported on Linux.',
+        'Desktop in-app updates are only supported on Linux and macOS.',
       );
     }
     final downloadUrl = release.downloadUrl;
