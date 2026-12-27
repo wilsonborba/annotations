@@ -59,6 +59,7 @@ case "$1" in
   macos)
     run_logged_build macos flutter build macos --release --dart-define-from-file="$config" --verbose
     python3 "$ROOT/scripts/ensure_macos_monterey_compat.py" "$ROOT/apps/local/build/macos/Build/Products/Release/Annotations.app" "$ROOT"
+    codesign --force --deep --sign - --entitlements "$ROOT/apps/local/macos/Runner/Release.entitlements" "$ROOT/apps/local/build/macos/Build/Products/Release/Annotations.app"
     ;;
   ios-simulator)
     run_logged_build ios-simulator flutter build ios --simulator --debug --dart-define-from-file="$config" --verbose
