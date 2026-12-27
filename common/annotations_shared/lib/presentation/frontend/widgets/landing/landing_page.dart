@@ -73,63 +73,41 @@ class _LandingPageState extends State<LandingPage> {
             ),
           ),
           const SizedBox(height: 32),
-          Wrap(
-            spacing: 12,
-            runSpacing: 12,
-            children: [
-              track(
-                'landing.download.open',
-                AppButton.primary(
-                  key: const Key('overview-download'),
-                  label: context.tr('actionDownload'),
-                  icon: AppIcons.download,
-                  onPressed: () => context.go('/v1/home/download'),
-                ),
-              ),
-              // Sign in when signed out; My notes when signed in, so a
-              // signed-in user is never asked to sign in (Cortex #75).
-              if (AppScope.of(context).account case final account?)
-                ListenableBuilder(
-                  listenable: account,
-                  builder: (context, _) =>
-                      account.status == AccountStatus.checking
-                      ? const SizedBox.shrink()
-                      : track(
-                          'landing.account.open',
-                          AppButton(
-                            key: Key(
-                              account.signedIn
-                                  ? 'overview-my-notes'
-                                  : 'overview-sign-in',
-                            ),
-                            label: context.tr(
-                              account.signedIn ? 'myNotes' : 'signIn',
-                            ),
-                            onPressed: () => signInOrOpen(
-                              context,
-                              returnTo: AccountService.myNotesPath,
-                            ),
-                          ),
+          // Strictly one primary CTA in the hero; secondary destinations live
+          // in top-bar navigation, feature cards, and the recent notes link.
+          if (AppScope.of(context).account case final account?)
+            ListenableBuilder(
+              listenable: account,
+              builder: (context, _) => account.status == AccountStatus.checking
+                  ? const SizedBox(height: 44)
+                  : track(
+                      'landing.account.open',
+                      AppButton.primary(
+                        key: Key(
+                          account.signedIn
+                              ? 'overview-my-notes'
+                              : 'overview-sign-in',
                         ),
-                ),
-              track(
-                'landing.browse.open',
-                AppButton(
-                  key: const Key('overview-browse'),
-                  label: context.tr('actionBrowse'),
-                  onPressed: () => context.go('/v1/menu'),
-                ),
+                        label: context.tr(
+                          account.signedIn ? 'myNotes' : 'signIn',
+                        ),
+                        onPressed: () => signInOrOpen(
+                          context,
+                          returnTo: AccountService.myNotesPath,
+                        ),
+                      ),
+                    ),
+            )
+          else
+            track(
+              'landing.download.open',
+              AppButton.primary(
+                key: const Key('overview-download'),
+                label: context.tr('actionDownload'),
+                icon: AppIcons.download,
+                onPressed: () => context.go('/v1/home/download'),
               ),
-              track(
-                'landing.instant.open',
-                AppButton(
-                  key: const Key('overview-instant'),
-                  label: context.tr('actionInstant'),
-                  onPressed: () => context.go('/v1/instant'),
-                ),
-              ),
-            ],
-          ),
+            ),
         ],
       ),
       // 2. The product showcase with real screenshots.
