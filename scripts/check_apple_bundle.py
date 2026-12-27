@@ -24,7 +24,9 @@ for path in app.rglob('*'):
     commands = subprocess.check_output(['otool', '-l', str(path)], text=True)
     minimums = re.findall(r'\bminos\s+([0-9.]+)', commands)
     minimums += re.findall(r'LC_VERSION_MIN_MACOSX\s+cmdsize \d+\s+version ([0-9.]+)', commands)
-    assert all(tuple(map(int, x.split('.'))) <= (12, 0, 0) for x in minimums), 'Nested binary needs a newer macOS'
+    assert all(tuple(map(int, x.split('.'))) <= (12, 0, 0) for x in minimums), (
+        f"Nested binary needs a newer macOS: {path.relative_to(app)} -> {minimums}"
+    )
     subprocess.run(['codesign', '--verify', '--strict', str(path)], check=True)
     binaries.append({'path': str(path.relative_to(app)), 'architectures': arches, 'minimums': minimums})
 assert binaries and any(x['path'] == 'Contents/MacOS/Annotations' for x in binaries)
