@@ -620,4 +620,89 @@ void main() {
       expect(after?.needsRemoteSync, isFalse);
     },
   );
+
+  testWidgets(
+    'Issue #123: landing hero keeps strictly 1 CTA and mobile top bar stays clean across EN/PT/TH',
+    (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      addTearDown(tester.view.reset);
+
+      for (final locale in ['en', 'pt-BR', 'th']) {
+        for (final width in [320.0, 390.0]) {
+          SharedPreferences.setMockInitialValues({'annotations.locale': locale});
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = Size(width, 844);
+
+          final client = MockClient((req) async {
+            if (req.url.path == '/user/info/v1/') {
+              return http.Response('{}', 401);
+            }
+            if (req.url.path == '/public/notes') {
+              return http.Response(jsonEncode({'items': []}), 200);
+            }
+            return http.Response('{}', 404);
+          });
+          addTearDown(client.close);
+
+          final account = AccountService(
+            client: client,
+            gateway: 'https://api.asodya.com',
+            platform: SessionPlatform(
+              readCookie: (_) => null,
+              deleteCookie: (_) {},
+              origin: () => 'https://annotations.asodya.com',
+              open: (_) async {},
+              aes: (_, _, data) async => Uint8List.fromList(data),
+            ),
+          );
+          addTearDown(account.dispose);
+
+          await tester.pumpWidget(
+            AnnotationsApp(
+              trackingEnabled: false,
+              initialLocation: '/v1/home',
+              service: fixtureService(),
+              account: account,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: '$width $locale');
+
+          // Hero renders strictly 1 CTA button (no 4-button cluster).
+          expect(find.byKey(const Key('overview-sign-in')), findsOneWidget);
+          expect(find.byKey(const Key('overview-download')), findsNothing);
+          expect(find.byKey(const Key('overview-browse')), findsNothing);
+          expect(find.byKey(const Key('overview-instant')), findsNothing);
+
+          // Mobile top bar keeps brand on left, bordered 44x44 menu on right,
+          // and hides theme/language controls inside the drawer.
+          final brandBox = tester.getRect(find.byKey(const Key('brand-home')));
+          final menuBox = tester.getRect(find.byKey(const Key('tabs-menu')));
+          expect(brandBox.left, lessThan(menuBox.left));
+          expect(menuBox.width, 44.0);
+          expect(menuBox.height, 44.0);
+          expect(find.byKey(const Key('theme-toggle')), findsNothing);
+          expect(find.byKey(const Key('language-switch')), findsNothing);
+
+          await tester.tap(find.byKey(const Key('tabs-menu')));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
+          expect(find.byKey(const Key('language-switch')), findsOneWidget);
+          await tester.ensureVisible(find.byKey(const Key('menu-about')));
+          expect(find.byKey(const Key('menu-about')), findsOneWidget);
+          await tester.ensureVisible(find.byKey(const Key('menu-contact')));
+          expect(find.byKey(const Key('menu-contact')), findsOneWidget);
+
+          await tester.tap(find.byKey(const Key('shell-drawer-close')));
+          await tester.pumpAndSettle();
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+        }
+      }
+    },
+  );
 }
