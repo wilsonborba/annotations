@@ -12,6 +12,7 @@ const landingStrings = <String, List<String>>{
   'tabHowItWorks': ['How it works', 'Como funciona', 'วิธีการ​ทำงาน'],
   'tabEngineering': ['Engineering', 'Engenharia', 'วิศวกรรม'],
   'tabDownload': ['Download', 'Baixar', 'ดาวน์โหลด'],
+  'tabContact': ['Contact', 'Contato', 'ติดต่อ'],
   'barNotes': ['Notes', 'Notes', 'Notes'],
   'barInstant': ['Instant', 'Instant', 'Instant'],
 

@@ -1,3 +1,14 @@
+## [2.15.1] - 2026-12-27
+
+### Bug Fixes
+
+- *(ui)* Declutter mobile top bars, organize landing nav, keep single hero CTA, and retain workspace sidebar links (#123)
+
+### Miscellaneous Tasks
+
+- *(gitflow)* Synchronize development with Annotations v2.15.0
+- *(gitflow)* Synchronize feature line with Annotations v2.15.0
+
 ## [2.15.0] - 2026-12-26
 
 ### Features
