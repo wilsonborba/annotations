@@ -84,6 +84,58 @@
   <meta property="og:image" content="https://annotations.asodya.com/icons/Icon-512.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="manifest.json">
+  <!-- Asodya Safari Crisp-Zoom DPR Guard -->
+  <script>
+    (function () {
+      var ua = navigator.userAgent || '';
+      var isSafari = /^((?!chrome|chromium|crios|android|edg|opr|fxios).)*safari/i.test(ua);
+      if (!isSafari) return;
+      var isDesktopSafari = (navigator.maxTouchPoints || 0) === 0;
+      var desc = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+      if (desc && desc.configurable === false) return;
+      var baseDpr = (typeof window.devicePixelRatio === 'number' && window.devicePixelRatio > 0)
+        ? window.devicePixelRatio
+        : 1;
+      function computeSafariDpr() {
+        var vvScale = (window.visualViewport && window.visualViewport.scale > 0)
+          ? window.visualViewport.scale
+          : 1;
+        var pageZoom = 1;
+        if (isDesktopSafari && window.outerWidth > 0 && window.innerWidth > 0 && window.outerWidth >= window.innerWidth) {
+          var ratio = window.outerWidth / window.innerWidth;
+          if (ratio > 1.05 && ratio <= 4.0) {
+            pageZoom = ratio;
+          }
+        }
+        var floorDpr = (isDesktopSafari && baseDpr < 1.5) ? 2.0 : baseDpr;
+        var desired = Math.max(floorDpr, baseDpr * pageZoom);
+        var capped = Math.min(desired, 3.0 / Math.max(1, vvScale));
+        return Math.max(baseDpr, Math.round(capped * 100) / 100);
+      }
+      try {
+        Object.defineProperty(window, 'devicePixelRatio', {
+          configurable: true,
+          get: computeSafariDpr
+        });
+      } catch (_) {
+        return;
+      }
+      var lastDpr = computeSafariDpr();
+      function syncSafariCrispCanvas() {
+        var nextDpr = computeSafariDpr();
+        if (Math.abs(nextDpr - lastDpr) >= 0.05) {
+          lastDpr = nextDpr;
+          window.dispatchEvent(new Event('resize'));
+        }
+      }
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncSafariCrispCanvas);
+      }
+      window.addEventListener('resize', function () {
+        lastDpr = computeSafariDpr();
+      });
+    })();
+  </script>
 </head>
 <body>
   <!--
