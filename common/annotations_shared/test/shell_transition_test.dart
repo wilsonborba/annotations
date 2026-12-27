@@ -5,6 +5,7 @@ import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/components/shell.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -97,12 +98,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('language-switch')), findsOneWidget);
     expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
-    for (final code in ['en', 'pt-BR', 'th']) {
-      final item = find.byKey(Key('language-$code'));
+    for (final (uiCode, prefCode) in [
+      ('en', 'en'),
+      ('pt', 'pt-BR'),
+      ('th', 'th'),
+    ]) {
+      final item = find.byKey(AsodyaLanguageSelector.segmentKey(uiCode));
       expect(item, findsOneWidget);
       await tester.tap(item);
       await tester.pumpAndSettle();
-      expect(preferences.locale, code);
+      expect(preferences.locale, prefCode);
     }
     expect(tester.takeException(), isNull);
   });
