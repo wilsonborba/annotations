@@ -1,3 +1,4 @@
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 
 import 'package:go_router/go_router.dart';
@@ -42,14 +43,17 @@ class WriterShell extends StatelessWidget {
           onHome: () {},
         ),
         actions: [
-          LanguageSwitch(selected: prefs.locale, onChanged: prefs.language),
+          LanguageSwitch(
+            selected: prefs.locale,
+            onChanged: prefs.language,
+            popover: width >= 600,
+          ),
           const SizedBox(width: 6),
           track(
             'shell.theme.toggle',
-            AppIconButton.navigation(
+            AsodyaThemeToggle(
               key: const Key('theme-toggle'),
-              icon: AppIcons.contrast,
-              label: context.tr('theme'),
+              tooltip: context.tr('theme'),
               onPressed: () => prefs.toggle(dark),
             ),
           ),

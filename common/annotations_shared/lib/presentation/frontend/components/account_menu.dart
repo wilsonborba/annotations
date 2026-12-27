@@ -1,3 +1,4 @@
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -201,7 +202,13 @@ class _AccountMenu extends StatelessWidget {
           MenuItemButton(
             key: const Key('account-theme-toggle'),
             requestFocusOnHover: false,
-            leadingIcon: const AppIcon(AppIcons.contrast, size: 18),
+            leadingIcon: AsodyaIcon(
+              Theme.of(context).brightness == Brightness.dark
+                  ? AsodyaIcons.sun
+                  : AsodyaIcons.moon,
+              size: 18,
+              color: context.colors.icon,
+            ),
             onPressed: () {
               final dark = Theme.of(context).brightness == Brightness.dark;
               AppScope.of(context).preferences.toggle(dark);
