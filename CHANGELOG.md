@@ -1,3 +1,9 @@
+## [2.17.1] - 2026-12-27
+
+### Miscellaneous Tasks
+
+- *(icons)* Synchronize all native platform launcher icons (Android, iOS, macOS, Linux) and web icons with the locked Annotations L1 cube logo (#129)
+
 ## [2.17.0] - 2026-12-27
 
 ### Features
