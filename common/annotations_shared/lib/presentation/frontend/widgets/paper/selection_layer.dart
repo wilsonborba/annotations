@@ -8,6 +8,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../../../../domain/services/note_text_selection.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/paper_control.dart';
@@ -22,10 +23,13 @@ import 'csv_table_resize_overlay.dart';
 class SelectionLayer extends StatelessWidget {
   final SelectionHandler selection;
   final PaperView view;
+  final Future<void> Function(BuildContext context, String text)?
+  onExtractAiTasks;
   const SelectionLayer({
     super.key,
     required this.selection,
     required this.view,
+    this.onExtractAiTasks,
   });
 
   @override
@@ -59,7 +63,7 @@ class SelectionLayer extends StatelessWidget {
               ? _menu(context)
               : selection.cardBarShown
               ? _cardBar(context)
-              : const SizedBox.shrink(),
+              : _textCardAiBar(context),
         ),
       ],
     );
@@ -87,6 +91,58 @@ class SelectionLayer extends StatelessWidget {
     );
   }
 
+  /// Floating "Generate tasks (AI)" action bar above selected text card(s)
+  /// for mouse or pen selection when no attachment card bar is shown.
+  Widget _textCardAiBar(BuildContext context) {
+    final extract = onExtractAiTasks;
+    if (extract == null ||
+        selection.selection.isEmpty ||
+        selection.text.controller != null) {
+      return const SizedBox.shrink();
+    }
+    final text = extractSelectedTextCards(
+      selection.paper.document,
+      selection.selection.ids,
+    );
+    if (text == null || text.isEmpty) return const SizedBox.shrink();
+    Rect? bounds;
+    for (final id in selection.selection.ids) {
+      final r = selection.paper.layout?.rectOf(id);
+      if (r == null) continue;
+      final s = view.rectToScreen(
+        Rect.fromLTRB(
+          r.left.toDouble(),
+          r.top.toDouble(),
+          r.right.toDouble(),
+          r.bottom.toDouble(),
+        ),
+      );
+      bounds = bounds == null ? s : bounds.expandToInclude(s);
+    }
+    if (bounds == null) return const SizedBox.shrink();
+    final c = context.colors;
+    return _near(
+      bounds,
+      PaperControl(
+        child: Container(
+          key: const Key('text-card-ai-bar'),
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(appPanelRadius),
+            border: Border.all(color: c.border),
+          ),
+          child: AppButton(
+            key: const Key('text-card-ai-tasks'),
+            icon: AppIcons.checkmarkCircle,
+            label: context.tr('tasksAiGenerateAction'),
+            onPressed: () => extract(context, text),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// The touch menu above the selection, or below it near the top.
   Widget _menu(BuildContext context) {
     Rect? bounds;
@@ -109,7 +165,13 @@ class SelectionLayer extends StatelessWidget {
       bounds = Rect.fromCenter(center: pt, width: 1, height: 1);
     }
     if (bounds == null) return const SizedBox.shrink();
-    return _near(bounds, SelectionMenu(selection: selection));
+    return _near(
+      bounds,
+      SelectionMenu(
+        selection: selection,
+        onExtractAiTasks: onExtractAiTasks,
+      ),
+    );
   }
 
   /// [child] out of the room of a docked toolbar: above [bounds] when it
@@ -173,13 +235,25 @@ class _NearSelection extends SingleChildLayoutDelegate {
 /// The object actions near the selection on touch (B2 G1).
 class SelectionMenu extends StatelessWidget {
   final SelectionHandler selection;
-  const SelectionMenu({super.key, required this.selection});
+  final Future<void> Function(BuildContext context, String text)?
+  onExtractAiTasks;
+  const SelectionMenu({
+    super.key,
+    required this.selection,
+    this.onExtractAiTasks,
+  });
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final card = selection.cardTarget;
     final files = selection.attachments;
+    final selectedText = onExtractAiTasks == null
+        ? null
+        : extractSelectedTextCards(
+            selection.paper.document,
+            selection.selection.ids,
+          );
     // A press on the menu is not a press on the page (annotations#88).
     return PaperControl(
       child: Container(
@@ -195,6 +269,13 @@ class SelectionMenu extends StatelessWidget {
           children: [
             if (card != null && files != null)
               ...cardActions(context, files, card),
+            if (selectedText != null)
+              AppButton(
+                key: const Key('selection-menu-ai-tasks'),
+                icon: AppIcons.checkmarkCircle,
+                label: context.tr('tasksAiGenerateAction'),
+                onPressed: () => onExtractAiTasks!(context, selectedText),
+              ),
             ...selectionActions(context, selection),
           ],
         ),

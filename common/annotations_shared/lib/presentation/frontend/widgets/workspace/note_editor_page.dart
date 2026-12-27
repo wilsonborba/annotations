@@ -56,6 +56,7 @@ import '../../components/reports_discovery_page.dart';
 import '../../components/reports_create_dialog.dart';
 import '../../components/sync_conflict_dialog.dart';
 import '../../components/sync_status_control.dart';
+import '../../components/ai_task_extract_dialog.dart';
 import '../../components/task_card_picker.dart';
 import '../typed/note_screen.dart';
 import 'content_job_review_page.dart';
@@ -2535,6 +2536,36 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     ).updateTask(taskId, changes);
   }
 
+  Future<void> _extractAiTasksFromNoteText(
+    BuildContext dialogContext,
+    String selectionText,
+  ) async {
+    final note = _note;
+    final scope = mounted ? AppScope.of(context) : null;
+    final client = scope != null ? _ownerHttpClient(scope) : null;
+    final trimmed = selectionText.trim();
+    if (!mounted ||
+        note == null ||
+        scope == null ||
+        client == null ||
+        !_ownerMatchesCurrent(note)) {
+      return;
+    }
+    if (trimmed.isEmpty) {
+      showAppToast(dialogContext, context.tr('tasksAiNoTextSelected'));
+      return;
+    }
+    final service = TaskCardService(
+      ApiAdapter(client: client, base: scope.service.api.base),
+    );
+    await showAiTaskExtractDialog(
+      dialogContext,
+      service: service,
+      initialText: trimmed,
+      sourceNoteId: note.id,
+    );
+  }
+
   Future<void> _deleteTaskCard(String cardId, String taskId) async {
     final note = _note;
     final scope = mounted ? AppScope.of(context) : null;
@@ -3326,6 +3357,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                 : null,
                             onAddTaskCard: _hasTrustedOwnerSession()
                                 ? _addTaskCard
+                                : null,
+                            onExtractAiTasks: _hasTrustedOwnerSession()
+                                ? _extractAiTasksFromNoteText
                                 : null,
                             onCreateReport:
                                 reportsSource != null &&

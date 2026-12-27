@@ -19,9 +19,11 @@ import '../../../../domain/services/discovery_reader_service.dart';
 import '../../../../domain/services/reports_embed_source.dart';
 import '../../../../domain/services/ink_outline.dart';
 import '../../../../domain/services/quiz_card_service.dart';
+import '../../../../domain/services/note_text_selection.dart';
 import '../../../../domain/services/task_card_service.dart';
 import '../../../../domain/services/note_views.dart';
 import '../../../../dal/local/quill_text_engine.dart';
+import '../../components/ai_task_extract_dialog.dart';
 import '../../components/task_dialog.dart';
 import '../../components/card_layout.dart';
 import '../../components/controls.dart';
@@ -80,6 +82,8 @@ class NoteScreen extends StatelessWidget {
     AttachmentHandler attachments,
   )?
   onAddTaskCard;
+  final Future<void> Function(BuildContext context, String text)?
+  onExtractAiTasks;
   final Future<void> Function(
     BuildContext context,
     PaperHandler handler,
@@ -110,6 +114,7 @@ class NoteScreen extends StatelessWidget {
     this.reportsLanguage = 'en',
     this.onAddReport,
     this.onAddTaskCard,
+    this.onExtractAiTasks,
     this.onCreateReport,
   });
 
@@ -131,6 +136,7 @@ class NoteScreen extends StatelessWidget {
         reportsLanguage: reportsLanguage,
         onAddReport: onAddReport,
         onAddTaskCard: onAddTaskCard,
+        onExtractAiTasks: onExtractAiTasks,
         onCreateReport: onCreateReport,
         loadQuizCard: loadQuizCard,
         loadTaskCard: loadTaskCard,
@@ -145,6 +151,7 @@ class NoteScreen extends StatelessWidget {
         key: ObjectKey(handler),
         paper: handler,
         status: status,
+        onExtractAiTasks: onExtractAiTasks,
       ),
       NoteView.readOnly => NoteReader(
         handler: handler,
@@ -396,7 +403,14 @@ class _NoteReaderState extends State<NoteReader> {
 class TypedNoteEditor extends StatefulWidget {
   final PaperHandler paper;
   final Widget? status;
-  const TypedNoteEditor({super.key, required this.paper, this.status});
+  final Future<void> Function(BuildContext context, String text)?
+  onExtractAiTasks;
+  const TypedNoteEditor({
+    super.key,
+    required this.paper,
+    this.status,
+    this.onExtractAiTasks,
+  });
 
   @override
   State<TypedNoteEditor> createState() => _TypedNoteEditorState();
@@ -561,6 +575,33 @@ class _TypedNoteEditorState extends State<TypedNoteEditor> {
                                   onColor: typed.color,
                                   bare: true,
                                 ),
+                                if (widget.onExtractAiTasks != null)
+                                  AppIconButton(
+                                    key: const Key('typed-ai-tasks'),
+                                    icon: AppIcons.checkmarkCircle,
+                                    label: context.tr('tasksAiGenerateAction'),
+                                    onPressed: () {
+                                      final candidate =
+                                          extractQuillSelectionOrLine(
+                                            typed.controller.document
+                                                .toPlainText(),
+                                            typed.controller.selection,
+                                            fallbackToAll: true,
+                                          );
+                                      if (candidate == null ||
+                                          candidate.isEmpty) {
+                                        showAppToast(
+                                          context,
+                                          context.tr('tasksAiNoTextSelected'),
+                                        );
+                                        return;
+                                      }
+                                      widget.onExtractAiTasks!(
+                                        context,
+                                        candidate,
+                                      );
+                                    },
+                                  ),
                                 if (!compactToolbar)
                                   AppIconButton(
                                     key: const Key('typed-undo'),
@@ -604,6 +645,15 @@ class _TypedNoteEditorState extends State<TypedNoteEditor> {
                     padding: const EdgeInsets.all(16),
                     placeholder: context.tr('typedPlaceholder'),
                     customStyles: _styles(context),
+                    contextMenuBuilder: widget.onExtractAiTasks == null
+                        ? null
+                        : (menuContext, rawEditorState) =>
+                              buildQuillAiTaskContextMenu(
+                                menuContext,
+                                rawEditorState,
+                                typed.controller,
+                                widget.onExtractAiTasks,
+                              ),
                   ),
                 ),
               ),

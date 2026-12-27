@@ -1681,6 +1681,26 @@ const strings = <String, List<String>>{
     'ประมวลผลร่างงานจาก AI ไม่ได้ ลองอีกครั้ง',
   ],
   'tasksAiOutputBadge': ['AI OUTPUT', 'SAÍDA IA', 'ผลลัพธ์ AI'],
+  'tasksAiGenerateAction': [
+    'Generate tasks (AI)',
+    'Gerar tarefas (IA)',
+    'สร้างงานด้วย AI',
+  ],
+  'tasksAiExtracting': [
+    'Generating task proposals with AI…',
+    'Gerando sugestões de tarefas com IA…',
+    'กำลังสร้างรายการงานด้วย AI…',
+  ],
+  'tasksAiReviewHint': [
+    'Select the tasks you want to create:',
+    'Selecione as tarefas que deseja criar:',
+    'เลือกงานที่ต้องการสร้าง:',
+  ],
+  'tasksAiNoTextSelected': [
+    'Select text, a line, or a text card first.',
+    'Selecione um texto, uma linha ou um cartão de texto primeiro.',
+    'กรุณาเลือกข้อความ บรรทัด หรือการ์ดข้อความก่อน',
+  ],
   'taskLoading': ['Loading task…', 'Carregando tarefa…', 'กำลังโหลดงาน…'],
   'taskRetry': ['Retry', 'Tentar novamente', 'ลองอีกครั้ง'],
   'quizCardTitleUnavailable': [
