@@ -1249,17 +1249,17 @@ class _WorkspaceTopBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            _WorkspaceLanguageSwitch(
+            LanguageSwitch(
               selected: prefs.locale,
               onChanged: prefs.language,
+              popover: true,
             ),
             const SizedBox(width: 6),
             track(
               'shell.theme.toggle',
-              AppIconButton.navigation(
+              AsodyaThemeToggle(
                 key: const Key('theme-toggle'),
-                icon: AppIcons.contrast,
-                label: context.tr('theme'),
+                tooltip: context.tr('theme'),
                 onPressed: () => prefs.toggle(dark),
               ),
             ),
@@ -1282,87 +1282,6 @@ class _WorkspaceTopBar extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _WorkspaceLanguageSwitch extends StatelessWidget {
-  const _WorkspaceLanguageSwitch({
-    required this.selected,
-    required this.onChanged,
-  });
-
-  final String selected;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final label = Theme.of(context).textTheme.labelMedium!;
-    return Semantics(
-      label: context.tr('language'),
-      child: Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: c.subtle,
-          borderRadius: BorderRadius.circular(appRadius + 2),
-          border: Border.all(color: c.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (code, text) in const <(String, String)>[
-              ('en', 'EN'),
-              ('pt-BR', 'PT'),
-              ('th', 'TH'),
-            ])
-              track(
-                code == 'en'
-                    ? 'shell.language.english'
-                    : code == 'th'
-                    ? 'shell.language.thai'
-                    : 'shell.language.portuguese',
-                Semantics(
-                  selected: code == selected,
-                  child: InkWell(
-                    key: Key('language-$code'),
-                    onTap: () {
-                      trackChoice(context, 'shell.language.select', code);
-                      onChanged(code);
-                    },
-                    borderRadius: BorderRadius.circular(appRadius),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: code == selected
-                            ? (c.isDark ? c.pressed : c.surface)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(appRadius),
-                        border: Border.all(
-                          color: code == selected
-                              ? c.control
-                              : Colors.transparent,
-                        ),
-                      ),
-                      child: Text(
-                        text,
-                        style: label.copyWith(
-                          color: code == selected ? c.text : c.textSecondary,
-                          fontWeight: code == selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
       ),
     );
   }
@@ -1645,7 +1564,11 @@ class _WorkspaceSidebar extends StatelessWidget {
                     'shell.theme.toggle',
                     _SidebarItem(
                       key: const Key('theme-toggle'),
-                      icon: AppIcons.contrast,
+                      leading: AsodyaIcon(
+                        dark ? AsodyaIcons.sun : AsodyaIcons.moon,
+                        size: 17,
+                        color: c.iconSecondary,
+                      ),
                       label: context.tr('theme'),
                       selected: false,
                       onTap: () => prefs.toggle(dark),
@@ -1765,14 +1688,16 @@ _GreenTint _greenTint(AppColors c) => c.isDark
 class _SidebarItem extends StatelessWidget {
   const _SidebarItem({
     super.key,
-    required this.icon,
+    this.icon,
+    this.leading,
     required this.label,
     required this.selected,
     required this.onTap,
     this.badge,
   });
 
-  final AppIconData icon;
+  final AppIconData? icon;
+  final Widget? leading;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -1806,11 +1731,14 @@ class _SidebarItem extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
             child: Row(
               children: [
-                AppIcon(
-                  icon,
-                  size: 17,
-                  color: selected ? tint.accentText : c.iconSecondary,
-                ),
+                if (leading != null)
+                  leading!
+                else if (icon != null)
+                  AppIcon(
+                    icon!,
+                    size: 17,
+                    color: selected ? tint.accentText : c.iconSecondary,
+                  ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(

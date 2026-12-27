@@ -705,4 +705,48 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'Desktop public top bar exposes separate AsodyaLanguageSelector (EN/PT/TH) and Sun/Moon AsodyaThemeToggle without _DesktopPreferencesMenu',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1440, 900);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        AnnotationsApp(
+          trackingEnabled: false,
+          initialLocation: '/v1/home',
+          service: fixtureService(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('preferences-menu')), findsNothing);
+      expect(find.byType(AsodyaLanguageSelector), findsOneWidget);
+      expect(find.byType(AsodyaThemeToggle), findsOneWidget);
+
+      await tester.tap(find.byKey(AsodyaLanguageSelector.buttonKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(AsodyaLanguageSelector.optionKey('pt')));
+      await tester.pumpAndSettle();
+      expect(find.text('Visão geral'), findsWidgets);
+
+      await tester.tap(find.byKey(AsodyaLanguageSelector.buttonKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(AsodyaLanguageSelector.optionKey('th')));
+      await tester.pumpAndSettle();
+      expect(find.text('ภาพรวม'), findsWidgets);
+
+      await tester.tap(find.byType(AsodyaThemeToggle));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
