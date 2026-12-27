@@ -74,6 +74,7 @@ abstract final class LandingSettings {
   static const consent = 'https://asodya.com/consent';
   static const support = 'https://supports.asodya.com?app=annotations';
   static const profile = 'https://profile.asodya.com';
+  static const admin = 'https://admin.asodya.com';
   static const tasks = 'https://tasks.asodya.com';
   static const reports = 'https://reports.asodya.com';
   static const certifications = 'https://certifications.asodya.com';

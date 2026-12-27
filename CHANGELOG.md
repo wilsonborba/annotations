@@ -1,3 +1,9 @@
+## [2.17.0] - 2026-12-27
+
+### Features
+
+- *(ui)* Upgrade `asodya_ui` to `v0.6.0` enforcing `AS3.CHROME.MATRIX.01` across Mobile (`56px`, 2-element top bar, `288px` drawer), Tablet (`56px`, 2-element top bar, `300px` drawer), and Desktop (`64px` public top bar with zero burger; minimal `56px` workspace top bar with collapsible sidebar and inline bottom-left account panel)
+
 ## [2.16.0] - 2026-12-27
 
 ### Features
