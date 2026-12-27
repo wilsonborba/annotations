@@ -178,10 +178,13 @@ void main() {
           reason: '$width px at ${scale}x',
         );
         if (!inlineNavigation) {
-          // Theme and language controls stay out of the top bar on mobile/tablet.
+          // Top bar on < 1024px has strictly 2 elements: brand left + 44x44 burger right.
           expect(find.byKey(const Key('language-switch')), findsNothing);
           expect(find.byKey(const Key('theme-toggle')), findsNothing);
-          // Brand lockup sits on the left and bordered 44x44 menu button on the right.
+          expect(find.byKey(const Key('bar-sign-in')), findsNothing);
+          expect(find.byKey(const Key('account-avatar')), findsNothing);
+          final appBarSize = tester.getSize(find.byType(AppBar));
+          expect(appBarSize.height, AsodyaSpacing.mobileHeaderHeight);
           final brandBox = tester.getRect(find.byKey(const Key('brand-home')));
           final menuBox = tester.getRect(find.byKey(const Key('tabs-menu')));
           expect(brandBox.left, lessThan(menuBox.left));
@@ -190,17 +193,26 @@ void main() {
 
           await tester.tap(find.byKey(const Key('tabs-menu')));
           await tester.pumpAndSettle();
+          final drawerSize = tester.getSize(
+            find.byKey(const Key('shell-drawer')),
+          );
+          expect(drawerSize.width, AsodyaSpacing.drawerWidthFor(width));
           if (accountState == _AccountState.signedOut) {
             expect(find.byKey(const Key('menu-sign-in')), findsOneWidget);
           }
           expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
           expect(find.byKey(const Key('language-switch')), findsOneWidget);
+          expect(find.byKey(const Key('shell-drawer-version')), findsOneWidget);
 
-          for (final code in ['en', 'pt-BR', 'th']) {
-            await tester.tap(find.byKey(Key('language-$code')));
+          for (final (uiCode, prefCode) in const [
+            ('en', 'en'),
+            ('pt', 'pt-BR'),
+            ('th', 'th'),
+          ]) {
+            await tester.tap(find.byKey(AsodyaLanguageSelector.segmentKey(uiCode)));
             await tester.pumpAndSettle();
-            expect(preferences.locale, code);
-            final overview = switch (code) {
+            expect(preferences.locale, prefCode);
+            final overview = switch (prefCode) {
               'pt-BR' => 'Visão geral',
               'th' => 'ภาพรวม',
               _ => 'Overview',
@@ -212,6 +224,8 @@ void main() {
           await tester.tap(find.byKey(const Key('shell-drawer-close')));
           await tester.pumpAndSettle();
         } else {
+          final appBarSize = tester.getSize(find.byType(AppBar));
+          expect(appBarSize.height, AsodyaSpacing.publicDesktopTopBarHeight);
           expect(find.byKey(const Key('preferences-menu')), findsNothing);
           expect(find.byKey(const Key('language-switch')), findsOneWidget);
           expect(find.byKey(const Key('theme-toggle')), findsOneWidget);

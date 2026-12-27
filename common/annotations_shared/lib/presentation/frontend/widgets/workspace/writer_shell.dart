@@ -35,7 +35,9 @@ class WriterShell extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         key: const Key('writer-bar'),
-        toolbarHeight: 64,
+        toolbarHeight: width >= 1024
+            ? AsodyaSpacing.workspaceDesktopTopBarHeight
+            : AsodyaSpacing.mobileHeaderHeight,
         titleSpacing: width > 740 ? 34 : 12,
         title: AppBrand(
           homeLabel: context.tr('workspaceTitle'),
@@ -46,7 +48,7 @@ class WriterShell extends StatelessWidget {
           LanguageSwitch(
             selected: prefs.locale,
             onChanged: prefs.language,
-            popover: width >= 600,
+            popover: true,
           ),
           const SizedBox(width: 6),
           track(
