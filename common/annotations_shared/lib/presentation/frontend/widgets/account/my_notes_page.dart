@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
@@ -580,16 +581,20 @@ class _MyNotesPageState extends State<MyNotesPage> {
             final projects = snapshot.data?.projects ?? const <CloudProject>[];
             final totalCount = notes.length;
 
-            Widget buildSidebar({required bool closeDrawerOnSelect}) => Builder(
+            Widget buildSidebar({
+              required bool closeDrawerOnSelect,
+              required bool showPreferences,
+            }) => Builder(
               builder: (sidebarContext) => _WorkspaceSidebar(
                 width: desktop
                     ? (size.width * 0.185).clamp(220.0, 280.0)
-                    : 264.0,
+                    : 288.0,
                 section: _section,
                 noteCount: totalCount,
                 syncTitle: sidebarContext.tr('cloudSyncStatusLabel'),
                 syncDetail: _syncDetailLabel(sidebarContext),
                 syncStatus: _syncTracker?.status ?? CloudSyncStatus.idle,
+                showPreferences: showPreferences,
                 onSelectSection: (next) {
                   setState(() {
                     _section = next;
@@ -622,14 +627,77 @@ class _MyNotesPageState extends State<MyNotesPage> {
 
             return Scaffold(
               backgroundColor: c.page,
-              drawer: desktop
+              endDrawer: desktop
                   ? null
                   : Drawer(
-                      width: 264,
+                      width: 288,
                       backgroundColor: c.surface,
                       shape: const RoundedRectangleBorder(),
                       child: SafeArea(
-                        child: buildSidebar(closeDrawerOnSelect: true),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Container(
+                              height: 60,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(color: c.border),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const AsodyaLogo(
+                                          AsodyaAppId.annotations,
+                                          size: 26,
+                                          excludeFromSemantics: true,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Flexible(
+                                          child: Text(
+                                            'Annotations',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.titleMedium,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Builder(
+                                    builder: (drawerContext) =>
+                                        AppIconButton.bordered(
+                                          key: const Key(
+                                            'my-notes-drawer-close',
+                                          ),
+                                          icon: AppIcons.close,
+                                          label: context.tr('close'),
+                                          onPressed: () =>
+                                              Navigator.of(
+                                                drawerContext,
+                                              ).maybePop(),
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: buildSidebar(
+                                closeDrawerOnSelect: true,
+                                showPreferences: true,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
               body: SafeArea(
@@ -644,14 +712,18 @@ class _MyNotesPageState extends State<MyNotesPage> {
                         shortcutBadge: _shortcutLabel(),
                         onSearchChanged: () => setState(() => _page = 0),
                         onOpenDrawer: () =>
-                            Scaffold.of(barContext).openDrawer(),
+                            Scaffold.of(barContext).openEndDrawer(),
                       ),
                     ),
                     Expanded(
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (desktop) buildSidebar(closeDrawerOnSelect: false),
+                          if (desktop)
+                            buildSidebar(
+                              closeDrawerOnSelect: false,
+                              showPreferences: false,
+                            ),
                           Expanded(
                             child: _buildMainRegion(
                               context,
@@ -1123,7 +1195,7 @@ class _WorkspaceTopBar extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       key: const Key('my-notes-top-bar'),
-      height: 64,
+      height: desktop ? 64 : 60,
       padding: EdgeInsets.symmetric(horizontal: width > 740 ? 20 : 12),
       decoration: BoxDecoration(
         color: c.surface,
@@ -1131,21 +1203,15 @@ class _WorkspaceTopBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          if (!desktop) ...[
-            AppIconButton.navigation(
-              key: const Key('my-notes-drawer-toggle'),
-              icon: AppIcons.menu,
-              label: context.tr('menu'),
-              onPressed: onOpenDrawer,
-            ),
-            const SizedBox(width: 6),
-          ],
-          track(
-            'shell.navigation.home',
-            AppBrand(
-              homeLabel: context.tr('home'),
-              showTitle: width >= 540,
-              onHome: () => context.go('/v1/home'),
+          Flexible(
+            flex: (desktop || width >= 680) ? 0 : 1,
+            child: track(
+              'shell.navigation.home',
+              AppBrand(
+                homeLabel: context.tr('home'),
+                showTitle: true,
+                onHome: () => context.go('/v1/home'),
+              ),
             ),
           ),
           if (width >= 680) ...[
@@ -1163,8 +1229,8 @@ class _WorkspaceTopBar extends StatelessWidget {
             ),
           ] else
             const Spacer(),
-          SizedBox(width: width < 420 ? 4 : 12),
-          if (width >= 520) ...[
+          SizedBox(width: desktop ? 12 : 8),
+          if (desktop) ...[
             track(
               'shell.navigation.tasks',
               AppButton.subtle(
@@ -1183,43 +1249,38 @@ class _WorkspaceTopBar extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-          ] else if (width >= 380) ...[
-            track(
-              'shell.navigation.tasks',
-              AppIconButton.navigation(
-                key: const Key('bar-tasks'),
-                icon: AppIcons.checkmarkCircle,
-                label: context.tr('tasksTitle'),
-                onPressed: () => context.go('/v1/tasks'),
-              ),
-            ),
-            const SizedBox(width: 4),
-          ],
-          if (width < 940)
-            CompactLanguageSwitch(
-              selected: prefs.locale,
-              onChanged: prefs.language,
-            )
-          else
             _WorkspaceLanguageSwitch(
               selected: prefs.locale,
               onChanged: prefs.language,
             ),
-          SizedBox(width: width < 420 ? 2 : 6),
-          track(
-            'shell.theme.toggle',
-            AppIconButton.navigation(
-              key: const Key('theme-toggle'),
-              icon: AppIcons.contrast,
-              label: context.tr('theme'),
-              onPressed: () => prefs.toggle(dark),
+            const SizedBox(width: 6),
+            track(
+              'shell.theme.toggle',
+              AppIconButton.navigation(
+                key: const Key('theme-toggle'),
+                icon: AppIcons.contrast,
+                label: context.tr('theme'),
+                onPressed: () => prefs.toggle(dark),
+              ),
             ),
-          ),
-          SizedBox(width: width < 420 ? 2 : 6),
-          AccountControl(
-            location: AccountService.myNotesPath,
-            compact: width < 400,
-          ),
+            const SizedBox(width: 6),
+            AccountControl(
+              location: AccountService.myNotesPath,
+              compact: false,
+            ),
+          ] else ...[
+            AccountControl(
+              location: AccountService.myNotesPath,
+              compact: true,
+            ),
+            const SizedBox(width: 8),
+            AppIconButton.bordered(
+              key: const Key('my-notes-drawer-toggle'),
+              icon: AppIcons.menu,
+              label: context.tr('menu'),
+              onPressed: onOpenDrawer,
+            ),
+          ],
         ],
       ),
     );
@@ -1455,6 +1516,7 @@ class _WorkspaceSidebar extends StatelessWidget {
     required this.syncTitle,
     required this.syncDetail,
     required this.syncStatus,
+    required this.showPreferences,
     required this.onSelectSection,
     required this.onNavigateRoute,
   });
@@ -1465,6 +1527,7 @@ class _WorkspaceSidebar extends StatelessWidget {
   final String syncTitle;
   final String syncDetail;
   final CloudSyncStatus syncStatus;
+  final bool showPreferences;
   final ValueChanged<_SidebarSection> onSelectSection;
   final ValueChanged<String> onNavigateRoute;
 
@@ -1472,10 +1535,12 @@ class _WorkspaceSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final text = Theme.of(context).textTheme;
+    final prefs = AppScope.of(context).preferences;
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       key: const Key('my-notes-sidebar'),
       width: width,
-      padding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
       decoration: BoxDecoration(
         color: c.surface,
         border: Border(right: BorderSide(color: c.border)),
@@ -1483,83 +1548,138 @@ class _WorkspaceSidebar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SidebarItem(
-            key: const Key('bar-my-notes'),
-            icon: AppIcons.fileText,
-            label: context.tr('myNotes'),
-            badge: noteCount > 0 ? '$noteCount' : null,
-            selected: section == _SidebarSection.myNotes,
-            onTap: () => onSelectSection(_SidebarSection.myNotes),
-          ),
-          const SizedBox(height: 4),
-          _SidebarItem(
-            key: const Key('bar-notes'),
-            icon: AppIcons.search,
-            label: context.tr('notes'),
-            selected: false,
-            onTap: () => onNavigateRoute('/v1/menu'),
-          ),
-          const SizedBox(height: 4),
-          _SidebarItem(
-            key: const Key('sidebar-instant'),
-            icon: AppIcons.openIn,
-            label: context.tr('barInstant'),
-            selected: false,
-            onTap: () => onNavigateRoute('/v1/instant'),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1, thickness: 1, color: c.border),
-          ),
-          _SidebarItem(
-            key: const Key('sidebar-tags'),
-            icon: AppIcons.link,
-            label: context.tr('navTags'),
-            selected: section == _SidebarSection.tags,
-            onTap: () => onSelectSection(_SidebarSection.tags),
-          ),
-          const SizedBox(height: 4),
-          _SidebarItem(
-            key: const Key('sidebar-groups'),
-            icon: AppIcons.group,
-            label: context.tr('navGroups'),
-            selected: section == _SidebarSection.groups,
-            onTap: () => onSelectSection(_SidebarSection.groups),
-          ),
-          const SizedBox(height: 4),
-          _SidebarItem(
-            key: const Key('sidebar-published'),
-            icon: AppIcons.cloud,
-            label: context.tr('navPublished'),
-            selected: section == _SidebarSection.published,
-            onTap: () => onSelectSection(_SidebarSection.published),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1, thickness: 1, color: c.border),
-          ),
-          _SidebarItem(
-            key: const Key('sidebar-profile'),
-            icon: AppIcons.openIn,
-            label: context.tr('profile'),
-            selected: false,
-            onTap: () => launchUrl(
-              Uri.parse(LandingSettings.profile),
-              mode: LaunchMode.externalApplication,
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                _SidebarItem(
+                  key: const Key('bar-my-notes'),
+                  icon: AppIcons.fileText,
+                  label: context.tr('myNotes'),
+                  badge: noteCount > 0 ? '$noteCount' : null,
+                  selected: section == _SidebarSection.myNotes,
+                  onTap: () => onSelectSection(_SidebarSection.myNotes),
+                ),
+                const SizedBox(height: 4),
+                _SidebarItem(
+                  key: const Key('bar-notes'),
+                  icon: AppIcons.search,
+                  label: context.tr('notes'),
+                  selected: false,
+                  onTap: () => onNavigateRoute('/v1/menu'),
+                ),
+                const SizedBox(height: 4),
+                _SidebarItem(
+                  key: const Key('sidebar-instant'),
+                  icon: AppIcons.openIn,
+                  label: context.tr('barInstant'),
+                  selected: false,
+                  onTap: () => onNavigateRoute('/v1/instant'),
+                ),
+                const SizedBox(height: 4),
+                _SidebarItem(
+                  key: const Key('sidebar-tasks'),
+                  icon: AppIcons.checkmarkCircle,
+                  label: context.tr('tasksTitle'),
+                  selected: false,
+                  onTap: () => onNavigateRoute('/v1/tasks'),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(height: 1, thickness: 1, color: c.border),
+                ),
+                _SidebarItem(
+                  key: const Key('sidebar-tags'),
+                  icon: AppIcons.link,
+                  label: context.tr('navTags'),
+                  selected: section == _SidebarSection.tags,
+                  onTap: () => onSelectSection(_SidebarSection.tags),
+                ),
+                const SizedBox(height: 4),
+                _SidebarItem(
+                  key: const Key('sidebar-groups'),
+                  icon: AppIcons.group,
+                  label: context.tr('navGroups'),
+                  selected: section == _SidebarSection.groups,
+                  onTap: () => onSelectSection(_SidebarSection.groups),
+                ),
+                const SizedBox(height: 4),
+                _SidebarItem(
+                  key: const Key('sidebar-published'),
+                  icon: AppIcons.cloud,
+                  label: context.tr('navPublished'),
+                  selected: section == _SidebarSection.published,
+                  onTap: () => onSelectSection(_SidebarSection.published),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(height: 1, thickness: 1, color: c.border),
+                ),
+                _SidebarItem(
+                  key: const Key('sidebar-profile'),
+                  icon: AppIcons.openIn,
+                  label: context.tr('profile'),
+                  selected: false,
+                  onTap: () => launchUrl(
+                    Uri.parse(LandingSettings.profile),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                _SidebarItem(
+                  key: const Key('sidebar-support'),
+                  icon: AppIcons.infoCircle,
+                  label: context.tr('support'),
+                  selected: false,
+                  onTap: () => launchUrl(
+                    Uri.parse(LandingSettings.support),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                ),
+                if (showPreferences) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(height: 1, thickness: 1, color: c.border),
+                  ),
+                  track(
+                    'shell.theme.toggle',
+                    _SidebarItem(
+                      key: const Key('theme-toggle'),
+                      icon: AppIcons.contrast,
+                      label: context.tr('theme'),
+                      selected: false,
+                      onTap: () => prefs.toggle(dark),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.tr('language'),
+                          style: text.labelMedium!.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: LanguageSwitch(
+                            selected: prefs.locale,
+                            onChanged: prefs.language,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-          const SizedBox(height: 4),
-          _SidebarItem(
-            key: const Key('sidebar-support'),
-            icon: AppIcons.infoCircle,
-            label: context.tr('support'),
-            selected: false,
-            onTap: () => launchUrl(
-              Uri.parse(LandingSettings.support),
-              mode: LaunchMode.externalApplication,
-            ),
-          ),
-          const Spacer(),
+          const SizedBox(height: 10),
           Container(
             key: const Key('sidebar-cloud-sync'),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
