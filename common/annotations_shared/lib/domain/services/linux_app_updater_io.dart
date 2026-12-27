@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
@@ -53,14 +54,58 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
   }) async {
     if (Platform.isMacOS) {
       final downloadUrl = release.downloadUrl;
-      if (downloadUrl == null || downloadUrl.scheme != 'https') {
-        throw StateError('Missing verified macOS download URL.');
+      final expectedSha = release.checksum?.trim().toLowerCase();
+      final sizeBytes = release.sizeBytes ?? 0;
+      if (downloadUrl == null ||
+          downloadUrl.scheme != 'https' ||
+          expectedSha == null ||
+          !RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedSha) ||
+          sizeBytes <= 0) {
+        throw StateError('Missing verified macOS download metadata.');
       }
-      onProgress?.call(const LinuxUpdateProgress(LinuxUpdateStage.downloading));
-      final res = await Process.run('open', [downloadUrl.toString()]);
-      if (res.exitCode != 0) {
-        throw StateError('Could not open macOS installer download.');
-      }
+      const config = AsodyaDesktopUpdateConfig(
+        appSlug: 'annotations',
+        linuxExecutableName: 'annotations_local',
+        macosBundleId: 'com.asodya.annotations',
+        macosAppBundleName: 'Annotations.app',
+      );
+      final filename = downloadUrl.pathSegments.isNotEmpty
+          ? downloadUrl.pathSegments.last
+          : 'annotations-macos.zip';
+      await AsodyaDesktopUpdater().installAndRestart(
+        config: config,
+        release: AsodyaDesktopRelease(
+          platform: AsodyaDesktopPlatform.macos,
+          version: release.version ?? '0.0.0',
+          filename: filename,
+          downloadUrl: downloadUrl,
+          sha256: expectedSha,
+          sizeBytes: sizeBytes,
+        ),
+        onProgress: onProgress == null
+            ? null
+            : (AsodyaDesktopUpdateProgress p) {
+                final stage = switch (p.stage) {
+                  AsodyaDesktopUpdateStage.downloading =>
+                    LinuxUpdateStage.downloading,
+                  AsodyaDesktopUpdateStage.verifying =>
+                    LinuxUpdateStage.verifying,
+                  AsodyaDesktopUpdateStage.extracting =>
+                    LinuxUpdateStage.extracting,
+                  AsodyaDesktopUpdateStage.installing =>
+                    LinuxUpdateStage.installing,
+                  AsodyaDesktopUpdateStage.restarting =>
+                    LinuxUpdateStage.restarting,
+                };
+                onProgress(
+                  LinuxUpdateProgress(
+                    stage,
+                    receivedBytes: p.receivedBytes,
+                    totalBytes: p.totalBytes,
+                  ),
+                );
+              },
+      );
       return;
     }
     if (!Platform.isLinux) {
