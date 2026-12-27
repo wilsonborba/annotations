@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -17,6 +18,10 @@ import 'note_sync_service.dart';
 
 /// Opens the workspace of this device (installed apps only).
 Future<LocalWorkspace> openDeviceWorkspace(PlatformProfile profile) async {
+  await AsodyaDesktopUpdater().migrateMacosSandboxDataIfNeeded(
+    macosBundleId: 'com.asodya.annotations',
+    appSupportSubdir: 'com.asodya.annotations',
+  );
   final store = await openDeviceNoteStore();
   final support = await getApplicationSupportDirectory();
   return LocalWorkspace(
