@@ -6,9 +6,14 @@ import 'package:annotations_shared/core/settings.dart';
 import 'core/settings.dart';
 
 Future<void> main() async {
+  final initialUri = Uri.base;
   WidgetsFlutterBinding.ensureInitialized();
   Settings.use(settings);
   usePathUrlStrategy();
   await AppFeatures.start();
-  runApp(const AnnotationsApp());
+  final rawPath = initialUri.path.isEmpty ? '/' : initialUri.path;
+  final initialLocation = initialUri.hasQuery
+      ? '$rawPath?${initialUri.query}'
+      : rawPath;
+  runApp(AnnotationsApp(initialLocation: initialLocation));
 }

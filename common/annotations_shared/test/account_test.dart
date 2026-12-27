@@ -500,12 +500,15 @@ void main() {
         for (final page in [...landing, '/v1/menu', '/v1/instant']) {
           final g = FakeGateway();
           await openApp(tester, g, page, width: width);
-          expect(
-            find.byKey(const Key('bar-sign-in')),
-            findsOneWidget,
-            reason: '$page $width',
-          );
-          if (width < 1024) {
+          if (width >= 1024) {
+            expect(
+              find.byKey(const Key('bar-sign-in')),
+              findsOneWidget,
+              reason: '$page $width',
+            );
+          } else {
+            expect(find.byKey(const Key('bar-sign-in')), findsNothing);
+            expect(find.byKey(const Key('tabs-menu')), findsOneWidget);
             await tester.tap(find.byKey(const Key('tabs-menu')));
             await tester.pumpAndSettle();
             expect(find.byKey(const Key('menu-sign-in')), findsOneWidget);
@@ -563,11 +566,22 @@ void main() {
         for (final page in [...landing, '/v1/menu', '/v1/instant']) {
           final g = signedIn();
           await openApp(tester, g, page, width: width);
-          expect(
-            find.byKey(const Key('account-avatar')),
-            findsOneWidget,
-            reason: '$page $width',
-          );
+          if (width >= 1024) {
+            expect(
+              find.byKey(const Key('account-avatar')),
+              findsOneWidget,
+              reason: '$page $width',
+            );
+          } else {
+            expect(
+              find.byKey(const Key('account-avatar')),
+              findsNothing,
+              reason: '$page $width',
+            );
+            await tester.tap(find.byKey(const Key('tabs-menu')));
+            await tester.pumpAndSettle();
+            expect(find.byKey(const Key('menu-log-out')), findsOneWidget);
+          }
           // No Sign in action anywhere (How it works may name the step).
           expect(
             find.ancestor(
@@ -636,9 +650,11 @@ void main() {
     ) async {
       final g = signedIn();
       await openApp(tester, g, '/v1/notes');
-      await tester.tap(find.byKey(const Key('account-avatar')));
+      await tester.tap(
+        find.byKey(const Key('my-notes-sidebar-account-trigger')),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('account-log-out')));
+      await tester.tap(find.byKey(const Key('sidebar-log-out')));
       await tester.pumpAndSettle();
       expect(g.count('POST /user/sync/v1/log-out'), 1);
       expect(g.alive, isFalse, reason: 'the gateway accepted the log-out');
@@ -792,7 +808,12 @@ void main() {
       for (final page in [...landing, '/v1/notes']) {
         final g = FakeGateway()..cookies['csrf'] = 'old';
         await openApp(tester, g, page);
-        expect(find.byKey(const Key('bar-sign-in')), findsOneWidget);
+        expect(
+          find.byKey(
+            Key(page == '/v1/notes' ? 'my-notes-sign-in' : 'bar-sign-in'),
+          ),
+          findsOneWidget,
+        );
         expect(g.cookies, isEmpty, reason: 'the dead cookie goes');
         expect(g.count('GET /user/info/v1/'), 1, reason: page);
         expect(g.opened, isEmpty, reason: 'no automatic login');
@@ -809,7 +830,7 @@ void main() {
       await tester.tap(find.byKey(const Key('overview-my-notes')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('my-notes-signed-out')), findsOneWidget);
-      expect(find.byKey(const Key('bar-sign-in')), findsOneWidget);
+      expect(find.byKey(const Key('my-notes-sign-in')), findsOneWidget);
       expect(g.count('GET /apps/annotations/v1/notes'), 1);
       expect(g.opened, isEmpty);
     });
@@ -972,14 +993,15 @@ void main() {
     ) async {
       for (final (width, route) in [
         (390.0, '/v1/notes'),
-        (820.0, '/v1/notes/?filter=recent'),
+        (768.0, '/v1/notes/?filter=recent'),
         (1440.0, '/v1/notes?filter=recent'),
       ]) {
         final g = signedIn();
         await openApp(tester, g, route, width: width);
         expect(location(tester), startsWith('/v1/notes'));
-        expect(find.byKey(const Key('my-notes-top-bar')), findsOneWidget);
-        expect(find.byKey(const Key('account-avatar')), findsOneWidget);
+        final topBar = find.byKey(const Key('my-notes-top-bar'));
+        expect(topBar, findsOneWidget);
+        expect(tester.getSize(topBar).height, 56.0);
         expect(find.byKey(const Key('tab-tabOverview')), findsNothing);
         expect(find.byKey(const Key('tab-tabFeatures')), findsNothing);
         expect(find.text('Collections'), findsNothing);
@@ -987,9 +1009,42 @@ void main() {
         expect(find.text('Settings'), findsNothing);
 
         if (width >= 1024) {
-          expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
-          expect(find.byKey(const Key('bar-tasks')), findsOneWidget);
+          // Minimal 56px workspace top bar: zero Theme, Language, Avatar, or Burger clutter.
+          expect(
+            find.descendant(
+              of: topBar,
+              matching: find.byKey(const Key('theme-toggle')),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.descendant(
+              of: topBar,
+              matching: find.byKey(const Key('language-switch')),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.descendant(
+              of: topBar,
+              matching: find.byKey(const Key('account-avatar')),
+            ),
+            findsNothing,
+          );
+          expect(
+            find.descendant(
+              of: topBar,
+              matching: find.byKey(const Key('my-notes-drawer-toggle')),
+            ),
+            findsNothing,
+          );
+
+          // Left persistent collapsible sidebar with grouped sections + bottom-left expandable Profile/Account panel.
           expect(find.byKey(const Key('my-notes-sidebar')), findsOneWidget);
+          expect(
+            find.byKey(const Key('my-notes-sidebar-toggle')),
+            findsOneWidget,
+          );
           expect(find.byKey(const Key('bar-my-notes')), findsOneWidget);
           expect(find.byKey(const Key('bar-notes')), findsOneWidget);
           expect(find.byKey(const Key('sidebar-instant')), findsOneWidget);
@@ -997,12 +1052,34 @@ void main() {
           expect(find.byKey(const Key('sidebar-tags')), findsOneWidget);
           expect(find.byKey(const Key('sidebar-groups')), findsOneWidget);
           expect(find.byKey(const Key('sidebar-published')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-cloud-sync')), findsOneWidget);
+          expect(
+            find.byKey(const Key('my-notes-sidebar-account-trigger')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('account-avatar')), findsOneWidget);
+          expect(
+            find.byKey(const Key('my-notes-version-footer')),
+            findsOneWidget,
+          );
+
+          await tester.tap(
+            find.byKey(const Key('my-notes-sidebar-account-trigger')),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('my-notes-sidebar-account-panel')),
+            findsOneWidget,
+          );
           expect(find.byKey(const Key('sidebar-profile')), findsOneWidget);
           expect(find.byKey(const Key('sidebar-support')), findsOneWidget);
-          expect(find.byKey(const Key('sidebar-cloud-sync')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-admin')), findsNothing);
+          expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
+          expect(find.byKey(const Key('language-switch')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-log-out')), findsOneWidget);
         } else {
-          // On mobile/tablet, theme, language, and Tasks move into the drawer,
-          // while the brand lockup stays on the left and the bordered menu button on the right.
+          // On mobile/tablet Option A, top bar has strictly Brand left + 44x44 Burger right.
+          expect(find.byKey(const Key('account-avatar')), findsNothing);
           expect(find.byKey(const Key('theme-toggle')), findsNothing);
           expect(find.byKey(const Key('language-switch')), findsNothing);
           expect(find.byKey(const Key('bar-tasks')), findsNothing);
@@ -1020,6 +1097,13 @@ void main() {
 
           await tester.tap(find.byKey(const Key('my-notes-drawer-toggle')));
           await tester.pumpAndSettle();
+          final drawerSize = tester.getSize(
+            find.byKey(const Key('my-notes-drawer')),
+          );
+          expect(
+            drawerSize.width,
+            width >= 600 ? 300.0 : 288.0,
+          );
           expect(find.byKey(const Key('my-notes-sidebar')), findsOneWidget);
           expect(find.byKey(const Key('bar-notes')), findsOneWidget);
           expect(find.byKey(const Key('sidebar-tasks')), findsOneWidget);
@@ -1028,6 +1112,10 @@ void main() {
           expect(find.byKey(const Key('sidebar-support')), findsOneWidget);
           expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
           expect(find.byKey(const Key('language-switch')), findsOneWidget);
+          expect(
+            find.byKey(const Key('my-notes-version-footer')),
+            findsOneWidget,
+          );
         }
         expect(g.count('GET /user/info/v1/'), 1);
       }

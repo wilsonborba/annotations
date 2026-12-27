@@ -6,7 +6,7 @@ const settings = Settings(
     'API_BASE_URL',
     defaultValue: Settings.defaultApiBase,
   ),
-  version: String.fromEnvironment('BUILD_NAME', defaultValue: '1.0.0'),
+  version: String.fromEnvironment('BUILD_NAME', defaultValue: '2.17.0'),
   buildTime: String.fromEnvironment(
     'BUILD_TIMESTAMP',
     defaultValue: 'development',
