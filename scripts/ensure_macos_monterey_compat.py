@@ -8,6 +8,8 @@ This script genuinely recompiles objective_c from source with -mmacos-version-mi
 and lowers the pure-POSIX sqlite3 prebuilt dylib header after verifying it only
 links libSystem.B.dylib and contains no macOS 13+ objc_msgSend$ stubs.
 """
+from __future__ import annotations
+
 from pathlib import Path
 import json
 import plistlib
