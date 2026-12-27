@@ -500,18 +500,15 @@ void main() {
         for (final page in [...landing, '/v1/menu', '/v1/instant']) {
           final g = FakeGateway();
           await openApp(tester, g, page, width: width);
-          if (width < 600) {
-            // A phone bar has the Sign in row in its menu.
-            expect(find.byKey(const Key('bar-sign-in')), findsNothing);
+          expect(
+            find.byKey(const Key('bar-sign-in')),
+            findsOneWidget,
+            reason: '$page $width',
+          );
+          if (width < 1024) {
             await tester.tap(find.byKey(const Key('tabs-menu')));
             await tester.pumpAndSettle();
             expect(find.byKey(const Key('menu-sign-in')), findsOneWidget);
-          } else {
-            expect(
-              find.byKey(const Key('bar-sign-in')),
-              findsOneWidget,
-              reason: '$page $width',
-            );
           }
           expect(find.byKey(const Key('account-avatar')), findsNothing);
           // Even without a csrf cookie, check() probes /user/info/v1/ once.
@@ -649,8 +646,8 @@ void main() {
       expect(find.byKey(const Key('bar-sign-in')), findsOneWidget);
       // A private page has nothing to show signed out.
       expect(location(tester), '/v1/home');
-      // Public reading keeps working.
-      await tester.tap(find.byKey(const Key('overview-browse')));
+      // Public reading keeps working via top bar Notes.
+      await tester.tap(find.byKey(const Key('bar-notes')));
       await tester.pumpAndSettle();
       expect(location(tester), '/v1/menu');
     });
@@ -983,7 +980,6 @@ void main() {
         expect(location(tester), startsWith('/v1/notes'));
         expect(find.byKey(const Key('my-notes-top-bar')), findsOneWidget);
         expect(find.byKey(const Key('account-avatar')), findsOneWidget);
-        expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
         expect(find.byKey(const Key('tab-tabOverview')), findsNothing);
         expect(find.byKey(const Key('tab-tabFeatures')), findsNothing);
         expect(find.text('Collections'), findsNothing);
@@ -991,24 +987,47 @@ void main() {
         expect(find.text('Settings'), findsNothing);
 
         if (width >= 1024) {
+          expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
+          expect(find.byKey(const Key('bar-tasks')), findsOneWidget);
           expect(find.byKey(const Key('my-notes-sidebar')), findsOneWidget);
           expect(find.byKey(const Key('bar-my-notes')), findsOneWidget);
           expect(find.byKey(const Key('bar-notes')), findsOneWidget);
           expect(find.byKey(const Key('sidebar-instant')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-tasks')), findsOneWidget);
           expect(find.byKey(const Key('sidebar-tags')), findsOneWidget);
           expect(find.byKey(const Key('sidebar-groups')), findsOneWidget);
           expect(find.byKey(const Key('sidebar-published')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-profile')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-support')), findsOneWidget);
           expect(find.byKey(const Key('sidebar-cloud-sync')), findsOneWidget);
         } else {
+          // On mobile/tablet, theme, language, and Tasks move into the drawer,
+          // while the brand lockup stays on the left and the bordered menu button on the right.
+          expect(find.byKey(const Key('theme-toggle')), findsNothing);
+          expect(find.byKey(const Key('language-switch')), findsNothing);
+          expect(find.byKey(const Key('bar-tasks')), findsNothing);
           expect(
             find.byKey(const Key('my-notes-drawer-toggle')),
             findsOneWidget,
           );
+          final brandBox = tester.getRect(find.byKey(const Key('brand-home')));
+          final toggleBox = tester.getRect(
+            find.byKey(const Key('my-notes-drawer-toggle')),
+          );
+          expect(brandBox.left, lessThan(toggleBox.left));
+          expect(toggleBox.width, 44.0);
+          expect(toggleBox.height, 44.0);
+
           await tester.tap(find.byKey(const Key('my-notes-drawer-toggle')));
           await tester.pumpAndSettle();
           expect(find.byKey(const Key('my-notes-sidebar')), findsOneWidget);
           expect(find.byKey(const Key('bar-notes')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-tasks')), findsOneWidget);
           expect(find.byKey(const Key('sidebar-groups')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-profile')), findsOneWidget);
+          expect(find.byKey(const Key('sidebar-support')), findsOneWidget);
+          expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
+          expect(find.byKey(const Key('language-switch')), findsOneWidget);
         }
         expect(g.count('GET /user/info/v1/'), 1);
       }

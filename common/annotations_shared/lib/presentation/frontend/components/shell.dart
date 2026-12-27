@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/landing_settings.dart';
 import '../../../core/settings.dart';
 import '../../../domain/services/account_service.dart';
+import '../../../domain/services/preferences.dart';
 import 'account_menu.dart';
 import 'controls.dart';
 import 'landing_image.dart';
@@ -23,8 +24,21 @@ const landingTabs = <(String, String, String)>[
   ('/v1/home/download', 'tabDownload', 'shell.navigation.download'),
 ];
 
+const _overviewSubTabs = <(String, String, String)>[
+  ('/v1/home', 'tabOverview', 'shell.navigation.overview'),
+  ('/v1/home/features', 'tabFeatures', 'shell.navigation.features'),
+  ('/v1/home/how-it-works', 'tabHowItWorks', 'shell.navigation.how_it_works'),
+  ('/v1/home/engineering', 'tabEngineering', 'shell.navigation.engineering'),
+];
+
+bool _isOverviewRoute(String location) =>
+    location == '/v1/home' ||
+    location == '/v1/home/features' ||
+    location == '/v1/home/how-it-works' ||
+    location == '/v1/home/engineering';
+
 /// Minimum width for the complete inline toolbar at the default text size.
-const tabsMenuWidth = 1300.0;
+const tabsMenuWidth = 1024.0;
 
 /// Keep the full three-language control only when the AppBar has room for it
 /// beside the brand and account, theme and navigation actions.
@@ -70,125 +84,212 @@ class PageShell extends StatelessWidget {
         location == AccountService.myNotesPath ||
         location.startsWith('${AccountService.myNotesPath}/');
     final hideLandingTabs = internal || inMyNotes;
+    final showOverviewSubTabs =
+        wide && !hideLandingTabs && _isOverviewRoute(location);
+    final c = context.colors;
+
     return Scaffold(
+      endDrawer: !wide
+          ? _ShellDrawer(
+              location: location,
+              hideLandingTabs: hideLandingTabs,
+              signedIn: signedIn,
+              dark: dark,
+              prefs: prefs,
+            )
+          : null,
       appBar: AppBar(
         automaticallyImplyLeading: automaticallyImplyLeading,
-        toolbarHeight: 72,
+        toolbarHeight: wide ? 72 : 60,
         titleSpacing: width > 740 ? 34 : 12,
         title: Row(
           children: [
-            track(
-              'shell.navigation.home',
-              AppBrand(
-                homeLabel: context.tr(hideLandingTabs ? 'myNotes' : 'home'),
-                // Beside the tabs the title needs a wide window.
-                showTitle: wide ? width >= 1180 : width >= compactWordmarkWidth,
-                onHome: () => context.go(
-                  hideLandingTabs ? AccountService.myNotesPath : '/v1/home',
+            Flexible(
+              flex: wide ? 0 : 1,
+              child: track(
+                'shell.navigation.home',
+                AppBrand(
+                  homeLabel: context.tr(hideLandingTabs ? 'myNotes' : 'home'),
+                  showTitle: true,
+                  onHome: () => context.go(
+                    hideLandingTabs ? AccountService.myNotesPath : '/v1/home',
+                  ),
                 ),
               ),
             ),
             if (wide && !hideLandingTabs) ...[
-              const SizedBox(width: 4),
-              for (final (route, key, id) in landingTabs)
-                track(
-                  id,
-                  ShellTab(
-                    key: Key('tab-$key'),
-                    label: context.tr(key),
-                    selected: location == route,
-                    onPressed: () => context.go(route),
+              const SizedBox(width: 12),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      track(
+                        'shell.navigation.overview',
+                        ShellTab(
+                          key: const Key('tab-tabOverview'),
+                          label: context.tr('tabOverview'),
+                          selected: _isOverviewRoute(location),
+                          onPressed: () => context.go('/v1/home'),
+                        ),
+                      ),
+                      track(
+                        'shell.navigation.download',
+                        ShellTab(
+                          key: const Key('tab-tabDownload'),
+                          label: context.tr('tabDownload'),
+                          selected: location == '/v1/home/download',
+                          onPressed: () => context.go('/v1/home/download'),
+                        ),
+                      ),
+                      track(
+                        'shell.navigation.notes',
+                        ShellTab(
+                          key: const Key('bar-notes'),
+                          label: context.tr('barNotes'),
+                          selected:
+                              location == '/v1/menu' ||
+                              location.startsWith('/v1/n/'),
+                          onPressed: () => context.go('/v1/menu'),
+                        ),
+                      ),
+                      track(
+                        'shell.navigation.instant',
+                        ShellTab(
+                          key: const Key('bar-instant'),
+                          label: context.tr('barInstant'),
+                          selected: location == '/v1/instant',
+                          onPressed: () => context.go('/v1/instant'),
+                        ),
+                      ),
+                      ShellTab(
+                        key: const Key('tab-about'),
+                        label: context.tr('footerAbout'),
+                        selected: false,
+                        onPressed: () => launchUrl(
+                          Uri.parse(LandingSettings.about),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                      ),
+                      ShellTab(
+                        key: const Key('tab-contact'),
+                        label: context.tr('tabContact'),
+                        selected: false,
+                        onPressed: () => launchUrl(
+                          Uri.parse(LandingSettings.support),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                      ),
+                      if (signedIn)
+                        track(
+                          'shell.navigation.my_notes',
+                          ShellTab(
+                            key: const Key('bar-my-notes'),
+                            label: context.tr('myNotes'),
+                            selected: inMyNotes,
+                            onPressed: () =>
+                                context.go(AccountService.myNotesPath),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
+              ),
+            ],
+            if (wide && hideLandingTabs) ...[
+              const SizedBox(width: 12),
+              track(
+                'shell.navigation.notes',
+                AppButton.subtle(
+                  key: const Key('bar-notes'),
+                  label: context.tr('barNotes'),
+                  onPressed: () => context.go('/v1/menu'),
+                ),
+              ),
+              const SizedBox(width: 4),
+              track(
+                'shell.navigation.instant',
+                AppButton.subtle(
+                  key: const Key('bar-instant'),
+                  label: context.tr('barInstant'),
+                  onPressed: () => context.go('/v1/instant'),
+                ),
+              ),
             ],
           ],
         ),
+        bottom: showOverviewSubTabs
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(42),
+                child: Container(
+                  key: const Key('overview-sub-tabs'),
+                  width: double.infinity,
+                  height: 42,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: width > 740 ? 34 : 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    border: Border(top: BorderSide(color: c.border)),
+                  ),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final (route, key, id) in _overviewSubTabs)
+                          if (route != '/v1/home')
+                            track(
+                              id,
+                              _OverviewSubTab(
+                                key: Key('tab-$key'),
+                                label: context.tr(key),
+                                selected: location == route,
+                                onPressed: () => context.go(route),
+                              ),
+                            ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            : null,
         actions: [
           if (wide) ...[
-            if (signedIn) ...[
+            if (hideLandingTabs) ...[
+              LanguageSwitch(selected: prefs.locale, onChanged: prefs.language),
+              const SizedBox(width: 6),
               track(
-                'shell.navigation.my_notes',
-                ShellTab(
-                  key: const Key('bar-my-notes'),
-                  label: context.tr('myNotes'),
-                  selected: inMyNotes,
-                  onPressed: () => context.go(AccountService.myNotesPath),
+                'shell.theme.toggle',
+                AppIconButton.navigation(
+                  key: const Key('theme-toggle'),
+                  icon: AppIcons.contrast,
+                  label: context.tr('theme'),
+                  onPressed: () => prefs.toggle(dark),
                 ),
               ),
-              const SizedBox(width: 4),
-            ],
-            track(
-              'shell.navigation.notes',
-              AppButton.subtle(
-                key: const Key('bar-notes'),
-                label: context.tr('barNotes'),
-                onPressed: () => context.go('/v1/menu'),
-              ),
-            ),
-            const SizedBox(width: 4),
-            track(
-              'shell.navigation.instant',
-              AppButton.subtle(
-                key: const Key('bar-instant'),
-                label: context.tr('barInstant'),
-                onPressed: () => context.go('/v1/instant'),
-              ),
-            ),
+            ] else if (!signedIn)
+              _DesktopPreferencesMenu(dark: dark, prefs: prefs),
+            if (AppScope.of(context).account != null)
+              const SizedBox(width: 8),
+            AccountControl(location: location, compact: false),
             const SizedBox(width: 16),
-          ],
-          if (width < compactLanguageWidth)
-            CompactLanguageSwitch(
-              selected: prefs.locale,
-              onChanged: prefs.language,
-            )
-          else
-            LanguageSwitch(selected: prefs.locale, onChanged: prefs.language),
-          SizedBox(width: width < 430 ? 2 : 6),
-          track(
-            'shell.theme.toggle',
-            AppIconButton.navigation(
-              key: const Key('theme-toggle'),
-              icon: AppIcons.contrast,
-              label: context.tr('theme'),
-              onPressed: () => prefs.toggle(dark),
-            ),
-          ),
-          if (AppScope.of(context).account != null)
-            SizedBox(width: width < 430 ? 2 : 8),
-          AccountControl(location: location, compact: !wide),
-          if (!wide)
-            track(
-              'shell.navigation.menu',
-              _BarMenu(
-                location: location,
-                menu: (accountEntries) => AppMenuButton(
+          ] else ...[
+            AccountControl(location: location, compact: true),
+            const SizedBox(width: 8),
+            Builder(
+              builder: (barContext) => track(
+                'shell.navigation.menu',
+                AppIconButton.bordered(
                   key: const Key('tabs-menu'),
                   icon: AppIcons.menu,
                   label: context.tr('menu'),
-                  round: true,
-                  entries: [
-                    if (!wide) ...accountEntries,
-                    for (final (route, key) in [
-                      if (!hideLandingTabs)
-                        for (final (route, key, _) in landingTabs) (route, key),
-                      if (signedIn) (AccountService.myNotesPath, 'myNotes'),
-                      ('/v1/menu', 'barNotes'),
-                      ('/v1/instant', 'barInstant'),
-                    ])
-                      AppMenuEntry(
-                        key: Key('menu-$key'),
-                        label: context.tr(key),
-                        checked: location == route,
-                        onSelected: () {
-                          trackChoice(context, 'shell.navigation.menu', route);
-                          context.go(route);
-                        },
-                      ),
-                  ],
+                  onPressed: () => Scaffold.of(barContext).openEndDrawer(),
                 ),
               ),
             ),
-          SizedBox(width: width < 430 ? 6 : 12),
+            SizedBox(width: width < 430 ? 8 : 12),
+          ],
         ],
       ),
       // The router's navigator fills the body; each page scrolls on its
@@ -196,6 +297,410 @@ class PageShell extends StatelessWidget {
       // outgoing page the height of the incoming one during a transition
       // (annotations#58).
       body: child,
+    );
+  }
+}
+
+class _OverviewSubTab extends StatelessWidget {
+  const _OverviewSubTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Semantics(
+      selected: selected,
+      child: InkWell(
+        onTap: onPressed,
+        child: Container(
+          height: 42,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: selected ? c.accent : Colors.transparent,
+                width: 2,
+              ),
+            ),
+          ),
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: selected ? c.text : c.textSecondary,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DesktopPreferencesMenu extends StatelessWidget {
+  const _DesktopPreferencesMenu({
+    required this.dark,
+    required this.prefs,
+  });
+
+  final bool dark;
+  final Preferences prefs;
+
+  @override
+  Widget build(BuildContext context) {
+    return MenuAnchor(
+      alignmentOffset: const Offset(0, 6),
+      menuChildren: [
+        track(
+          'shell.theme.toggle',
+          MenuItemButton(
+            key: const Key('theme-toggle'),
+            requestFocusOnHover: false,
+            leadingIcon: const AppIcon(AppIcons.contrast, size: 18),
+            onPressed: () => prefs.toggle(dark),
+            child: Text(context.tr('theme')),
+          ),
+        ),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          child: LanguageSwitch(
+            selected: prefs.locale,
+            onChanged: prefs.language,
+          ),
+        ),
+      ],
+      builder: (context, controller, _) => AppIconButton.bordered(
+        key: const Key('preferences-menu'),
+        icon: AppIcons.contrast,
+        label: '${context.tr('theme')} / ${context.tr('language')}',
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+      ),
+    );
+  }
+}
+
+class _ShellDrawer extends StatelessWidget {
+  const _ShellDrawer({
+    required this.location,
+    required this.hideLandingTabs,
+    required this.signedIn,
+    required this.dark,
+    required this.prefs,
+  });
+
+  final String location;
+  final bool hideLandingTabs;
+  final bool signedIn;
+  final bool dark;
+  final Preferences prefs;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text = Theme.of(context).textTheme;
+    final account = AppScope.of(context).account;
+    final showSignInRow =
+        account != null && account.status == AccountStatus.signedOut;
+
+    return Drawer(
+      key: const Key('shell-drawer'),
+      width: 288,
+      backgroundColor: c.surface,
+      shape: const RoundedRectangleBorder(),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 60,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: c.border)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const AsodyaLogo(
+                          AsodyaAppId.annotations,
+                          size: 26,
+                          excludeFromSemantics: true,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Annotations',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.titleMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  AppIconButton.bordered(
+                    key: const Key('shell-drawer-close'),
+                    icon: AppIcons.close,
+                    label: context.tr('close'),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(12),
+                children: [
+                  if (!hideLandingTabs)
+                    for (final (route, key, _) in landingTabs)
+                      _DrawerTile(
+                        key: Key('menu-$key'),
+                        label: context.tr(key),
+                        selected: location == route,
+                        onTap: () {
+                          trackChoice(context, 'shell.navigation.menu', route);
+                          Navigator.of(context).maybePop();
+                          context.go(route);
+                        },
+                      ),
+                  _DrawerTile(
+                    key: const Key('menu-barNotes'),
+                    label: context.tr('barNotes'),
+                    selected: location == '/v1/menu',
+                    onTap: () {
+                      trackChoice(
+                        context,
+                        'shell.navigation.menu',
+                        '/v1/menu',
+                      );
+                      Navigator.of(context).maybePop();
+                      context.go('/v1/menu');
+                    },
+                  ),
+                  _DrawerTile(
+                    key: const Key('menu-barInstant'),
+                    label: context.tr('barInstant'),
+                    selected: location == '/v1/instant',
+                    onTap: () {
+                      trackChoice(
+                        context,
+                        'shell.navigation.menu',
+                        '/v1/instant',
+                      );
+                      Navigator.of(context).maybePop();
+                      context.go('/v1/instant');
+                    },
+                  ),
+                  if (signedIn) ...[
+                    _DrawerTile(
+                      key: const Key('menu-myNotes'),
+                      label: context.tr('myNotes'),
+                      selected: location == AccountService.myNotesPath,
+                      onTap: () {
+                        trackChoice(
+                          context,
+                          'shell.navigation.menu',
+                          AccountService.myNotesPath,
+                        );
+                        Navigator.of(context).maybePop();
+                        context.go(AccountService.myNotesPath);
+                      },
+                    ),
+                    _DrawerTile(
+                      key: const Key('menu-tasks'),
+                      icon: AppIcons.checkmarkCircle,
+                      label: context.tr('tasksTitle'),
+                      selected: location == '/v1/tasks',
+                      onTap: () {
+                        Navigator.of(context).maybePop();
+                        context.go('/v1/tasks');
+                      },
+                    ),
+                    _DrawerTile(
+                      key: const Key('menu-profile'),
+                      icon: AppIcons.openIn,
+                      label: context.tr('profile'),
+                      selected: false,
+                      onTap: () {
+                        Navigator.of(context).maybePop();
+                        launchUrl(
+                          Uri.parse(LandingSettings.profile),
+                          mode: LaunchMode.externalApplication,
+                        );
+                      },
+                    ),
+                  ],
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Divider(height: 1),
+                  ),
+                  _DrawerTile(
+                    key: const Key('menu-about'),
+                    label: context.tr('footerAbout'),
+                    selected: false,
+                    onTap: () {
+                      Navigator.of(context).maybePop();
+                      launchUrl(
+                        Uri.parse(LandingSettings.about),
+                        mode: LaunchMode.externalApplication,
+                      );
+                    },
+                  ),
+                  _DrawerTile(
+                    key: const Key('menu-contact'),
+                    label: context.tr('tabContact'),
+                    selected: false,
+                    onTap: () {
+                      Navigator.of(context).maybePop();
+                      launchUrl(
+                        Uri.parse(LandingSettings.support),
+                        mode: LaunchMode.externalApplication,
+                      );
+                    },
+                  ),
+                  if (showSignInRow) ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Divider(height: 1),
+                    ),
+                    _DrawerTile(
+                      key: const Key('menu-sign-in'),
+                      label: context.tr('signIn'),
+                      selected: false,
+                      onTap: () {
+                        trackChoice(context, 'shell.account.sign_in', 'menu');
+                        Navigator.of(context).maybePop();
+                        signInOrOpen(
+                          context,
+                          returnTo: location.startsWith('/v1/')
+                              ? location
+                              : null,
+                        );
+                      },
+                    ),
+                  ],
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Divider(height: 1),
+                  ),
+                  track(
+                    'shell.theme.toggle',
+                    _DrawerTile(
+                      key: const Key('theme-toggle'),
+                      icon: AppIcons.contrast,
+                      label: context.tr('theme'),
+                      selected: false,
+                      onTap: () {
+                        prefs.toggle(dark);
+                        Navigator.of(context).maybePop();
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.tr('language'),
+                          style: text.labelMedium?.copyWith(
+                            color: c.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: LanguageSwitch(
+                            selected: prefs.locale,
+                            onChanged: prefs.language,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DrawerTile extends StatelessWidget {
+  const _DrawerTile({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final AppIconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: selected ? c.selection : Colors.transparent,
+        borderRadius: BorderRadius.circular(appRadius),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(appRadius),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  AppIcon(
+                    icon!,
+                    size: 18,
+                    color: selected ? c.onSelection : c.icon,
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: selected ? c.onSelection : c.text,
+                    ),
+                  ),
+                ),
+                if (selected)
+                  AppIcon(
+                    AppIcons.checkmarkCircle,
+                    size: 16,
+                    color: c.onSelection,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -646,23 +1151,4 @@ class LoadError extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// Rebuilds the bar menu when the account state changes, so its Sign in row
-/// follows the live session.
-class _BarMenu extends StatelessWidget {
-  const _BarMenu({required this.location, required this.menu});
-
-  final String location;
-  final Widget Function(List<AppMenuEntry> accountEntries) menu;
-
-  @override
-  Widget build(BuildContext context) {
-    final account = AppScope.of(context).account;
-    if (account == null) return menu(const []);
-    return ListenableBuilder(
-      listenable: account,
-      builder: (context, _) => menu(accountMenuEntries(context, location)),
-    );
-  }
 }

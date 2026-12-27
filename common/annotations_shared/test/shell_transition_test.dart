@@ -90,13 +90,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(find.byKey(const Key('language-switch')), findsNothing);
+    expect(find.byKey(const Key('theme-toggle')), findsNothing);
+    expect(find.byKey(const Key('tabs-menu')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('tabs-menu')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('language-switch')), findsOneWidget);
     expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
-    expect(find.byKey(const Key('tabs-menu')), findsOneWidget);
     for (final code in ['en', 'pt-BR', 'th']) {
-      await tester.tap(find.byKey(const Key('language-switch')));
-      await tester.pumpAndSettle();
-      final item = find.byKey(Key('compact-language-$code'));
+      final item = find.byKey(Key('language-$code'));
       expect(item, findsOneWidget);
       await tester.tap(item);
       await tester.pumpAndSettle();
