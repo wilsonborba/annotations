@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../domain/services/draw_tools.dart';
 import '../../../../domain/services/note_history.dart' show NotesEditor;
+import '../../../../domain/services/note_text_selection.dart';
 import '../../components/controls.dart';
 import '../../components/draw_controls.dart';
 import '../../components/icons.dart';
@@ -39,6 +40,7 @@ class MobilePaperOptionsPage extends StatelessWidget {
     this.roomActions,
     this.onAddReport,
     this.onAddTaskCard,
+    this.onExtractAiTasks,
     this.onCreateReport,
     this.autoSyncAvailable = false,
     this.autoSyncEnabled = false,
@@ -58,6 +60,8 @@ class MobilePaperOptionsPage extends StatelessWidget {
   final Widget? roomActions;
   final VoidCallback? onAddReport;
   final VoidCallback? onAddTaskCard;
+  final Future<void> Function(BuildContext context, String text)?
+  onExtractAiTasks;
   final VoidCallback? onCreateReport;
   final bool autoSyncAvailable;
   final bool autoSyncEnabled;
@@ -267,6 +271,21 @@ class MobilePaperOptionsPage extends StatelessWidget {
                     children: [
                       if (selection!.selection.isNotEmpty) ...[
                         ...selectionActions(context, selection!),
+                        if (onExtractAiTasks != null)
+                          if (extractSelectedTextCards(
+                                paper.document,
+                                selection!.selection.ids,
+                              )
+                              case final selectedText?)
+                            AppButton(
+                              key: const Key('mobile-opt-ai-tasks'),
+                              icon: AppIcons.checkmarkCircle,
+                              label: context.tr('tasksAiGenerateAction'),
+                              onPressed: () {
+                                Navigator.of(context).pop();
+                                onExtractAiTasks!(context, selectedText);
+                              },
+                            ),
                         if (attachments != null &&
                             selection!.sizeTarget != null &&
                             attachments!.cardKind(selection!.sizeTarget!) !=

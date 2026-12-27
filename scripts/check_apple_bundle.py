@@ -10,7 +10,7 @@ import sys
 app = Path(sys.argv[1])
 info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
 assert info['CFBundleIdentifier'] == 'com.asodya.annotations'
-assert info['LSMinimumSystemVersion'] == '14.0'
+assert info['LSMinimumSystemVersion'] == '12.0'
 binaries = []
 magics = {bytes.fromhex(x) for x in ['cffaedfe', 'feedfacf', 'cafebabe', 'bebafeca', 'cafebabf']}
 for path in app.rglob('*'):
@@ -24,7 +24,7 @@ for path in app.rglob('*'):
     commands = subprocess.check_output(['otool', '-l', str(path)], text=True)
     minimums = re.findall(r'\bminos\s+([0-9.]+)', commands)
     minimums += re.findall(r'LC_VERSION_MIN_MACOSX\s+cmdsize \d+\s+version ([0-9.]+)', commands)
-    assert all(tuple(map(int, x.split('.'))) <= (14, 0, 0) for x in minimums), 'Nested binary needs a newer macOS'
+    assert all(tuple(map(int, x.split('.'))) <= (12, 0, 0) for x in minimums), 'Nested binary needs a newer macOS'
     subprocess.run(['codesign', '--verify', '--strict', str(path)], check=True)
     binaries.append({'path': str(path.relative_to(app)), 'architectures': arches, 'minimums': minimums})
 assert binaries and any(x['path'] == 'Contents/MacOS/Annotations' for x in binaries)
@@ -33,4 +33,4 @@ signature = subprocess.run(['codesign', '-d', '--verbose=4', str(app)], capture_
 verified_developer_id = 'Authority=Developer ID Application:' in signature
 assessment = subprocess.run(['spctl', '--assess', '--type', 'execute', str(app)], capture_output=True)
 production = verified_developer_id and assessment.returncode == 0
-print(json.dumps({'deferred_features': ['Apple handwriting OCR module and genuine model inference'], 'signature_kind': 'developer-id' if verified_developer_id else 'ad-hoc-or-unsigned', 'production_eligible': production, 'version': info['CFBundleShortVersionString'], 'build_number': info['CFBundleVersion'], 'minimum_macos': '14.0', 'architectures': ['arm64', 'x86_64'], 'notarization_verified': production, 'binaries': binaries}, indent=2))
+print(json.dumps({'deferred_features': ['Apple handwriting OCR module and genuine model inference'], 'signature_kind': 'developer-id' if verified_developer_id else 'ad-hoc-or-unsigned', 'production_eligible': production, 'version': info['CFBundleShortVersionString'], 'build_number': info['CFBundleVersion'], 'minimum_macos': '12.0', 'architectures': ['arm64', 'x86_64'], 'notarization_verified': production, 'binaries': binaries}, indent=2))

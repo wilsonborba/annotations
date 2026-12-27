@@ -17,6 +17,7 @@ import 'package:flutter_quill/flutter_quill.dart';
 
 import '../../../../dal/local/quill_text_engine.dart';
 import '../../../../domain/services/editor_rules.dart' show ResizeAnchor;
+import '../../components/ai_task_extract_dialog.dart';
 import '../../components/controls.dart';
 import '../../components/paper_control.dart';
 import '../../components/scope.dart';
@@ -27,7 +28,14 @@ import '../../handlers/text_handler.dart';
 class TextBlockLayer extends StatelessWidget {
   final TextHandler text;
   final PaperView view;
-  const TextBlockLayer({super.key, required this.text, required this.view});
+  final Future<void> Function(BuildContext context, String text)?
+  onExtractAiTasks;
+  const TextBlockLayer({
+    super.key,
+    required this.text,
+    required this.view,
+    this.onExtractAiTasks,
+  });
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -154,6 +162,15 @@ class TextBlockLayer extends StatelessWidget {
                                 // The page decides when a block closes: a click
                                 // elsewhere on the page or a new block.
                                 onTapOutside: (_, _) {},
+                                contextMenuBuilder: onExtractAiTasks == null
+                                    ? null
+                                    : (menuContext, rawEditorState) =>
+                                          buildQuillAiTaskContextMenu(
+                                            menuContext,
+                                            rawEditorState,
+                                            controller,
+                                            onExtractAiTasks,
+                                          ),
                               ),
                             ),
                           ),
