@@ -170,50 +170,52 @@ void main() {
         await tester.pumpAndSettle();
         final layoutError = tester.takeException();
         expect(layoutError, isNull, reason: '$width px at ${scale}x');
-        expect(find.byKey(const Key('language-switch')), findsOneWidget);
-        expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
         final inlineNavigation = width >= tabsMenuWidth * scale;
         expect(
           find.byKey(const Key('tabs-menu')),
           inlineNavigation ? findsNothing : findsOneWidget,
           reason: '$width px at ${scale}x',
         );
+        // Theme and language controls stay out of the top bar on public pages.
+        expect(find.byKey(const Key('language-switch')), findsNothing);
+        expect(find.byKey(const Key('theme-toggle')), findsNothing);
 
-        if (accountState == _AccountState.signedOut && !inlineNavigation) {
+        if (!inlineNavigation) {
+          // Brand lockup sits on the left and bordered 44x44 menu button on the right.
+          final brandBox = tester.getRect(find.byKey(const Key('brand-home')));
+          final menuBox = tester.getRect(find.byKey(const Key('tabs-menu')));
+          expect(brandBox.left, lessThan(menuBox.left));
+          expect(menuBox.width, 44.0);
+          expect(menuBox.height, 44.0);
+
           await tester.tap(find.byKey(const Key('tabs-menu')));
           await tester.pumpAndSettle();
-          expect(find.byKey(const Key('menu-sign-in')), findsOneWidget);
-          await tester.tapAt(const Offset(10, 200));
-          await tester.pumpAndSettle();
-        }
-
-        final compact = width < 800;
-        for (final code in ['en', 'pt-BR', 'th']) {
-          if (compact) {
-            await tester.tap(find.byKey(const Key('language-switch')));
-            await tester.pumpAndSettle();
-            await tester.tap(find.byKey(Key('compact-language-$code')));
-          } else {
-            await tester.tap(find.byKey(Key('language-$code')));
+          if (accountState == _AccountState.signedOut) {
+            expect(find.byKey(const Key('menu-sign-in')), findsOneWidget);
           }
-          await tester.pumpAndSettle();
-          expect(preferences.locale, code);
+          expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
+          expect(find.byKey(const Key('language-switch')), findsOneWidget);
 
-          final overview = switch (code) {
-            'pt-BR' => 'Visão geral',
-            'th' => 'ภาพรวม',
-            _ => 'Overview',
-          };
-          if (inlineNavigation) {
-            expect(find.text(overview), findsOneWidget);
-          } else {
-            await tester.tap(find.byKey(const Key('tabs-menu')));
+          for (final code in ['en', 'pt-BR', 'th']) {
+            await tester.tap(find.byKey(Key('language-$code')));
             await tester.pumpAndSettle();
+            expect(preferences.locale, code);
+            final overview = switch (code) {
+              'pt-BR' => 'Visão geral',
+              'th' => 'ภาพรวม',
+              _ => 'Overview',
+            };
             expect(find.byKey(const Key('menu-tabOverview')), findsOneWidget);
             expect(find.text(overview), findsOneWidget);
-            await tester.tapAt(Offset(10, tester.view.physicalSize.height / 2));
-            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
           }
+          await tester.tap(find.byKey(const Key('shell-drawer-close')));
+          await tester.pumpAndSettle();
+        } else {
+          if (accountState != _AccountState.signedIn) {
+            expect(find.byKey(const Key('preferences-menu')), findsOneWidget);
+          }
+          expect(find.byKey(const Key('tab-tabOverview')), findsOneWidget);
           expect(tester.takeException(), isNull);
         }
       },

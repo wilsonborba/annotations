@@ -278,8 +278,12 @@ void main() {
     for (final (route, key, _) in landingTabs) {
       await tester.tap(find.byKey(Key('tab-$key')));
       await tester.pumpAndSettle();
-      final tab = tester.widget<ShellTab>(find.byKey(Key('tab-$key')));
-      expect(tab.selected, isTrue, reason: route);
+      if (key == 'tabOverview' || key == 'tabDownload') {
+        final tab = tester.widget<ShellTab>(find.byKey(Key('tab-$key')));
+        expect(tab.selected, isTrue, reason: route);
+      } else {
+        expect(find.byKey(const Key('overview-sub-tabs')), findsOneWidget);
+      }
       expect(
         tester
             .widgetList<ShellTab>(find.byType(ShellTab))
@@ -294,27 +298,36 @@ void main() {
     expect(find.byKey(const Key('hero-headline')), findsOneWidget);
   });
 
-  testWidgets('the tabs go into one menu below 1300 px', (tester) async {
-    await open(tester, '/v1/home/features', width: 1300);
+  testWidgets('the tabs go into one drawer below 1024 px', (tester) async {
+    await open(tester, '/v1/home/features', width: 1024);
     expect(tester.takeException(), isNull);
-    expect(find.byType(ShellTab), findsNWidgets(5));
+    expect(find.byKey(const Key('tab-tabOverview')), findsOneWidget);
+    expect(find.byKey(const Key('tab-tabDownload')), findsOneWidget);
+    expect(find.byKey(const Key('tab-about')), findsOneWidget);
+    expect(find.byKey(const Key('tab-contact')), findsOneWidget);
     expect(find.byKey(const Key('tabs-menu')), findsNothing);
     expect(find.byKey(const Key('bar-notes')), findsOneWidget);
     expect(find.byKey(const Key('bar-instant')), findsOneWidget);
 
-    await open(tester, '/v1/home/features', width: 1299);
+    await open(tester, '/v1/home/features', width: 1023);
     expect(tester.takeException(), isNull);
     expect(find.byType(ShellTab), findsNothing);
     expect(find.byKey(const Key('bar-notes')), findsNothing);
+    expect(find.byKey(const Key('theme-toggle')), findsNothing);
+    expect(find.byKey(const Key('language-switch')), findsNothing);
     await tester.tap(find.byKey(const Key('tabs-menu')));
     await tester.pumpAndSettle();
     for (final key in [
       for (final (_, key, _) in landingTabs) key,
       'barNotes',
       'barInstant',
+      'about',
+      'contact',
     ]) {
       expect(find.byKey(Key('menu-$key')), findsOneWidget, reason: key);
     }
+    expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
+    expect(find.byKey(const Key('language-switch')), findsOneWidget);
     await tester.tap(find.byKey(const Key('menu-tabDownload')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('install-iphone')), findsOneWidget);
