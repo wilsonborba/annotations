@@ -1,3 +1,4 @@
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
@@ -333,9 +334,8 @@ class _IconButtons extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 24),
-            AppIconButton.navigation(
-              icon: AppIcons.contrast,
-              label: context.tr('theme'),
+            AsodyaThemeToggle(
+              tooltip: context.tr('theme'),
               onPressed: () {},
             ),
             AppMenuButton(

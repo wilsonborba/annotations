@@ -5,6 +5,7 @@ import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
 import 'package:annotations_shared/presentation/frontend/components/shell.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -176,11 +177,10 @@ void main() {
           inlineNavigation ? findsNothing : findsOneWidget,
           reason: '$width px at ${scale}x',
         );
-        // Theme and language controls stay out of the top bar on public pages.
-        expect(find.byKey(const Key('language-switch')), findsNothing);
-        expect(find.byKey(const Key('theme-toggle')), findsNothing);
-
         if (!inlineNavigation) {
+          // Theme and language controls stay out of the top bar on mobile/tablet.
+          expect(find.byKey(const Key('language-switch')), findsNothing);
+          expect(find.byKey(const Key('theme-toggle')), findsNothing);
           // Brand lockup sits on the left and bordered 44x44 menu button on the right.
           final brandBox = tester.getRect(find.byKey(const Key('brand-home')));
           final menuBox = tester.getRect(find.byKey(const Key('tabs-menu')));
@@ -212,9 +212,11 @@ void main() {
           await tester.tap(find.byKey(const Key('shell-drawer-close')));
           await tester.pumpAndSettle();
         } else {
-          if (accountState != _AccountState.signedIn) {
-            expect(find.byKey(const Key('preferences-menu')), findsOneWidget);
-          }
+          expect(find.byKey(const Key('preferences-menu')), findsNothing);
+          expect(find.byKey(const Key('language-switch')), findsOneWidget);
+          expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
+          expect(find.byType(AsodyaLanguageSelector), findsOneWidget);
+          expect(find.byType(AsodyaThemeToggle), findsOneWidget);
           expect(find.byKey(const Key('tab-tabOverview')), findsOneWidget);
           expect(tester.takeException(), isNull);
         }

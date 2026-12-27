@@ -1,3 +1,13 @@
+## [2.16.0] - 2026-12-27
+
+### Features
+
+- *(ui)* Adopt `asodya_ui` `v0.5.0` with locked `L1` Extruded Asodya Cube `Annotations` branding across app chrome and web favicons (`AS3.LOGO.DETERMINISTIC.v2`), separated `AsodyaLanguageSelector` (`EN` / `PT` / `TH`) and Sun/Moon `AsodyaThemeToggle` controls (`AS3.CHROME.CONTROLS.01`), and clean mobile drawer navigation
+
+### Bug Fixes
+
+- *(hygiene)* Replace machine-specific temporary paths in tests with portable system-temp and environment-configured paths
+
 ## [2.15.1] - 2026-12-27
 
 ### Bug Fixes

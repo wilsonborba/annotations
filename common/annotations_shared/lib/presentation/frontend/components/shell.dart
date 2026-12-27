@@ -256,20 +256,20 @@ class PageShell extends StatelessWidget {
             : null,
         actions: [
           if (wide) ...[
-            if (hideLandingTabs) ...[
-              LanguageSwitch(selected: prefs.locale, onChanged: prefs.language),
-              const SizedBox(width: 6),
-              track(
-                'shell.theme.toggle',
-                AppIconButton.navigation(
-                  key: const Key('theme-toggle'),
-                  icon: AppIcons.contrast,
-                  label: context.tr('theme'),
-                  onPressed: () => prefs.toggle(dark),
-                ),
+            LanguageSwitch(
+              selected: prefs.locale,
+              onChanged: prefs.language,
+              popover: true,
+            ),
+            const SizedBox(width: 6),
+            track(
+              'shell.theme.toggle',
+              AsodyaThemeToggle(
+                key: const Key('theme-toggle'),
+                tooltip: context.tr('theme'),
+                onPressed: () => prefs.toggle(dark),
               ),
-            ] else if (!signedIn)
-              _DesktopPreferencesMenu(dark: dark, prefs: prefs),
+            ),
             if (AppScope.of(context).account != null)
               const SizedBox(width: 8),
             AccountControl(location: location, compact: false),
@@ -340,50 +340,6 @@ class _OverviewSubTab extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _DesktopPreferencesMenu extends StatelessWidget {
-  const _DesktopPreferencesMenu({
-    required this.dark,
-    required this.prefs,
-  });
-
-  final bool dark;
-  final Preferences prefs;
-
-  @override
-  Widget build(BuildContext context) {
-    return MenuAnchor(
-      alignmentOffset: const Offset(0, 6),
-      menuChildren: [
-        track(
-          'shell.theme.toggle',
-          MenuItemButton(
-            key: const Key('theme-toggle'),
-            requestFocusOnHover: false,
-            leadingIcon: const AppIcon(AppIcons.contrast, size: 18),
-            onPressed: () => prefs.toggle(dark),
-            child: Text(context.tr('theme')),
-          ),
-        ),
-        const Divider(height: 1),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-          child: LanguageSwitch(
-            selected: prefs.locale,
-            onChanged: prefs.language,
-          ),
-        ),
-      ],
-      builder: (context, controller, _) => AppIconButton.bordered(
-        key: const Key('preferences-menu'),
-        icon: AppIcons.contrast,
-        label: '${context.tr('theme')} / ${context.tr('language')}',
-        onPressed: () =>
-            controller.isOpen ? controller.close() : controller.open(),
       ),
     );
   }
@@ -542,6 +498,19 @@ class _ShellDrawer extends StatelessWidget {
                         );
                       },
                     ),
+                    _DrawerTile(
+                      key: const Key('menu-support'),
+                      icon: AppIcons.infoCircle,
+                      label: context.tr('support'),
+                      selected: false,
+                      onTap: () {
+                        Navigator.of(context).maybePop();
+                        launchUrl(
+                          Uri.parse(LandingSettings.support),
+                          mode: LaunchMode.externalApplication,
+                        );
+                      },
+                    ),
                   ],
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
@@ -600,7 +569,11 @@ class _ShellDrawer extends StatelessWidget {
                     'shell.theme.toggle',
                     _DrawerTile(
                       key: const Key('theme-toggle'),
-                      icon: AppIcons.contrast,
+                      leading: AsodyaIcon(
+                        dark ? AsodyaIcons.sun : AsodyaIcons.moon,
+                        size: 18,
+                        color: c.icon,
+                      ),
                       label: context.tr('theme'),
                       selected: false,
                       onTap: () {
@@ -650,12 +623,14 @@ class _DrawerTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.icon,
+    this.leading,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final AppIconData? icon;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -672,7 +647,10 @@ class _DrawerTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
               children: [
-                if (icon != null) ...[
+                if (leading != null) ...[
+                  leading!,
+                  const SizedBox(width: 10),
+                ] else if (icon != null) ...[
                   AppIcon(
                     icon!,
                     size: 18,
@@ -771,17 +749,35 @@ class ShellPage extends StatelessWidget {
   );
 }
 
-/// Interface language: the same segmented switcher as the other Asodya apps.
+/// Interface language: separated EN/PT/TH selector matching `AsodyaLanguageSelector`.
 class LanguageSwitch extends StatelessWidget {
   final String selected;
   final ValueChanged<String> onChanged;
+  final bool popover;
   const LanguageSwitch({
     super.key,
     required this.selected,
     required this.onChanged,
+    this.popover = false,
   });
   @override
   Widget build(BuildContext context) {
+    if (popover) {
+      final activeCode = selected == 'pt-BR' ? 'pt' : selected;
+      return KeyedSubtree(
+        key: const Key('language-switch'),
+        child: AsodyaLanguageSelector(
+          activeLanguageCode: activeCode,
+          options: AsodyaLanguageOption.defaults,
+          tooltip: context.tr('language'),
+          onSelected: (code) {
+            final mapped = code == 'pt' ? 'pt-BR' : code;
+            trackChoice(context, 'shell.language.select', mapped);
+            onChanged(mapped);
+          },
+        ),
+      );
+    }
     final c = context.colors;
     final label = Theme.of(context).textTheme.labelMedium!;
     return Tooltip(
