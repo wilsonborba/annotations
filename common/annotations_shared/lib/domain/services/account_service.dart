@@ -86,6 +86,7 @@ class AccountService extends ChangeNotifier {
   AccountStatus _status = AccountStatus.checking;
   AccountStatus get status => _status;
   String _email = '', _name = '', _userUuidId = '';
+  int _accessLevel = 3;
 
   /// The signed-in email, empty when signed out.
   String get email => _email;
@@ -96,6 +97,12 @@ class AccountService extends ChangeNotifier {
   /// The account id of the live session (`uuid_id` of the user record), the
   /// owner of every synced account note; empty while signed out.
   String get userUuidId => _userUuidId;
+
+  /// Verified access level (`1` = Admin, `3` = User).
+  int get accessLevel => _accessLevel;
+
+  /// Whether the signed-in session carries verified administrator access.
+  bool get isAdmin => signedIn && _accessLevel == 1;
 
   /// Canonical shared avatar URL (`/user/avatar/v1/{user_uuid_id}`), or null
   /// when signed out or without a verified account UUID.
@@ -182,8 +189,12 @@ class AccountService extends ChangeNotifier {
           final first = '${data['first_name'] ?? ''}'.trim();
           final last = '${data['last_name'] ?? ''}'.trim();
           _email = '${data['email']}';
-          _userUuidId = '${data['uuid_id'] ?? ''}';
+          _userUuidId = '${data['uuid_id'] ?? data['user_uuid_id'] ?? ''}';
           _name = [first, last].where((s) => s.isNotEmpty).join(' ');
+          final rawLevel = data['access_level'];
+          _accessLevel = rawLevel is num
+              ? rawLevel.toInt()
+              : (int.tryParse('${rawLevel ?? ''}') ?? 3);
           _sessionCsrf = csrf;
           _set(AccountStatus.signedIn);
           return;
@@ -228,7 +239,10 @@ class AccountService extends ChangeNotifier {
   }
 
   void _set(AccountStatus status) {
-    if (status != AccountStatus.signedIn) _email = _name = _userUuidId = '';
+    if (status != AccountStatus.signedIn) {
+      _email = _name = _userUuidId = '';
+      _accessLevel = 3;
+    }
     _status = status;
     notifyListeners();
   }
