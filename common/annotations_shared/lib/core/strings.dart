@@ -1139,6 +1139,10 @@ const strings = <String, List<String>>{
   'home': ['Home', 'Início', 'หน้าแรก'],
   'menu': ['Menu', 'Menu', 'เมนู'],
   'theme': ['Change theme', 'Mudar tema', 'เปลี่ยนธีม'],
+  'lightTheme': ['Light mode', 'Modo claro', 'โหมดสว่าง'],
+  'darkTheme': ['Dark mode', 'Modo escuro', 'โหมดมืด'],
+  'preferences': ['Preferences', 'Preferencias', 'การตั้งค่า'],
+  'admin': ['Admin', 'Admin', 'ผู้ดูแลระบบ'],
   'language': ['Interface language', 'Idioma da interface', 'ภาษาของแอป'],
   'contentLanguage': [
     'Content language',

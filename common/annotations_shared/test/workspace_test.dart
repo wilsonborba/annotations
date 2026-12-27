@@ -10,6 +10,7 @@ import 'package:annotations_shared/domain/services/local_workspace.dart';
 import 'package:annotations_shared/domain/services/note_sync_service.dart';
 import 'package:annotations_shared/presentation/frontend/handlers/workspace_handler.dart';
 import 'package:annotations_shared/presentation/frontend/widgets/workspace/workspace_page.dart';
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -581,7 +582,9 @@ void main() {
       for (final locale in ['en', 'pt-BR']) {
         await openApp(tester, workspace(), width: 320);
         if (locale == 'pt-BR') {
-          await tester.tap(find.text('PT'));
+          await tester.tap(find.byKey(AsodyaLanguageSelector.buttonKey));
+          await settle(tester);
+          await tester.tap(find.byKey(AsodyaLanguageSelector.optionKey('pt')));
           await settle(tester);
         }
         final row = find.byKey(const Key('note-narrow-dirty'));

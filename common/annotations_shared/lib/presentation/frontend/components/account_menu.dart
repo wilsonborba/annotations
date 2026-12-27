@@ -196,6 +196,17 @@ class _AccountMenu extends StatelessWidget {
             child: Text(context.tr('support')),
           ),
         ),
+        if (account.isAdmin)
+          MenuItemButton(
+            key: const Key('account-admin'),
+            requestFocusOnHover: false,
+            leadingIcon: const AppIcon(AppIcons.lock, size: 18),
+            onPressed: () => launchUrl(
+              Uri.parse(LandingSettings.admin),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: Text(context.tr('admin')),
+          ),
         const Divider(height: 1),
         track(
           'shell.theme.toggle',
