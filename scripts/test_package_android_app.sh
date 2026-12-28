@@ -24,6 +24,8 @@ if [[ "${APK_SIGNER_OVERRIDE:-}" != '' ]]; then
 else
   signer_digest="$(openssl dgst -sha256 "$APK_FIXTURE_CERT" | awk '{print tolower($NF)}')"
 fi
+printf 'Verified using v2 scheme (APK Signature Scheme v2): true\n'
+printf 'Verified using v3 scheme (APK Signature Scheme v3): %s\n' "${APK_V3_OVERRIDE:-true}"
 printf 'Signer #1 certificate SHA-256 digest: %s\n' "$signer_digest"
 EOF
 
