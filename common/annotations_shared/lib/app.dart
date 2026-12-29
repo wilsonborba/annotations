@@ -69,6 +69,10 @@ class AnnotationsApp extends StatefulWidget {
   /// Production handwriting transcription workflow access when enabled.
   final TranscriptionReviewAccess? transcriptionAccess;
   final ContentJobReviewAccess? contentJobsAccess;
+
+  /// Optional callback fired whenever the installed-app route changes so the
+  /// host platform can persist and restore the last visited screen.
+  final Future<void> Function(String location)? onNativeRouteChanged;
   const AnnotationsApp({
     super.key,
     this.installed,
@@ -82,6 +86,7 @@ class AnnotationsApp extends StatefulWidget {
     this.trackingEnabled = true,
     this.transcriptionAccess,
     this.contentJobsAccess,
+    this.onNativeRouteChanged,
   });
   @override
   State<AnnotationsApp> createState() => _AnnotationsAppState();
@@ -152,8 +157,18 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
               ),
             )
           : null);
-  void trackRoute() =>
-      tracker.view(router.routeInformationProvider.value.uri.path);
+  void trackRoute() {
+    final delegateUri = router.routerDelegate.currentConfiguration.uri;
+    final uri = delegateUri.path.isNotEmpty
+        ? delegateUri
+        : router.routeInformationProvider.value.uri;
+    tracker.view(uri.path);
+    final persist = widget.onNativeRouteChanged;
+    if (persist != null) {
+      final loc = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+      persist(loc);
+    }
+  }
 
   static bool _isSyncRoute(String? location) {
     if (location == null || location.isEmpty) return false;
@@ -367,12 +382,14 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
       ],
     );
     router.routeInformationProvider.addListener(trackRoute);
+    router.routerDelegate.addListener(trackRoute);
     trackRoute();
   }
 
   @override
   void dispose() {
     router.routeInformationProvider.removeListener(trackRoute);
+    router.routerDelegate.removeListener(trackRoute);
     router.dispose();
     service.api.onError = null;
     errors.dispose();
@@ -396,6 +413,7 @@ class _AnnotationsAppState extends State<AnnotationsApp> {
       transcriptionAccess: widget.transcriptionAccess,
       contentJobsAccess: _effectiveContentJobs,
       child: MaterialApp.router(
+        restorationScopeId: 'asodya_annotations',
         title: 'Annotations',
         debugShowCheckedModeBanner: false,
         theme: appTheme(Brightness.light),

@@ -55,7 +55,16 @@ abstract interface class SecureSessionStorage {
   Future<void> deleteSession();
 }
 
-final class OsSecureSessionStorage implements SecureSessionStorage {
+/// Optional secure storage extension for in-progress native login handoffs so
+/// browser handoffs survive OS background eviction and process restarts.
+abstract interface class PendingHandoffStorage {
+  Future<void> writePendingHandoff(String payload);
+  Future<String?> readPendingHandoff();
+  Future<void> deletePendingHandoff();
+}
+
+final class OsSecureSessionStorage
+    implements SecureSessionStorage, PendingHandoffStorage {
   static const _channel = MethodChannel(
     'com.asodya.annotations/secure_storage',
   );
@@ -111,10 +120,46 @@ final class OsSecureSessionStorage implements SecureSessionStorage {
       throw const SecureStorageUnavailableException();
     }
   }
+
+  @override
+  Future<void> writePendingHandoff(String payload) async {
+    try {
+      await _channel.invokeMethod('writePending', {'payload': payload});
+    } on MissingPluginException {
+      // Best effort on older embedders.
+    } on PlatformException {
+      // Best effort when OS keystore is temporarily unavailable.
+    }
+  }
+
+  @override
+  Future<String?> readPendingHandoff() async {
+    try {
+      final raw = await _channel.invokeMethod<String>('readPending');
+      return (raw != null && raw.isNotEmpty) ? raw : null;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> deletePendingHandoff() async {
+    try {
+      await _channel.invokeMethod('deletePending');
+    } on MissingPluginException {
+      // Best effort.
+    } on PlatformException {
+      // Best effort.
+    }
+  }
 }
 
-final class InMemorySecureSessionStorage implements SecureSessionStorage {
+final class InMemorySecureSessionStorage
+    implements SecureSessionStorage, PendingHandoffStorage {
   NativeSession? _session;
+  String? _pending;
 
   @override
   Future<void> writeSession(NativeSession session) async {
@@ -127,6 +172,19 @@ final class InMemorySecureSessionStorage implements SecureSessionStorage {
   @override
   Future<void> deleteSession() async {
     _session = null;
+  }
+
+  @override
+  Future<void> writePendingHandoff(String payload) async {
+    _pending = payload;
+  }
+
+  @override
+  Future<String?> readPendingHandoff() async => _pending;
+
+  @override
+  Future<void> deletePendingHandoff() async {
+    _pending = null;
   }
 }
 
@@ -301,12 +359,98 @@ class NativeAuthService {
     );
     _loginGeneration++;
     pendingHandoff = handoff;
+    unawaited(_persistPendingHandoff(handoff));
     return handoff;
+  }
+
+  Future<void> persistCurrentHandoff() async {
+    final current = pendingHandoff;
+    if (current != null) {
+      await _persistPendingHandoff(current);
+    }
+  }
+
+  Future<void> _persistPendingHandoff(PendingHandoff handoff) async {
+    final store = storage;
+    if (store is! PendingHandoffStorage) return;
+    final pendingStore = store as PendingHandoffStorage;
+    final payload = jsonEncode({
+      'handoff_id': handoff.handoffId,
+      'secret': handoff.secretBase64Url,
+      'challenge': handoff.challengeBase64Url,
+      'match_code': handoff.matchCode,
+      'started_at': handoff.startedAt.toUtc().toIso8601String(),
+    });
+    await _serialized(() => pendingStore.writePendingHandoff(payload));
+  }
+
+  Future<void> _clearPersistedPendingHandoff() async {
+    final store = storage;
+    if (store is! PendingHandoffStorage) return;
+    final pendingStore = store as PendingHandoffStorage;
+    await _serialized(() => pendingStore.deletePendingHandoff());
+  }
+
+  /// Restores an in-progress native handoff from OS secure storage if it is
+  /// still within the 30-minute validity window.
+  Future<PendingHandoff?> restorePendingHandoff({DateTime? now}) async {
+    final current = pendingHandoff;
+    final nowUtc = (now ?? DateTime.now()).toUtc();
+    if (current != null) {
+      if (nowUtc.difference(current.startedAt) < const Duration(minutes: 30)) {
+        return current;
+      }
+      cancelPendingLogin();
+      return null;
+    }
+    final store = storage;
+    if (store is! PendingHandoffStorage) return null;
+    final pendingStore = store as PendingHandoffStorage;
+    try {
+      final raw = await _serialized(pendingStore.readPendingHandoff);
+      if (raw == null || raw.isEmpty) return null;
+      final map = jsonDecode(raw);
+      if (map is! Map) return null;
+      final id = map['handoff_id'] as String?;
+      final secret = map['secret'] as String?;
+      final challenge = map['challenge'] as String?;
+      final matchCode = map['match_code'] as String?;
+      final started = DateTime.tryParse('${map['started_at'] ?? ''}')?.toUtc();
+      if (id == null ||
+          id.isEmpty ||
+          secret == null ||
+          secret.isEmpty ||
+          challenge == null ||
+          challenge.isEmpty ||
+          matchCode == null ||
+          matchCode.isEmpty ||
+          started == null) {
+        await _clearPersistedPendingHandoff();
+        return null;
+      }
+      if (nowUtc.difference(started) >= const Duration(minutes: 30)) {
+        await _clearPersistedPendingHandoff();
+        return null;
+      }
+      final restored = PendingHandoff(
+        handoffId: id,
+        secretBytes: _decodeBase64Url(secret),
+        secretBase64Url: secret,
+        challengeBase64Url: challenge,
+        matchCode: matchCode,
+        startedAt: started,
+      );
+      pendingHandoff = restored;
+      return restored;
+    } catch (_) {
+      return null;
+    }
   }
 
   void cancelPendingLogin() {
     _loginGeneration++;
     pendingHandoff = null;
+    unawaited(_clearPersistedPendingHandoff());
   }
 
   static String formatLoggedInMessage({String? city, String? country}) {
@@ -319,7 +463,7 @@ class NativeAuthService {
 
   /// One-shot Finish check (called on user Finish click or app resume; never polled).
   Future<FinishLoginResult> finishLogin({DateTime? now}) async {
-    final handoff = pendingHandoff;
+    final handoff = pendingHandoff ?? await restorePendingHandoff(now: now);
     final generation = _loginGeneration;
     if (handoff == null) {
       return const FinishLoginResult(
@@ -330,6 +474,7 @@ class NativeAuthService {
     final current = now ?? DateTime.now().toUtc();
     if (current.difference(handoff.startedAt) >= const Duration(minutes: 30)) {
       pendingHandoff = null;
+      await _clearPersistedPendingHandoff();
       return const FinishLoginResult(
         status: FinishLoginStatus.expired,
         message: 'This login expired. Start again.',
@@ -374,36 +519,42 @@ class NativeAuthService {
           );
         case 'HANDOFF_EXPIRED':
           pendingHandoff = null;
+          await _clearPersistedPendingHandoff();
           return const FinishLoginResult(
             status: FinishLoginStatus.expired,
             message: 'This login expired. Start again.',
           );
         case 'HANDOFF_USED':
           pendingHandoff = null;
+          await _clearPersistedPendingHandoff();
           return const FinishLoginResult(
             status: FinishLoginStatus.used,
             message: 'Start again.',
           );
         case 'HANDOFF_CANCELLED':
           pendingHandoff = null;
+          await _clearPersistedPendingHandoff();
           return const FinishLoginResult(
             status: FinishLoginStatus.cancelled,
             message: 'Login cancelled. Start again.',
           );
         case 'LOGIN_REFUSED_NETWORK':
           pendingHandoff = null;
+          await _clearPersistedPendingHandoff();
           return const FinishLoginResult(
             status: FinishLoginStatus.refused,
             message: 'Login refused. The login came from a different location.',
           );
         case 'INVALID_HANDOFF':
           pendingHandoff = null;
+          await _clearPersistedPendingHandoff();
           return const FinishLoginResult(
             status: FinishLoginStatus.invalid,
             message: 'Invalid installed-app login fields.',
           );
         case 'NATIVE_HANDOFF_DISABLED':
           pendingHandoff = null;
+          await _clearPersistedPendingHandoff();
           return const FinishLoginResult(
             status: FinishLoginStatus.disabled,
             message: 'Installed-app login is disabled.',
@@ -416,6 +567,7 @@ class NativeAuthService {
             );
           }
           pendingHandoff = null;
+          await _clearPersistedPendingHandoff();
           return const FinishLoginResult(
             status: FinishLoginStatus.used,
             message: 'Start again.',
@@ -443,6 +595,7 @@ class NativeAuthService {
     }
     _loginGeneration++;
     await writeSession(session);
+    await _clearPersistedPendingHandoff();
     sessionPaused = false;
     pendingServerRevocation = false;
     pendingHandoff = null;
@@ -460,6 +613,8 @@ class NativeAuthService {
   Future<void> signOut() async {
     _loginGeneration++;
     _sessionRevision++;
+    pendingHandoff = null;
+    await _clearPersistedPendingHandoff();
     final revision = _sessionRevision;
     final existing = await _serialized(storage.readSession);
     await _serialized(() async {
