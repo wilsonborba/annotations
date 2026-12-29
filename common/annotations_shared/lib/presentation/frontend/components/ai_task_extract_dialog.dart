@@ -95,6 +95,10 @@ class _AiTaskExtractDialogState extends State<AiTaskExtractDialog> {
   bool _busy = false;
   bool _applied = false;
   String? _errorKey;
+  AiTaskExtractProgress? _progress;
+  AiTaskExtractCancelToken? _cancelToken;
+  Timer? _elapsedTimer;
+  int _elapsedSeconds = 0;
 
   @override
   void initState() {
@@ -106,34 +110,76 @@ class _AiTaskExtractDialogState extends State<AiTaskExtractDialog> {
 
   @override
   void dispose() {
+    _cancelToken?.cancel();
+    _elapsedTimer?.cancel();
     _input.dispose();
     super.dispose();
+  }
+
+  void _cancelExtract() {
+    _cancelToken?.cancel();
+    _elapsedTimer?.cancel();
+    if (mounted) {
+      setState(() {
+        _extracting = false;
+        _progress = null;
+      });
+    }
   }
 
   Future<void> _runExtract() async {
     final text = _input.text.trim();
     if (text.isEmpty || _extracting || _busy) return;
+    _cancelToken?.cancel();
+    _elapsedTimer?.cancel();
+    final token = AiTaskExtractCancelToken();
+    _cancelToken = token;
     setState(() {
       _extracting = true;
       _errorKey = null;
       _draft = null;
       _selected = <int>{};
+      _elapsedSeconds = 0;
+      _progress = const AiTaskExtractProgress(
+        stage: 'safety_check',
+        label: 'Checking request safety...',
+      );
+    });
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || !_extracting) return;
+      setState(() => _elapsedSeconds += 1);
     });
     try {
-      final created = await widget.service.extractAiTaskDraft(
+      final created = await widget.service.extractAiTaskDraftStream(
         selectionText: text,
         sourceNoteId: widget.sourceNoteId,
+        cancelToken: token,
+        onProgress: (progress) {
+          if (!mounted || token.isCancelled) return;
+          setState(() => _progress = progress);
+        },
       );
-      if (!mounted) return;
+      if (!mounted || token.isCancelled) return;
+      _elapsedTimer?.cancel();
       setState(() {
         _draft = created;
         _selected = {for (var i = 0; i < created.items.length; i++) i};
         _extracting = false;
+        _progress = null;
       });
-    } on Object {
+    } on AiTaskExtractCancelledException {
+      _elapsedTimer?.cancel();
       if (!mounted) return;
       setState(() {
         _extracting = false;
+        _progress = null;
+      });
+    } on Object {
+      _elapsedTimer?.cancel();
+      if (!mounted || token.isCancelled) return;
+      setState(() {
+        _extracting = false;
+        _progress = null;
         _errorKey = 'tasksAiDraftFailed';
       });
     }
@@ -231,28 +277,11 @@ class _AiTaskExtractDialogState extends State<AiTaskExtractDialog> {
               ),
               const SizedBox(height: 10),
               if (_extracting)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: 12),
-                      Flexible(
-                        child: Text(
-                          context.tr('tasksAiExtracting'),
-                          key: const Key('note-ai-task-extracting'),
-                          style: text.bodyMedium?.copyWith(
-                            color: c.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                AiTaskExtractProgressCard(
+                  key: const Key('note-ai-task-extracting'),
+                  progress: _progress,
+                  elapsedSeconds: _elapsedSeconds,
+                  onCancel: _cancelExtract,
                 ),
               if (_errorKey != null) ...[
                 Text(
@@ -375,6 +404,161 @@ class _AiTaskExtractDialogState extends State<AiTaskExtractDialog> {
     return Text(
       parts.join(' · '),
       style: text.bodySmall?.copyWith(color: c.textSecondary),
+    );
+  }
+}
+
+/// Live Cortex step-progress card displayed during AI task extraction so the
+/// user sees each stage (safety check, model load, extraction stream,
+/// validation/retry, draft save) plus an elapsed timer and Cancel action.
+class AiTaskExtractProgressCard extends StatelessWidget {
+  const AiTaskExtractProgressCard({
+    super.key,
+    required this.progress,
+    required this.elapsedSeconds,
+    this.onCancel,
+  });
+
+  final AiTaskExtractProgress? progress;
+  final int elapsedSeconds;
+  final VoidCallback? onCancel;
+
+  static const List<({String id, String key})> _steps = <({String id, String key})>[
+    (id: 'safety_check', key: 'tasksAiStepSafety'),
+    (id: 'model_load', key: 'tasksAiStepModel'),
+    (id: 'extracting', key: 'tasksAiStepExtract'),
+    (id: 'validating', key: 'tasksAiStepValidate'),
+    (id: 'saving_draft', key: 'tasksAiStepSave'),
+  ];
+
+  int _activeIndex(String? stage) {
+    switch (stage) {
+      case 'safety_check':
+        return 0;
+      case 'safety_ok':
+      case 'model_load':
+      case 'model_ready':
+        return 1;
+      case 'extracting':
+        return 2;
+      case 'validating':
+      case 'retrying':
+        return 3;
+      case 'saving_draft':
+        return 4;
+      default:
+        return 0;
+    }
+  }
+
+  String _formatElapsed(int seconds) {
+    final m = seconds ~/ 60;
+    final s = seconds % 60;
+    return '$m:${s.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final text = Theme.of(context).textTheme;
+    final stage = progress?.stage;
+    final activeIdx = _activeIndex(stage);
+    final isRetrying = stage == 'retrying';
+    final chars = progress?.chars;
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: c.subtle,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: c.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const SizedBox(
+                width: 15,
+                height: 15,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isRetrying
+                      ? context.tr('tasksAiStepRetry')
+                      : context.tr('tasksAiExtracting'),
+                  style: text.labelLarge?.copyWith(color: c.text),
+                ),
+              ),
+              Text(
+                _formatElapsed(elapsedSeconds),
+                key: const Key('note-ai-task-elapsed'),
+                style: text.labelSmall?.copyWith(color: c.textSecondary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (var i = 0; i < _steps.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: i < activeIdx
+                        ? Icon(
+                            Icons.check_circle,
+                            size: 15,
+                            color: c.selectionOutline,
+                          )
+                        : (i == activeIdx
+                            ? const Padding(
+                                padding: EdgeInsets.all(2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.8,
+                                ),
+                              )
+                            : Icon(
+                                Icons.radio_button_unchecked,
+                                size: 14,
+                                color: c.iconSecondary,
+                              )),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      i == 2 && chars != null && chars > 0
+                          ? '${context.tr(_steps[i].key)} ($chars chars)'
+                          : (i == 3 && isRetrying
+                              ? context.tr('tasksAiStepRetry')
+                              : context.tr(_steps[i].key)),
+                      style: text.bodySmall?.copyWith(
+                        color: i <= activeIdx ? c.text : c.textSecondary,
+                        fontWeight:
+                            i == activeIdx ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (onCancel != null) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: AppButton.subtle(
+                key: const Key('note-ai-task-cancel-extract'),
+                label: context.tr('tasksAiCancel'),
+                onPressed: onCancel,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

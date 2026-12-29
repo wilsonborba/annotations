@@ -203,4 +203,56 @@ void main() {
 
     expect(appliedIndices, [0]);
   });
+
+  testWidgets(
+    'AiTaskExtractDialog streams live Cortex step progress via SSE',
+    (tester) async {
+      final stages = <String>[];
+      final sseBody = [
+        'event: progress\ndata: {"stage":"safety_check","label":"Checking request safety...","elapsed_ms":10}\n\n',
+        'event: progress\ndata: {"stage":"model_load","label":"Loading AI model...","elapsed_ms":120}\n\n',
+        'event: progress\ndata: {"stage":"extracting","label":"Extracting tasks...","chars":64,"elapsed_ms":450}\n\n',
+        'event: progress\ndata: {"stage":"saving_draft","label":"Saving draft...","elapsed_ms":700}\n\n',
+        'event: draft\ndata: ${jsonEncode({
+          'message': {'code': 'draft_created', 'text': 'Created'},
+          'data': {
+            'draft': {
+              'id': 'draft-sse-1',
+              'draft_kind': 'simple_tasks',
+              'status': 'pending_review',
+              'items': [
+                {'title': 'Verify SSE progress card'},
+              ],
+            },
+          },
+        })}\n\n',
+      ].join();
+
+      final mock = MockClient.streaming((request, bodyStream) async {
+        if (request.url.path == '/tasks/ai-extract/stream' &&
+            request.method == 'POST') {
+          return http.StreamedResponse(
+            Stream<List<int>>.fromIterable([utf8.encode(sseBody)]),
+            200,
+            headers: const {'content-type': 'text/event-stream'},
+          );
+        }
+        return http.StreamedResponse(
+          Stream<List<int>>.value(utf8.encode('{}')),
+          404,
+        );
+      });
+
+      final service = TaskCardService(
+        ApiAdapter(client: mock, base: 'https://api.asodya.com'),
+      );
+      final draft = await service.extractAiTaskDraftStream(
+        selectionText: 'Verify SSE progress card',
+        onProgress: (p) => stages.add(p.stage),
+      );
+      expect(stages, ['safety_check', 'model_load', 'extracting', 'saving_draft']);
+      expect(draft.draftId, 'draft-sse-1');
+      expect(draft.items.single.title, 'Verify SSE progress card');
+    },
+  );
 }

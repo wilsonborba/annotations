@@ -12,6 +12,7 @@ import '../../../../domain/services/account_service.dart';
 import '../../../../domain/services/installed_account.dart';
 import '../../../../domain/services/task_card_service.dart';
 import '../../components/account_menu.dart';
+import '../../components/ai_task_extract_dialog.dart';
 import '../../components/controls.dart';
 import '../../components/icons.dart';
 import '../../components/scope.dart';
@@ -1459,8 +1460,13 @@ class _AiTaskDraftsDialogState extends State<_AiTaskDraftsDialog> {
   List<AiTaskDraft> _drafts = const [];
   bool _loading = true;
   bool _busy = false;
+  bool _extracting = false;
   bool _appliedAny = false;
   String? _errorKey;
+  AiTaskExtractProgress? _progress;
+  AiTaskExtractCancelToken? _cancelToken;
+  Timer? _elapsedTimer;
+  int _elapsedSeconds = 0;
 
   @override
   void initState() {
@@ -1470,11 +1476,13 @@ class _AiTaskDraftsDialogState extends State<_AiTaskDraftsDialog> {
 
   @override
   void dispose() {
+    _cancelToken?.cancel();
+    _elapsedTimer?.cancel();
     _input.dispose();
     super.dispose();
   }
 
-  Future<void> _loadDrafts() async {
+  Future<void> _loadDrafts({bool showToast = false}) async {
     setState(() {
       _loading = true;
       _errorKey = null;
@@ -1488,6 +1496,9 @@ class _AiTaskDraftsDialogState extends State<_AiTaskDraftsDialog> {
         _drafts = drafts;
         _loading = false;
       });
+      if (showToast) {
+        showAppToast(context, context.tr('tasksAiDraftsRefreshed'));
+      }
     } on Object {
       if (!mounted) return;
       setState(() {
@@ -1497,27 +1508,72 @@ class _AiTaskDraftsDialogState extends State<_AiTaskDraftsDialog> {
     }
   }
 
+  void _cancelExtract() {
+    _cancelToken?.cancel();
+    _elapsedTimer?.cancel();
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _extracting = false;
+        _progress = null;
+      });
+    }
+  }
+
   Future<void> _extractDraft() async {
     final text = _input.text.trim();
     if (text.isEmpty || _busy) return;
+    _cancelToken?.cancel();
+    _elapsedTimer?.cancel();
+    final token = AiTaskExtractCancelToken();
+    _cancelToken = token;
     setState(() {
       _busy = true;
+      _extracting = true;
       _errorKey = null;
+      _elapsedSeconds = 0;
+      _progress = const AiTaskExtractProgress(
+        stage: 'safety_check',
+        label: 'Checking request safety...',
+      );
+    });
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || !_extracting) return;
+      setState(() => _elapsedSeconds += 1);
     });
     try {
-      final created = await widget.service.extractAiTaskDraft(
+      final created = await widget.service.extractAiTaskDraftStream(
         selectionText: text,
+        cancelToken: token,
+        onProgress: (progress) {
+          if (!mounted || token.isCancelled) return;
+          setState(() => _progress = progress);
+        },
       );
-      if (!mounted) return;
+      if (!mounted || token.isCancelled) return;
+      _elapsedTimer?.cancel();
       _input.clear();
       setState(() {
         _drafts = [created, ..._drafts.where((d) => d.draftId != created.draftId)];
         _busy = false;
+        _extracting = false;
+        _progress = null;
       });
-    } on Object {
+    } on AiTaskExtractCancelledException {
+      _elapsedTimer?.cancel();
       if (!mounted) return;
       setState(() {
         _busy = false;
+        _extracting = false;
+        _progress = null;
+      });
+    } on Object {
+      _elapsedTimer?.cancel();
+      if (!mounted || token.isCancelled) return;
+      setState(() {
+        _busy = false;
+        _extracting = false;
+        _progress = null;
         _errorKey = 'tasksAiDraftFailed';
       });
     }
@@ -1614,14 +1670,34 @@ class _AiTaskDraftsDialogState extends State<_AiTaskDraftsDialog> {
               const SizedBox(height: 10),
               Align(
                 alignment: Alignment.centerRight,
-                child: AppButton.primary(
-                  key: const Key('tasks-ai-extract-submit'),
-                  label: context.tr('tasksAiExtractSubmit'),
-                  onPressed: !_busy && _input.text.trim().isNotEmpty
-                      ? _extractDraft
-                      : null,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    AppButton(
+                      key: const Key('tasks-ai-drafts-refresh'),
+                      label: context.tr('tasksAiDraftsRefresh'),
+                      onPressed: !_busy && !_loading
+                          ? () => _loadDrafts(showToast: true)
+                          : null,
+                    ),
+                    AppButton.primary(
+                      key: const Key('tasks-ai-extract-submit'),
+                      label: context.tr('tasksAiExtractSubmit'),
+                      onPressed: !_busy && _input.text.trim().isNotEmpty
+                          ? _extractDraft
+                          : null,
+                    ),
+                  ],
                 ),
               ),
+              if (_extracting)
+                AiTaskExtractProgressCard(
+                  key: const Key('tasks-ai-extract-progress'),
+                  progress: _progress,
+                  elapsedSeconds: _elapsedSeconds,
+                  onCancel: _cancelExtract,
+                ),
               if (_errorKey != null) ...[
                 const SizedBox(height: 10),
                 Text(
