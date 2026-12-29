@@ -209,9 +209,12 @@ void main() {
     (tester) async {
       final stages = <String>[];
       final sseBody = [
+        'event: progress\ndata: {"stage":"loading_catalog","label":"Loading existing workspaces...","elapsed_ms":5}\n\n',
         'event: progress\ndata: {"stage":"safety_check","label":"Checking request safety...","elapsed_ms":10}\n\n',
         'event: progress\ndata: {"stage":"model_load","label":"Loading AI model...","elapsed_ms":120}\n\n',
         'event: progress\ndata: {"stage":"extracting","label":"Extracting tasks...","chars":64,"elapsed_ms":450}\n\n',
+        'event: progress\ndata: {"stage":"validating","label":"Validating...","elapsed_ms":550}\n\n',
+        'event: progress\ndata: {"stage":"linking_catalog","label":"Matching tasks to existing lists...","elapsed_ms":650}\n\n',
         'event: progress\ndata: {"stage":"saving_draft","label":"Saving draft...","elapsed_ms":700}\n\n',
         'event: draft\ndata: ${jsonEncode({
           'message': {'code': 'draft_created', 'text': 'Created'},
@@ -221,7 +224,14 @@ void main() {
               'draft_kind': 'simple_tasks',
               'status': 'pending_review',
               'items': [
-                {'title': 'Verify SSE progress card'},
+                {
+                  'title': 'Verify SSE progress card',
+                  'subtasks': [
+                    {'title': 'Step 1'},
+                    {'title': 'Step 2'},
+                  ],
+                  'link_reason': 'Auto-matched list Monthly Bills',
+                },
               ],
             },
           },
@@ -250,9 +260,19 @@ void main() {
         selectionText: 'Verify SSE progress card',
         onProgress: (p) => stages.add(p.stage),
       );
-      expect(stages, ['safety_check', 'model_load', 'extracting', 'saving_draft']);
+      expect(stages, [
+        'loading_catalog',
+        'safety_check',
+        'model_load',
+        'extracting',
+        'validating',
+        'linking_catalog',
+        'saving_draft',
+      ]);
       expect(draft.draftId, 'draft-sse-1');
       expect(draft.items.single.title, 'Verify SSE progress card');
+      expect(draft.items.single.subtaskCount, 2);
+      expect(draft.items.single.linkReason, 'Auto-matched list Monthly Bills');
     },
   );
 }

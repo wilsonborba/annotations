@@ -208,20 +208,31 @@ final class AiTaskDraftItem {
   final String? description;
   final String? suggestedStartDate;
   final String? suggestedDueDate;
+  final int subtaskCount;
+  final String? linkReason;
 
   const AiTaskDraftItem({
     required this.title,
     this.description,
     this.suggestedStartDate,
     this.suggestedDueDate,
+    this.subtaskCount = 0,
+    this.linkReason,
   });
 
-  factory AiTaskDraftItem.fromJson(Map<String, dynamic> j) => AiTaskDraftItem(
-    title: '${j['title'] ?? ''}',
-    description: j['description'] as String?,
-    suggestedStartDate: j['suggested_start_date'] as String?,
-    suggestedDueDate: j['suggested_due_date'] as String?,
-  );
+  factory AiTaskDraftItem.fromJson(Map<String, dynamic> j) {
+    final rawSubtasks = j['subtasks'];
+    final int subCount = rawSubtasks is List ? rawSubtasks.length : 0;
+    final rawReason = (j['link_reason'] as String?)?.trim();
+    return AiTaskDraftItem(
+      title: '${j['title'] ?? ''}',
+      description: j['description'] as String?,
+      suggestedStartDate: j['suggested_start_date'] as String?,
+      suggestedDueDate: j['suggested_due_date'] as String?,
+      subtaskCount: subCount,
+      linkReason: rawReason != null && rawReason.isNotEmpty ? rawReason : null,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'title': title,
