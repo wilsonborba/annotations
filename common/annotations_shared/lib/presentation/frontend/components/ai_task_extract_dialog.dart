@@ -141,8 +141,8 @@ class _AiTaskExtractDialogState extends State<AiTaskExtractDialog> {
       _selected = <int>{};
       _elapsedSeconds = 0;
       _progress = const AiTaskExtractProgress(
-        stage: 'safety_check',
-        label: 'Checking request safety...',
+        stage: 'loading_catalog',
+        label: 'Loading existing workspaces, projects, lists, roles, and goals...',
       );
     });
     _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -395,6 +395,9 @@ class _AiTaskExtractDialogState extends State<AiTaskExtractDialog> {
   ) {
     final parts = <String>[
       if ((item.description ?? '').trim().isNotEmpty) item.description!.trim(),
+      if (item.subtaskCount > 0)
+        '${item.subtaskCount} subtask${item.subtaskCount == 1 ? '' : 's'}',
+      if ((item.linkReason ?? '').trim().isNotEmpty) item.linkReason!.trim(),
       if ((item.suggestedStartDate ?? '').trim().isNotEmpty)
         item.suggestedStartDate!.trim(),
       if ((item.suggestedDueDate ?? '').trim().isNotEmpty)
@@ -409,8 +412,9 @@ class _AiTaskExtractDialogState extends State<AiTaskExtractDialog> {
 }
 
 /// Live Cortex step-progress card displayed during AI task extraction so the
-/// user sees each stage (safety check, model load, extraction stream,
-/// validation/retry, draft save) plus an elapsed timer and Cancel action.
+/// user sees each stage (catalog snapshot, safety check, model load,
+/// extraction stream, validation/retry, closed-catalog semantic linking,
+/// and draft save) plus an elapsed timer and Cancel action.
 class AiTaskExtractProgressCard extends StatelessWidget {
   const AiTaskExtractProgressCard({
     super.key,
@@ -424,28 +428,34 @@ class AiTaskExtractProgressCard extends StatelessWidget {
   final VoidCallback? onCancel;
 
   static const List<({String id, String key})> _steps = <({String id, String key})>[
+    (id: 'loading_catalog', key: 'tasksAiStepCatalog'),
     (id: 'safety_check', key: 'tasksAiStepSafety'),
     (id: 'model_load', key: 'tasksAiStepModel'),
     (id: 'extracting', key: 'tasksAiStepExtract'),
     (id: 'validating', key: 'tasksAiStepValidate'),
+    (id: 'linking_catalog', key: 'tasksAiStepLinking'),
     (id: 'saving_draft', key: 'tasksAiStepSave'),
   ];
 
   int _activeIndex(String? stage) {
     switch (stage) {
-      case 'safety_check':
+      case 'loading_catalog':
         return 0;
+      case 'safety_check':
+        return 1;
       case 'safety_ok':
       case 'model_load':
       case 'model_ready':
-        return 1;
-      case 'extracting':
         return 2;
+      case 'extracting':
+        return 3;
       case 'validating':
       case 'retrying':
-        return 3;
-      case 'saving_draft':
         return 4;
+      case 'linking_catalog':
+        return 5;
+      case 'saving_draft':
+        return 6;
       default:
         return 0;
     }
@@ -531,9 +541,9 @@ class AiTaskExtractProgressCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      i == 2 && chars != null && chars > 0
+                      i == 3 && chars != null && chars > 0
                           ? '${context.tr(_steps[i].key)} ($chars chars)'
-                          : (i == 3 && isRetrying
+                          : (i == 4 && isRetrying
                               ? context.tr('tasksAiStepRetry')
                               : context.tr(_steps[i].key)),
                       style: text.bodySmall?.copyWith(

@@ -1691,6 +1691,11 @@ const strings = <String, List<String>>{
     'Gerando sugestões de tarefas com IA…',
     'กำลังสร้างรายการงานด้วย AI…',
   ],
+  'tasksAiStepCatalog': [
+    'Loading existing workspaces, lists, roles, and goals',
+    'Carregando workspaces, listas, papéis e metas existentes',
+    'กำลังโหลดพื้นที่ทำงาน รายการ บทบาท และเป้าหมายที่มีอยู่',
+  ],
   'tasksAiStepSafety': [
     'Checking request safety',
     'Verificando segurança da solicitação',
@@ -1715,6 +1720,11 @@ const strings = <String, List<String>>{
     'Retrying to preserve source language',
     'Refazendo no idioma original',
     'ลองใหม่เพื่อรักษาภาษาต้นฉบับ',
+  ],
+  'tasksAiStepLinking': [
+    'Linking tasks to existing catalog (semantic search)',
+    'Vinculando tarefas ao catálogo existente (busca semântica)',
+    'กำลังเชื่อมโยงงานกับแคตตาล็อกที่มีอยู่ (ค้นหาเชิงความหมาย)',
   ],
   'tasksAiStepSave': [
     'Saving draft to Tasks',
