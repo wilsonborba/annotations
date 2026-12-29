@@ -1,8 +1,70 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 import '../../core/landing_settings.dart';
 import '../../dal/remote/api_adapter.dart';
 import '../models/local_note.dart';
 import '../models/note_document.dart';
 import 'local_note_store.dart';
+
+/// Live step notification emitted by `POST /tasks/ai-extract/stream`.
+final class AiTaskExtractProgress {
+  const AiTaskExtractProgress({
+    required this.stage,
+    required this.label,
+    this.chars,
+    this.elapsedMs = 0,
+  });
+
+  final String stage;
+  final String label;
+  final int? chars;
+  final int elapsedMs;
+
+  factory AiTaskExtractProgress.fromJson(Map<String, dynamic> j) {
+    return AiTaskExtractProgress(
+      stage: '${j['stage'] ?? 'extracting'}',
+      label: '${j['label'] ?? ''}',
+      chars: (j['chars'] as num?)?.toInt(),
+      elapsedMs: (j['elapsed_ms'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// Exception thrown when the owner cancels an in-flight AI task extraction.
+final class AiTaskExtractCancelledException implements Exception {
+  const AiTaskExtractCancelledException();
+  @override
+  String toString() => 'AI task extraction cancelled.';
+}
+
+/// Cooperative cancellation handle for `extractAiTaskDraftStream`.
+final class AiTaskExtractCancelToken {
+  bool _cancelled = false;
+  final List<void Function()> _listeners = <void Function()>[];
+
+  bool get isCancelled => _cancelled;
+
+  void onCancel(void Function() cb) {
+    if (_cancelled) {
+      cb();
+      return;
+    }
+    _listeners.add(cb);
+  }
+
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    final copy = List<void Function()>.of(_listeners);
+    _listeners.clear();
+    for (final cb in copy) {
+      try {
+        cb();
+      } catch (_) {}
+    }
+  }
+}
 
 /// Workflow statuses supported by `/tasks` (`annotations_api` backed by `tasks_api`).
 enum TaskStatus {
@@ -627,6 +689,197 @@ class TaskCardService {
       },
     );
     return _parseDraftEnvelope(resp);
+  }
+
+  /// Extracts simple task proposals with live Cortex step-progress notifications
+  /// via `POST /tasks/ai-extract/stream` (SSE), with cooperative cancellation
+  /// and automatic fallback to `POST /tasks/ai-extract` on 404/405.
+  Future<AiTaskDraft> extractAiTaskDraftStream({
+    required String selectionText,
+    String? sourceNoteId,
+    bool isInstant = false,
+    void Function(AiTaskExtractProgress progress)? onProgress,
+    AiTaskExtractCancelToken? cancelToken,
+  }) async {
+    if (isInstant) {
+      throw StateError(
+        'Tasks are allowed in notes only, never in Instant rooms.',
+      );
+    }
+    final trimmed = selectionText.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError.value(
+        selectionText,
+        'selectionText',
+        'Selection text must not be empty.',
+      );
+    }
+    if (cancelToken?.isCancelled == true) {
+      throw const AiTaskExtractCancelledException();
+    }
+
+    final uri = Uri.parse('${api.base}/tasks/ai-extract/stream');
+    final req = http.Request('POST', uri)
+      ..headers['content-type'] = 'application/json'
+      ..headers['accept'] = 'text/event-stream'
+      ..body = jsonEncode({
+        'selection_text': trimmed,
+        'draft_kind': 'simple_tasks',
+        if (sourceNoteId != null && sourceNoteId.trim().isNotEmpty)
+          'source_note_id': sourceNoteId.trim(),
+      });
+
+    final http.StreamedResponse response;
+    try {
+      response = await api.client.send(req);
+    } catch (_) {
+      if (cancelToken?.isCancelled == true) {
+        throw const AiTaskExtractCancelledException();
+      }
+      rethrow;
+    }
+
+    if (response.statusCode == 404 || response.statusCode == 405) {
+      await response.stream.drain<void>();
+      if (cancelToken?.isCancelled == true) {
+        throw const AiTaskExtractCancelledException();
+      }
+      return extractAiTaskDraft(
+        selectionText: trimmed,
+        sourceNoteId: sourceNoteId,
+        isInstant: isInstant,
+      );
+    }
+
+    if (response.statusCode >= 400) {
+      final raw = await response.stream.bytesToString();
+      String msg = 'Request failed';
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          final m = decoded['message'];
+          msg = (decoded['error'] ??
+                  (m is Map<String, dynamic> ? m['text'] : m) ??
+                  msg)
+              .toString();
+        }
+      } catch (_) {}
+      throw ApiError(response.statusCode, msg);
+    }
+
+    final contentType = (response.headers['content-type'] ?? '').toLowerCase();
+    if (contentType.contains('application/json')) {
+      final raw = await response.stream.bytesToString();
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return _parseDraftEnvelope(decoded);
+    }
+
+    final completer = Completer<AiTaskDraft>();
+    final buffer = StringBuffer();
+    late final StreamSubscription<String> sub;
+
+    void handleFrame(String frame) {
+      if (completer.isCompleted) return;
+      String eventName = 'message';
+      final dataLines = <String>[];
+      for (final rawLine in frame.split('\n')) {
+        final line = rawLine.endsWith('\r')
+            ? rawLine.substring(0, rawLine.length - 1)
+            : rawLine;
+        if (line.isEmpty || line.startsWith(':')) continue;
+        if (line.startsWith('event:')) {
+          eventName = line.substring(6).trim();
+        } else if (line.startsWith('data:')) {
+          dataLines.add(line.substring(5).trimLeft());
+        }
+      }
+      if (dataLines.isEmpty) return;
+      final payload = dataLines.join('\n').trim();
+      if (payload.isEmpty) return;
+      try {
+        final decoded = jsonDecode(payload);
+        if (decoded is! Map<String, dynamic>) return;
+        if (eventName == 'progress') {
+          onProgress?.call(AiTaskExtractProgress.fromJson(decoded));
+        } else if (eventName == 'draft') {
+          completer.complete(_parseDraftEnvelope(decoded));
+        } else if (eventName == 'error') {
+          final m = decoded['message'];
+          final text = (m is Map<String, dynamic> ? m['text'] : m)?.toString() ??
+              'Could not process the AI task draft.';
+          completer.completeError(ApiError(422, text, details: decoded));
+        }
+      } catch (e, st) {
+        if (eventName == 'draft' && !completer.isCompleted) {
+          completer.completeError(e, st);
+        }
+      }
+    }
+
+    sub = response.stream.transform(utf8.decoder).listen(
+      (chunk) {
+        buffer.write(chunk);
+        var text = buffer.toString();
+        while (true) {
+          final idxLf = text.indexOf('\n\n');
+          final idxCrlf = text.indexOf('\r\n\r\n');
+          int sep = -1;
+          int sepLen = 0;
+          if (idxLf >= 0 && (idxCrlf < 0 || idxLf < idxCrlf)) {
+            sep = idxLf;
+            sepLen = 2;
+          } else if (idxCrlf >= 0) {
+            sep = idxCrlf;
+            sepLen = 4;
+          }
+          if (sep < 0) break;
+          final frame = text.substring(0, sep);
+          text = text.substring(sep + sepLen);
+          handleFrame(frame);
+        }
+        buffer
+          ..clear()
+          ..write(text);
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!completer.isCompleted) {
+          if (cancelToken?.isCancelled == true) {
+            completer.completeError(const AiTaskExtractCancelledException());
+          } else {
+            completer.completeError(error, stack);
+          }
+        }
+      },
+      onDone: () {
+        final trailing = buffer.toString().trim();
+        if (trailing.isNotEmpty) {
+          handleFrame(trailing);
+        }
+        if (!completer.isCompleted) {
+          if (cancelToken?.isCancelled == true) {
+            completer.completeError(const AiTaskExtractCancelledException());
+          } else {
+            completer.completeError(
+              ApiError(502, 'AI task extraction stream ended unexpectedly.'),
+            );
+          }
+        }
+      },
+      cancelOnError: true,
+    );
+
+    cancelToken?.onCancel(() {
+      unawaited(sub.cancel());
+      if (!completer.isCompleted) {
+        completer.completeError(const AiTaskExtractCancelledException());
+      }
+    });
+
+    try {
+      return await completer.future;
+    } finally {
+      unawaited(sub.cancel());
+    }
   }
 
   /// Lists synchronized AI task drafts (`GET /tasks/drafts`).

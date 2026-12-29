@@ -1691,6 +1691,43 @@ const strings = <String, List<String>>{
     'Gerando sugestões de tarefas com IA…',
     'กำลังสร้างรายการงานด้วย AI…',
   ],
+  'tasksAiStepSafety': [
+    'Checking request safety',
+    'Verificando segurança da solicitação',
+    'ตรวจสอบความปลอดภัยของคำขอ',
+  ],
+  'tasksAiStepModel': [
+    'Loading AI model (cortex-t0)',
+    'Carregando modelo de IA (cortex-t0)',
+    'กำลังโหลดโมเดล AI (cortex-t0)',
+  ],
+  'tasksAiStepExtract': [
+    'Extracting tasks from selection',
+    'Extraindo tarefas da seleção',
+    'กำลังแยกงานจากข้อความที่เลือก',
+  ],
+  'tasksAiStepValidate': [
+    'Validating language and structure',
+    'Validando idioma e estrutura',
+    'ตรวจสอบภาษาและโครงสร้าง',
+  ],
+  'tasksAiStepRetry': [
+    'Retrying to preserve source language',
+    'Refazendo no idioma original',
+    'ลองใหม่เพื่อรักษาภาษาต้นฉบับ',
+  ],
+  'tasksAiStepSave': [
+    'Saving draft to Tasks',
+    'Salvando rascunho no Tasks',
+    'กำลังบันทึกร่างไปยัง Tasks',
+  ],
+  'tasksAiCancel': ['Cancel', 'Cancelar', 'ยกเลิก'],
+  'tasksAiDraftsRefresh': ['Refresh', 'Atualizar', 'รีเฟรช'],
+  'tasksAiDraftsRefreshed': [
+    'Drafts refreshed.',
+    'Rascunhos atualizados.',
+    'อัปเดตร่างงานแล้ว',
+  ],
   'tasksAiReviewHint': [
     'Select the tasks you want to create:',
     'Selecione as tarefas que deseja criar:',
