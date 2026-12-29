@@ -27,7 +27,9 @@ import 'support/layout_capture_fonts.dart'
 
 final _schema = DocumentSchema('note-typed', 1);
 final _captureRoot = Platform.environment['NOTES_FOLLOWON_CAPTURE_DIR'];
-const _approvedCaptureRoot = '/home/user/.cache/codex-impl-layout';
+final _approvedCaptureRoot =
+    Platform.environment['NOTES_APPROVED_CAPTURE_ROOT'] ??
+    Directory.systemTemp.path;
 
 const _cases = [
   (name: 'phone', width: 390.0, height: 844.0, profile: PlatformProfile.phone),
@@ -424,8 +426,9 @@ void main() {
 
 Directory _boundedCaptureDirectory(
   String raw, {
-  String approvedRoot = _approvedCaptureRoot,
+  String? approvedRoot,
 }) {
+  final effectiveApprovedRoot = approvedRoot ?? _approvedCaptureRoot;
   String normalizedAbsolutePath(String value) {
     if (!value.startsWith(Platform.pathSeparator) ||
         value.contains('\\') && Platform.pathSeparator != '\\') {
@@ -440,9 +443,9 @@ Directory _boundedCaptureDirectory(
   }
 
   final outputPath = normalizedAbsolutePath(raw);
-  final rootPath = normalizedAbsolutePath(approvedRoot);
+  final rootPath = normalizedAbsolutePath(effectiveApprovedRoot);
   if (!outputPath.startsWith('$rootPath${Platform.pathSeparator}')) {
-    throw StateError('Notes captures must stay below $_approvedCaptureRoot.');
+    throw StateError('Notes captures must stay below $effectiveApprovedRoot.');
   }
   if (FileSystemEntity.typeSync(rootPath, followLinks: false) !=
       FileSystemEntityType.directory) {

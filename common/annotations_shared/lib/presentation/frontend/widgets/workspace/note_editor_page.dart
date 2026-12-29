@@ -19,6 +19,8 @@ import '../../../../domain/models/local_note.dart';
 import '../../../../domain/models/note_document.dart';
 import '../../../../domain/models/reports_embed_data.dart';
 import '../../../../domain/services/account_service.dart';
+import '../../../../domain/services/card_content.dart'
+    show encodeCsvBytes, parseCsvBytes;
 import '../../../../domain/services/certifications_browser_handoff.dart';
 import '../../../../domain/services/certifications_handoff_launcher.dart';
 import '../../../../domain/services/installed_account.dart';
@@ -56,6 +58,7 @@ import '../../components/reports_discovery_page.dart';
 import '../../components/reports_create_dialog.dart';
 import '../../components/sync_conflict_dialog.dart';
 import '../../components/sync_status_control.dart';
+import '../../components/ai_task_extract_dialog.dart';
 import '../../components/task_card_picker.dart';
 import '../typed/note_screen.dart';
 import 'content_job_review_page.dart';
@@ -591,6 +594,8 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         templates: templates,
         tables: tables,
         create: create,
+        onTableEdited: (previous, edited) =>
+            _persistEditedChartTable(handler, attachments, previous, edited),
         preview: (reference) async {
           if (!current()) throw StateError('The active note changed.');
           final item =
@@ -640,6 +645,101 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     }
   }
 
+  Future<ReportsChartSourceTable?> _persistEditedChartTable(
+    PaperHandler handler,
+    AttachmentHandler attachments,
+    ReportsChartSourceTable previous,
+    ReportsChartSourceTable edited,
+  ) async {
+    final document = handler.document;
+    if (document is! PaperDocument || !handler.editingEnabled) return edited;
+    final draft = ChartTableDraft(source: edited);
+
+    for (final item in document.itemsJson) {
+      final kind = item['kind'];
+      final itemId = item['id'] as String?;
+      if (itemId == null) continue;
+
+      if (kind == 'table' && itemId == previous.fileId) {
+        final updatedItem = <String, Object?>{
+          ...item,
+          ...draft.toItem(
+            id: itemId,
+            x: (item['x'] as num?)?.toDouble() ?? 0,
+            y: (item['y'] as num?)?.toDouble() ?? 0,
+            width: (item['width'] as num?)?.toDouble() ?? 800,
+          ),
+          'title': edited.name,
+        };
+        await handler.saveStandaloneTable(updatedItem);
+        return edited;
+      }
+
+      if ((kind == 'csv_table' || kind == 'file_card') &&
+          item['file_id'] == previous.fileId) {
+        final info = await handler.autosave.files.attachment(previous.fileId);
+        if (info == null) return edited;
+        if (kind == 'csv_table') {
+          final encoded = encodeCsvBytes(draft.headers, draft.cells);
+          final ok = await attachments.replaceAttachmentBytes(
+            itemId,
+            encoded,
+            name: info.name,
+            type: info.type,
+          );
+          if (!ok) return edited;
+          final refreshedItem = attachments.attachmentItem(itemId);
+          final newFileId = refreshedItem?['file_id'] as String? ?? previous.fileId;
+          return ReportsChartSourceTable(
+            fileId: newFileId,
+            selectionId: newFileId,
+            name: edited.name,
+            columns: edited.columns,
+            rows: edited.rows,
+            editorCells: edited.editorCells,
+            editorCellTypes: edited.editorCellTypes,
+            editorStyles: edited.editorStyles,
+          );
+        }
+        if (info.name.toLowerCase().endsWith('.xlsx')) {
+          final bytes = await handler.autosave.files.readAttachment(previous.fileId);
+          if (bytes == null) return edited;
+          final sheets = ReportsXlsxData.readRawSheets(bytes);
+          final sheetName = previous.selectionId.contains('::')
+              ? previous.selectionId.split('::').last
+              : (sheets.isNotEmpty ? sheets.first.name : 'Sheet1');
+          final updatedSheets = [
+            for (final sheet in sheets)
+              sheet.name == sheetName
+                  ? (name: sheet.name, rows: [draft.headers, ...draft.cells])
+                  : sheet,
+          ];
+          final encoded = ReportsXlsxData.encodeWorkbook(updatedSheets);
+          final ok = await attachments.replaceAttachmentBytes(
+            itemId,
+            encoded,
+            name: info.name,
+            type: info.type,
+          );
+          if (!ok) return edited;
+          final refreshedItem = attachments.attachmentItem(itemId);
+          final newFileId = refreshedItem?['file_id'] as String? ?? previous.fileId;
+          return ReportsChartSourceTable(
+            fileId: newFileId,
+            selectionId: '$newFileId::$sheetName',
+            name: edited.name,
+            columns: edited.columns,
+            rows: edited.rows,
+            editorCells: edited.editorCells,
+            editorCellTypes: edited.editorCellTypes,
+            editorStyles: edited.editorStyles,
+          );
+        }
+      }
+    }
+    return edited;
+  }
+
   Future<List<ReportsChartSourceTable>> _reportsChartTables(
     PaperHandler handler,
   ) async {
@@ -677,17 +777,47 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         throw const FormatException('The selected table file cannot be read.');
       }
       if (kind == 'csv_table') {
-        tables.add(
-          ReportsChartSourceTable.parse(
-            fileId: fileId,
-            name: file.name,
-            bytes: bytes,
-          ),
-        );
+        try {
+          tables.add(
+            ReportsChartSourceTable.parse(
+              fileId: fileId,
+              name: file.name,
+              bytes: bytes,
+            ),
+          );
+        } on FormatException {
+          final matrix = parseCsvBytes(bytes, maxRows: 1001);
+          if (matrix.isNotEmpty) {
+            tables.add(
+              ChartTableDraft.fromRawMatrixForChart(
+                matrix,
+                sourceId: fileId,
+              ).editableSource(file.name),
+            );
+          }
+        }
       } else {
-        tables.addAll(
-          ReportsXlsxData.parse(fileId: fileId, name: file.name, bytes: bytes),
-        );
+        try {
+          tables.addAll(
+            ReportsXlsxData.parse(fileId: fileId, name: file.name, bytes: bytes),
+          );
+        } on FormatException {
+          final sheets = ReportsXlsxData.readRawSheets(bytes);
+          for (final sheet in sheets) {
+            if (sheet.rows.isNotEmpty) {
+              tables.add(
+                ChartTableDraft.fromRawMatrixForChart(
+                  sheet.rows,
+                  sourceId: '$fileId::${sheet.name}',
+                ).editableSource(
+                  sheets.length == 1
+                      ? file.name
+                      : '${file.name} - ${sheet.name}',
+                ),
+              );
+            }
+          }
+        }
       }
     }
     return List.unmodifiable(tables);
@@ -2535,6 +2665,36 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     ).updateTask(taskId, changes);
   }
 
+  Future<void> _extractAiTasksFromNoteText(
+    BuildContext dialogContext,
+    String selectionText,
+  ) async {
+    final note = _note;
+    final scope = mounted ? AppScope.of(context) : null;
+    final client = scope != null ? _ownerHttpClient(scope) : null;
+    final trimmed = selectionText.trim();
+    if (!mounted ||
+        note == null ||
+        scope == null ||
+        client == null ||
+        !_ownerMatchesCurrent(note)) {
+      return;
+    }
+    if (trimmed.isEmpty) {
+      showAppToast(dialogContext, context.tr('tasksAiNoTextSelected'));
+      return;
+    }
+    final service = TaskCardService(
+      ApiAdapter(client: client, base: scope.service.api.base),
+    );
+    await showAiTaskExtractDialog(
+      dialogContext,
+      service: service,
+      initialText: trimmed,
+      sourceNoteId: note.id,
+    );
+  }
+
   Future<void> _deleteTaskCard(String cardId, String taskId) async {
     final note = _note;
     final scope = mounted ? AppScope.of(context) : null;
@@ -3326,6 +3486,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
                                 : null,
                             onAddTaskCard: _hasTrustedOwnerSession()
                                 ? _addTaskCard
+                                : null,
+                            onExtractAiTasks: _hasTrustedOwnerSession()
+                                ? _extractAiTasksFromNoteText
                                 : null,
                             onCreateReport:
                                 reportsSource != null &&

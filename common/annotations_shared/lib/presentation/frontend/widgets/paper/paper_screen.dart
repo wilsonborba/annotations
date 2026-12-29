@@ -99,6 +99,8 @@ class PaperScreen extends StatefulWidget {
     AttachmentHandler attachments,
   )?
   onAddTaskCard;
+  final Future<void> Function(BuildContext context, String text)?
+  onExtractAiTasks;
   final Future<void> Function(
     BuildContext context,
     PaperHandler handler,
@@ -159,6 +161,7 @@ class PaperScreen extends StatefulWidget {
     this.reportsLanguage = 'en',
     this.onAddReport,
     this.onAddTaskCard,
+    this.onExtractAiTasks,
     this.onCreateReport,
     this.loadTaskCard,
     this.updateTaskCard,
@@ -376,6 +379,7 @@ class _PaperScreenState extends State<PaperScreen> {
       onAddTaskCard: widget.onAddTaskCard == null
           ? null
           : () => widget.onAddTaskCard!(context, widget.handler, attachments),
+      onExtractAiTasks: widget.onExtractAiTasks,
       onCreateReport: widget.onCreateReport == null
           ? null
           : () => widget.onCreateReport!(context, widget.handler, attachments),
@@ -657,6 +661,7 @@ class _PaperScreenState extends State<PaperScreen> {
               ? null
               : () =>
                     widget.onAddTaskCard!(context, widget.handler, attachments),
+          onExtractAiTasks: widget.onExtractAiTasks,
           onCreateReport: widget.onCreateReport == null
               ? null
               : () => widget.onCreateReport!(
@@ -849,7 +854,11 @@ class _PaperScreenState extends State<PaperScreen> {
         foreground: (context, view) => Stack(
           fit: StackFit.expand,
           children: [
-            TextBlockLayer(text: text, view: view),
+            TextBlockLayer(
+              text: text,
+              view: view,
+              onExtractAiTasks: widget.onExtractAiTasks,
+            ),
             if (!widget.typedOnly) ...[
               if (widget.allowHandwriting) ...[
                 EraserLayer(draw: draw, view: view),
@@ -892,7 +901,11 @@ class _PaperScreenState extends State<PaperScreen> {
             // Floating selection actions must paint and receive presses above
             // opaque live cards. Outside those controls the layer ignores input.
             if (!widget.typedOnly)
-              SelectionLayer(selection: selection, view: view),
+              SelectionLayer(
+                selection: selection,
+                view: view,
+                onExtractAiTasks: widget.onExtractAiTasks,
+              ),
             // Failed-copy Retry/Cancel remain reachable above selected-card
             // actions and live card surfaces while an import is pending.
             if (!widget.typedOnly)

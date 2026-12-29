@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
@@ -11,7 +12,7 @@ LinuxAppUpdater createLinuxAppUpdater() => _IoLinuxAppUpdater();
 
 final class _IoLinuxAppUpdater implements LinuxAppUpdater {
   @override
-  bool get supported => Platform.isLinux;
+  bool get supported => Platform.isLinux || Platform.isMacOS;
 
   @override
   Future<LinuxUpdateStatus> checkForUpdate({
@@ -30,15 +31,18 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
       } catch (_) {}
     }
     final catalog = await api.load();
-    final linux = catalog.platforms[DownloadPlatform.linux]?.release;
+    final targetRelease = Platform.isMacOS
+        ? (catalog.platforms[DownloadPlatform.mac]?.release ??
+              catalog.development[DownloadPlatform.mac]?.release)
+        : catalog.platforms[DownloadPlatform.linux]?.release;
     final available =
-        linux != null &&
-        linux.version != null &&
-        linux.downloadUrl != null &&
-        compareReleaseVersions(linux.version!, current) > 0;
+        targetRelease != null &&
+        targetRelease.version != null &&
+        targetRelease.downloadUrl != null &&
+        compareReleaseVersions(targetRelease.version!, current) > 0;
     return LinuxUpdateStatus(
       currentVersion: current,
-      release: linux,
+      release: targetRelease,
       updateAvailable: available,
     );
   }
@@ -48,9 +52,65 @@ final class _IoLinuxAppUpdater implements LinuxAppUpdater {
     PlatformRelease release, {
     LinuxUpdateProgressCallback? onProgress,
   }) async {
+    if (Platform.isMacOS) {
+      final downloadUrl = release.downloadUrl;
+      final expectedSha = release.checksum?.trim().toLowerCase();
+      final sizeBytes = release.sizeBytes ?? 0;
+      if (downloadUrl == null ||
+          downloadUrl.scheme != 'https' ||
+          expectedSha == null ||
+          !RegExp(r'^[0-9a-f]{64}$').hasMatch(expectedSha) ||
+          sizeBytes <= 0) {
+        throw StateError('Missing verified macOS download metadata.');
+      }
+      const config = AsodyaDesktopUpdateConfig(
+        appSlug: 'annotations',
+        linuxExecutableName: 'annotations_local',
+        macosBundleId: 'com.asodya.annotations',
+        macosAppBundleName: 'Annotations.app',
+      );
+      final filename = downloadUrl.pathSegments.isNotEmpty
+          ? downloadUrl.pathSegments.last
+          : 'annotations-macos.zip';
+      await AsodyaDesktopUpdater().installAndRestart(
+        config: config,
+        release: AsodyaDesktopRelease(
+          platform: AsodyaDesktopPlatform.macos,
+          version: release.version ?? '0.0.0',
+          filename: filename,
+          downloadUrl: downloadUrl,
+          sha256: expectedSha,
+          sizeBytes: sizeBytes,
+        ),
+        onProgress: onProgress == null
+            ? null
+            : (AsodyaDesktopUpdateProgress p) {
+                final stage = switch (p.stage) {
+                  AsodyaDesktopUpdateStage.downloading =>
+                    LinuxUpdateStage.downloading,
+                  AsodyaDesktopUpdateStage.verifying =>
+                    LinuxUpdateStage.verifying,
+                  AsodyaDesktopUpdateStage.extracting =>
+                    LinuxUpdateStage.extracting,
+                  AsodyaDesktopUpdateStage.installing =>
+                    LinuxUpdateStage.installing,
+                  AsodyaDesktopUpdateStage.restarting =>
+                    LinuxUpdateStage.restarting,
+                };
+                onProgress(
+                  LinuxUpdateProgress(
+                    stage,
+                    receivedBytes: p.receivedBytes,
+                    totalBytes: p.totalBytes,
+                  ),
+                );
+              },
+      );
+      return;
+    }
     if (!Platform.isLinux) {
       throw UnsupportedError(
-        'Linux in-app updates are only supported on Linux.',
+        'Desktop in-app updates are only supported on Linux and macOS.',
       );
     }
     final downloadUrl = release.downloadUrl;

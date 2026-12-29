@@ -176,15 +176,18 @@ void main() {
         'https://api.asodya.com/user/avatar/v1/uuid-007',
       );
 
-      // Sidebar Profile and Support entries.
+      // Expand bottom-left sidebar account block to verify Profile, Support, and non-admin gating.
+      await tester.tap(
+        find.byKey(const Key('my-notes-sidebar-account-trigger')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('my-notes-sidebar-account-panel')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('sidebar-profile')), findsOneWidget);
       expect(find.byKey(const Key('sidebar-support')), findsOneWidget);
-
-      // Account dropdown Profile and Support entries.
-      await tester.tap(find.byKey(const Key('account-avatar')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('account-profile')), findsOneWidget);
-      expect(find.byKey(const Key('account-support')), findsOneWidget);
+      expect(find.byKey(const Key('sidebar-admin')), findsNothing);
     },
   );
 
@@ -703,6 +706,187 @@ void main() {
           await tester.pumpAndSettle();
         }
       }
+    },
+  );
+
+  testWidgets(
+    'Desktop public top bar exposes separate AsodyaLanguageSelector (EN/PT/TH) and Sun/Moon AsodyaThemeToggle without _DesktopPreferencesMenu',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1440, 900);
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        AnnotationsApp(
+          trackingEnabled: false,
+          initialLocation: '/v1/home',
+          service: fixtureService(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('preferences-menu')), findsNothing);
+      expect(find.byType(AsodyaLanguageSelector), findsOneWidget);
+      expect(find.byType(AsodyaThemeToggle), findsOneWidget);
+
+      await tester.tap(find.byKey(AsodyaLanguageSelector.buttonKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(AsodyaLanguageSelector.optionKey('pt')));
+      await tester.pumpAndSettle();
+      expect(find.text('Visão geral'), findsWidgets);
+
+      await tester.tap(find.byKey(AsodyaLanguageSelector.buttonKey));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(AsodyaLanguageSelector.optionKey('th')));
+      await tester.pumpAndSettle();
+      expect(find.text('ภาพรวม'), findsWidgets);
+
+      await tester.tap(find.byType(AsodyaThemeToggle));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'AS3.CHROME.MATRIX.01 enforces 56px 2-element top bars at 390px and 768px, 300px tablet drawer, collapsible desktop sidebar, and access_level admin gating',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final client = MockClient((req) async {
+        if (req.url.path == '/user/info/v1/') {
+          return http.Response(
+            jsonEncode({
+              'data': {
+                'email': 'admin@asodya.com',
+                'uuid_id': 'uuid-admin',
+                'first_name': 'Admin',
+                'last_name': 'User',
+                'access_level': 1,
+              },
+            }),
+            200,
+          );
+        }
+        if (req.url.path == '/apps/annotations/v1/notes') {
+          return http.Response(jsonEncode({'items': []}), 200);
+        }
+        if (req.url.path == '/apps/annotations/v1/projects') {
+          return http.Response(jsonEncode({'items': []}), 200);
+        }
+        return http.Response('{}', 404);
+      });
+      addTearDown(client.close);
+
+      final account = AccountService(
+        client: client,
+        gateway: 'https://api.asodya.com',
+        platform: SessionPlatform(
+          readCookie: (name) => name == 'csrf' ? 'csrf-token' : null,
+          deleteCookie: (_) {},
+          origin: () => 'https://annotations.asodya.com',
+          open: (_) async {},
+          aes: (_, _, data) async => Uint8List.fromList(data),
+        ),
+      );
+      addTearDown(account.dispose);
+
+      final myNotes = MyNotesService(
+        client: client,
+        apiBase: 'https://api.asodya.com/apps/annotations/v1',
+        csrfProvider: () => 'csrf-token',
+      );
+
+      // Mobile (390x844) & Tablet Option A (768x1024) workspace chrome.
+      for (final (viewport, expectedDrawerWidth) in [
+        (const Size(390, 844), 288.0),
+        (const Size(768, 1024), 300.0),
+      ]) {
+        tester.view.physicalSize = viewport;
+        await tester.pumpWidget(
+          AnnotationsApp(
+            key: ValueKey('ws_matrix_${viewport.width.toInt()}'),
+            trackingEnabled: false,
+            initialLocation: AccountService.myNotesPath,
+            service: fixtureService(),
+            account: account,
+            myNotes: myNotes,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.getSize(find.byKey(const Key('my-notes-top-bar'))).height,
+          56.0,
+        );
+        expect(find.byKey(const Key('account-avatar')), findsNothing);
+        expect(find.byKey(const Key('theme-toggle')), findsNothing);
+        expect(find.byKey(const Key('language-switch')), findsNothing);
+        expect(
+          find.byKey(const Key('my-notes-drawer-toggle')),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.byKey(const Key('my-notes-drawer-toggle')));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSize(find.byKey(const Key('my-notes-drawer'))).width,
+          expectedDrawerWidth,
+        );
+        expect(find.byKey(const Key('sidebar-admin')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('my-notes-drawer-close')));
+        await tester.pumpAndSettle();
+      }
+
+      // Desktop (1440x900): collapsible sidebar + bottom-left inline account panel + admin shortcut.
+      tester.view.physicalSize = const Size(1440, 900);
+      await tester.pumpWidget(
+        AnnotationsApp(
+          key: const ValueKey('ws_matrix_desktop'),
+          trackingEnabled: false,
+          initialLocation: AccountService.myNotesPath,
+          service: fixtureService(),
+          account: account,
+          myNotes: myNotes,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final sidebar = find.byKey(const Key('my-notes-sidebar'));
+      expect(
+        tester.getSize(sidebar).width,
+        AsodyaWorkspaceShell.proportionalSidebarWidthFor(1440),
+      );
+      await tester.tap(find.byKey(const Key('my-notes-sidebar-toggle')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(sidebar).width,
+        AsodyaWorkspaceShell.collapsedRailWidth,
+      );
+      await tester.tap(find.byKey(const Key('my-notes-sidebar-toggle')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(sidebar).width,
+        AsodyaWorkspaceShell.proportionalSidebarWidthFor(1440),
+      );
+
+      await tester.tap(
+        find.byKey(const Key('my-notes-sidebar-account-trigger')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('my-notes-sidebar-account-panel')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('sidebar-admin')), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

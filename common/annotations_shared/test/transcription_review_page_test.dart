@@ -44,11 +44,9 @@ void main() {
   testWidgets(
     'stale selection never widens and cancel leaves Original untouched',
     (tester) async {
-      final directory = Directory(
-        '/home/user/.cache/codex-impl-3/tmp/'
-        'annotations48-transcription-review/widget-files/'
-        '${DateTime.now().microsecondsSinceEpoch}',
-      )..createSync(recursive: true);
+      final directory = Directory.systemTemp.createTempSync(
+        'annotations_transcription_review_1_',
+      );
       addTearDown(() {
         if (directory.existsSync()) directory.deleteSync(recursive: true);
       });
@@ -151,11 +149,9 @@ void main() {
   testWidgets('a synced Original resumes against its revision identity', (
     tester,
   ) async {
-    final directory = Directory(
-      '/home/user/.cache/codex-impl-3/tmp/'
-      'annotations48-transcription-review/widget-files/'
-      '${DateTime.now().microsecondsSinceEpoch}',
-    )..createSync(recursive: true);
+    final directory = Directory.systemTemp.createTempSync(
+      'annotations_transcription_review_2_',
+    );
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });
@@ -632,11 +628,9 @@ void main() {
   testWidgets('the editor opens review for its selected Original unit', (
     tester,
   ) async {
-    final directory = Directory(
-      '/home/user/.cache/codex-impl-3/tmp/'
-      'annotations48-transcription-review/widget-files/'
-      '${DateTime.now().microsecondsSinceEpoch}',
-    )..createSync(recursive: true);
+    final directory = Directory.systemTemp.createTempSync(
+      'annotations_transcription_review_2_',
+    );
     addTearDown(() {
       if (directory.existsSync()) directory.deleteSync(recursive: true);
     });

@@ -1,3 +1,4 @@
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -195,13 +196,30 @@ class _AccountMenu extends StatelessWidget {
             child: Text(context.tr('support')),
           ),
         ),
+        if (account.isAdmin)
+          MenuItemButton(
+            key: const Key('account-admin'),
+            requestFocusOnHover: false,
+            leadingIcon: const AppIcon(AppIcons.lock, size: 18),
+            onPressed: () => launchUrl(
+              Uri.parse(LandingSettings.admin),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: Text(context.tr('admin')),
+          ),
         const Divider(height: 1),
         track(
           'shell.theme.toggle',
           MenuItemButton(
             key: const Key('account-theme-toggle'),
             requestFocusOnHover: false,
-            leadingIcon: const AppIcon(AppIcons.contrast, size: 18),
+            leadingIcon: AsodyaIcon(
+              Theme.of(context).brightness == Brightness.dark
+                  ? AsodyaIcons.sun
+                  : AsodyaIcons.moon,
+              size: 18,
+              color: context.colors.icon,
+            ),
             onPressed: () {
               final dark = Theme.of(context).brightness == Brightness.dark;
               AppScope.of(context).preferences.toggle(dark);

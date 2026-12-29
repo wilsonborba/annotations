@@ -337,9 +337,11 @@ void main() {
     test(
       'recognizes real release tarball on Linux when native libs exist',
       () async {
-        final archive = File(
-          '/home/user/.cache/codex-impl/data/releases/1.0.0/paddleocr-v5-1.0.0.tar.gz',
-        );
+        final archivePath = Platform.environment['PADDLEOCR_ARCHIVE_PATH'];
+        if (archivePath == null || archivePath.trim().isEmpty) {
+          return;
+        }
+        final archive = File(archivePath.trim());
         const runtime = PaddleOcrLocalRuntime();
         if (!await runtime.isAvailable() || !archive.existsSync()) {
           return;

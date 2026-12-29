@@ -17,6 +17,13 @@ Future<void> main() async {
   final features = await AppFeatures.start();
   final workspace = await openDeviceWorkspace(features.profile);
   final installed = openInstalledAccount(features.profile);
+  final hasPendingLogin = await installed.restorePendingLogin();
+  final seenIntro = await introWasSeen();
+  final restoredRoute = hasPendingLogin
+      ? '/v1/sign-in'
+      : !seenIntro
+      ? '/v1/welcome'
+      : (await savedNativeRoute(workspace) ?? '/v1/write');
   if (workspace.store case final ProvenanceContextStore store) {
     store.provenanceActor = () => installed.status == AccountStatus.signedIn
         ? installed.userUuidId
@@ -44,7 +51,9 @@ Future<void> main() async {
     AnnotationsApp(
       service: service,
       workspace: workspace,
-      introSeen: await introWasSeen(),
+      introSeen: seenIntro,
+      initialLocation: restoredRoute,
+      onNativeRouteChanged: persistNativeRoute,
       installed: installed,
       transcriptionAccess: transcriptionAccess,
       contentJobsAccess: contentJobsAccess,

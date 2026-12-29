@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import '../../../../domain/models/note_document.dart';
 import '../../components/standalone_table_editor.dart';
 
 import '../../../../domain/models/toolbar_placement.dart';
 import '../../../../domain/services/draw_tools.dart';
+import '../../../../domain/services/note_text_selection.dart';
 import '../../components/controls.dart';
 import '../../components/draw_controls.dart';
 import '../../components/icons.dart';
@@ -57,6 +57,8 @@ class PaperToolbar extends StatefulWidget {
   final AttachmentHandler? attachments;
   final VoidCallback? onAddReport;
   final VoidCallback? onAddTaskCard;
+  final Future<void> Function(BuildContext context, String text)?
+  onExtractAiTasks;
   final VoidCallback? onCreateReport;
   final ToolbarPlacement placement;
   final ValueChanged<ToolbarPlacement> onPlacement;
@@ -91,6 +93,7 @@ class PaperToolbar extends StatefulWidget {
     this.attachments,
     this.onAddReport,
     this.onAddTaskCard,
+    this.onExtractAiTasks,
     this.onCreateReport,
     required this.placement,
     required this.onPlacement,
@@ -390,9 +393,7 @@ class _PaperToolbarState extends State<PaperToolbar> {
           ),
         );
       }
-      if (!kIsWeb &&
-          defaultTargetPlatform == TargetPlatform.linux &&
-          !drawMode) {
+      if (paper.editingEnabled && !drawMode) {
         final ids = paper.selection.value.ids;
         final document = paper.document;
         final tables = document is PaperDocument
@@ -465,9 +466,22 @@ class _PaperToolbarState extends State<PaperToolbar> {
           when selection.selection.isNotEmpty && text.controller == null) {
         final card = selection.sizeTarget;
         final files = widget.attachments;
+        final selectedText = widget.onExtractAiTasks == null
+            ? null
+            : extractSelectedTextCards(
+                paper.document,
+                selection.selection.ids,
+              );
         children.addAll([
           _divider(c),
           ...selectionActions(context, selection),
+          if (selectedText != null)
+            AppButton(
+              key: const Key('selection-ai-tasks'),
+              icon: AppIcons.checkmarkCircle,
+              label: context.tr('tasksAiGenerateAction'),
+              onPressed: () => widget.onExtractAiTasks!(context, selectedText),
+            ),
           if (files != null && card != null && files.cardKind(card) != null)
             CardMenu(attachments: files, id: card),
           _divider(c),
@@ -489,6 +503,24 @@ class _PaperToolbarState extends State<PaperToolbar> {
               bare: true,
             ),
           ),
+          if (widget.onExtractAiTasks != null)
+            AppIconButton(
+              key: const Key('text-block-ai-tasks'),
+              icon: AppIcons.checkmarkCircle,
+              label: context.tr('tasksAiGenerateAction'),
+              onPressed: () {
+                final candidate = extractQuillSelectionOrLine(
+                  controller.document.toPlainText(),
+                  controller.selection,
+                  fallbackToAll: true,
+                );
+                if (candidate == null || candidate.isEmpty) {
+                  showAppToast(context, context.tr('tasksAiNoTextSelected'));
+                  return;
+                }
+                widget.onExtractAiTasks!(context, candidate);
+              },
+            ),
         ]);
       }
     }

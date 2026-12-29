@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/landing_settings.dart';
+import '../../../../core/settings.dart';
 import '../../../../core/tracking_manifest.dart';
 import '../../../../domain/models/note_provenance.dart';
 import '../../../../domain/services/account_service.dart';
@@ -63,6 +64,8 @@ class _MyNotesPageState extends State<MyNotesPage> {
   String? _selectedTag;
   int _page = 0;
   bool _creatingNote = false;
+  bool _sidebarCollapsed = false;
+  bool _sidebarAccountExpanded = false;
   final Set<String> _expandedNoteIds = <String>{};
 
   void _toggleNoteDetails(String noteId) {
@@ -581,20 +584,47 @@ class _MyNotesPageState extends State<MyNotesPage> {
             final projects = snapshot.data?.projects ?? const <CloudProject>[];
             final totalCount = notes.length;
 
+            final bool sidebarCollapsed = desktop && _sidebarCollapsed;
+            final double expandedWidth = AsodyaWorkspaceShell.proportionalSidebarWidthFor(
+              size.width,
+            );
+            final double drawerWidth = AsodyaSpacing.drawerWidthFor(size.width);
+
             Widget buildSidebar({
               required bool closeDrawerOnSelect,
               required bool showPreferences,
+              required bool isDrawer,
             }) => Builder(
               builder: (sidebarContext) => _WorkspaceSidebar(
-                width: desktop
-                    ? (size.width * 0.185).clamp(220.0, 280.0)
-                    : 288.0,
+                width: isDrawer
+                    ? drawerWidth
+                    : (sidebarCollapsed
+                        ? AsodyaWorkspaceShell.collapsedRailWidth
+                        : expandedWidth),
+                collapsed: !isDrawer && sidebarCollapsed,
+                isDrawer: isDrawer,
+                accountExpanded: _sidebarAccountExpanded,
                 section: _section,
                 noteCount: totalCount,
                 syncTitle: sidebarContext.tr('cloudSyncStatusLabel'),
                 syncDetail: _syncDetailLabel(sidebarContext),
                 syncStatus: _syncTracker?.status ?? CloudSyncStatus.idle,
                 showPreferences: showPreferences,
+                account: account,
+                onToggleCollapsed: isDrawer
+                    ? null
+                    : () => setState(() {
+                        _sidebarCollapsed = !_sidebarCollapsed;
+                        if (_sidebarCollapsed) {
+                          _sidebarAccountExpanded = false;
+                        }
+                      }),
+                onToggleAccountExpanded: isDrawer
+                    ? null
+                    : () => setState(
+                        () => _sidebarAccountExpanded =
+                            !_sidebarAccountExpanded,
+                      ),
                 onSelectSection: (next) {
                   setState(() {
                     _section = next;
@@ -622,6 +652,14 @@ class _MyNotesPageState extends State<MyNotesPage> {
                   }
                   context.go(route);
                 },
+                onSignOut: () async {
+                  final router = GoRouter.of(sidebarContext);
+                  if (closeDrawerOnSelect) {
+                    Navigator.of(sidebarContext).pop();
+                  }
+                  await account.logOut();
+                  router.go('/v1/home');
+                },
               ),
             );
 
@@ -630,7 +668,8 @@ class _MyNotesPageState extends State<MyNotesPage> {
               endDrawer: desktop
                   ? null
                   : Drawer(
-                      width: 288,
+                      key: const Key('my-notes-drawer'),
+                      width: drawerWidth,
                       backgroundColor: c.surface,
                       shape: const RoundedRectangleBorder(),
                       child: SafeArea(
@@ -638,7 +677,7 @@ class _MyNotesPageState extends State<MyNotesPage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Container(
-                              height: 60,
+                              height: AsodyaSpacing.mobileHeaderHeight,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 16,
                               ),
@@ -674,18 +713,23 @@ class _MyNotesPageState extends State<MyNotesPage> {
                                   ),
                                   const SizedBox(width: 8),
                                   Builder(
-                                    builder: (drawerContext) =>
-                                        AppIconButton.bordered(
-                                          key: const Key(
-                                            'my-notes-drawer-close',
+                                    builder: (drawerContext) => ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints.tightFor(
+                                            width: 44,
+                                            height: 44,
                                           ),
-                                          icon: AppIcons.close,
-                                          label: context.tr('close'),
-                                          onPressed: () =>
-                                              Navigator.of(
-                                                drawerContext,
-                                              ).maybePop(),
+                                      child: AppIconButton.bordered(
+                                        key: const Key(
+                                          'my-notes-drawer-close',
                                         ),
+                                        icon: AppIcons.close,
+                                        label: context.tr('close'),
+                                        onPressed: () => Navigator.of(
+                                          drawerContext,
+                                        ).maybePop(),
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
@@ -694,6 +738,7 @@ class _MyNotesPageState extends State<MyNotesPage> {
                               child: buildSidebar(
                                 closeDrawerOnSelect: true,
                                 showPreferences: true,
+                                isDrawer: true,
                               ),
                             ),
                           ],
@@ -703,41 +748,83 @@ class _MyNotesPageState extends State<MyNotesPage> {
               body: SafeArea(
                 child: Column(
                   children: [
-                    Builder(
-                      builder: (barContext) => _WorkspaceTopBar(
-                        width: size.width,
-                        desktop: desktop,
-                        searchController: _search,
-                        searchFocus: _searchFocus,
-                        shortcutBadge: _shortcutLabel(),
-                        onSearchChanged: () => setState(() => _page = 0),
-                        onOpenDrawer: () =>
-                            Scaffold.of(barContext).openEndDrawer(),
-                      ),
-                    ),
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (desktop)
+                    if (desktop)
+                      Expanded(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
                             buildSidebar(
                               closeDrawerOnSelect: false,
-                              showPreferences: false,
+                              showPreferences: true,
+                              isDrawer: false,
                             ),
-                          Expanded(
-                            child: _buildMainRegion(
-                              context,
-                              account: account,
-                              desktop: desktop,
-                              width: size.width,
-                              snapshot: snapshot,
-                              notes: notes,
-                              projects: projects,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Builder(
+                                    builder: (barContext) => _WorkspaceTopBar(
+                                      desktop: true,
+                                      title: context.tr(switch (_section) {
+                                        _SidebarSection.myNotes => 'myNotes',
+                                        _SidebarSection.tags => 'tagsHeading',
+                                        _SidebarSection.groups =>
+                                          'groupsHeading',
+                                        _SidebarSection.published =>
+                                          'publishedHeading',
+                                      }),
+                                      searchController: _search,
+                                      searchFocus: _searchFocus,
+                                      shortcutBadge: _shortcutLabel(),
+                                      onSearchChanged: () =>
+                                          setState(() => _page = 0),
+                                      onOpenDrawer: () => Scaffold.of(
+                                        barContext,
+                                      ).openEndDrawer(),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: _buildMainRegion(
+                                      context,
+                                      account: account,
+                                      desktop: desktop,
+                                      width: size.width,
+                                      snapshot: snapshot,
+                                      notes: notes,
+                                      projects: projects,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                      )
+                    else ...[
+                      Builder(
+                        builder: (barContext) => _WorkspaceTopBar(
+                          desktop: false,
+                          title: context.tr('myNotes'),
+                          searchController: _search,
+                          searchFocus: _searchFocus,
+                          shortcutBadge: _shortcutLabel(),
+                          onSearchChanged: () => setState(() => _page = 0),
+                          onOpenDrawer: () =>
+                              Scaffold.of(barContext).openEndDrawer(),
+                        ),
                       ),
-                    ),
+                      Expanded(
+                        child: _buildMainRegion(
+                          context,
+                          account: account,
+                          desktop: desktop,
+                          width: size.width,
+                          snapshot: snapshot,
+                          notes: notes,
+                          projects: projects,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -848,7 +935,7 @@ class _MyNotesPageState extends State<MyNotesPage> {
               ),
               const SizedBox(height: 20),
             ],
-            if (width < 680) ...[
+            if (!desktop) ...[
               _CompactSearchField(
                 controller: _search,
                 focusNode: _searchFocus,
@@ -1171,8 +1258,8 @@ class _MyNotesPageState extends State<MyNotesPage> {
 
 class _WorkspaceTopBar extends StatelessWidget {
   const _WorkspaceTopBar({
-    required this.width,
     required this.desktop,
+    required this.title,
     required this.searchController,
     required this.searchFocus,
     required this.shortcutBadge,
@@ -1180,8 +1267,8 @@ class _WorkspaceTopBar extends StatelessWidget {
     required this.onOpenDrawer,
   });
 
-  final double width;
   final bool desktop;
+  final String title;
   final TextEditingController searchController;
   final FocusNode searchFocus;
   final String shortcutBadge;
@@ -1191,179 +1278,73 @@ class _WorkspaceTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final prefs = AppScope.of(context).preferences;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final text = Theme.of(context).textTheme;
     return Container(
       key: const Key('my-notes-top-bar'),
-      height: desktop ? 64 : 60,
-      padding: EdgeInsets.symmetric(horizontal: width > 740 ? 20 : 12),
+      height: desktop
+          ? AsodyaSpacing.workspaceDesktopTopBarHeight
+          : AsodyaSpacing.mobileHeaderHeight,
+      padding: EdgeInsets.symmetric(horizontal: desktop ? 24 : 12),
       decoration: BoxDecoration(
         color: c.surface,
         border: Border(bottom: BorderSide(color: c.border)),
       ),
-      child: Row(
-        children: [
-          Flexible(
-            flex: (desktop || width >= 680) ? 0 : 1,
-            child: track(
-              'shell.navigation.home',
-              AppBrand(
-                homeLabel: context.tr('home'),
-                showTitle: true,
-                onHome: () => context.go('/v1/home'),
-              ),
-            ),
-          ),
-          if (width >= 680) ...[
-            const SizedBox(width: 24),
-            Expanded(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: _GlobalSearchField(
-                  controller: searchController,
-                  focusNode: searchFocus,
-                  shortcutBadge: shortcutBadge,
-                  onChanged: onSearchChanged,
+      child: desktop
+          ? Row(
+              children: [
+                Text(
+                  title,
+                  style: text.titleMedium?.copyWith(
+                    color: c.text,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-            ),
-          ] else
-            const Spacer(),
-          SizedBox(width: desktop ? 12 : 8),
-          if (desktop) ...[
-            track(
-              'shell.navigation.tasks',
-              AppButton.subtle(
-                key: const Key('bar-tasks'),
-                label: context.tr('tasksTitle'),
-                onPressed: () => context.go('/v1/tasks'),
-              ),
-            ),
-            const SizedBox(width: 6),
-            track(
-              'shell.navigation.instant',
-              AppButton.subtle(
-                key: const Key('bar-instant'),
-                label: context.tr('barInstant'),
-                onPressed: () => context.go('/v1/instant'),
-              ),
-            ),
-            const SizedBox(width: 6),
-            _WorkspaceLanguageSwitch(
-              selected: prefs.locale,
-              onChanged: prefs.language,
-            ),
-            const SizedBox(width: 6),
-            track(
-              'shell.theme.toggle',
-              AppIconButton.navigation(
-                key: const Key('theme-toggle'),
-                icon: AppIcons.contrast,
-                label: context.tr('theme'),
-                onPressed: () => prefs.toggle(dark),
-              ),
-            ),
-            const SizedBox(width: 6),
-            AccountControl(
-              location: AccountService.myNotesPath,
-              compact: false,
-            ),
-          ] else ...[
-            AccountControl(
-              location: AccountService.myNotesPath,
-              compact: true,
-            ),
-            const SizedBox(width: 8),
-            AppIconButton.bordered(
-              key: const Key('my-notes-drawer-toggle'),
-              icon: AppIcons.menu,
-              label: context.tr('menu'),
-              onPressed: onOpenDrawer,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _WorkspaceLanguageSwitch extends StatelessWidget {
-  const _WorkspaceLanguageSwitch({
-    required this.selected,
-    required this.onChanged,
-  });
-
-  final String selected;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final label = Theme.of(context).textTheme.labelMedium!;
-    return Semantics(
-      label: context.tr('language'),
-      child: Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: c.subtle,
-          borderRadius: BorderRadius.circular(appRadius + 2),
-          border: Border.all(color: c.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (code, text) in const <(String, String)>[
-              ('en', 'EN'),
-              ('pt-BR', 'PT'),
-              ('th', 'TH'),
-            ])
-              track(
-                code == 'en'
-                    ? 'shell.language.english'
-                    : code == 'th'
-                    ? 'shell.language.thai'
-                    : 'shell.language.portuguese',
-                Semantics(
-                  selected: code == selected,
-                  child: InkWell(
-                    key: Key('language-$code'),
-                    onTap: () {
-                      trackChoice(context, 'shell.language.select', code);
-                      onChanged(code);
-                    },
-                    borderRadius: BorderRadius.circular(appRadius),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: code == selected
-                            ? (c.isDark ? c.pressed : c.surface)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(appRadius),
-                        border: Border.all(
-                          color: code == selected
-                              ? c.control
-                              : Colors.transparent,
-                        ),
-                      ),
-                      child: Text(
-                        text,
-                        style: label.copyWith(
-                          color: code == selected ? c.text : c.textSecondary,
-                          fontWeight: code == selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                        ),
+                const SizedBox(width: 24),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: _GlobalSearchField(
+                        controller: searchController,
+                        focusNode: searchFocus,
+                        shortcutBadge: shortcutBadge,
+                        onChanged: onSearchChanged,
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        ),
-      ),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: track(
+                      'shell.navigation.home',
+                      AppBrand(
+                        homeLabel: context.tr('home'),
+                        showTitle: true,
+                        onHome: () => context.go('/v1/home'),
+                      ),
+                    ),
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
+                  ),
+                  child: AppIconButton.bordered(
+                    key: const Key('my-notes-drawer-toggle'),
+                    icon: AppIcons.menu,
+                    label: context.tr('menu'),
+                    onPressed: onOpenDrawer,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
@@ -1511,25 +1492,39 @@ class _CompactSearchField extends StatelessWidget {
 class _WorkspaceSidebar extends StatelessWidget {
   const _WorkspaceSidebar({
     required this.width,
+    required this.collapsed,
+    required this.isDrawer,
+    required this.accountExpanded,
     required this.section,
     required this.noteCount,
     required this.syncTitle,
     required this.syncDetail,
     required this.syncStatus,
     required this.showPreferences,
+    required this.account,
+    required this.onToggleCollapsed,
+    required this.onToggleAccountExpanded,
     required this.onSelectSection,
     required this.onNavigateRoute,
+    required this.onSignOut,
   });
 
   final double width;
+  final bool collapsed;
+  final bool isDrawer;
+  final bool accountExpanded;
   final _SidebarSection section;
   final int noteCount;
   final String syncTitle;
   final String syncDetail;
   final CloudSyncStatus syncStatus;
   final bool showPreferences;
+  final AccountService account;
+  final VoidCallback? onToggleCollapsed;
+  final VoidCallback? onToggleAccountExpanded;
   final ValueChanged<_SidebarSection> onSelectSection;
   final ValueChanged<String> onNavigateRoute;
+  final Future<void> Function() onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -1537,10 +1532,22 @@ class _WorkspaceSidebar extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final prefs = AppScope.of(context).preferences;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final String accountLabel = account.name.isNotEmpty
+        ? account.name
+        : account.email;
+    final String avatarLetter = accountLabel.isEmpty
+        ? 'A'
+        : accountLabel.characters.first.toUpperCase();
+
     return Container(
       key: const Key('my-notes-sidebar'),
       width: width,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+      padding: EdgeInsets.fromLTRB(
+        collapsed ? 8 : 12,
+        isDrawer ? 12 : 10,
+        collapsed ? 8 : 12,
+        12,
+      ),
       decoration: BoxDecoration(
         color: c.surface,
         border: Border(right: BorderSide(color: c.border)),
@@ -1548,6 +1555,65 @@ class _WorkspaceSidebar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (!isDrawer) ...[
+            SizedBox(
+              height: AsodyaSpacing.workspaceDesktopTopBarHeight - 12,
+              child: Row(
+                children: [
+                  if (!collapsed)
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(appRadius),
+                        onTap: () => onNavigateRoute('/v1/home'),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 4,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const AsodyaLogo(
+                                AsodyaAppId.annotations,
+                                size: 24,
+                                excludeFromSemantics: true,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Annotations',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: text.titleSmall?.copyWith(
+                                    color: c.text,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                  IconButton(
+                    key: const Key('my-notes-sidebar-toggle'),
+                    tooltip: collapsed ? 'Expand sidebar' : 'Collapse sidebar',
+                    onPressed: onToggleCollapsed,
+                    icon: AsodyaIcon(
+                      collapsed
+                          ? AsodyaIcons.chevronRight
+                          : AsodyaIcons.chevronLeft,
+                      size: 18,
+                      color: c.iconSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 12, thickness: 1, color: c.border),
+          ],
           Expanded(
             child: ListView(
               padding: EdgeInsets.zero,
@@ -1558,6 +1624,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                   label: context.tr('myNotes'),
                   badge: noteCount > 0 ? '$noteCount' : null,
                   selected: section == _SidebarSection.myNotes,
+                  collapsed: collapsed,
                   onTap: () => onSelectSection(_SidebarSection.myNotes),
                 ),
                 const SizedBox(height: 4),
@@ -1566,6 +1633,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                   icon: AppIcons.search,
                   label: context.tr('notes'),
                   selected: false,
+                  collapsed: collapsed,
                   onTap: () => onNavigateRoute('/v1/menu'),
                 ),
                 const SizedBox(height: 4),
@@ -1574,6 +1642,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                   icon: AppIcons.openIn,
                   label: context.tr('barInstant'),
                   selected: false,
+                  collapsed: collapsed,
                   onTap: () => onNavigateRoute('/v1/instant'),
                 ),
                 const SizedBox(height: 4),
@@ -1582,6 +1651,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                   icon: AppIcons.checkmarkCircle,
                   label: context.tr('tasksTitle'),
                   selected: false,
+                  collapsed: collapsed,
                   onTap: () => onNavigateRoute('/v1/tasks'),
                 ),
                 Padding(
@@ -1593,6 +1663,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                   icon: AppIcons.link,
                   label: context.tr('navTags'),
                   selected: section == _SidebarSection.tags,
+                  collapsed: collapsed,
                   onTap: () => onSelectSection(_SidebarSection.tags),
                 ),
                 const SizedBox(height: 4),
@@ -1601,6 +1672,7 @@ class _WorkspaceSidebar extends StatelessWidget {
                   icon: AppIcons.group,
                   label: context.tr('navGroups'),
                   selected: section == _SidebarSection.groups,
+                  collapsed: collapsed,
                   onTap: () => onSelectSection(_SidebarSection.groups),
                 ),
                 const SizedBox(height: 4),
@@ -1609,129 +1681,311 @@ class _WorkspaceSidebar extends StatelessWidget {
                   icon: AppIcons.cloud,
                   label: context.tr('navPublished'),
                   selected: section == _SidebarSection.published,
+                  collapsed: collapsed,
                   onTap: () => onSelectSection(_SidebarSection.published),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Divider(height: 1, thickness: 1, color: c.border),
-                ),
-                _SidebarItem(
-                  key: const Key('sidebar-profile'),
-                  icon: AppIcons.openIn,
-                  label: context.tr('profile'),
-                  selected: false,
-                  onTap: () => launchUrl(
-                    Uri.parse(LandingSettings.profile),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                _SidebarItem(
-                  key: const Key('sidebar-support'),
-                  icon: AppIcons.infoCircle,
-                  label: context.tr('support'),
-                  selected: false,
-                  onTap: () => launchUrl(
-                    Uri.parse(LandingSettings.support),
-                    mode: LaunchMode.externalApplication,
-                  ),
-                ),
-                if (showPreferences) ...[
+                if (isDrawer && account.signedIn) ...[
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Divider(height: 1, thickness: 1, color: c.border),
                   ),
+                  _SidebarItem(
+                    key: const Key('sidebar-profile'),
+                    icon: AppIcons.openIn,
+                    label: context.tr('profile'),
+                    selected: false,
+                    onTap: () => launchUrl(
+                      Uri.parse(LandingSettings.profile),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  _SidebarItem(
+                    key: const Key('sidebar-support'),
+                    icon: AppIcons.infoCircle,
+                    label: context.tr('support'),
+                    selected: false,
+                    onTap: () => launchUrl(
+                      Uri.parse(LandingSettings.support),
+                      mode: LaunchMode.externalApplication,
+                    ),
+                  ),
+                  if (account.isAdmin) ...[
+                    const SizedBox(height: 4),
+                    _SidebarItem(
+                      key: const Key('sidebar-admin'),
+                      icon: AppIcons.lock,
+                      label: context.tr('admin'),
+                      selected: false,
+                      onTap: () => launchUrl(
+                        Uri.parse(LandingSettings.admin),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  _SidebarItem(
+                    key: const Key('sidebar-log-out'),
+                    icon: AppIcons.close,
+                    label: context.tr('logOut'),
+                    selected: false,
+                    onTap: () => unawaited(onSignOut()),
+                  ),
+                ],
+                if (isDrawer && showPreferences) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(height: 1, thickness: 1, color: c.border),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                    child: Text(
+                      context.tr('preferences').toUpperCase(),
+                      style: text.labelSmall?.copyWith(
+                        color: c.textSecondary,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                  ),
                   track(
                     'shell.theme.toggle',
-                    _SidebarItem(
+                    KeyedSubtree(
                       key: const Key('theme-toggle'),
-                      icon: AppIcons.contrast,
-                      label: context.tr('theme'),
-                      selected: false,
-                      onTap: () => prefs.toggle(dark),
+                      child: AsodyaThemeToggle.drawerRow(
+                        lightLabel: context.tr('lightTheme'),
+                        darkLabel: context.tr('darkTheme'),
+                        onPressed: () => prefs.toggle(dark),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          context.tr('language'),
-                          style: text.labelMedium!.copyWith(
-                            color: c.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: LanguageSwitch(
-                            selected: prefs.locale,
-                            onChanged: prefs.language,
-                          ),
-                        ),
-                      ],
+                    child: LanguageSwitch(
+                      selected: prefs.locale,
+                      onChanged: prefs.language,
                     ),
                   ),
                 ],
               ],
             ),
           ),
-          const SizedBox(height: 10),
-          Container(
-            key: const Key('sidebar-cloud-sync'),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            decoration: BoxDecoration(
-              color: c.subtle,
-              borderRadius: BorderRadius.circular(appRadius),
-              border: Border.all(color: c.border),
+          if (!collapsed) ...[
+            const SizedBox(height: 10),
+            Container(
+              key: const Key('sidebar-cloud-sync'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              decoration: BoxDecoration(
+                color: c.subtle,
+                borderRadius: BorderRadius.circular(appRadius),
+                border: Border.all(color: c.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color:
+                              syncStatus == CloudSyncStatus.error ||
+                                  syncStatus == CloudSyncStatus.offline
+                              ? c.danger
+                              : syncStatus == CloudSyncStatus.syncing
+                              ? c.warning
+                              : _greenTint(c).accentText,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          syncTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.labelSmall!.copyWith(
+                            color: c.text,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    syncDetail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.bodySmall!.copyWith(color: c.textSecondary),
+                  ),
+                ],
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
+          ],
+          if (!isDrawer && account.signedIn) ...[
+            const SizedBox(height: 10),
+            Divider(height: 1, thickness: 1, color: c.border),
+            const SizedBox(height: 8),
+            InkWell(
+              key: const Key('my-notes-sidebar-account-trigger'),
+              borderRadius: BorderRadius.circular(appRadius),
+              onTap: collapsed ? onToggleCollapsed : onToggleAccountExpanded,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 6,
+                  vertical: 6,
+                ),
+                child: Row(
+                  mainAxisAlignment: collapsed
+                      ? MainAxisAlignment.center
+                      : MainAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color:
-                            syncStatus == CloudSyncStatus.error ||
-                                syncStatus == CloudSyncStatus.offline
-                            ? c.danger
-                            : syncStatus == CloudSyncStatus.syncing
-                            ? c.warning
-                            : _greenTint(c).accentText,
+                    AccountAvatar(
+                      key: const Key('account-avatar'),
+                      letter: avatarLetter,
+                      avatarUrl: account.avatarUri,
+                      open: accountExpanded,
+                      onTap: collapsed
+                          ? (onToggleCollapsed ?? () {})
+                          : (onToggleAccountExpanded ?? () {}),
+                    ),
+                    if (!collapsed) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              accountLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.labelLarge?.copyWith(
+                                color: c.text,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (account.email.isNotEmpty)
+                              Text(
+                                account.email,
+                                key: const Key('account-email'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodySmall?.copyWith(
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      AsodyaIcon(
+                        accountExpanded
+                            ? AsodyaIcons.chevronUp
+                            : AsodyaIcons.chevronDown,
+                        size: 16,
+                        color: c.iconSecondary,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            if (!collapsed && accountExpanded)
+              Container(
+                key: const Key('my-notes-sidebar-account-panel'),
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: c.subtle,
+                  borderRadius: BorderRadius.circular(appRadius),
+                  border: Border.all(color: c.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _SidebarItem(
+                      key: const Key('sidebar-profile'),
+                      icon: AppIcons.openIn,
+                      label: context.tr('profile'),
+                      selected: false,
+                      onTap: () => launchUrl(
+                        Uri.parse(LandingSettings.profile),
+                        mode: LaunchMode.externalApplication,
                       ),
                     ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        syncTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.labelSmall!.copyWith(
-                          color: c.text,
-                          fontWeight: FontWeight.w600,
+                    const SizedBox(height: 2),
+                    _SidebarItem(
+                      key: const Key('sidebar-support'),
+                      icon: AppIcons.infoCircle,
+                      label: context.tr('support'),
+                      selected: false,
+                      onTap: () => launchUrl(
+                        Uri.parse(LandingSettings.support),
+                        mode: LaunchMode.externalApplication,
+                      ),
+                    ),
+                    if (account.isAdmin) ...[
+                      const SizedBox(height: 2),
+                      _SidebarItem(
+                        key: const Key('sidebar-admin'),
+                        icon: AppIcons.lock,
+                        label: context.tr('admin'),
+                        selected: false,
+                        onTap: () => launchUrl(
+                          Uri.parse(LandingSettings.admin),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                      ),
+                    ],
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 6),
+                      child: Divider(height: 1),
+                    ),
+                    track(
+                      'shell.theme.toggle',
+                      KeyedSubtree(
+                        key: const Key('theme-toggle'),
+                        child: AsodyaThemeToggle.drawerRow(
+                          lightLabel: context.tr('lightTheme'),
+                          darkLabel: context.tr('darkTheme'),
+                          onPressed: () => prefs.toggle(dark),
                         ),
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    LanguageSwitch(
+                      selected: prefs.locale,
+                      onChanged: prefs.language,
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 6),
+                      child: Divider(height: 1),
+                    ),
+                    _SidebarItem(
+                      key: const Key('sidebar-log-out'),
+                      icon: AppIcons.close,
+                      label: context.tr('logOut'),
+                      selected: false,
+                      onTap: () => unawaited(onSignOut()),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  syncDetail,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.bodySmall!.copyWith(color: c.textSecondary),
-                ),
-              ],
+              ),
+          ],
+          if (!collapsed) ...[
+            const SizedBox(height: 8),
+            Text(
+              Settings.current.footerVersionLabel,
+              key: const Key('my-notes-version-footer'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.bodySmall?.copyWith(color: c.textSecondary),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1765,25 +2019,27 @@ _GreenTint _greenTint(AppColors c) => c.isDark
 class _SidebarItem extends StatelessWidget {
   const _SidebarItem({
     super.key,
-    required this.icon,
+    this.icon,
     required this.label,
     required this.selected,
     required this.onTap,
     this.badge,
+    this.collapsed = false,
   });
 
-  final AppIconData icon;
+  final AppIconData? icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final String? badge;
+  final bool collapsed;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final tint = _greenTint(c);
     final text = Theme.of(context).textTheme;
-    return Material(
+    final Widget item = Material(
       color: selected ? tint.background : Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(appRadius),
@@ -1803,50 +2059,73 @@ class _SidebarItem extends StatelessWidget {
             borderRadius: BorderRadius.circular(appRadius),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            child: Row(
-              children: [
-                AppIcon(
-                  icon,
-                  size: 17,
-                  color: selected ? tint.accentText : c.iconSecondary,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.labelLarge!.copyWith(
-                      color: selected ? tint.text : c.text,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  ),
-                ),
-                if (badge != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: selected ? tint.badgeBg : c.subtle,
-                      borderRadius: BorderRadius.circular(appRadius),
-                    ),
-                    child: Text(
-                      badge!,
-                      style: text.labelSmall!.copyWith(
-                        color: selected ? tint.accentText : c.textSecondary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-              ],
+            padding: EdgeInsets.symmetric(
+              horizontal: collapsed ? 8 : 10,
+              vertical: 9,
             ),
+            child: collapsed
+                ? Center(
+                    child: icon != null
+                        ? AppIcon(
+                            icon!,
+                            size: 17,
+                            color: selected
+                                ? tint.accentText
+                                : c.iconSecondary,
+                          )
+                        : const SizedBox.shrink(),
+                  )
+                : Row(
+                    children: [
+                      if (icon != null)
+                        AppIcon(
+                          icon!,
+                          size: 17,
+                          color: selected
+                              ? tint.accentText
+                              : c.iconSecondary,
+                        ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.labelLarge!.copyWith(
+                            color: selected ? tint.text : c.text,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      if (badge != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: selected ? tint.badgeBg : c.subtle,
+                            borderRadius: BorderRadius.circular(appRadius),
+                          ),
+                          child: Text(
+                            badge!,
+                            style: text.labelSmall!.copyWith(
+                              color: selected
+                                  ? tint.accentText
+                                  : c.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
           ),
         ),
       ),
     );
+    return collapsed ? Tooltip(message: label, child: item) : item;
   }
 }
 

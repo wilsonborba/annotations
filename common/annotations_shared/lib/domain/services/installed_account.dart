@@ -68,6 +68,17 @@ class InstalledAccount extends ChangeNotifier {
 
   /// The match code while a login waits for Finish, else null.
   String? get matchCode => auth.pendingHandoff?.matchCode;
+  bool get hasPendingHandoff => auth.pendingHandoff != null;
+
+  /// Restores any unexpired in-progress native handoff from OS secure storage.
+  Future<bool> restorePendingLogin() async {
+    final restored = await auth.restorePendingHandoff();
+    if (restored != null) {
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
 
   /// What the last login step said, as a stable kind the UI translates
   /// (never the English text of the service), or null.
@@ -227,12 +238,14 @@ class InstalledAccount extends ChangeNotifier {
     ).replace(path: '/login', queryParameters: {'app_context': token});
   }
 
-  /// Starts a login: a new handoff and the browser. Signed in, it does
-  /// nothing.
-  Future<void> startLogin() async {
+  /// Starts a login: reuses an active pending handoff or starts a new one,
+  /// persisting it to OS secure storage before opening the browser.
+  Future<void> startLogin({bool forceNew = false}) async {
     if (signedIn) return;
     notice = null;
-    final handoff = auth.prepareHandoff();
+    final existing = forceNew ? null : await auth.restorePendingHandoff();
+    final handoff = existing ?? auth.prepareHandoff();
+    await auth.persistCurrentHandoff();
     try {
       final uri = await loginUri(handoff);
       notifyListeners();

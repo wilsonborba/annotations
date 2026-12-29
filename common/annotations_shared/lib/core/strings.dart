@@ -1139,6 +1139,10 @@ const strings = <String, List<String>>{
   'home': ['Home', 'Início', 'หน้าแรก'],
   'menu': ['Menu', 'Menu', 'เมนู'],
   'theme': ['Change theme', 'Mudar tema', 'เปลี่ยนธีม'],
+  'lightTheme': ['Light mode', 'Modo claro', 'โหมดสว่าง'],
+  'darkTheme': ['Dark mode', 'Modo escuro', 'โหมดมืด'],
+  'preferences': ['Preferences', 'Preferencias', 'การตั้งค่า'],
+  'admin': ['Admin', 'Admin', 'ผู้ดูแลระบบ'],
   'language': ['Interface language', 'Idioma da interface', 'ภาษาของแอป'],
   'contentLanguage': [
     'Content language',
@@ -1677,6 +1681,63 @@ const strings = <String, List<String>>{
     'ประมวลผลร่างงานจาก AI ไม่ได้ ลองอีกครั้ง',
   ],
   'tasksAiOutputBadge': ['AI OUTPUT', 'SAÍDA IA', 'ผลลัพธ์ AI'],
+  'tasksAiGenerateAction': [
+    'Generate tasks (AI)',
+    'Gerar tarefas (IA)',
+    'สร้างงานด้วย AI',
+  ],
+  'tasksAiExtracting': [
+    'Generating task proposals with AI…',
+    'Gerando sugestões de tarefas com IA…',
+    'กำลังสร้างรายการงานด้วย AI…',
+  ],
+  'tasksAiStepSafety': [
+    'Checking request safety',
+    'Verificando segurança da solicitação',
+    'ตรวจสอบความปลอดภัยของคำขอ',
+  ],
+  'tasksAiStepModel': [
+    'Loading AI model (cortex-t0)',
+    'Carregando modelo de IA (cortex-t0)',
+    'กำลังโหลดโมเดล AI (cortex-t0)',
+  ],
+  'tasksAiStepExtract': [
+    'Extracting tasks from selection',
+    'Extraindo tarefas da seleção',
+    'กำลังแยกงานจากข้อความที่เลือก',
+  ],
+  'tasksAiStepValidate': [
+    'Validating language and structure',
+    'Validando idioma e estrutura',
+    'ตรวจสอบภาษาและโครงสร้าง',
+  ],
+  'tasksAiStepRetry': [
+    'Retrying to preserve source language',
+    'Refazendo no idioma original',
+    'ลองใหม่เพื่อรักษาภาษาต้นฉบับ',
+  ],
+  'tasksAiStepSave': [
+    'Saving draft to Tasks',
+    'Salvando rascunho no Tasks',
+    'กำลังบันทึกร่างไปยัง Tasks',
+  ],
+  'tasksAiCancel': ['Cancel', 'Cancelar', 'ยกเลิก'],
+  'tasksAiDraftsRefresh': ['Refresh', 'Atualizar', 'รีเฟรช'],
+  'tasksAiDraftsRefreshed': [
+    'Drafts refreshed.',
+    'Rascunhos atualizados.',
+    'อัปเดตร่างงานแล้ว',
+  ],
+  'tasksAiReviewHint': [
+    'Select the tasks you want to create:',
+    'Selecione as tarefas que deseja criar:',
+    'เลือกงานที่ต้องการสร้าง:',
+  ],
+  'tasksAiNoTextSelected': [
+    'Select text, a line, or a text card first.',
+    'Selecione um texto, uma linha ou um cartão de texto primeiro.',
+    'กรุณาเลือกข้อความ บรรทัด หรือการ์ดข้อความก่อน',
+  ],
   'taskLoading': ['Loading task…', 'Carregando tarefa…', 'กำลังโหลดงาน…'],
   'taskRetry': ['Retry', 'Tentar novamente', 'ลองอีกครั้ง'],
   'quizCardTitleUnavailable': [

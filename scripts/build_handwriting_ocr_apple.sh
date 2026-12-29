@@ -12,7 +12,7 @@ build() {
 }
 case "$1" in
   macos)
-    export MACOSX_DEPLOYMENT_TARGET=14.0
+    export MACOSX_DEPLOYMENT_TARGET=12.0
     build aarch64-apple-darwin
     build x86_64-apple-darwin
     lipo -create "$CARGO_TARGET_DIR/aarch64-apple-darwin/release/libhandwriting_ocr.a" "$CARGO_TARGET_DIR/x86_64-apple-darwin/release/libhandwriting_ocr.a" -output "$OUT/libhandwriting_ocr_macos.a"

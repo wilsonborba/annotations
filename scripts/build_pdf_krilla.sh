@@ -59,6 +59,7 @@ build_macos() {
     exit 1
   fi
   mkdir -p "$APPLE_OUT"
+  export MACOSX_DEPLOYMENT_TARGET=12.0
   cargo build --manifest-path "$CRATE_DIR/Cargo.toml" --locked --release --lib --target aarch64-apple-darwin
   cargo build --manifest-path "$CRATE_DIR/Cargo.toml" --locked --release --lib --target x86_64-apple-darwin
   lipo -create \

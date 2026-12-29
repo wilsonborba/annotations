@@ -1,3 +1,25 @@
+## [2.17.1] - 2026-12-27
+
+### Miscellaneous Tasks
+
+- *(icons)* Synchronize all native platform launcher icons (Android, iOS, macOS, Linux) and web icons with the locked Annotations L1 cube logo (#129)
+
+## [2.17.0] - 2026-12-27
+
+### Features
+
+- *(ui)* Upgrade `asodya_ui` to `v0.6.0` enforcing `AS3.CHROME.MATRIX.01` across Mobile (`56px`, 2-element top bar, `288px` drawer), Tablet (`56px`, 2-element top bar, `300px` drawer), and Desktop (`64px` public top bar with zero burger; minimal `56px` workspace top bar with collapsible sidebar and inline bottom-left account panel)
+
+## [2.16.0] - 2026-12-27
+
+### Features
+
+- *(ui)* Adopt `asodya_ui` `v0.5.0` with locked `L1` Extruded Asodya Cube `Annotations` branding across app chrome and web favicons (`AS3.LOGO.DETERMINISTIC.v2`), separated `AsodyaLanguageSelector` (`EN` / `PT` / `TH`) and Sun/Moon `AsodyaThemeToggle` controls (`AS3.CHROME.CONTROLS.01`), and clean mobile drawer navigation
+
+### Bug Fixes
+
+- *(hygiene)* Replace machine-specific temporary paths in tests with portable system-temp and environment-configured paths
+
 ## [2.15.1] - 2026-12-27
 
 ### Bug Fixes

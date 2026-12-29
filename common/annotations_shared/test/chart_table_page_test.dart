@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/domain/services/chart_table_draft.dart';
 import 'package:annotations_shared/presentation/frontend/components/theme.dart';
@@ -380,6 +382,176 @@ void main() {
         find.byKey(const Key('table-cell-value')),
       );
       expect(value.controller!.text, draft.cells[1][0]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('ChartTablePage fits compact 360px phone viewport without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final draft = ChartTableDraft();
+    await tester.pumpWidget(
+      AppScope(
+        preferences: Preferences(),
+        service: fixtureService(),
+        child: MaterialApp(
+          theme: appTheme(Brightness.dark),
+          home: ChartTablePage(
+            standalone: true,
+            initialItem: draft.toItem(id: 'mobile-table'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ChartTablePage), findsOneWidget);
+    expect(find.byKey(const Key('table-cell-value')), findsOneWidget);
+    expect(find.byKey(const Key('chart-table-add-row')), findsOneWidget);
+    expect(find.byKey(const Key('chart-table-add-column')), findsOneWidget);
+    expect(find.byKey(const Key('chart-table-confirm')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'editing imported text-only CSV, adding numeric column via column header, and saving preserves all imported columns without creating duplicate table',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final textOnly = ReportsChartSourceTable.parse(
+        fileId: 'imported-csv-1',
+        name: 'regions.csv',
+        bytes: Uint8List.fromList(
+          utf8.encode('region,owner\nNorth,Ana\nSouth,Bob\n'),
+        ),
+      );
+      final template = ReportsTemplateChoice.fromJson({
+        'template_id': 'bar',
+        'version': 1,
+        'kind': 'chart',
+        'visual': 'bar',
+        'title': 'Bar chart',
+        'slots': const [
+          {
+            'slot_name': 'category',
+            'role': 'dimension',
+            'is_required': true,
+            'min_count': 1,
+            'max_count': 1,
+            'accepted_types': ['string'],
+          },
+          {
+            'slot_name': 'value',
+            'role': 'measure',
+            'is_required': true,
+            'min_count': 1,
+            'max_count': 1,
+            'accepted_types': ['integer', 'float'],
+          },
+        ],
+        'options': const [],
+      });
+
+      Map<String, Object?>? submitted;
+      await tester.pumpWidget(
+        AppScope(
+          preferences: Preferences(),
+          service: fixtureService(),
+          child: MaterialApp(
+            theme: appTheme(Brightness.dark),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () => showReportsCreateDialog(
+                    context,
+                    projectName: 'charts',
+                    templates: [template],
+                    tables: [textOnly],
+                    preview: (_) async => throw UnimplementedError(),
+                    create: ({required item, required operationKey}) async {
+                      submitted = item;
+                      return const ReportsEmbedReference(
+                        reportId: 'r1',
+                        projectSlug: 'charts',
+                        reportSlug: 'bar-1',
+                        datasetId: 'primary',
+                        mode: 'live',
+                        source: 'upload',
+                      );
+                    },
+                  ),
+                  child: const Text('Open chart'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open chart'));
+      await tester.pumpAndSettle();
+
+      // Initially no chart template fits because textOnly has zero numeric columns.
+      expect(find.byKey(const Key('reports-create-no-compatible-edit')), findsOneWidget);
+
+      // Tap Edit Table from the empty-chart callout.
+      await tester.tap(find.byKey(const Key('reports-create-no-compatible-edit')));
+      await tester.pumpAndSettle();
+
+      // Add a 3rd column, click column C header (must NOT slice away columns A & B!),
+      // change column C type to Number, enter numeric values, and confirm.
+      await tester.tap(find.byKey(const Key('chart-table-add-column')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const Key('chart-column-2')));
+      await tester.pumpAndSettle();
+
+      final typeDropdown = find.byType(DropdownButtonFormField<ChartColumnType>);
+      await tester.tap(typeDropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Number').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('chart-cell-0-2')), '10');
+      await tester.enterText(find.byKey(const Key('chart-cell-1-2')), '25');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('chart-table-confirm')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      // Back in Create Chart dialog: compatible chart template is now unlocked,
+      // and BOTH imported columns ('region', 'owner') AND the new numeric column ('Column 3') exist!
+      expect(find.byKey(const Key('reports-create-no-compatible-edit')), findsNothing);
+      final catPicker = find.byKey(
+        Key('reports-create-slot-${template.selectionId}-imported-csv-1-category'),
+      );
+      expect(catPicker, findsOneWidget);
+      await tester.ensureVisible(catPicker);
+      await tester.tap(catPicker);
+      await tester.pumpAndSettle();
+      expect(find.text('region'), findsWidgets);
+      expect(find.text('owner'), findsWidgets);
+      await tester.tap(find.text('region').last);
+      await tester.pumpAndSettle();
+
+      final valPicker = find.byKey(
+        Key('reports-create-slot-${template.selectionId}-imported-csv-1-value'),
+      );
+      await tester.ensureVisible(valPicker);
+      await tester.tap(valPicker);
+      await tester.pumpAndSettle();
+      expect(find.text('Column 3'), findsWidgets);
+      await tester.tap(find.text('Column 3').last);
+      await tester.pumpAndSettle();
+
+      expect(submitted, isNull);
       expect(tester.takeException(), isNull);
     },
   );

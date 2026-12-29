@@ -82,14 +82,60 @@ String formatFileSize(int bytes) {
   return '${value.toStringAsFixed(1)} ${units[unit]}';
 }
 
-/// The rows of a CSV file (RFC 4180: commas, quotes, doubled quotes and
-/// line breaks inside quotes). Reading stops after [maxRows] rows; a cell
-/// keeps at most [maxCell] characters. A card shows a part and scrolls.
+/// Detects the field delimiter (`,`, `;`, or `\t`) from the first non-empty
+/// unquoted line so Excel CSV exports from semicolon/tab locales parse cleanly.
+String _detectCsvDelimiter(String text) {
+  var quoted = false;
+  var commas = 0;
+  var semicolons = 0;
+  var tabs = 0;
+  var sawChar = false;
+  for (var i = 0; i < text.length; i++) {
+    final ch = text[i];
+    if (quoted) {
+      if (ch == '"') {
+        if (i + 1 < text.length && text[i + 1] == '"') {
+          i++;
+        } else {
+          quoted = false;
+        }
+      }
+      continue;
+    }
+    if (ch == '"') {
+      quoted = true;
+      sawChar = true;
+    } else if (ch == '\n' || ch == '\r') {
+      if (sawChar) break;
+    } else {
+      sawChar = true;
+      if (ch == ',') {
+        commas++;
+      } else if (ch == ';') {
+        semicolons++;
+      } else if (ch == '\t') {
+        tabs++;
+      }
+    }
+  }
+  if (commas == 0 && semicolons > 0 && semicolons >= tabs) return ';';
+  if (commas == 0 && tabs > 0) return '\t';
+  if (semicolons > commas && semicolons >= tabs) return ';';
+  if (tabs > commas && tabs > semicolons) return '\t';
+  return ',';
+}
+
+/// The rows of a CSV file (RFC 4180 quotes and line breaks inside quotes,
+/// UTF-8 BOM stripping, and automatic `,` / `;` / `\t` delimiter detection).
+/// Reading stops after [maxRows] rows; a cell keeps at most [maxCell]
+/// characters. A card shows a part and scrolls.
 List<List<String>> parseCsv(
   String text, {
   int maxRows = 500,
   int maxCell = 200,
 }) {
+  final normalized = text.startsWith('\uFEFF') ? text.substring(1) : text;
+  final delimiter = _detectCsvDelimiter(normalized);
   final rows = <List<String>>[];
   var row = <String>[];
   final cell = StringBuffer();
@@ -106,11 +152,11 @@ List<List<String>> parseCsv(
     row = <String>[];
   }
 
-  for (var i = 0; i < text.length && rows.length < maxRows; i++) {
-    final ch = text[i];
+  for (var i = 0; i < normalized.length && rows.length < maxRows; i++) {
+    final ch = normalized[i];
     if (quoted) {
       if (ch == '"') {
-        if (i + 1 < text.length && text[i + 1] == '"') {
+        if (i + 1 < normalized.length && normalized[i + 1] == '"') {
           cell.write('"');
           i++;
         } else {
@@ -121,10 +167,12 @@ List<List<String>> parseCsv(
       }
     } else if (ch == '"') {
       quoted = true;
-    } else if (ch == ',') {
+    } else if (ch == delimiter) {
       endCell();
     } else if (ch == '\n' || ch == '\r') {
-      if (ch == '\r' && i + 1 < text.length && text[i + 1] == '\n') i++;
+      if (ch == '\r' && i + 1 < normalized.length && normalized[i + 1] == '\n') {
+        i++;
+      }
       endRow();
     } else {
       cell.write(ch);

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:reports_view/reports_view.dart';
@@ -8,8 +9,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../domain/models/reports_card_reference.dart';
 import '../../../domain/models/reports_embed_data.dart';
 import '../../../domain/services/reports_embed_source.dart';
-import 'scope.dart';
+import 'icons.dart';
 import 'reports_discovery_page.dart';
+import 'scope.dart';
 
 enum _EmbedMode { live, snapshot }
 
@@ -79,11 +81,27 @@ class _ReportsProjectPickerDialogState
   @override
   Widget build(BuildContext dialogContext) {
     final narrow = MediaQuery.sizeOf(dialogContext).width < 600;
+    final tokens =
+        Theme.of(dialogContext).extension<AsodyaThemeExtension>()?.colors ??
+        (Theme.of(dialogContext).brightness == Brightness.dark
+            ? AsodyaColors.darkTokens
+            : AsodyaColors.lightTokens);
     return AlertDialog(
+      backgroundColor: tokens.surfaceL1,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: tokens.border),
+      ),
       insetPadding: narrow
           ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
           : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-      title: Text(dialogContext.tr('reportsProjectsTitle')),
+      title: Text(
+        dialogContext.tr('reportsProjectsTitle'),
+        style: Theme.of(dialogContext).textTheme.titleMedium?.copyWith(
+          color: tokens.inkPrimary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
       content: SizedBox(
         width: math.min(
           420.0,
@@ -92,27 +110,55 @@ class _ReportsProjectPickerDialogState
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 480),
           child: widget.projects.isEmpty
-              ? Text(dialogContext.tr('reportsProjectsEmpty'))
-              : ListView.builder(
+              ? Text(
+                  dialogContext.tr('reportsProjectsEmpty'),
+                  style: Theme.of(dialogContext).textTheme.bodyMedium?.copyWith(
+                    color: tokens.inkMuted,
+                  ),
+                )
+              : ListView.separated(
                   shrinkWrap: true,
                   itemCount: widget.projects.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
                   itemBuilder: (context, index) {
                     final project = widget.projects[index];
-                    return ListTile(
-                      key: Key('reports-project-${project.slug}'),
-                      title: Text(project.name),
-                      onTap: widget.isOwnerScopeCurrent?.call() == false
-                          ? null
-                          : () => Navigator.of(dialogContext).pop(project),
+                    return Material(
+                      color: tokens.surfaceL2,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        side: BorderSide(color: tokens.border),
+                      ),
+                      child: ListTile(
+                        key: Key('reports-project-${project.slug}'),
+                        dense: true,
+                        leading: AsodyaIcon(
+                          AsodyaIcons.chartBar,
+                          size: 16,
+                          color: tokens.brandPurple,
+                        ),
+                        title: Text(
+                          project.name,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: tokens.inkPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                        onTap: widget.isOwnerScopeCurrent?.call() == false
+                            ? null
+                            : () => Navigator.of(dialogContext).pop(project),
+                      ),
                     );
                   },
                 ),
         ),
       ),
       actions: [
-        TextButton(
+        AsodyaButton(
+          label: dialogContext.tr('cancel'),
+          size: AsodyaButtonSize.small,
+          variant: AsodyaButtonVariant.ghost,
           onPressed: () => Navigator.of(dialogContext).pop(),
-          child: Text(dialogContext.tr('cancel')),
         ),
       ],
     );
@@ -348,15 +394,44 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
     }
   }
 
+  AsodyaColorTokens _tokens(BuildContext context) =>
+      Theme.of(context).extension<AsodyaThemeExtension>()?.colors ??
+      (Theme.of(context).brightness == Brightness.dark
+          ? AsodyaColors.darkTokens
+          : AsodyaColors.lightTokens);
+
   @override
   Widget build(BuildContext context) {
     final t = context.tr;
+    final tokens = _tokens(context);
+    final textTheme = Theme.of(context).textTheme;
     final narrow = MediaQuery.sizeOf(context).width < 600;
     return AlertDialog(
+      backgroundColor: tokens.surfaceL1,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: tokens.border),
+      ),
       insetPadding: narrow
           ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
           : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-      title: Text(t('reportsSearchTitle')),
+      title: Row(
+        children: [
+          AsodyaIcon(AsodyaIcons.chartBar, size: 18, color: tokens.brandPurple),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              t('reportsSearchTitle'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.titleMedium?.copyWith(
+                color: tokens.inkPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
       content: SizedBox(
         width: math.min(
           520.0,
@@ -384,7 +459,11 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
                           key: const Key('reports-search-submit'),
                           tooltip: t('reportsSearchAction'),
                           onPressed: _loading || _saving ? null : _search,
-                          icon: const Icon(Icons.search),
+                          icon: AsodyaIcon(
+                            AsodyaIcons.search,
+                            size: 16,
+                            color: tokens.inkMuted,
+                          ),
                         ),
                       ),
                     ),
@@ -397,8 +476,8 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
                   child: Text(
                     t('reportsSearchError'),
                     key: const Key('reports-search-error'),
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: tokens.semantic.danger.restInk,
                     ),
                   ),
                 ),
@@ -412,24 +491,35 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
               if (!_loading && _searched && _results?.items.isEmpty == true)
                 Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Text(t('reportsSearchEmpty')),
+                  child: Text(
+                    t('reportsSearchEmpty'),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: tokens.inkMuted,
+                    ),
+                  ),
                 ),
               if (!_loading && _selected == null)
                 Flexible(
                   child: ListView(
                     shrinkWrap: true,
+                    padding: const EdgeInsets.only(top: 8),
                     children: [
                       for (final item in _results?.items ?? const [])
-                        _result(context, item),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: _result(context, tokens, item),
+                        ),
                     ],
                   ),
                 ),
-              if (_selected != null && !_loading) _datasetPicker(context),
+              if (_selected != null && !_loading)
+                _datasetPicker(context, tokens),
               if (_selected != null && _view != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Wrap(
                     spacing: 8,
+                    runSpacing: 8,
                     children: [
                       ChoiceChip(
                         key: const Key('reports-mode-live'),
@@ -461,8 +551,11 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
         ),
       ),
       actions: [
-        TextButton.icon(
+        AsodyaButton(
           key: const Key('reports-open-discovery'),
+          label: t('reportsBrowseAll'),
+          size: AsodyaButtonSize.small,
+          variant: AsodyaButtonVariant.secondary,
           onPressed: _saving
               ? null
               : () async {
@@ -476,45 +569,73 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
                     expectedOwnerScopeRevision:
                         widget.expectedOwnerScopeRevision,
                   );
-                  if (result != null && context.mounted && mounted && _ownerScopeIsCurrent) {
+                  if (result != null &&
+                      context.mounted &&
+                      mounted &&
+                      _ownerScopeIsCurrent) {
                     Navigator.of(context).pop(result);
                   }
                 },
-          icon: const Icon(Icons.open_in_full),
-          label: Text(t('reportsBrowseAll')),
         ),
-        TextButton(
+        AsodyaButton(
+          label: t('cancel'),
+          size: AsodyaButtonSize.small,
+          variant: AsodyaButtonVariant.ghost,
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
-          child: Text(t('cancel')),
         ),
-        FilledButton(
+        AsodyaButton(
           key: const Key('reports-add-embed'),
+          label: _saving ? t('reportsSaving') : t('reportsAddReport'),
+          size: AsodyaButtonSize.small,
+          variant: AsodyaButtonVariant.primary,
           onPressed: _saving || _dataset == null || _mode == null ? null : _add,
-          child: Text(_saving ? t('reportsSaving') : t('reportsAddReport')),
         ),
       ],
     );
   }
 
-  Widget _result(BuildContext context, ReportsSearchItem item) => ListTile(
-    key: Key('reports-search-result-${item.slug}'),
-    title: Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-    subtitle: Text(
-      '${item.chartTypes.join(', ')} · ${_audienceLabel(context, item.audience)}',
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
+  Widget _result(
+    BuildContext context,
+    AsodyaColorTokens tokens,
+    ReportsSearchItem item,
+  ) => Material(
+    color: tokens.surfaceL2,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(8),
+      side: BorderSide(color: tokens.border),
     ),
-    trailing: IconButton(
-      tooltip: context.tr('reportsOpen'),
-      icon: const Icon(Icons.open_in_new),
-      onPressed: _saving
-          ? null
-          : () => launchUrl(Uri.parse(item.openInReportsUrl)),
+    child: ListTile(
+      key: Key('reports-search-result-${item.slug}'),
+      dense: true,
+      title: Text(
+        item.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: tokens.inkPrimary,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      subtitle: Text(
+        '${item.chartTypes.join(', ')} · ${_audienceLabel(context, item.audience)}',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: tokens.inkMuted,
+        ),
+      ),
+      trailing: IconButton(
+        tooltip: context.tr('reportsOpen'),
+        icon: AppIcon(AppIcons.openIn, size: 16, color: tokens.inkMuted),
+        onPressed: _saving
+            ? null
+            : () => launchUrl(Uri.parse(item.openInReportsUrl)),
+      ),
+      onTap: _saving ? null : () => _select(item),
     ),
-    onTap: _saving ? null : () => _select(item),
   );
 
-  Widget _datasetPicker(BuildContext context) {
+  Widget _datasetPicker(BuildContext context, AsodyaColorTokens tokens) {
     final report = _view;
     final readableDatasets =
         report?.datasets.where((d) => d.canView).toList(growable: false) ??
@@ -522,7 +643,12 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
     if (report == null || readableDatasets.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(12),
-        child: Text(context.tr('reportsNoDatasets')),
+        child: Text(
+          context.tr('reportsNoDatasets'),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: tokens.inkMuted,
+          ),
+        ),
       );
     }
     return Flexible(
@@ -533,33 +659,60 @@ class _ReportsSearchDialogState extends State<_ReportsSearchDialog> {
           onChanged: (value) => setState(() => _dataset = value),
           child: ListView(
             shrinkWrap: true,
+            padding: const EdgeInsets.only(top: 8),
             children: [
-              TextButton.icon(
-                onPressed: _saving
-                    ? null
-                    : () => setState(() {
-                        _selected = null;
-                        _view = null;
-                        _dataset = null;
-                        _mode = null;
-                      }),
-                icon: const Icon(Icons.arrow_back),
-                label: Text(context.tr('reportsSearchBack')),
-              ),
-              for (final dataset in readableDatasets)
-                ListTile(
-                  key: Key('reports-dataset-${dataset.datasetId}'),
-                  selected: _dataset == dataset.datasetId,
-                  leading: Icon(
-                    _dataset == dataset.datasetId
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
-                  ),
-                  title: Text(dataset.title),
-                  dense: true,
-                  onTap: _saving
+              Align(
+                alignment: Alignment.centerLeft,
+                child: AsodyaButton(
+                  label: context.tr('reportsSearchBack'),
+                  size: AsodyaButtonSize.small,
+                  variant: AsodyaButtonVariant.ghost,
+                  leading: const AsodyaIcon(AsodyaIcons.arrowLeft, size: 14),
+                  onPressed: _saving
                       ? null
-                      : () => setState(() => _dataset = dataset.datasetId),
+                      : () => setState(() {
+                          _selected = null;
+                          _view = null;
+                          _dataset = null;
+                          _mode = null;
+                        }),
+                ),
+              ),
+              const SizedBox(height: 6),
+              for (final dataset in readableDatasets)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Material(
+                    color: _dataset == dataset.datasetId
+                        ? tokens.surfaceL2
+                        : tokens.surfaceL1,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      side: BorderSide(
+                        color: _dataset == dataset.datasetId
+                            ? tokens.brandPurple
+                            : tokens.border,
+                        width: _dataset == dataset.datasetId ? 1.5 : 1,
+                      ),
+                    ),
+                    child: ListTile(
+                      key: Key('reports-dataset-${dataset.datasetId}'),
+                      selected: _dataset == dataset.datasetId,
+                      leading: Icon(
+                        _dataset == dataset.datasetId
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                        color: _dataset == dataset.datasetId
+                            ? tokens.brandPurple
+                            : tokens.inkMuted,
+                      ),
+                      title: Text(dataset.title),
+                      dense: true,
+                      onTap: _saving
+                          ? null
+                          : () => setState(() => _dataset = dataset.datasetId),
+                    ),
+                  ),
                 ),
             ],
           ),

@@ -6,7 +6,6 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import '../../../../domain/models/note_document.dart';
 import '../../../../domain/services/csv_table_layout.dart';
 import '../../components/standalone_table_editor.dart';
@@ -82,8 +81,7 @@ class AddMenu extends StatelessWidget {
           icon: AppIcons.checkmarkCircle,
           onSelected: onAddTaskCard!,
         ),
-      if (!kIsWeb &&
-          defaultTargetPlatform == TargetPlatform.linux &&
+      if (attachments.paper.editingEnabled &&
           attachments.paper.hasHistory &&
           attachments.paper.document is OriginalDocument)
         AppMenuEntry(
@@ -116,10 +114,7 @@ class CardMenu extends StatelessWidget {
     final link = attachments.isLink(id);
     final csv = attachments.isCsvTable(id);
     final editable = attachments.paper.editingEnabled;
-    final canEditTable =
-        editable &&
-        (kIsWeb || defaultTargetPlatform == TargetPlatform.linux) &&
-        attachments.isEditableTableAttachment(id);
+    final canEditTable = editable && attachments.isEditableTableAttachment(id);
     AppMenuEntry entry(String key, VoidCallback action) => AppMenuEntry(
       key: Key('card-$key'),
       label: context.tr(
@@ -183,7 +178,6 @@ List<Widget> cardActions(
       onPressed: () => editLinkCard(context, attachments, id),
     ),
   if (attachments.paper.editingEnabled &&
-      (kIsWeb || defaultTargetPlatform == TargetPlatform.linux) &&
       attachments.isEditableTableAttachment(id))
     AppIconButton(
       key: const Key('card-bar-edit-table'),
@@ -236,7 +230,6 @@ Future<bool> editAttachmentTable(
   String id,
 ) async {
   if (!attachments.paper.editingEnabled ||
-      !(kIsWeb || defaultTargetPlatform == TargetPlatform.linux) ||
       !attachments.isEditableTableAttachment(id)) {
     return false;
   }

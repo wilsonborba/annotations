@@ -100,8 +100,10 @@ class PageShell extends StatelessWidget {
           : null,
       appBar: AppBar(
         automaticallyImplyLeading: automaticallyImplyLeading,
-        toolbarHeight: wide ? 72 : 60,
-        titleSpacing: width > 740 ? 34 : 12,
+        toolbarHeight: wide
+            ? AsodyaSpacing.publicDesktopTopBarHeight
+            : AsodyaSpacing.mobileHeaderHeight,
+        titleSpacing: wide ? (width > 740 ? 34 : 16) : 12,
         title: Row(
           children: [
             Flexible(
@@ -256,39 +258,43 @@ class PageShell extends StatelessWidget {
             : null,
         actions: [
           if (wide) ...[
-            if (hideLandingTabs) ...[
-              LanguageSwitch(selected: prefs.locale, onChanged: prefs.language),
-              const SizedBox(width: 6),
-              track(
-                'shell.theme.toggle',
-                AppIconButton.navigation(
-                  key: const Key('theme-toggle'),
-                  icon: AppIcons.contrast,
-                  label: context.tr('theme'),
-                  onPressed: () => prefs.toggle(dark),
-                ),
+            LanguageSwitch(
+              selected: prefs.locale,
+              onChanged: prefs.language,
+              popover: true,
+            ),
+            const SizedBox(width: 6),
+            track(
+              'shell.theme.toggle',
+              AsodyaThemeToggle(
+                key: const Key('theme-toggle'),
+                tooltip: context.tr('theme'),
+                onPressed: () => prefs.toggle(dark),
               ),
-            ] else if (!signedIn)
-              _DesktopPreferencesMenu(dark: dark, prefs: prefs),
+            ),
             if (AppScope.of(context).account != null)
               const SizedBox(width: 8),
             AccountControl(location: location, compact: false),
             const SizedBox(width: 16),
           ] else ...[
-            AccountControl(location: location, compact: true),
-            const SizedBox(width: 8),
             Builder(
               builder: (barContext) => track(
                 'shell.navigation.menu',
-                AppIconButton.bordered(
-                  key: const Key('tabs-menu'),
-                  icon: AppIcons.menu,
-                  label: context.tr('menu'),
-                  onPressed: () => Scaffold.of(barContext).openEndDrawer(),
+                ConstrainedBox(
+                  constraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
+                  ),
+                  child: AppIconButton.bordered(
+                    key: const Key('tabs-menu'),
+                    icon: AppIcons.menu,
+                    label: context.tr('menu'),
+                    onPressed: () => Scaffold.of(barContext).openEndDrawer(),
+                  ),
                 ),
               ),
             ),
-            SizedBox(width: width < 430 ? 8 : 12),
+            const SizedBox(width: 12),
           ],
         ],
       ),
@@ -345,50 +351,6 @@ class _OverviewSubTab extends StatelessWidget {
   }
 }
 
-class _DesktopPreferencesMenu extends StatelessWidget {
-  const _DesktopPreferencesMenu({
-    required this.dark,
-    required this.prefs,
-  });
-
-  final bool dark;
-  final Preferences prefs;
-
-  @override
-  Widget build(BuildContext context) {
-    return MenuAnchor(
-      alignmentOffset: const Offset(0, 6),
-      menuChildren: [
-        track(
-          'shell.theme.toggle',
-          MenuItemButton(
-            key: const Key('theme-toggle'),
-            requestFocusOnHover: false,
-            leadingIcon: const AppIcon(AppIcons.contrast, size: 18),
-            onPressed: () => prefs.toggle(dark),
-            child: Text(context.tr('theme')),
-          ),
-        ),
-        const Divider(height: 1),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-          child: LanguageSwitch(
-            selected: prefs.locale,
-            onChanged: prefs.language,
-          ),
-        ),
-      ],
-      builder: (context, controller, _) => AppIconButton.bordered(
-        key: const Key('preferences-menu'),
-        icon: AppIcons.contrast,
-        label: '${context.tr('theme')} / ${context.tr('language')}',
-        onPressed: () =>
-            controller.isOpen ? controller.close() : controller.open(),
-      ),
-    );
-  }
-}
-
 class _ShellDrawer extends StatelessWidget {
   const _ShellDrawer({
     required this.location,
@@ -411,10 +373,11 @@ class _ShellDrawer extends StatelessWidget {
     final account = AppScope.of(context).account;
     final showSignInRow =
         account != null && account.status == AccountStatus.signedOut;
+    final viewportWidth = MediaQuery.sizeOf(context).width;
 
     return Drawer(
       key: const Key('shell-drawer'),
-      width: 288,
+      width: AsodyaSpacing.drawerWidthFor(viewportWidth),
       backgroundColor: c.surface,
       shape: const RoundedRectangleBorder(),
       child: SafeArea(
@@ -422,7 +385,7 @@ class _ShellDrawer extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              height: 60,
+              height: AsodyaSpacing.mobileHeaderHeight,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
                 border: Border(bottom: BorderSide(color: c.border)),
@@ -451,11 +414,17 @@ class _ShellDrawer extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  AppIconButton.bordered(
-                    key: const Key('shell-drawer-close'),
-                    icon: AppIcons.close,
-                    label: context.tr('close'),
-                    onPressed: () => Navigator.of(context).maybePop(),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints.tightFor(
+                      width: 44,
+                      height: 44,
+                    ),
+                    child: AppIconButton.bordered(
+                      key: const Key('shell-drawer-close'),
+                      icon: AppIcons.close,
+                      label: context.tr('close'),
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
                   ),
                 ],
               ),
@@ -529,24 +498,7 @@ class _ShellDrawer extends StatelessWidget {
                         context.go('/v1/tasks');
                       },
                     ),
-                    _DrawerTile(
-                      key: const Key('menu-profile'),
-                      icon: AppIcons.openIn,
-                      label: context.tr('profile'),
-                      selected: false,
-                      onTap: () {
-                        Navigator.of(context).maybePop();
-                        launchUrl(
-                          Uri.parse(LandingSettings.profile),
-                          mode: LaunchMode.externalApplication,
-                        );
-                      },
-                    ),
                   ],
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Divider(height: 1),
-                  ),
                   _DrawerTile(
                     key: const Key('menu-about'),
                     label: context.tr('footerAbout'),
@@ -571,69 +523,185 @@ class _ShellDrawer extends StatelessWidget {
                       );
                     },
                   ),
+                  if (signedIn && account != null) ...[
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Divider(height: 1),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+                      child: Row(
+                        children: [
+                          AccountAvatar(
+                            letter: (account.name.isNotEmpty
+                                    ? account.name
+                                    : account.email.isNotEmpty
+                                    ? account.email
+                                    : 'A')
+                                .characters
+                                .first
+                                .toUpperCase(),
+                            avatarUrl: account.avatarUri,
+                            open: false,
+                            onTap: () {},
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (account.name.isNotEmpty)
+                                  Text(
+                                    account.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: text.titleSmall,
+                                  ),
+                                Text(
+                                  account.email,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: text.bodySmall?.copyWith(
+                                    color: c.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    _DrawerTile(
+                      key: const Key('menu-profile'),
+                      icon: AppIcons.openIn,
+                      label: context.tr('profile'),
+                      selected: false,
+                      onTap: () {
+                        Navigator.of(context).maybePop();
+                        launchUrl(
+                          Uri.parse(LandingSettings.profile),
+                          mode: LaunchMode.externalApplication,
+                        );
+                      },
+                    ),
+                    _DrawerTile(
+                      key: const Key('menu-support'),
+                      icon: AppIcons.infoCircle,
+                      label: context.tr('support'),
+                      selected: false,
+                      onTap: () {
+                        Navigator.of(context).maybePop();
+                        launchUrl(
+                          Uri.parse(LandingSettings.support),
+                          mode: LaunchMode.externalApplication,
+                        );
+                      },
+                    ),
+                    if (account.isAdmin)
+                      _DrawerTile(
+                        key: const Key('menu-admin'),
+                        icon: AppIcons.lock,
+                        label: context.tr('admin'),
+                        selected: false,
+                        onTap: () {
+                          Navigator.of(context).maybePop();
+                          launchUrl(
+                            Uri.parse(LandingSettings.admin),
+                            mode: LaunchMode.externalApplication,
+                          );
+                        },
+                      ),
+                    _DrawerTile(
+                      key: const Key('menu-log-out'),
+                      label: context.tr('logOut'),
+                      selected: false,
+                      onTap: () async {
+                        final router = GoRouter.of(context);
+                        final here = router.state.uri.path;
+                        Navigator.of(context).maybePop();
+                        await account.logOut();
+                        if (here == AccountService.myNotesPath ||
+                            here.startsWith('${AccountService.myNotesPath}/') ||
+                            here == '/v1/tasks' ||
+                            here.startsWith('/v1/tasks/')) {
+                          router.go('/v1/home');
+                        }
+                      },
+                    ),
+                  ],
                   if (showSignInRow) ...[
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 8),
                       child: Divider(height: 1),
                     ),
-                    _DrawerTile(
-                      key: const Key('menu-sign-in'),
-                      label: context.tr('signIn'),
-                      selected: false,
-                      onTap: () {
-                        trackChoice(context, 'shell.account.sign_in', 'menu');
-                        Navigator.of(context).maybePop();
-                        signInOrOpen(
-                          context,
-                          returnTo: location.startsWith('/v1/')
-                              ? location
-                              : null,
-                        );
-                      },
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: AsodyaButton(
+                        key: const Key('menu-sign-in'),
+                        label: context.tr('signIn'),
+                        variant: AsodyaButtonVariant.primary,
+                        size: AsodyaButtonSize.medium,
+                        onPressed: () {
+                          trackChoice(context, 'shell.account.sign_in', 'menu');
+                          Navigator.of(context).maybePop();
+                          signInOrOpen(
+                            context,
+                            returnTo: location.startsWith('/v1/')
+                                ? location
+                                : null,
+                          );
+                        },
+                      ),
                     ),
                   ],
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Divider(height: 1),
                   ),
-                  track(
-                    'shell.theme.toggle',
-                    _DrawerTile(
-                      key: const Key('theme-toggle'),
-                      icon: AppIcons.contrast,
-                      label: context.tr('theme'),
-                      selected: false,
-                      onTap: () {
-                        prefs.toggle(dark);
-                        Navigator.of(context).maybePop();
-                      },
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+                    child: Text(
+                      context.tr('preferences').toUpperCase(),
+                      style: text.labelSmall?.copyWith(
+                        color: c.textSecondary,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.0,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  track(
+                    'shell.theme.toggle',
+                    KeyedSubtree(
+                      key: const Key('theme-toggle'),
+                      child: AsodyaThemeToggle.drawerRow(
+                        lightLabel: context.tr('lightTheme'),
+                        darkLabel: context.tr('darkTheme'),
+                        onPressed: () => prefs.toggle(dark),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          context.tr('language'),
-                          style: text.labelMedium?.copyWith(
-                            color: c.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: LanguageSwitch(
-                            selected: prefs.locale,
-                            onChanged: prefs.language,
-                          ),
-                        ),
-                      ],
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: LanguageSwitch(
+                      selected: prefs.locale,
+                      onChanged: prefs.language,
                     ),
                   ),
                 ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: c.border)),
+              ),
+              child: Text(
+                Settings.current.footerVersionLabel,
+                key: const Key('shell-drawer-version'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodySmall?.copyWith(color: c.textSecondary),
               ),
             ),
           ],
@@ -771,83 +839,47 @@ class ShellPage extends StatelessWidget {
   );
 }
 
-/// Interface language: the same segmented switcher as the other Asodya apps.
+/// Interface language: separated EN/PT/TH selector matching `AsodyaLanguageSelector`.
 class LanguageSwitch extends StatelessWidget {
   final String selected;
   final ValueChanged<String> onChanged;
+  final bool popover;
   const LanguageSwitch({
     super.key,
     required this.selected,
     required this.onChanged,
+    this.popover = false,
   });
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
-    final label = Theme.of(context).textTheme.labelMedium!;
-    return Tooltip(
-      message: context.tr('language'),
-      child: Container(
+    final activeCode = selected == 'pt-BR' ? 'pt' : selected;
+    if (popover) {
+      return KeyedSubtree(
         key: const Key('language-switch'),
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: c.subtle,
-          borderRadius: BorderRadius.circular(appRadius + 2),
-          border: Border.all(color: c.border),
+        child: AsodyaLanguageSelector(
+          activeLanguageCode: activeCode,
+          options: AsodyaLanguageOption.defaults,
+          tooltip: context.tr('language'),
+          onSelected: (code) {
+            final mapped = code == 'pt' ? 'pt-BR' : code;
+            trackChoice(context, 'shell.language.select', mapped);
+            onChanged(mapped);
+          },
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (code, text) in const [
-              ('en', 'EN'),
-              ('pt-BR', 'PT'),
-              ('th', 'TH'),
-            ])
-              track(
-                code == 'en'
-                    ? 'shell.language.english'
-                    : code == 'th'
-                    ? 'shell.language.thai'
-                    : 'shell.language.portuguese',
-                Semantics(
-                  selected: code == selected,
-                  child: InkWell(
-                    key: Key('language-$code'),
-                    onTap: () {
-                      trackChoice(context, 'shell.language.select', code);
-                      onChanged(code);
-                    },
-                    borderRadius: BorderRadius.circular(appRadius),
-                    // The current choice is a selection: green fill, dark text.
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: code == selected
-                            ? c.selection
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(appRadius),
-                        border: Border.all(
-                          color: code == selected && !c.isDark
-                              ? c.selectionOutline
-                              : Colors.transparent,
-                        ),
-                      ),
-                      child: Text(
-                        text,
-                        style: label.copyWith(
-                          color: code == selected
-                              ? c.onSelection
-                              : c.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
+      );
+    }
+    return KeyedSubtree(
+      key: const Key('language-switch'),
+      child: AsodyaLanguageSelector.segmented(
+        activeLanguageCode: activeCode,
+        options: AsodyaLanguageOption.defaults,
+        tooltip: context.tr('language'),
+        sectionLabel: context.tr('language'),
+        onSelected: (code) {
+          final mapped = code == 'pt' ? 'pt-BR' : code;
+          trackChoice(context, 'shell.language.select', mapped);
+          onChanged(mapped);
+        },
       ),
     );
   }
