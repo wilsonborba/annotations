@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import '../../../../domain/models/note_document.dart';
 import '../../components/standalone_table_editor.dart';
 

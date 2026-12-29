@@ -6,8 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../dal/remote/api_adapter.dart';
-import '../../../core/features.dart';
-import '../../../core/platform_profile.dart';
 import '../../../domain/models/reports_embed_data.dart';
 import '../../../domain/services/reports_chart_data.dart';
 import '../../../domain/services/reports_embed_source.dart';
