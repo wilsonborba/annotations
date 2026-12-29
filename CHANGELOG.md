@@ -1,3 +1,9 @@
+## [2.17.5] - 2026-12-29
+
+### Features
+
+- *(tasks)* Track catalog snapshot and closed-catalog semantic linking SSE stages in AI task extraction progress and display v3 subtask counts and link hints (#131)
+
 ## [2.17.1] - 2026-12-27
 
 ### Miscellaneous Tasks
