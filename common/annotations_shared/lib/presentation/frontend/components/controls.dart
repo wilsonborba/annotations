@@ -580,8 +580,26 @@ class AppDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width < 400;
+    final theme = Theme.of(context);
+    final tokens =
+        theme.extension<AsodyaThemeExtension>()?.colors ??
+        (theme.brightness == Brightness.dark
+            ? AsodyaColors.darkTokens
+            : AsodyaColors.lightTokens);
     return AlertDialog(
-      title: Text(title),
+      backgroundColor: tokens.surfaceL1,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: AsodyaRadius.modalBorder,
+        side: BorderSide(color: tokens.border),
+      ),
+      title: Text(
+        title,
+        style: theme.textTheme.titleLarge?.copyWith(
+          color: tokens.inkPrimary,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
       content: ConstrainedBox(
         constraints: BoxConstraints(minWidth: narrow ? 0 : 320, maxWidth: 480),
         child: content,

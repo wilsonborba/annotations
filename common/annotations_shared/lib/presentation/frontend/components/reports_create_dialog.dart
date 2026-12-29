@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:file_selector/file_selector.dart' as fs;
 
 import 'package:flutter/foundation.dart';
@@ -47,13 +48,7 @@ Future<ReportsEmbedReference?> showReportsCreateDialog(
     final version = b.version.compareTo(a.version);
     return version != 0 ? version : order[a]!.compareTo(order[b]!);
   });
-  final editTables =
-      allowTableEditing ??
-      (!kIsWeb &&
-          (defaultTargetPlatform == TargetPlatform.linux ||
-              defaultTargetPlatform == TargetPlatform.macOS ||
-              (defaultTargetPlatform == TargetPlatform.iOS &&
-                  AppFeatures.profile == PlatformProfile.fullWriter)));
+  final editTables = allowTableEditing ?? true;
   Widget editor(BuildContext dialogContext) => _ReportsCreateDialog(
     projectName: projectName,
     templates: supported,
@@ -609,34 +604,48 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                             children: [
                               Tooltip(
                                 message: context.tr('chartImportFormats'),
-                                child: OutlinedButton(
+                                child: AsodyaButton(
                                   key: const Key('reports-create-import-table'),
+                                  label: context.tr(
+                                    _importing ? 'loading' : 'chartImportTable',
+                                  ),
+                                  size: AsodyaButtonSize.small,
+                                  variant: AsodyaButtonVariant.secondary,
+                                  leading: const AsodyaIcon(
+                                    AsodyaIcons.upload,
+                                    size: 14,
+                                  ),
                                   onPressed: _editingEnabled
                                       ? _importTable
                                       : null,
-                                  child: Text(
-                                    context.tr(
-                                      _importing
-                                          ? 'loading'
-                                          : 'chartImportTable',
-                                    ),
-                                  ),
                                 ),
                               ),
                               if (widget.allowTableEditing) ...[
-                                OutlinedButton(
+                                AsodyaButton(
                                   key: const Key('reports-create-new-table'),
+                                  label: context.tr('chartNewTable'),
+                                  size: AsodyaButtonSize.small,
+                                  variant: AsodyaButtonVariant.secondary,
+                                  leading: const AsodyaIcon(
+                                    AsodyaIcons.table,
+                                    size: 14,
+                                  ),
                                   onPressed: _editingEnabled
                                       ? () => _editTable(createNew: true)
                                       : null,
-                                  child: Text(context.tr('chartNewTable')),
                                 ),
-                                OutlinedButton(
+                                AsodyaButton(
                                   key: const Key('reports-create-edit-table'),
+                                  label: context.tr('chartEditTable'),
+                                  size: AsodyaButtonSize.small,
+                                  variant: AsodyaButtonVariant.secondary,
+                                  leading: const AsodyaIcon(
+                                    AsodyaIcons.edit,
+                                    size: 14,
+                                  ),
                                   onPressed: _editingEnabled && table != null
                                       ? _editTable
                                       : null,
-                                  child: Text(context.tr('chartEditTable')),
                                 ),
                               ],
                             ],
@@ -662,12 +671,43 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                           if (_availableTemplates.isEmpty || _tables.isEmpty)
                             Padding(
                               padding: const EdgeInsets.only(top: 12),
-                              child: Text(
-                                context.tr(
-                                  _tables.isNotEmpty &&
-                                          _availableTemplates.isEmpty
-                                      ? 'chartNoCompatibleTypes'
-                                      : 'reportsCreateUnavailable',
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: c.subtle,
+                                  borderRadius: BorderRadius.circular(appRadius),
+                                  border: Border.all(color: c.border),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      context.tr(
+                                        _tables.isNotEmpty &&
+                                                _availableTemplates.isEmpty
+                                            ? 'chartNoCompatibleTypes'
+                                            : 'reportsCreateUnavailable',
+                                      ),
+                                      style: text.bodySmall,
+                                    ),
+                                    if (widget.allowTableEditing &&
+                                        table != null &&
+                                        _availableTemplates.isEmpty) ...[
+                                      const SizedBox(height: 8),
+                                      AsodyaButton(
+                                        label: context.tr('chartEditTable'),
+                                        size: AsodyaButtonSize.small,
+                                        variant: AsodyaButtonVariant.secondary,
+                                        leading: const AsodyaIcon(
+                                          AsodyaIcons.edit,
+                                          size: 14,
+                                        ),
+                                        onPressed: _editingEnabled
+                                            ? _editTable
+                                            : null,
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ),
                             ),
@@ -852,41 +892,48 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
               _tableDropdown(context, table),
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Tooltip(
-                  message: context.tr('chartImportFormats'),
-                  child: OutlinedButton(
-                    key: const Key('reports-create-import-table'),
-                    onPressed: _editingEnabled ? _importTable : null,
-                    child: Text(
-                      context.tr(_importing ? 'loading' : 'chartImportTable'),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Tooltip(
+                      message: context.tr('chartImportFormats'),
+                      child: AsodyaButton(
+                        key: const Key('reports-create-import-table'),
+                        label: context.tr(
+                          _importing ? 'loading' : 'chartImportTable',
+                        ),
+                        size: AsodyaButtonSize.small,
+                        variant: AsodyaButtonVariant.secondary,
+                        leading: const AsodyaIcon(AsodyaIcons.upload, size: 14),
+                        onPressed: _editingEnabled ? _importTable : null,
+                      ),
                     ),
-                  ),
-                ),
-              ),
-              if (widget.allowTableEditing)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton(
+                    if (widget.allowTableEditing) ...[
+                      AsodyaButton(
                         key: const Key('reports-create-new-table'),
+                        label: context.tr('chartNewTable'),
+                        size: AsodyaButtonSize.small,
+                        variant: AsodyaButtonVariant.secondary,
+                        leading: const AsodyaIcon(AsodyaIcons.table, size: 14),
                         onPressed: _editingEnabled
                             ? () => _editTable(createNew: true)
                             : null,
-                        child: Text(context.tr('chartNewTable')),
                       ),
-                      OutlinedButton(
+                      AsodyaButton(
                         key: const Key('reports-create-edit-table'),
+                        label: context.tr('chartEditTable'),
+                        size: AsodyaButtonSize.small,
+                        variant: AsodyaButtonVariant.secondary,
+                        leading: const AsodyaIcon(AsodyaIcons.edit, size: 14),
                         onPressed: _editingEnabled && table != null
                             ? _editTable
                             : null,
-                        child: Text(context.tr('chartEditTable')),
                       ),
                     ],
-                  ),
+                  ],
                 ),
+              ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: const Key('reports-create-template'),
@@ -932,11 +979,40 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
               if (_availableTemplates.isEmpty || _tables.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    context.tr(
-                      _tables.isNotEmpty && _availableTemplates.isEmpty
-                          ? 'chartNoCompatibleTypes'
-                          : 'reportsCreateUnavailable',
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: context.colors.subtle,
+                      borderRadius: BorderRadius.circular(appRadius),
+                      border: Border.all(color: context.colors.border),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.tr(
+                            _tables.isNotEmpty && _availableTemplates.isEmpty
+                                ? 'chartNoCompatibleTypes'
+                                : 'reportsCreateUnavailable',
+                          ),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        if (widget.allowTableEditing &&
+                            table != null &&
+                            _availableTemplates.isEmpty) ...[
+                          const SizedBox(height: 8),
+                          AsodyaButton(
+                            label: context.tr('chartEditTable'),
+                            size: AsodyaButtonSize.small,
+                            variant: AsodyaButtonVariant.secondary,
+                            leading: const AsodyaIcon(
+                              AsodyaIcons.edit,
+                              size: 14,
+                            ),
+                            onPressed: _editingEnabled ? _editTable : null,
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),

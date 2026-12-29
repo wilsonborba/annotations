@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../domain/models/note_document.dart';
 import '../../../../domain/services/draw_tools.dart';
 import '../../../../domain/services/note_history.dart' show NotesEditor;
 import '../../../../domain/services/note_text_selection.dart';
@@ -8,6 +9,7 @@ import '../../components/draw_controls.dart';
 import '../../components/icons.dart';
 import '../../components/paper_controls.dart';
 import '../../components/scope.dart';
+import '../../components/standalone_table_editor.dart';
 import '../../components/text_tools.dart';
 import '../../components/theme.dart';
 import '../../components/tokens.dart';
@@ -376,6 +378,18 @@ class MobilePaperOptionsPage extends StatelessWidget {
                           onPressed: () {
                             Navigator.of(context).pop();
                             onAddTaskCard!();
+                          },
+                        ),
+                      if (paper.editingEnabled &&
+                          paper.hasHistory &&
+                          paper.document is OriginalDocument)
+                        AppButton(
+                          key: const Key('mobile-opt-insert-table'),
+                          label: context.tr('tableInsert'),
+                          icon: AppIcons.table,
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            editStandaloneTable(context, paper);
                           },
                         ),
                       if (onCreateReport != null)

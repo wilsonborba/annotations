@@ -956,40 +956,86 @@ final class ReportsXlsxData {
 
     final columns = <ReportsChartSourceColumn>[];
     final rows = <Map<String, Object?>>[];
+    final flexCache = <List<({num value, bool isInteger, bool isPercent})?>>[
+      for (final row in sourceRows)
+        [
+          for (var column = 0; column < headers.length; column++)
+            row[column] is num
+                ? (
+                    value: row[column] as num,
+                    isInteger: row[column] is int,
+                    isPercent: false,
+                  )
+                : (row[column] is String
+                      ? parseFlexibleChartNumber(row[column] as String)
+                      : null),
+        ],
+    ];
     for (var column = 0; column < headers.length; column++) {
       final firstValue = sourceRows.first[column];
       final values = sourceRows.map((row) => row[column]).toList();
-      final numeric = values.whereType<num>().toList();
-      final isInteger =
-          firstValue is int && values.every((v) => v == null || v is int);
-      final isNumber =
-          firstValue is num && values.every((v) => v == null || v is num);
+      final firstFlex = flexCache.first[column];
       final isBoolean =
           firstValue is bool && values.every((v) => v == null || v is bool);
+      var allFlexNum = firstFlex != null;
+      var allFlexInt = firstFlex != null && firstFlex.isInteger && !firstFlex.isPercent;
+      var anyPercent = firstFlex?.isPercent == true;
+      for (var r = 0; r < sourceRows.length && allFlexNum; r++) {
+        final raw = sourceRows[r][column];
+        if (raw == null) continue;
+        if (raw is String) {
+          final trimmed = raw.trim();
+          if (trimmed.isEmpty || isMissingNumericPlaceholder(trimmed)) continue;
+        }
+        final f = flexCache[r][column];
+        if (f == null) {
+          allFlexNum = false;
+          allFlexInt = false;
+          break;
+        }
+        if (!f.isInteger || f.isPercent) allFlexInt = false;
+        if (f.isPercent) anyPercent = true;
+      }
       final type = firstValue == null
           ? 'string'
-          : isInteger
-          ? 'integer'
-          : isNumber
-          ? (numeric.every((value) => value is int) ? 'integer' : 'float')
           : isBoolean
           ? 'boolean'
+          : allFlexInt
+          ? 'integer'
+          : allFlexNum
+          ? 'float'
           : 'string';
-      columns.add(ReportsChartSourceColumn(name: headers[column], type: type));
+      columns.add(
+        ReportsChartSourceColumn(
+          name: headers[column],
+          type: type,
+          editorType: anyPercent && allFlexNum
+              ? 'percentage'
+              : (allFlexNum ? 'number' : null),
+        ),
+      );
     }
-    for (final sourceRow in sourceRows) {
+    for (var r = 0; r < sourceRows.length; r++) {
+      final sourceRow = sourceRows[r];
       final row = <String, Object?>{};
       for (var column = 0; column < headers.length; column++) {
         final value = sourceRow[column];
         final type = columns[column].type;
-        row[headers[column]] = value == null
-            ? null
-            : switch (type) {
-                'integer' => (value as num).toInt(),
-                'float' => (value as num).toDouble(),
-                'boolean' => value as bool,
-                _ => value.toString(),
-              };
+        if (value == null ||
+            (type != 'string' &&
+                value is String &&
+                (value.trim().isEmpty ||
+                    isMissingNumericPlaceholder(value.trim())))) {
+          row[headers[column]] = null;
+        } else {
+          final flex = flexCache[r][column];
+          row[headers[column]] = switch (type) {
+            'integer' => flex!.value.toInt(),
+            'float' => flex!.value.toDouble(),
+            'boolean' => value as bool,
+            _ => value.toString(),
+          };
+        }
       }
       rows.add(Map.unmodifiable(row));
     }

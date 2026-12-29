@@ -383,4 +383,34 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('ChartTablePage fits compact 360px phone viewport without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final draft = ChartTableDraft();
+    await tester.pumpWidget(
+      AppScope(
+        preferences: Preferences(),
+        service: fixtureService(),
+        child: MaterialApp(
+          theme: appTheme(Brightness.dark),
+          home: ChartTablePage(
+            standalone: true,
+            initialItem: draft.toItem(id: 'mobile-table'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ChartTablePage), findsOneWidget);
+    expect(find.byKey(const Key('table-cell-value')), findsOneWidget);
+    expect(find.byKey(const Key('chart-table-add-row')), findsOneWidget);
+    expect(find.byKey(const Key('chart-table-add-column')), findsOneWidget);
+    expect(find.byKey(const Key('chart-table-confirm')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -394,9 +394,7 @@ class _PaperToolbarState extends State<PaperToolbar> {
           ),
         );
       }
-      if (!kIsWeb &&
-          defaultTargetPlatform == TargetPlatform.linux &&
-          !drawMode) {
+      if (paper.editingEnabled && !drawMode) {
         final ids = paper.selection.value.ids;
         final document = paper.document;
         final tables = document is PaperDocument
