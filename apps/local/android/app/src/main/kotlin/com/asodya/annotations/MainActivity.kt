@@ -38,6 +38,7 @@ class MainActivity : FlutterActivity() {
   private val keyAlias = "com.asodya.annotations.session_key"
   private val prefsName = "asodya_secure_session"
   private val prefsKey = "ciphertext"
+  private val pendingPrefsKey = "pending_handoff_ciphertext"
 
   private class PendingExport(
     val requestId: String,
@@ -136,6 +137,53 @@ class MainActivity : FlutterActivity() {
               getSharedPreferences(prefsName, Context.MODE_PRIVATE)
                 .edit()
                 .remove(prefsKey)
+                .apply()
+              result.success(null)
+            }
+            "writePending" -> {
+              val payload = call.argument<String>("payload")
+              if (payload.isNullOrEmpty()) {
+                result.error("INVALID_ARGS", "Missing payload", null)
+                return@setMethodCallHandler
+              }
+              val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+              cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+              val encrypted = cipher.doFinal(payload.toByteArray(StandardCharsets.UTF_8))
+              val iv = cipher.iv
+              val combined = ByteArray(1 + iv.size + encrypted.size)
+              combined[0] = iv.size.toByte()
+              System.arraycopy(iv, 0, combined, 1, iv.size)
+              System.arraycopy(encrypted, 0, combined, 1 + iv.size, encrypted.size)
+              getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                .edit()
+                .putString(pendingPrefsKey, Base64.encodeToString(combined, Base64.NO_WRAP))
+                .apply()
+              result.success(null)
+            }
+            "readPending" -> {
+              val encoded = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                .getString(pendingPrefsKey, null)
+              if (encoded == null) {
+                result.success(null)
+                return@setMethodCallHandler
+              }
+              val combined = Base64.decode(encoded, Base64.NO_WRAP)
+              if (combined.isEmpty()) {
+                result.success(null)
+                return@setMethodCallHandler
+              }
+              val ivLen = combined[0].toInt() and 0xFF
+              val iv = combined.copyOfRange(1, 1 + ivLen)
+              val ciphertext = combined.copyOfRange(1 + ivLen, combined.size)
+              val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+              cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
+              val plain = String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
+              result.success(plain)
+            }
+            "deletePending" -> {
+              getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                .edit()
+                .remove(pendingPrefsKey)
                 .apply()
               result.success(null)
             }

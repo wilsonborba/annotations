@@ -10,8 +10,44 @@ import '../../components/tokens.dart';
 /// `/v1/sign-in` in an installed app (annotations#38 scope 2): start the
 /// browser login, compare the match code, press Finish. The messages come
 /// from the FINAL record through NativeAuthService.
-class InstalledSignInPage extends StatelessWidget {
+class InstalledSignInPage extends StatefulWidget {
   const InstalledSignInPage({super.key});
+
+  @override
+  State<InstalledSignInPage> createState() => _InstalledSignInPageState();
+}
+
+class _InstalledSignInPageState extends State<InstalledSignInPage>
+    with WidgetsBindingObserver {
+  bool _restored = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_restored) {
+      _restored = true;
+      AppScope.of(context).installed?.restorePendingLogin();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      AppScope.of(context).installed?.restorePendingLogin();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

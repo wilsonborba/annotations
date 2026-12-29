@@ -106,6 +106,57 @@ static void secure_storage_method_call_cb(FlMethodChannel* channel,
     } else {
       response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
     }
+  } else if (g_strcmp0(method, "writePending") == 0) {
+    if (fl_value_get_type(args) != FL_VALUE_TYPE_MAP) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "INVALID_ARGS", "Expected map arguments", nullptr));
+    } else {
+      FlValue* payload_val = fl_value_lookup_string(args, "payload");
+      if (payload_val == nullptr ||
+          fl_value_get_type(payload_val) != FL_VALUE_TYPE_STRING) {
+        response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+            "INVALID_ARGS", "Missing payload", nullptr));
+      } else {
+        g_autoptr(GError) error = nullptr;
+        gboolean ok = secret_password_store_sync(
+            &kAnnotationsSessionSchema, SECRET_COLLECTION_DEFAULT,
+            "Annotations Pending Login", fl_value_get_string(payload_val),
+            nullptr, &error, "account", "pending_handoff", nullptr);
+        if (!ok) {
+          response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+              "KEYRING_ERROR",
+              error != nullptr ? error->message : "libsecret store failed",
+              nullptr));
+        } else {
+          response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+        }
+      }
+    }
+  } else if (g_strcmp0(method, "readPending") == 0) {
+    g_autoptr(GError) error = nullptr;
+    gchar* secret = secret_password_lookup_sync(
+        &kAnnotationsSessionSchema, nullptr, &error, "account",
+        "pending_handoff", nullptr);
+    if (error != nullptr) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "KEYRING_ERROR", error->message, nullptr));
+    } else if (secret == nullptr) {
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+    } else {
+      g_autoptr(FlValue) val = fl_value_new_string(secret);
+      secret_password_free(secret);
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(val));
+    }
+  } else if (g_strcmp0(method, "deletePending") == 0) {
+    g_autoptr(GError) error = nullptr;
+    secret_password_clear_sync(&kAnnotationsSessionSchema, nullptr, &error,
+                               "account", "pending_handoff", nullptr);
+    if (error != nullptr) {
+      response = FL_METHOD_RESPONSE(fl_method_error_response_new(
+          "KEYRING_ERROR", error->message, nullptr));
+    } else {
+      response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+    }
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
   }

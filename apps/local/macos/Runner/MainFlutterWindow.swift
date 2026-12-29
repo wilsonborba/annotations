@@ -130,6 +130,71 @@ class MainFlutterWindow: NSWindow {
           result(FlutterError(code: "KEYCHAIN_ERROR", message: "SecItemDelete failed: \(status)", details: nil))
         }
 
+      case "writePending":
+        guard let args = call.arguments as? [String: Any],
+              let payload = args["payload"] as? String,
+              let data = payload.data(using: .utf8) else {
+          result(FlutterError(code: "INVALID_ARGS", message: "Missing payload", details: nil))
+          return
+        }
+        let pendingAccount = "pending_handoff"
+        let deleteQuery: [String: Any] = [
+          kSecClass as String: kSecClassGenericPassword,
+          kSecAttrService as String: service,
+          kSecAttrAccount as String: pendingAccount,
+        ]
+        SecItemDelete(deleteQuery as CFDictionary)
+        let addQuery: [String: Any] = [
+          kSecClass as String: kSecClassGenericPassword,
+          kSecAttrService as String: service,
+          kSecAttrAccount as String: pendingAccount,
+          kSecValueData as String: data,
+          kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let status = SecItemAdd(addQuery as CFDictionary, nil)
+        if status == errSecSuccess {
+          result(nil)
+        } else {
+          result(FlutterError(code: "KEYCHAIN_ERROR", message: "SecItemAdd failed: \(status)", details: nil))
+        }
+
+      case "readPending":
+        let pendingAccount = "pending_handoff"
+        let query: [String: Any] = [
+          kSecClass as String: kSecClassGenericPassword,
+          kSecAttrService as String: service,
+          kSecAttrAccount as String: pendingAccount,
+          kSecReturnData as String: true,
+          kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecItemNotFound {
+          result(nil)
+          return
+        }
+        guard status == errSecSuccess,
+              let data = item as? Data,
+              let text = String(data: data, encoding: .utf8) else {
+          result(FlutterError(code: "KEYCHAIN_ERROR", message: "SecItemCopyMatching failed: \(status)", details: nil))
+          return
+        }
+        result(text)
+
+      case "deletePending":
+        let pendingAccount = "pending_handoff"
+        let query: [String: Any] = [
+          kSecClass as String: kSecClassGenericPassword,
+          kSecAttrService as String: service,
+          kSecAttrAccount as String: pendingAccount,
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        if status == errSecSuccess || status == errSecItemNotFound {
+          result(nil)
+        } else {
+          result(FlutterError(code: "KEYCHAIN_ERROR", message: "SecItemDelete failed: \(status)", details: nil))
+        }
+
       default:
         result(FlutterMethodNotImplemented)
       }
