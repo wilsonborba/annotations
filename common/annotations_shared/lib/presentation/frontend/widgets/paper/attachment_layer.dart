@@ -6,7 +6,6 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import '../../../../domain/models/note_document.dart';
 import '../../../../domain/services/csv_table_layout.dart';
 import '../../components/standalone_table_editor.dart';
