@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 
 import '../../../dal/remote/api_adapter.dart';
 import '../../../domain/models/reports_embed_data.dart';
+import '../../../domain/services/card_content.dart' show parseCsvBytes;
+import '../../../domain/services/chart_table_draft.dart';
 import '../../../domain/services/reports_chart_data.dart';
 import '../../../domain/services/reports_embed_source.dart';
 import '../../../domain/services/reports_xlsx_data.dart';
@@ -36,6 +38,11 @@ Future<ReportsEmbedReference?> showReportsCreateDialog(
   Future<ReportsEmbedData> Function(ReportsEmbedReference)? preview,
   bool? allowTableEditing,
   Future<List<ReportsChartSourceTable>> Function()? importTables,
+  Future<ReportsChartSourceTable?> Function(
+    ReportsChartSourceTable previous,
+    ReportsChartSourceTable edited,
+  )?
+  onTableEdited,
 }) {
   if (isOwnerScopeCurrent?.call() == false) {
     return Future.value(null);
@@ -58,6 +65,7 @@ Future<ReportsEmbedReference?> showReportsCreateDialog(
     expectedOwnerScopeRevision: expectedOwnerScopeRevision,
     allowTableEditing: editTables,
     importTables: importTables,
+    onTableEdited: onTableEdited,
   );
   return showDialog<ReportsEmbedReference>(
     context: context,
@@ -87,6 +95,7 @@ class _ReportsCreateDialog extends StatefulWidget {
     required this.expectedOwnerScopeRevision,
     required this.allowTableEditing,
     required this.importTables,
+    required this.onTableEdited,
   });
 
   final String projectName;
@@ -99,6 +108,11 @@ class _ReportsCreateDialog extends StatefulWidget {
   final int? expectedOwnerScopeRevision;
   final bool allowTableEditing;
   final Future<List<ReportsChartSourceTable>> Function()? importTables;
+  final Future<ReportsChartSourceTable?> Function(
+    ReportsChartSourceTable previous,
+    ReportsChartSourceTable edited,
+  )?
+  onTableEdited;
 
   @override
   State<_ReportsCreateDialog> createState() => _ReportsCreateDialogState();
@@ -135,7 +149,7 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
       _error = null;
     });
     try {
-      final List<ReportsChartSourceTable> imported;
+      List<ReportsChartSourceTable> imported;
       if (widget.importTables != null) {
         imported = await widget.importTables!();
       } else {
@@ -148,15 +162,50 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
         final bytes = await file.readAsBytes();
         if (!_scopeCurrent) return;
         final id = 'import-${DateTime.now().microsecondsSinceEpoch}';
-        imported = file.name.toLowerCase().endsWith('.xlsx')
-            ? ReportsXlsxData.parse(fileId: id, name: file.name, bytes: bytes)
-            : [
-                ReportsChartSourceTable.parse(
-                  fileId: id,
-                  name: file.name,
-                  bytes: bytes,
-                ),
-              ];
+        if (file.name.toLowerCase().endsWith('.xlsx')) {
+          try {
+            imported = ReportsXlsxData.parse(
+              fileId: id,
+              name: file.name,
+              bytes: bytes,
+            );
+          } on FormatException {
+            final sheets = ReportsXlsxData.readRawSheets(bytes);
+            imported = [
+              for (final sheet in sheets)
+                if (sheet.rows.isNotEmpty)
+                  ChartTableDraft.fromRawMatrixForChart(
+                    sheet.rows,
+                    sourceId: '$id::${sheet.name}',
+                  ).editableSource(
+                    sheets.length == 1
+                        ? file.name
+                        : '${file.name} - ${sheet.name}',
+                  ),
+            ];
+          }
+        } else {
+          try {
+            imported = [
+              ReportsChartSourceTable.parse(
+                fileId: id,
+                name: file.name,
+                bytes: bytes,
+              ),
+            ];
+          } on FormatException {
+            final matrix = parseCsvBytes(bytes, maxRows: 1001);
+            if (matrix.isEmpty) {
+              throw const FormatException('The selected table is empty.');
+            }
+            imported = [
+              ChartTableDraft.fromRawMatrixForChart(
+                matrix,
+                sourceId: id,
+              ).editableSource(file.name),
+            ];
+          }
+        }
       }
       if (!mounted || !_scopeCurrent || imported.isEmpty) return;
       setState(() {
@@ -184,12 +233,33 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
       expectedOwnerScopeRevision: widget.expectedOwnerScopeRevision,
     );
     if (!mounted || !_scopeCurrent || result == null) return;
+    var finalTable = result;
+    if (!createNew && old != null && widget.onTableEdited != null) {
+      try {
+        final persisted = await widget.onTableEdited!(old, result);
+        if (!mounted || !_scopeCurrent) return;
+        if (persisted != null) finalTable = persisted;
+      } on Object {
+        // Keep the edited in-memory chart source even if note-card persistence fails.
+      }
+    }
     setState(() {
-      _tables.removeWhere(
-        (candidate) => candidate.selectionId == result.selectionId,
+      final replaceIds = <String>{
+        finalTable.selectionId,
+        if (old != null) old.selectionId,
+      };
+      final existingIdx = _tables.indexWhere(
+        (candidate) => replaceIds.contains(candidate.selectionId),
       );
-      _tables.add(result);
-      _tableId = result.selectionId;
+      _tables.removeWhere(
+        (candidate) => replaceIds.contains(candidate.selectionId),
+      );
+      if (existingIdx >= 0 && existingIdx <= _tables.length) {
+        _tables.insert(existingIdx, finalTable);
+      } else {
+        _tables.add(finalTable);
+      }
+      _tableId = finalTable.selectionId;
       _sourceChanged();
     });
   }
@@ -693,6 +763,9 @@ class _ReportsCreateDialogState extends State<_ReportsCreateDialog> {
                                         _availableTemplates.isEmpty) ...[
                                       const SizedBox(height: 8),
                                       AsodyaButton(
+                                        key: const Key(
+                                          'reports-create-no-compatible-edit',
+                                        ),
                                         label: context.tr('chartEditTable'),
                                         size: AsodyaButtonSize.small,
                                         variant: AsodyaButtonVariant.secondary,

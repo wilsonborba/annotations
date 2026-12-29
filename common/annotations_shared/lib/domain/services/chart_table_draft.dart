@@ -166,6 +166,29 @@ final class ChartTableDraft {
     return draft;
   }
 
+  /// Leniently loads any raw CSV/XLSX matrix for chart creation, filling blank
+  /// headers (`Column 1`, `Column 2`, ...) and deduplicating colliding headers
+  /// so imperfect files load immediately without upload failures.
+  factory ChartTableDraft.fromRawMatrixForChart(
+    List<List<String>> matrix, {
+    String? sourceId,
+  }) {
+    final draft = ChartTableDraft.fromRawMatrix(matrix, sourceId: sourceId);
+    final used = <String>{};
+    for (var c = 0; c < draft.headers.length; c++) {
+      var base = draft.headers[c].trim();
+      if (base.isEmpty) base = 'Column ${c + 1}';
+      var candidate = base;
+      var suffix = 2;
+      while (!used.add(candidate.toLowerCase())) {
+        candidate = '$base ($suffix)';
+        suffix++;
+      }
+      draft.headers[c] = candidate;
+    }
+    return draft;
+  }
+
   static ChartColumnType _inferColumnType(List<String> values) {
     final nonEmpty = [
       for (final v in values)
@@ -341,7 +364,7 @@ final class ChartTableDraft {
     int bottom,
     int right,
   ) {
-    final selected = ChartTableDraft();
+    final selected = ChartTableDraft(sourceId: sourceId);
     selected.headers
       ..clear()
       ..addAll(headers.sublist(left, right + 1));

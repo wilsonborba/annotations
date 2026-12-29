@@ -134,11 +134,20 @@ class _ChartTablePageState extends State<ChartTablePage> {
         '$r:$c',
         () => TextEditingController(text: draft.cells[r][c]),
       );
-  void resetCellControllers() {
-    for (final controller in cellControllers.values) {
-      controller.dispose();
-    }
+  void resetCellControllers({bool immediate = false}) {
+    final old = List<TextEditingController>.of(cellControllers.values);
     cellControllers.clear();
+    if (immediate) {
+      for (final controller in old) {
+        controller.dispose();
+      }
+    } else if (old.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        for (final controller in old) {
+          controller.dispose();
+        }
+      });
+    }
   }
 
   int selectedRow = 0, selectedColumn = 0, endRow = 0, endColumn = 0;
@@ -265,7 +274,6 @@ class _ChartTablePageState extends State<ChartTablePage> {
   void cell(int r, int c) => setState(() {
     if (HardwareKeyboard.instance.isShiftPressed) {
       selection = _SelectionScope.range;
-      useSelection = true;
       endRow = r;
       endColumn = c;
     } else {
@@ -434,7 +442,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
   @override
   void dispose() {
     widget.ownerScopeRevision?.removeListener(scopeChanged);
-    resetCellControllers();
+    resetCellControllers(immediate: true);
     title.dispose();
     horizontal.dispose();
     vertical.dispose();
@@ -808,8 +816,10 @@ class _ChartTablePageState extends State<ChartTablePage> {
                       vertical: 8,
                     ),
                   ),
-                  onChanged: (value) =>
-                      draft.cells[selectedRow][selectedColumn] = value,
+                  onChanged: (value) => setState(() {
+                    draft.cells[selectedRow][selectedColumn] = value;
+                    widenColumn(selectedColumn, value);
+                  }),
                 ),
               ),
               if (!compact) ...[
@@ -1036,7 +1046,6 @@ class _ChartTablePageState extends State<ChartTablePage> {
                                             selectedColumn = endColumn = c;
                                             endRow = selectedRow;
                                             selection = _SelectionScope.column;
-                                            useSelection = true;
                                           }),
                                           child: Text(
                                             ChartTableDraft.columnLabel(c),
@@ -1109,7 +1118,6 @@ class _ChartTablePageState extends State<ChartTablePage> {
                                             selectedRow = endRow = r;
                                             endColumn = selectedColumn;
                                             selection = _SelectionScope.row;
-                                            useSelection = true;
                                           }),
                                           child: Text(
                                             '${r + 1}',
