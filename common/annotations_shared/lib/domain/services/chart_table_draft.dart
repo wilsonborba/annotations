@@ -169,7 +169,8 @@ final class ChartTableDraft {
   static ChartColumnType _inferColumnType(List<String> values) {
     final nonEmpty = [
       for (final v in values)
-        if (v.trim().isNotEmpty) v.trim(),
+        if (v.trim().isNotEmpty && !isMissingNumericPlaceholder(v.trim()))
+          v.trim(),
     ];
     if (nonEmpty.isEmpty) return ChartColumnType.text;
     if (nonEmpty.every((v) {
@@ -179,17 +180,13 @@ final class ChartTableDraft {
     })) {
       return ChartColumnType.date;
     }
-    if (nonEmpty.every((v) {
-      if (!v.endsWith('%')) return false;
-      final n = double.tryParse(v.substring(0, v.length - 1).trim());
-      return n != null && n.isFinite;
-    })) {
-      return ChartColumnType.percentage;
-    }
-    if (nonEmpty.every((v) {
-      final n = double.tryParse(v);
-      return n != null && n.isFinite;
-    })) {
+    final parsedNums = [
+      for (final v in nonEmpty) parseFlexibleChartNumber(v),
+    ];
+    if (parsedNums.every((n) => n != null)) {
+      if (parsedNums.every((n) => n!.isPercent)) {
+        return ChartColumnType.percentage;
+      }
       return ChartColumnType.number;
     }
     return ChartColumnType.text;
@@ -381,11 +378,10 @@ final class ChartTableDraft {
         final address = '${columnLabel(c)}${r + 1}';
         if (type == ChartColumnType.number ||
             type == ChartColumnType.percentage) {
-          final numeric = type == ChartColumnType.percentage
-              ? value.replaceFirst(RegExp(r'%$'), '').trim()
-              : value;
-          final parsed = double.tryParse(numeric);
-          if (parsed == null || !parsed.isFinite) {
+          if (isMissingNumericPlaceholder(value)) continue;
+          final parsed = parseFlexibleChartNumber(value);
+          if (parsed == null ||
+              (type == ChartColumnType.number && parsed.isPercent)) {
             throw FormatException('tableInvalidNumber', address);
           }
         } else if (type == ChartColumnType.date) {
@@ -508,19 +504,20 @@ final class ChartTableDraft {
               break;
             case ChartColumnType.number:
             case ChartColumnType.percentage:
-              final number = num.tryParse(
-                typeAt(r, c) == ChartColumnType.percentage
-                    ? value.replaceFirst(RegExp(r'%$'), '')
-                    : value,
-              );
-              if (number == null || !number.isFinite) {
+              if (isMissingNumericPlaceholder(value)) {
+                parsed = null;
+                break;
+              }
+              final flex = parseFlexibleChartNumber(value);
+              if (flex == null ||
+                  (typeAt(r, c) == ChartColumnType.number && flex.isPercent)) {
                 throw FormatException(
                   'Cell ${columnLabel(c)}${r + 1} needs a finite number.',
                 );
               }
               parsed = typeAt(r, c) == ChartColumnType.percentage
-                  ? number / 100
-                  : number;
+                  ? (flex.isPercent ? flex.value : flex.value / 100)
+                  : flex.value;
             case ChartColumnType.date:
               final date = DateTime.tryParse(value);
               if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value) ||

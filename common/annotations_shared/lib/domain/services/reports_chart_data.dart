@@ -72,43 +72,66 @@ final class ReportsChartSourceTable {
     }
 
     final columns = <ReportsChartSourceColumn>[];
+    final parsedMatrix = <List<({num value, bool isInteger, bool isPercent})?>>[
+      for (final raw in rawRows)
+        [
+          for (var index = 0; index < headers.length; index++)
+            parseFlexibleChartNumber(
+              index < raw.length ? raw[index] : '',
+            ),
+        ],
+    ];
     for (var index = 0; index < headers.length; index++) {
-      final values = rawRows
-          .map((row) => index < row.length ? row[index].trim() : '')
-          .where((value) => value.isNotEmpty)
-          .toList(growable: false);
-      // Reports owner datasets infer each field type from row one. A blank
-      // first cell therefore stays a string column even if later cells parse
-      // as numbers; exposing it as numeric here would create a mismatched
-      // chart mapping.
-      final firstCell = rawRows.first.length > index
-          ? rawRows.first[index].trim()
-          : '';
+      final nonMissing = <({num value, bool isInteger, bool isPercent})?>[];
+      var hasNonMissingRaw = false;
+      for (var r = 0; r < rawRows.length; r++) {
+        final cell = index < rawRows[r].length ? rawRows[r][index].trim() : '';
+        if (cell.isEmpty || isMissingNumericPlaceholder(cell)) continue;
+        hasNonMissingRaw = true;
+        nonMissing.add(parsedMatrix[r][index]);
+      }
+      // Reports owner datasets infer each field type from row one. Keep
+      // strict parity with row one when row one is populated as numeric.
+      final firstParsed = parsedMatrix.first[index];
+      final allParsed =
+          firstParsed != null &&
+          hasNonMissingRaw &&
+          nonMissing.every((entry) => entry != null);
       final allIntegers =
-          firstCell.isNotEmpty &&
-          values.isNotEmpty &&
-          values.every((value) => int.tryParse(value) != null);
-      final allNumbers =
-          firstCell.isNotEmpty &&
-          values.isNotEmpty &&
-          values.every((value) => num.tryParse(value) != null);
-      final type = allIntegers ? 'integer' : (allNumbers ? 'float' : 'string');
-      columns.add(ReportsChartSourceColumn(name: headers[index], type: type));
+          allParsed &&
+          nonMissing.every(
+            (entry) => entry!.isInteger && !entry.isPercent,
+          );
+      final allPercent =
+          allParsed && nonMissing.any((entry) => entry!.isPercent);
+      final type = allIntegers ? 'integer' : (allParsed ? 'float' : 'string');
+      columns.add(
+        ReportsChartSourceColumn(
+          name: headers[index],
+          type: type,
+          editorType: allPercent
+              ? 'percentage'
+              : (allParsed ? 'number' : null),
+        ),
+      );
     }
 
     final rows = <Map<String, Object?>>[];
-    for (final raw in rawRows) {
+    for (var r = 0; r < rawRows.length; r++) {
+      final raw = rawRows[r];
       final values = <String, Object?>{};
       for (var index = 0; index < headers.length; index++) {
         final rawValue = index < raw.length ? raw[index] : '';
         final trimmed = rawValue.trim();
-        if (trimmed.isEmpty) {
+        final type = columns[index].type;
+        if (trimmed.isEmpty ||
+            (type != 'string' && isMissingNumericPlaceholder(trimmed))) {
           values[headers[index]] = null;
         } else {
-          final type = columns[index].type;
+          final parsedNum = parsedMatrix[r][index];
           values[headers[index]] = switch (type) {
-            'integer' => int.parse(trimmed),
-            'float' => double.parse(trimmed),
+            'integer' => parsedNum!.value.toInt(),
+            'float' => parsedNum!.value.toDouble(),
             _ => rawValue,
           };
         }
@@ -121,8 +144,105 @@ final class ReportsChartSourceTable {
       selectionId: fileId,
       columns: List.unmodifiable(columns),
       rows: List.unmodifiable(rows),
+      editorCells: List.unmodifiable([
+        for (final raw in rawRows)
+          List<String>.unmodifiable([
+            for (var index = 0; index < headers.length; index++)
+              index < raw.length ? raw[index] : '',
+          ]),
+      ]),
     );
   }
+}
+
+/// Returns true for common spreadsheet missing-value placeholders (`-`, `N/A`,
+/// `null`, `none`) so one blank/dash cell does not demote an entire numeric
+/// column to text.
+bool isMissingNumericPlaceholder(String trimmed) {
+  final lower = trimmed.toLowerCase();
+  return lower == '-' ||
+      lower == '--' ||
+      lower == 'n/a' ||
+      lower == 'na' ||
+      lower == 'null' ||
+      lower == 'none' ||
+      lower == 'nil';
+}
+
+/// Parses plain and locale-formatted spreadsheet numbers (integers, decimals,
+/// percentages like `45%` / `12,5%`, currency prefixes like `$` / `R$` / `฿`,
+/// thousands separators like `1,250.50` or `1.250,50`, and decimal commas
+/// like `12,50`).
+({num value, bool isInteger, bool isPercent})? parseFlexibleChartNumber(
+  String raw,
+) {
+  var s = raw.trim();
+  if (s.isEmpty || isMissingNumericPlaceholder(s)) return null;
+  var negative = false;
+  if (s.startsWith('(') && s.endsWith(')') && s.length > 2) {
+    negative = true;
+    s = s.substring(1, s.length - 1).trim();
+  }
+  var isPercent = false;
+  if (s.endsWith('%')) {
+    isPercent = true;
+    s = s.substring(0, s.length - 1).trim();
+  }
+  // Strip leading/trailing currency tokens (e.g. R$, US$, $, €, £, ฿, ¥).
+  s = s.replaceFirst(
+    RegExp(r'^(?:R\$|US\$|USD|BRL|THB|EUR|GBP|[$€£฿¥])\s*', caseSensitive: false),
+    '',
+  );
+  s = s.replaceFirst(
+    RegExp(r'\s*(?:USD|BRL|THB|EUR|GBP|[$€£฿¥])$', caseSensitive: false),
+    '',
+  );
+  s = s.replaceAll('\u00A0', '').replaceAll(' ', '');
+  if (s.isEmpty) return null;
+
+  // Reject date-like or multi-dash strings early.
+  if (RegExp(r'^\d{4}[-/]\d{1,2}[-/]\d{1,2}').hasMatch(s)) return null;
+
+  // Normalize thousands and decimal separators.
+  final hasComma = s.contains(',');
+  final hasDot = s.contains('.');
+  if (hasComma && hasDot) {
+    final lastComma = s.lastIndexOf(',');
+    final lastDot = s.lastIndexOf('.');
+    if (lastComma > lastDot) {
+      // European/Brazilian format: 1.250,50
+      s = s.replaceAll('.', '').replaceAll(',', '.');
+    } else {
+      // US/UK format: 1,250.50
+      s = s.replaceAll(',', '');
+    }
+  } else if (hasComma) {
+    if (RegExp(r'^[+-]?\d{1,3}(?:,\d{3})+$').hasMatch(s)) {
+      // Thousands grouping: 1,250 or 1,250,000
+      s = s.replaceAll(',', '');
+    } else if (RegExp(r'^[+-]?\d+,\d+$').hasMatch(s)) {
+      // Decimal comma: 12,5 or 0,75
+      s = s.replaceAll(',', '.');
+    } else {
+      return null;
+    }
+  }
+
+  final intVal = int.tryParse(s);
+  if (intVal != null) {
+    final signed = negative ? -intVal : intVal;
+    if (isPercent) {
+      return (value: signed / 100.0, isInteger: false, isPercent: true);
+    }
+    return (value: signed, isInteger: true, isPercent: false);
+  }
+  final dblVal = double.tryParse(s);
+  if (dblVal == null || !dblVal.isFinite) return null;
+  final signed = negative ? -dblVal : dblVal;
+  if (isPercent) {
+    return (value: signed / 100.0, isInteger: false, isPercent: true);
+  }
+  return (value: signed, isInteger: false, isPercent: false);
 }
 
 final class ReportsChartSourceColumn {

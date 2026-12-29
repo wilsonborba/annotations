@@ -8,6 +8,7 @@ import 'package:annotations_shared/domain/services/preferences.dart';
 import 'package:annotations_shared/domain/services/reports_embed_source.dart';
 import 'package:annotations_shared/presentation/frontend/components/reports_discovery_page.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -204,7 +205,7 @@ void main() {
       );
       await frames(tester);
       expect(find.text('Ledger'), findsWidgets);
-      expect(find.text('2026-01-01 – 2026-03-31'), findsWidgets);
+      expect(find.text('2026-01-01 - 2026-03-31'), findsWidgets);
       expect(find.byKey(const Key('reports-discovery-period')), findsOneWidget);
       await tester.tap(find.byKey(const Key('reports-discovery-confirm')));
       await frames(tester);
@@ -260,7 +261,7 @@ void main() {
         find.byKey(const Key('reports-discovery-result-sales1')),
       );
       await frames(tester);
-      expect(find.text('2026-04-01 – 2026-04-30'), findsWidgets);
+      expect(find.text('2026-04-01 - 2026-04-30'), findsWidgets);
       await tester.ensureVisible(
         find.byKey(const Key('reports-discovery-period')),
       );
@@ -315,7 +316,7 @@ void main() {
         find.byKey(const Key('reports-discovery-result-sales1')),
         findsNothing,
       );
-      final confirm = tester.widget<FilledButton>(
+      final confirm = tester.widget<AsodyaButton>(
         find.byKey(const Key('reports-discovery-confirm')),
       );
       expect(confirm.onPressed, isNull);

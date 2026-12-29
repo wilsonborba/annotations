@@ -1,14 +1,16 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:file_selector/file_selector.dart' as fs;
-import '../../../domain/services/reports_xlsx_data.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../../domain/services/card_content.dart' show parseCsvBytes;
 import '../../../domain/services/chart_table_draft.dart';
 import '../../../domain/services/reports_chart_data.dart';
-import 'scope.dart';
-import 'icons.dart';
+import '../../../domain/services/reports_xlsx_data.dart';
 import 'controls.dart';
+import 'icons.dart';
+import 'scope.dart';
 
 Future<ReportsChartSourceTable?> showChartTablePage(
   BuildContext context, {
@@ -142,9 +144,20 @@ class _ChartTablePageState extends State<ChartTablePage> {
   int selectedRow = 0, selectedColumn = 0, endRow = 0, endColumn = 0;
   int gridRevision = 0;
   List<double> columnWidths = [];
+  bool _isCompactViewport(BuildContext context) =>
+      MediaQuery.sizeOf(context).width < 600;
+  double _gutterWidth(BuildContext context) =>
+      _isCompactViewport(context) ? 42.0 : 52.0;
+  AsodyaColorTokens _tokens(BuildContext context) =>
+      Theme.of(context).extension<AsodyaThemeExtension>()?.colors ??
+      (Theme.of(context).brightness == Brightness.dark
+          ? AsodyaColors.darkTokens
+          : AsodyaColors.lightTokens);
   double columnLeft(int c) =>
-      52 + columnWidths.take(c).fold<double>(0, (a, b) => a + b);
+      _gutterWidth(context) +
+      columnWidths.take(c).fold<double>(0, (a, b) => a + b);
   double measuredWidth(String value) {
+    final compact = _isCompactViewport(context);
     final text = value.runes.take(160).toList();
     final painter = TextPainter(
       text: TextSpan(
@@ -156,7 +169,10 @@ class _ChartTablePageState extends State<ChartTablePage> {
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
-    final width = (painter.width + 32).clamp(160.0, 360.0);
+    final width = (painter.width + (compact ? 24 : 32)).clamp(
+      compact ? 112.0 : 160.0,
+      compact ? 260.0 : 360.0,
+    );
     painter.dispose();
     return width;
   }
@@ -296,35 +312,48 @@ class _ChartTablePageState extends State<ChartTablePage> {
         return;
       }
       final bytes = await file.readAsBytes();
-      final tables = file.name.toLowerCase().endsWith('.xlsx')
-          ? ReportsXlsxData.parse(
-              fileId: 'import-${DateTime.now().microsecondsSinceEpoch}',
-              name: file.name,
-              bytes: bytes,
-            )
-          : [
-              ReportsChartSourceTable.parse(
-                fileId: 'import-${DateTime.now().microsecondsSinceEpoch}',
-                name: file.name,
-                bytes: bytes,
+      final sourceId = 'import-${DateTime.now().microsecondsSinceEpoch}';
+      final List<({String name, ChartTableDraft draft})> importedDrafts;
+      if (file.name.toLowerCase().endsWith('.xlsx')) {
+        final sheets = ReportsXlsxData.readRawSheets(bytes);
+        importedDrafts = [
+          for (final sheet in sheets)
+            (
+              name: sheets.length == 1
+                  ? file.name
+                  : '${file.name} - ${sheet.name}',
+              draft: ChartTableDraft.fromRawMatrix(
+                sheet.rows,
+                sourceId: '$sourceId::${sheet.name}',
               ),
-            ];
+            ),
+        ];
+      } else {
+        final matrix = parseCsvBytes(bytes, maxRows: 1001);
+        importedDrafts = [
+          if (matrix.isNotEmpty)
+            (
+              name: file.name,
+              draft: ChartTableDraft.fromRawMatrix(matrix, sourceId: sourceId),
+            ),
+        ];
+      }
       if (!mounted ||
           expired ||
           widget.isOwnerScopeCurrent?.call() == false ||
-          tables.isEmpty) {
+          importedDrafts.isEmpty) {
         return;
       }
-      Future<ReportsChartSourceTable?> chooseSheet() async {
-        final route = DialogRoute<ReportsChartSourceTable>(
+      Future<({String name, ChartTableDraft draft})?> chooseSheet() async {
+        final route = DialogRoute<({String name, ChartTableDraft draft})>(
           context: context,
           builder: (context) => SimpleDialog(
             title: Text(context.tr('chartSelectSheet')),
             children: [
-              for (final table in tables)
+              for (final entry in importedDrafts)
                 SimpleDialogOption(
-                  onPressed: () => Navigator.pop(context, table),
-                  child: Text(table.name),
+                  onPressed: () => Navigator.pop(context, entry),
+                  child: Text(entry.name),
                 ),
             ],
           ),
@@ -337,7 +366,9 @@ class _ChartTablePageState extends State<ChartTablePage> {
         }
       }
 
-      final chosen = tables.length == 1 ? tables.single : await chooseSheet();
+      final chosen = importedDrafts.length == 1
+          ? importedDrafts.single
+          : await chooseSheet();
       if (chosen == null ||
           !mounted ||
           expired ||
@@ -345,7 +376,7 @@ class _ChartTablePageState extends State<ChartTablePage> {
         return;
       }
       setState(() {
-        draft = ChartTableDraft(source: chosen);
+        draft = chosen.draft;
         title.text = chosen.name;
         selectedRow = endRow = 0;
         selectedColumn = endColumn = 0;
@@ -544,191 +575,227 @@ class _ChartTablePageState extends State<ChartTablePage> {
   }
 
   Widget _toolbar(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final tokens = _tokens(context);
+    final compact = _isCompactViewport(context);
+    final actionWidgets = <Widget>[
+      AsodyaButton(
+        key: const Key('chart-table-add-row'),
+        label: context.tr('chartAddRow'),
+        size: AsodyaButtonSize.small,
+        variant: AsodyaButtonVariant.ghost,
+        leading: const AsodyaIcon(AsodyaIcons.add, size: 14),
+        onPressed: draft.cells.length >= 1000
+            ? null
+            : () => structure(draft.addRow),
+      ),
+      AsodyaButton(
+        key: const Key('chart-table-add-column'),
+        label: context.tr('chartAddColumn'),
+        size: AsodyaButtonSize.small,
+        variant: AsodyaButtonVariant.ghost,
+        leading: const AsodyaIcon(AsodyaIcons.add, size: 14),
+        onPressed: draft.headers.length >= 52
+            ? null
+            : () => structure(draft.addColumn),
+      ),
+      PopupMenuButton<String>(
+        key: const Key('table-structure-menu'),
+        tooltip: context.tr('tableStructure'),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: tokens.surfaceL2,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: tokens.border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                context.tr('tableStructure'),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: tokens.inkPrimary,
+                ),
+              ),
+              const SizedBox(width: 6),
+              AsodyaIcon(
+                AsodyaIcons.chevronDown,
+                size: 14,
+                color: tokens.inkMuted,
+              ),
+            ],
+          ),
+        ),
+        onSelected: (action) => structure(() {
+          switch (action) {
+            case 'insert-row':
+              draft.insertRow(selectedRow);
+            case 'delete-row':
+              draft.deleteRow(selectedRow);
+            case 'insert-column':
+              draft.insertColumn(selectedColumn);
+            case 'delete-column':
+              draft.deleteColumn(selectedColumn);
+          }
+        }),
+        itemBuilder: (_) => [
+          for (final action in [
+            'insert-row',
+            'delete-row',
+            'insert-column',
+            'delete-column',
+          ])
+            PopupMenuItem(
+              value: action,
+              key: Key('table-$action'),
+              child: Text(
+                context.tr(switch (action) {
+                  'insert-row' => 'tableInsertRow',
+                  'delete-row' => 'tableDeleteRow',
+                  'insert-column' => 'tableInsertColumn',
+                  _ => 'tableDeleteColumn',
+                }),
+              ),
+            ),
+        ],
+      ),
+      if (!widget.standalone && widget.saveDraft == null)
+        FilterChip(
+          key: const Key('table-use-selection'),
+          label: Text('${context.tr('tableUseSelection')} $selectionLabel'),
+          selected: useSelection,
+          onSelected: (v) => setState(() => useSelection = v),
+        ),
+      if (widget.standalone) ...[
+        IconButton(
+          key: const Key('table-bold'),
+          tooltip: context.tr('bold'),
+          icon: const AppIcon(AppIcons.bold),
+          visualDensity: VisualDensity.compact,
+          onPressed: () => setState(
+            () => draft.format(
+              selectedCells,
+              'bold',
+              draft.styleAt(selectedRow, selectedColumn)['bold'] != true,
+            ),
+          ),
+        ),
+        IconButton(
+          key: const Key('table-italic'),
+          tooltip: context.tr('italic'),
+          icon: const AppIcon(AppIcons.italic),
+          visualDensity: VisualDensity.compact,
+          onPressed: () => setState(
+            () => draft.format(
+              selectedCells,
+              'italic',
+              draft.styleAt(selectedRow, selectedColumn)['italic'] != true,
+            ),
+          ),
+        ),
+        for (final color in const [
+          '#000000FF',
+          '#DC2626FF',
+          '#1D4ED8FF',
+          '#15803DFF',
+          '#7E22CEFF',
+        ])
+          IconButton(
+            key: Key('table-color-$color'),
+            tooltip: '${context.tr('textColor')} $color',
+            visualDensity: VisualDensity.compact,
+            icon: Container(
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                color: Color(
+                  int.parse(color.substring(1, 7), radix: 16) | 0xff000000,
+                ),
+                borderRadius: BorderRadius.circular(3),
+                border: Border.all(color: tokens.inkPrimary, width: 1.5),
+              ),
+            ),
+            onPressed: () => setState(
+              () => draft.format(selectedCells, 'color', color),
+            ),
+          ),
+      ],
+      SizedBox(
+        width: compact ? 156 : 190,
+        child: DropdownButtonFormField<ChartColumnType>(
+          isExpanded: true,
+          key: ValueKey('chart-column-type-$selectionLabel-$selectedType'),
+          initialValue: selectedType,
+          decoration: InputDecoration(
+            isDense: true,
+            labelText: '$selectionLabel · ${context.tr('tableDataType')}',
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 8,
+            ),
+          ),
+          items: [
+            for (final type in ChartColumnType.values)
+              DropdownMenuItem(
+                value: type,
+                child: Text(context.tr('chartType${type.name}')),
+              ),
+          ],
+          onChanged: (type) {
+            if (type != null) {
+              setState(() {
+                draft.setType(selectedCells, type);
+                if (selection == _SelectionScope.column) {
+                  draft.types[selectedColumn] = type;
+                }
+              });
+            }
+          },
+        ),
+      ),
+    ];
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: EdgeInsets.fromLTRB(
+        compact ? 10 : 16,
+        compact ? 6 : 8,
+        compact ? 10 : 16,
+        compact ? 6 : 10,
+      ),
       decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+        color: tokens.surfaceL1,
+        border: Border(bottom: BorderSide(color: tokens.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              TextButton(
-                key: const Key('chart-table-add-row'),
-                onPressed: draft.cells.length >= 1000
-                    ? null
-                    : () => structure(draft.addRow),
-                child: Text(context.tr('chartAddRow')),
-              ),
-              TextButton(
-                key: const Key('chart-table-add-column'),
-                onPressed: draft.headers.length >= 52
-                    ? null
-                    : () => structure(draft.addColumn),
-                child: Text(context.tr('chartAddColumn')),
-              ),
-              PopupMenuButton<String>(
-                key: const Key('table-structure-menu'),
-                tooltip: context.tr('tableStructure'),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(context.tr('tableStructure')),
-                      const SizedBox(width: 8),
-                      const AppIcon(AppIcons.chevronDown),
-                    ],
-                  ),
-                ),
-                onSelected: (action) => structure(() {
-                  switch (action) {
-                    case 'insert-row':
-                      draft.insertRow(selectedRow);
-                    case 'delete-row':
-                      draft.deleteRow(selectedRow);
-                    case 'insert-column':
-                      draft.insertColumn(selectedColumn);
-                    case 'delete-column':
-                      draft.deleteColumn(selectedColumn);
-                  }
-                }),
-                itemBuilder: (_) => [
-                  for (final action in [
-                    'insert-row',
-                    'delete-row',
-                    'insert-column',
-                    'delete-column',
-                  ])
-                    PopupMenuItem(
-                      value: action,
-                      key: Key('table-$action'),
-                      child: Text(
-                        context.tr(switch (action) {
-                          'insert-row' => 'tableInsertRow',
-                          'delete-row' => 'tableDeleteRow',
-                          'insert-column' => 'tableInsertColumn',
-                          _ => 'tableDeleteColumn',
-                        }),
-                      ),
-                    ),
+          if (compact)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < actionWidgets.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    actionWidgets[i],
+                  ],
                 ],
               ),
-              if (!widget.standalone && widget.saveDraft == null)
-                FilterChip(
-                  key: const Key('table-use-selection'),
-                  label: Text(
-                    '${context.tr('tableUseSelection')} $selectionLabel',
-                  ),
-                  selected: useSelection,
-                  onSelected: (v) => setState(() => useSelection = v),
-                ),
-              if (widget.standalone) ...[
-                IconButton(
-                  key: const Key('table-bold'),
-                  tooltip: context.tr('bold'),
-                  icon: const AppIcon(AppIcons.bold),
-                  onPressed: () => setState(
-                    () => draft.format(
-                      selectedCells,
-                      'bold',
-                      draft.styleAt(selectedRow, selectedColumn)['bold'] !=
-                          true,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  key: const Key('table-italic'),
-                  tooltip: context.tr('italic'),
-                  icon: const AppIcon(AppIcons.italic),
-                  onPressed: () => setState(
-                    () => draft.format(
-                      selectedCells,
-                      'italic',
-                      draft.styleAt(selectedRow, selectedColumn)['italic'] !=
-                          true,
-                    ),
-                  ),
-                ),
-                for (final color in const [
-                  '#000000FF',
-                  '#DC2626FF',
-                  '#1D4ED8FF',
-                  '#15803DFF',
-                  '#7E22CEFF',
-                ])
-                  IconButton(
-                    key: Key('table-color-$color'),
-                    tooltip: '${context.tr('textColor')} $color',
-                    icon: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        color: Color(
-                          int.parse(color.substring(1, 7), radix: 16) |
-                              0xff000000,
-                        ),
-                        borderRadius: BorderRadius.circular(3),
-                        border: Border.all(color: colors.onSurface, width: 1.5),
-                      ),
-                    ),
-                    onPressed: () => setState(
-                      () => draft.format(selectedCells, 'color', color),
-                    ),
-                  ),
-              ],
-              SizedBox(
-                width: 190,
-                child: DropdownButtonFormField<ChartColumnType>(
-                  isExpanded: true,
-                  key: ValueKey(
-                    'chart-column-type-$selectionLabel-$selectedType',
-                  ),
-                  initialValue: selectedType,
-                  decoration: InputDecoration(
-                    labelText:
-                        '$selectionLabel · ${context.tr('tableDataType')}',
-                  ),
-                  items: [
-                    for (final type in ChartColumnType.values)
-                      DropdownMenuItem(
-                        value: type,
-                        child: Text(context.tr('chartType${type.name}')),
-                      ),
-                  ],
-                  onChanged: (type) {
-                    if (type != null) {
-                      setState(() {
-                        draft.setType(selectedCells, type);
-                        if (selection == _SelectionScope.column) {
-                          draft.types[selectedColumn] = type;
-                        }
-                      });
-                    }
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: actionWidgets,
+            ),
+          SizedBox(height: compact ? 6 : 8),
           Row(
             children: [
-              SizedBox(
-                width: 64,
-                child: Text(
-                  selectionLabel,
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
+              AsodyaBadge(
+                label: selectionLabel,
+                tone: AsodyaBadgeTone.neutral,
               ),
+              const SizedBox(width: 8),
               Expanded(
                 child: TextField(
                   key: const Key('table-cell-value'),
@@ -745,15 +812,16 @@ class _ChartTablePageState extends State<ChartTablePage> {
                       draft.cells[selectedRow][selectedColumn] = value,
                 ),
               ),
-              Tooltip(
-                message: context.tr('chartTableKeyboard'),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Text(
-                    '${draft.cells.length} × ${draft.headers.length}',
+              if (!compact) ...[
+                const SizedBox(width: 10),
+                Tooltip(
+                  message: context.tr('chartTableKeyboard'),
+                  child: AsodyaBadge(
+                    label: '${draft.cells.length} × ${draft.headers.length}',
+                    tone: AsodyaBadgeTone.neutral,
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ],
@@ -762,391 +830,445 @@ class _ChartTablePageState extends State<ChartTablePage> {
   }
 
   @override
-  Widget build(BuildContext context) => expired
-      ? const SizedBox.shrink()
-      : PopScope(
-          canPop: !saving,
-          child: AbsorbPointer(
-            absorbing: saving,
-            child: ExcludeFocus(
-              excluding: saving,
-              child: Scaffold(
-                appBar: AppBar(
-                  automaticallyImplyLeading: false,
-                  title: Row(
-                    children: [
-                      if (MediaQuery.sizeOf(context).width >= 1000) ...[
-                        Text(
-                          context.tr(
-                            widget.standalone || widget.saveDraft != null
-                                ? 'tableEditor'
-                                : 'chartTableEditor',
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                      ],
-                      Expanded(
-                        child: widget.allowTitleEdit
-                            ? TextField(
-                                key: const Key('table-title'),
-                                controller: title,
-                                decoration: InputDecoration(
-                                  hintText: context.tr('title'),
-                                  isDense: true,
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                ),
-                              )
-                            : Text(
-                                title.text,
-                                key: const Key('table-title-readonly'),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                      ),
-                    ],
-                  ),
-                  actions: [
-                    Tooltip(
-                      message: context.tr('chartImportFormats'),
-                      child: AppButton.subtle(
-                        key: const Key('table-import'),
-                        iconOnly: MediaQuery.sizeOf(context).width < 1050,
-                        label: context.tr('chartImportTable'),
-                        icon: AppIcons.upload,
-                        onPressed: importing ? null : importFile,
-                      ),
-                    ),
-                    TextButton(
+  Widget build(BuildContext context) {
+    if (expired) return const SizedBox.shrink();
+    final tokens = _tokens(context);
+    final compact = _isCompactViewport(context);
+    final gutter = _gutterWidth(context);
+    final wide = MediaQuery.sizeOf(context).width >= 1000;
+    final saveLabel = context.tr(
+      saving
+          ? 'tableSaving'
+          : widget.saveDraft != null
+          ? 'save'
+          : widget.standalone
+          ? (widget.initialItem == null ? 'tableInsert' : 'save')
+          : 'chartUseTable',
+    );
+    return PopScope(
+      canPop: !saving,
+      child: AbsorbPointer(
+        absorbing: saving,
+        child: ExcludeFocus(
+          excluding: saving,
+          child: Scaffold(
+            backgroundColor: tokens.canvas,
+            appBar: AppBar(
+              backgroundColor: tokens.surfaceL1,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              shape: Border(bottom: BorderSide(color: tokens.border)),
+              automaticallyImplyLeading: false,
+              leading: compact
+                  ? IconButton(
+                      tooltip: context.tr('cancel'),
                       onPressed: saving
                           ? null
                           : () => Navigator.of(context).pop(),
-                      child: Text(context.tr('cancel')),
+                      icon: AsodyaIcon(
+                        AsodyaIcons.close,
+                        size: 18,
+                        color: tokens.inkPrimary,
+                      ),
+                    )
+                  : null,
+              titleSpacing: compact ? 4 : 16,
+              title: Row(
+                children: [
+                  if (wide) ...[
+                    AsodyaIcon(
+                      AsodyaIcons.table,
+                      size: 18,
+                      color: tokens.brandPurple,
                     ),
-                    FilledButton(
-                      key: const Key('chart-table-confirm'),
-                      onPressed: saving ? null : save,
-                      child: Text(
-                        context.tr(
-                          saving
-                              ? 'tableSaving'
-                              : widget.saveDraft != null
-                              ? 'save'
-                              : widget.standalone
-                              ? (widget.initialItem == null
-                                    ? 'tableInsert'
-                                    : 'save')
-                              : 'chartUseTable',
-                        ),
+                    const SizedBox(width: 8),
+                    Text(
+                      context.tr(
+                        widget.standalone || widget.saveDraft != null
+                            ? 'tableEditor'
+                            : 'chartTableEditor',
+                      ),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: tokens.inkPrimary,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 16),
                   ],
-                ),
-                body: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _toolbar(context),
-                    AnimatedSize(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 180),
-                      alignment: Alignment.topCenter,
-                      child: error == null
-                          ? const SizedBox.shrink()
-                          : Semantics(
-                              liveRegion: true,
-                              child: Container(
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 8,
-                                ),
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.surfaceContainerHigh,
-                                  border: Border.all(
-                                    color: Theme.of(context).colorScheme.error,
-                                  ),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      error!,
-                                      key: const Key('chart-table-error'),
-                                      style: TextStyle(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurface,
-                                      ),
-                                    ),
-                                    if (error ==
-                                            context.tr(
-                                              'tablePlacementRejected',
-                                            ) &&
-                                        widget.saveStandaloneAtEnd != null)
-                                      TextButton(
-                                        key: const Key('table-place-at-end'),
-                                        style: TextButton.styleFrom(
-                                          foregroundColor: Theme.of(
-                                            context,
-                                          ).colorScheme.onSurface,
-                                        ),
-                                        onPressed: () => save(placeAtEnd: true),
-                                        child: Text(
-                                          context.tr('tablePlaceAtEnd'),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
+                  Expanded(
+                    child: widget.allowTitleEdit
+                        ? TextField(
+                            key: const Key('table-title'),
+                            controller: title,
+                            decoration: InputDecoration(
+                              hintText: context.tr('title'),
+                              isDense: true,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
                             ),
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: Scrollbar(
-                        controller: horizontal,
-                        thumbVisibility: true,
-                        child: SingleChildScrollView(
-                          controller: horizontal,
-                          scrollDirection: Axis.horizontal,
-                          child: SizedBox(
-                            key: ValueKey('table-grid-$gridRevision'),
-                            width:
-                                52 +
-                                columnWidths.fold<double>(0, (a, b) => a + b),
+                          )
+                        : Text(
+                            title.text,
+                            key: const Key('table-title-readonly'),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                  ),
+                ],
+              ),
+              actions: [
+                Tooltip(
+                  message: context.tr('chartImportFormats'),
+                  child: AppButton.subtle(
+                    key: const Key('table-import'),
+                    iconOnly: MediaQuery.sizeOf(context).width < 1050,
+                    label: context.tr('chartImportTable'),
+                    icon: AppIcons.upload,
+                    onPressed: importing ? null : importFile,
+                  ),
+                ),
+                if (!compact) ...[
+                  const SizedBox(width: 6),
+                  AsodyaButton(
+                    label: context.tr('cancel'),
+                    size: AsodyaButtonSize.small,
+                    variant: AsodyaButtonVariant.ghost,
+                    onPressed: saving
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: AsodyaButton(
+                    key: const Key('chart-table-confirm'),
+                    label: saveLabel,
+                    size: AsodyaButtonSize.small,
+                    variant: AsodyaButtonVariant.primary,
+                    onPressed: saving ? null : save,
+                  ),
+                ),
+              ],
+            ),
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _toolbar(context),
+                AnimatedSize(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  alignment: Alignment.topCenter,
+                  child: error == null
+                      ? const SizedBox.shrink()
+                      : Semantics(
+                          liveRegion: true,
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 8,
+                            ),
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: tokens.surfaceL2,
+                              border: Border.all(
+                                color: tokens.semantic.danger.border,
+                              ),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
                             child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  children: [
-                                    const SizedBox(width: 52),
-                                    for (
-                                      var c = 0;
-                                      c < draft.headers.length;
-                                      c++
-                                    )
-                                      SizedBox(
-                                        width: columnWidths[c],
-                                        child: Column(
-                                          children: [
-                                            TextButton(
-                                              key: Key('chart-column-$c'),
-                                              onPressed: () => setState(() {
-                                                selectedColumn = endColumn = c;
-                                                endRow = selectedRow;
-                                                selection =
-                                                    _SelectionScope.column;
-                                                useSelection = true;
-                                              }),
-                                              child: Text(
-                                                ChartTableDraft.columnLabel(c),
-                                              ),
-                                            ),
-                                            TextFormField(
-                                              key: Key('chart-header-$c'),
-                                              initialValue: draft.headers[c],
-                                              decoration: InputDecoration(
-                                                isDense: true,
-                                                filled: true,
-                                                fillColor: Theme.of(context)
-                                                    .colorScheme
-                                                    .surfaceContainerLow,
-                                                border: OutlineInputBorder(
-                                                  borderRadius:
-                                                      BorderRadius.zero,
-                                                  borderSide: BorderSide(
-                                                    color: Color(0xffd4d4d8),
-                                                    width: .5,
-                                                  ),
-                                                ),
-                                              ),
-                                              onChanged: (value) =>
-                                                  setState(() {
-                                                    draft.headers[c] = value;
-                                                    widenColumn(c, value);
-                                                  }),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                  ],
+                                Text(
+                                  error!,
+                                  key: const Key('chart-table-error'),
+                                  style: TextStyle(color: tokens.inkPrimary),
                                 ),
-                                Expanded(
-                                  child: Scrollbar(
-                                    controller: vertical,
-                                    thumbVisibility: true,
-                                    child: ListView.builder(
-                                      controller: vertical,
-                                      itemCount: draft.cells.length,
-                                      itemExtent: 48,
-                                      itemBuilder: (_, r) => Row(
-                                        children: [
-                                          SizedBox(
-                                            width: 52,
-                                            child: TextButton(
-                                              key: Key('chart-row-$r'),
-                                              onPressed: () => setState(() {
-                                                selectedRow = endRow = r;
-                                                endColumn = selectedColumn;
-                                                selection = _SelectionScope.row;
-                                                useSelection = true;
-                                              }),
-                                              child: Text('${r + 1}'),
-                                            ),
-                                          ),
-                                          for (
-                                            var c = 0;
-                                            c < draft.headers.length;
-                                            c++
-                                          )
-                                            SizedBox(
-                                              width: columnWidths[c],
-                                              child: Focus(
-                                                onKeyEvent: (_, event) =>
-                                                    key(r, c, event),
-                                                child: Stack(
-                                                  children: [
-                                                    TextFormField(
-                                                      key: Key(
-                                                        'chart-cell-$r-$c',
-                                                      ),
-                                                      focusNode: node(r, c),
-                                                      controller:
-                                                          valueController(r, c),
-                                                      decoration: InputDecoration(
-                                                        isDense: true,
-                                                        filled: true,
-                                                        fillColor:
-                                                            selected(r, c)
-                                                            ? Theme.of(context)
-                                                                  .colorScheme
-                                                                  .surfaceContainerHigh
-                                                            : Theme.of(context)
-                                                                  .colorScheme
-                                                                  .surface,
-                                                        contentPadding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 12,
-                                                              vertical: 14,
-                                                            ),
-                                                        enabledBorder: OutlineInputBorder(
-                                                          borderRadius:
-                                                              BorderRadius.zero,
-                                                          borderSide: BorderSide(
-                                                            color:
-                                                                selected(r, c)
-                                                                ? const Color(
-                                                                    0xff6eff00,
-                                                                  )
-                                                                : Theme.of(
-                                                                        context,
-                                                                      )
-                                                                      .colorScheme
-                                                                      .outlineVariant,
-                                                            width:
-                                                                selected(r, c)
-                                                                ? 1.5
-                                                                : .5,
-                                                          ),
-                                                        ),
-                                                        focusedBorder:
-                                                            const OutlineInputBorder(
-                                                              borderRadius:
-                                                                  BorderRadius
-                                                                      .zero,
-                                                              borderSide:
-                                                                  BorderSide(
-                                                                    color: Color(
-                                                                      0xff428600,
-                                                                    ),
-                                                                    width: 2,
-                                                                  ),
-                                                            ),
-                                                      ),
-                                                      style: cellStyle(r, c)
-                                                          .copyWith(
-                                                            color:
-                                                                node(
-                                                                  r,
-                                                                  c,
-                                                                ).hasFocus
-                                                                ? cellStyle(
-                                                                    r,
-                                                                    c,
-                                                                  ).color
-                                                                : Colors
-                                                                      .transparent,
-                                                          ),
-                                                      onTap: () => cell(r, c),
-                                                      onChanged: (value) =>
-                                                          setState(() {
-                                                            draft.cells[r][c] =
-                                                                value;
-                                                            widenColumn(
-                                                              c,
-                                                              value,
-                                                            );
-                                                          }),
-                                                    ),
-                                                    if (!node(r, c).hasFocus)
-                                                      Positioned.fill(
-                                                        child: ExcludeSemantics(
-                                                          child: IgnorePointer(
-                                                            child: Padding(
-                                                              padding:
-                                                                  const EdgeInsets.symmetric(
-                                                                    horizontal:
-                                                                        12,
-                                                                  ),
-                                                              child: Align(
-                                                                alignment:
-                                                                    AlignmentDirectional
-                                                                        .centerStart,
-                                                                child: Text(
-                                                                  draft
-                                                                      .cells[r][c],
-                                                                  key: Key(
-                                                                    'chart-cell-display-$r-$c',
-                                                                  ),
-                                                                  style:
-                                                                      cellStyle(
-                                                                        r,
-                                                                        c,
-                                                                      ),
-                                                                  maxLines: 1,
-                                                                  softWrap:
-                                                                      false,
-                                                                  overflow:
-                                                                      TextOverflow
-                                                                          .ellipsis,
-                                                                ),
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
+                                if (error ==
+                                        context.tr('tablePlacementRejected') &&
+                                    widget.saveStandaloneAtEnd != null) ...[
+                                  const SizedBox(height: 8),
+                                  AsodyaButton(
+                                    key: const Key('table-place-at-end'),
+                                    label: context.tr('tablePlaceAtEnd'),
+                                    size: AsodyaButtonSize.small,
+                                    variant: AsodyaButtonVariant.secondary,
+                                    onPressed: () => save(placeAtEnd: true),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ),
                         ),
+                ),
+                const SizedBox(height: 6),
+                Expanded(
+                  child: Scrollbar(
+                    controller: horizontal,
+                    thumbVisibility: true,
+                    child: SingleChildScrollView(
+                      controller: horizontal,
+                      scrollDirection: Axis.horizontal,
+                      child: SizedBox(
+                        key: ValueKey('table-grid-$gridRevision'),
+                        width:
+                            gutter +
+                            columnWidths.fold<double>(0, (a, b) => a + b),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                SizedBox(width: gutter),
+                                for (
+                                  var c = 0;
+                                  c < draft.headers.length;
+                                  c++
+                                )
+                                  SizedBox(
+                                    width: columnWidths[c],
+                                    child: Column(
+                                      children: [
+                                        TextButton(
+                                          key: Key('chart-column-$c'),
+                                          onPressed: () => setState(() {
+                                            selectedColumn = endColumn = c;
+                                            endRow = selectedRow;
+                                            selection = _SelectionScope.column;
+                                            useSelection = true;
+                                          }),
+                                          child: Text(
+                                            ChartTableDraft.columnLabel(c),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  color:
+                                                      selection ==
+                                                              _SelectionScope
+                                                                  .column &&
+                                                          selectedColumn == c
+                                                      ? tokens.brandPurple
+                                                      : tokens.inkMuted,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                        TextFormField(
+                                          key: Key('chart-header-$c'),
+                                          initialValue: draft.headers[c],
+                                          decoration: InputDecoration(
+                                            isDense: true,
+                                            filled: true,
+                                            fillColor: tokens.surfaceL2,
+                                            border: OutlineInputBorder(
+                                              borderRadius: BorderRadius.zero,
+                                              borderSide: BorderSide(
+                                                color: tokens.border,
+                                                width: .75,
+                                              ),
+                                            ),
+                                            enabledBorder: OutlineInputBorder(
+                                              borderRadius: BorderRadius.zero,
+                                              borderSide: BorderSide(
+                                                color: tokens.border,
+                                                width: .75,
+                                              ),
+                                            ),
+                                          ),
+                                          onChanged: (value) => setState(() {
+                                            draft.headers[c] = value;
+                                            widenColumn(c, value);
+                                          }),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            Expanded(
+                              child: Scrollbar(
+                                controller: vertical,
+                                thumbVisibility: true,
+                                child: ListView.builder(
+                                  controller: vertical,
+                                  itemCount: draft.cells.length,
+                                  itemExtent: 48,
+                                  itemBuilder: (_, r) => Row(
+                                    children: [
+                                      SizedBox(
+                                        width: gutter,
+                                        child: TextButton(
+                                          key: Key('chart-row-$r'),
+                                          style: TextButton.styleFrom(
+                                            padding: EdgeInsets.zero,
+                                            minimumSize: Size(gutter, 44),
+                                          ),
+                                          onPressed: () => setState(() {
+                                            selectedRow = endRow = r;
+                                            endColumn = selectedColumn;
+                                            selection = _SelectionScope.row;
+                                            useSelection = true;
+                                          }),
+                                          child: Text(
+                                            '${r + 1}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  color:
+                                                      selection ==
+                                                              _SelectionScope
+                                                                  .row &&
+                                                          selectedRow == r
+                                                      ? tokens.brandPurple
+                                                      : tokens.inkMuted,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                      for (
+                                        var c = 0;
+                                        c < draft.headers.length;
+                                        c++
+                                      )
+                                        SizedBox(
+                                          width: columnWidths[c],
+                                          child: Focus(
+                                            onKeyEvent: (_, event) =>
+                                                key(r, c, event),
+                                            child: Stack(
+                                              children: [
+                                                TextFormField(
+                                                  key: Key('chart-cell-$r-$c'),
+                                                  focusNode: node(r, c),
+                                                  controller:
+                                                      valueController(r, c),
+                                                  decoration: InputDecoration(
+                                                    isDense: true,
+                                                    filled: true,
+                                                    fillColor: selected(r, c)
+                                                        ? tokens.surfaceL2
+                                                        : tokens.surfaceL1,
+                                                    contentPadding:
+                                                        EdgeInsets.symmetric(
+                                                          horizontal: compact
+                                                              ? 8
+                                                              : 12,
+                                                          vertical: 14,
+                                                        ),
+                                                    enabledBorder:
+                                                        OutlineInputBorder(
+                                                          borderRadius:
+                                                              BorderRadius.zero,
+                                                          borderSide:
+                                                              BorderSide(
+                                                                color:
+                                                                    selected(
+                                                                      r,
+                                                                      c,
+                                                                    )
+                                                                    ? tokens
+                                                                          .brandPurple
+                                                                    : tokens
+                                                                          .border,
+                                                                width:
+                                                                    selected(
+                                                                      r,
+                                                                      c,
+                                                                    )
+                                                                    ? 1.5
+                                                                    : .5,
+                                                              ),
+                                                        ),
+                                                    focusedBorder:
+                                                        OutlineInputBorder(
+                                                          borderRadius:
+                                                              BorderRadius.zero,
+                                                          borderSide:
+                                                              BorderSide(
+                                                                color: tokens
+                                                                    .brandPurple,
+                                                                width: 2,
+                                                              ),
+                                                        ),
+                                                  ),
+                                                  style: cellStyle(r, c)
+                                                      .copyWith(
+                                                        color:
+                                                            node(r, c).hasFocus
+                                                            ? cellStyle(
+                                                                r,
+                                                                c,
+                                                              ).color
+                                                            : Colors
+                                                                  .transparent,
+                                                      ),
+                                                  onTap: () => cell(r, c),
+                                                  onChanged: (value) =>
+                                                      setState(() {
+                                                        draft.cells[r][c] =
+                                                            value;
+                                                        widenColumn(c, value);
+                                                      }),
+                                                ),
+                                                if (!node(r, c).hasFocus)
+                                                  Positioned.fill(
+                                                    child: ExcludeSemantics(
+                                                      child: IgnorePointer(
+                                                        child: Padding(
+                                                          padding:
+                                                              EdgeInsets.symmetric(
+                                                                horizontal:
+                                                                    compact
+                                                                    ? 8
+                                                                    : 12,
+                                                              ),
+                                                          child: Align(
+                                                            alignment:
+                                                                AlignmentDirectional
+                                                                    .centerStart,
+                                                            child: Text(
+                                                              draft.cells[r][c],
+                                                              key: Key(
+                                                                'chart-cell-display-$r-$c',
+                                                              ),
+                                                              style: cellStyle(
+                                                                r,
+                                                                c,
+                                                              ),
+                                                              maxLines: 1,
+                                                              softWrap: false,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
-        );
+        ),
+      ),
+    );
+  }
 }

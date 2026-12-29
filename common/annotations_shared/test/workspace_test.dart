@@ -582,9 +582,13 @@ void main() {
       for (final locale in ['en', 'pt-BR']) {
         await openApp(tester, workspace(), width: 320);
         if (locale == 'pt-BR') {
-          await tester.tap(find.byKey(AsodyaLanguageSelector.buttonKey));
+          await tester.tap(find.byKey(const Key('writer-menu-button')));
           await settle(tester);
-          await tester.tap(find.byKey(AsodyaLanguageSelector.optionKey('pt')));
+          await tester.tap(find.byKey(AsodyaLanguageSelector.segmentKey('pt')));
+          await settle(tester);
+          Navigator.of(
+            tester.element(find.byKey(const Key('writer-mobile-drawer'))),
+          ).pop();
           await settle(tester);
         }
         final row = find.byKey(const Key('note-narrow-dirty'));
@@ -791,6 +795,33 @@ void main() {
       await openApp(tester, workspace(), width: 390);
       expect(find.byKey(const Key('workspace-pagination')), findsOneWidget);
       expect(find.text('1 / 3 (1-10 of 25)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'phone WorkspacePage shows clean header overflow and burger drawer controls',
+    (tester) async {
+      await saved('m1', 'Mobile Note');
+      await openApp(tester, workspace(), width: 390);
+
+      // Clean mobile top bar: burger menu right, no inline language/theme buttons.
+      expect(find.byKey(const Key('writer-menu-button')), findsOneWidget);
+      expect(find.byKey(AsodyaLanguageSelector.buttonKey), findsNothing);
+      expect(find.byKey(const Key('theme-toggle')), findsNothing);
+
+      // Single primary CTA + compact overflow menu in WorkspacePage header.
+      expect(find.byKey(const Key('workspace-new')), findsOneWidget);
+      expect(find.byKey(const Key('workspace-more-actions')), findsOneWidget);
+
+      // Opening the mobile burger drawer reveals theme and EN/PT/TH language switcher.
+      await tester.tap(find.byKey(const Key('writer-menu-button')));
+      await settle(tester);
+      expect(find.byKey(const Key('writer-mobile-drawer')), findsOneWidget);
+      expect(find.byKey(AsodyaLanguageSelector.segmentKey('en')), findsOneWidget);
+      expect(find.byKey(AsodyaLanguageSelector.segmentKey('pt')), findsOneWidget);
+      expect(find.byKey(AsodyaLanguageSelector.segmentKey('th')), findsOneWidget);
+      expect(find.byKey(const Key('theme-toggle')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

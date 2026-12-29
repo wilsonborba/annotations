@@ -1,3 +1,4 @@
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -53,14 +54,28 @@ class _InstalledSignInPageState extends State<InstalledSignInPage>
   Widget build(BuildContext context) {
     final account = AppScope.of(context).installed;
     if (account == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final tokens =
+        theme.extension<AsodyaThemeExtension>()?.colors ??
+        (theme.brightness == Brightness.dark
+            ? AsodyaColors.darkTokens
+            : AsodyaColors.lightTokens);
     return ListenableBuilder(
       listenable: account,
       builder: (context, _) => Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: _body(context, account),
+            padding: const EdgeInsets.all(20),
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: tokens.surfaceL1,
+                borderRadius: AsodyaRadius.modalBorder,
+                border: Border.all(color: tokens.border),
+              ),
+              child: _body(context, account),
+            ),
           ),
         ),
       ),

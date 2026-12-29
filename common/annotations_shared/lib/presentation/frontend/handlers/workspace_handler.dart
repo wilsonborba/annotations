@@ -60,6 +60,18 @@ class WorkspaceHandler extends ChangeNotifier {
   int _loadGeneration = 0;
   int _page = 1;
   int _pageSize = 12;
+  bool _syncingCloud = false;
+  DateTime? _lastSyncedAt;
+  String? _syncError;
+
+  /// True while pulling or refreshing cloud notes for the signed-in account.
+  bool get isSyncingCloud => _syncingCloud;
+
+  /// Last completed cloud sync timestamp in this session.
+  DateTime? get lastSyncedAt => _lastSyncedAt;
+
+  /// Translation key of the most recent cloud sync error, if any.
+  String? get syncError => _syncError;
 
   /// Current 1-based pagination page for the Workspace list.
   int get currentPage => _page;
@@ -117,6 +129,9 @@ class WorkspaceHandler extends ChangeNotifier {
     projectId = null;
     tag = null;
     _page = 1;
+    _syncingCloud = false;
+    _syncError = null;
+    _lastSyncedAt = null;
     load();
   }
 
@@ -126,47 +141,83 @@ class WorkspaceHandler extends ChangeNotifier {
     notes = null;
     _accountNotes = const [];
     error = null;
+    _syncError = null;
     published.clear();
     notifyListeners();
     try {
       if (!await _list(generation, accountId)) return;
-      // Notes synced on another device of this account come down after the
-      // local list shows; offline, the local list stays (#85).
-      if (canSync && accountId != null) {
-        try {
-          final pulled = await sync!.pullAccountNotes(
-            account!.userUuidId,
-            isOpen: workspace.isOpen,
-          );
-          if (generation != _loadGeneration) return;
-          if (pulled > 0 && !await _list(generation, accountId)) return;
-        } catch (_) {
-          // The next load tries again; an explicit sync reports failures.
-        }
-      }
-      if (account?.signedIn == true && accountId != null && sync != null) {
-        for (final note in notes!) {
-          if (generation != _loadGeneration) return;
-          if (note.accountId != accountId) continue;
-          try {
-            final state = await sync!.publicationState(
-              note,
-              accountId: accountId,
-            );
-            if (generation != _loadGeneration) return;
-            if (state?.published == true) {
-              published[note.id] = state!.revision;
-            }
-          } catch (_) {
-            // The local library remains readable offline. A cloud action
-            // refreshes authoritative publication state before it mutates.
-          }
-        }
-      }
+      await _pullAndRefreshCloud(generation, accountId, notifyOnError: false);
     } catch (e) {
       if (generation == _loadGeneration) error = e;
     }
     if (generation == _loadGeneration) notifyListeners();
+  }
+
+  /// Explicitly pulls cloud notes and publication states without clearing the
+  /// visible note list, exposing live progress through [isSyncingCloud].
+  Future<void> syncAllNow() async {
+    if (!canSync || _syncingCloud) return;
+    final generation = _loadGeneration;
+    final accountId = account?.localOwnerId;
+    if (accountId == null) return;
+    await _pullAndRefreshCloud(generation, accountId, notifyOnError: true);
+    if (generation == _loadGeneration) notifyListeners();
+  }
+
+  Future<void> _pullAndRefreshCloud(
+    int generation,
+    String? accountId, {
+    required bool notifyOnError,
+  }) async {
+    // Notes synced on another device of this account come down after the
+    // local list shows; offline, the local list stays (#85).
+    if (canSync && accountId != null) {
+      _syncingCloud = true;
+      _syncError = null;
+      notifyListeners();
+      try {
+        final pulled = await sync!.pullAccountNotes(
+          account!.userUuidId,
+          isOpen: workspace.isOpen,
+        );
+        if (generation != _loadGeneration) return;
+        if (pulled > 0 && !await _list(generation, accountId)) return;
+        _lastSyncedAt = DateTime.now();
+      } catch (err) {
+        if (generation != _loadGeneration) return;
+        _syncError = 'cloudSyncError';
+        if (notifyOnError) {
+          onFailure?.call(describeCloudFailure(err));
+        }
+      } finally {
+        if (generation == _loadGeneration) {
+          _syncingCloud = false;
+          notifyListeners();
+        }
+      }
+    }
+    if (account?.signedIn == true &&
+        accountId != null &&
+        sync != null &&
+        notes != null) {
+      for (final note in notes!) {
+        if (generation != _loadGeneration) return;
+        if (note.accountId != accountId) continue;
+        try {
+          final state = await sync!.publicationState(
+            note,
+            accountId: accountId,
+          );
+          if (generation != _loadGeneration) return;
+          if (state?.published == true) {
+            published[note.id] = state!.revision;
+          }
+        } catch (_) {
+          // The local library remains readable offline. A cloud action
+          // refreshes authoritative publication state before it mutates.
+        }
+      }
+    }
   }
 
   /// Shows the local notes of [accountId]; false when a newer load started.

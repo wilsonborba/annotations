@@ -329,7 +329,7 @@ void main() {
   );
 
   testWidgets(
-    'Android hides Edit table on CSV and .xlsx cards, and AddMenu keeps Create table hidden on non-Linux',
+    'Android shows Edit table on CSV and .xlsx cards and AddMenu shows Create table across platforms',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       try {
@@ -390,22 +390,28 @@ void main() {
 
         paper.select(ObjectSelection(['card-csv']));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('card-bar-edit-table')), findsNothing);
+        expect(find.byKey(const Key('card-bar-edit-table')), findsOneWidget);
         await tester.tap(find.byKey(const Key('card-menu')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('card-edit-table')), findsNothing);
+        expect(find.byKey(const Key('card-edit-table')), findsOneWidget);
         await tester.tapAt(const Offset(10, 10));
         await tester.pumpAndSettle();
 
         paper.select(ObjectSelection(['card-xlsx']));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('card-bar-edit-table')), findsNothing);
+        expect(find.byKey(const Key('card-bar-edit-table')), findsOneWidget);
         await tester.tap(find.byKey(const Key('card-menu')));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('card-edit-table')), findsNothing);
+        expect(find.byKey(const Key('card-edit-table')), findsOneWidget);
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
 
-        // AddMenu only shows create-standalone-table when kIsLinux == true (never on Android/Web).
-        expect(find.byKey(const Key('create-standalone-table')), findsNothing);
+        // AddMenu exposes create-standalone-table consistently on Android too.
+        paper.select(ObjectSelection([]));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('add-menu')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('create-standalone-table')), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }

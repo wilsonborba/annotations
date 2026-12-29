@@ -8,6 +8,7 @@ import 'package:annotations_shared/dal/remote/api_adapter.dart';
 import 'package:annotations_shared/domain/services/reports_embed_source.dart';
 import 'package:annotations_shared/presentation/frontend/components/reports_search_dialog.dart';
 import 'package:annotations_shared/presentation/frontend/components/scope.dart';
+import 'package:asodya_ui/asodya_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -229,7 +230,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('reports-mode-live')));
     await tester.pump();
-    final addButton = tester.widget<FilledButton>(
+    final addButton = tester.widget<AsodyaButton>(
       find.byKey(const Key('reports-add-embed')),
     );
     expect(addButton.onPressed, isNotNull);

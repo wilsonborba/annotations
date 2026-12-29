@@ -61,4 +61,44 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('parses UTF-8 BOM, semicolon/tab delimiters, currency, percent, and placeholders', () {
+    final semi = ReportsChartSourceTable.parse(
+      fileId: 'csv-semi',
+      name: 'vendas.csv',
+      bytes: Uint8List.fromList(
+        utf8.encode(
+          '\uFEFFmonth;revenue;margin;items\n'
+          'Jan;R\$ 1.250,50;45%;10\n'
+          'Feb;R\$ 980,25;12,5%;-\n'
+          'Mar;\$2,100.00;N/A;15\n',
+        ),
+      ),
+    );
+    expect(semi.columns.map((c) => (c.name, c.type)), [
+      ('month', 'string'),
+      ('revenue', 'float'),
+      ('margin', 'float'),
+      ('items', 'integer'),
+    ]);
+    expect(semi.rows[0]['revenue'], closeTo(1250.5, 0.001));
+    expect(semi.rows[0]['margin'], closeTo(0.45, 0.001));
+    expect(semi.rows[1]['margin'], closeTo(0.125, 0.001));
+    expect(semi.rows[1]['items'], isNull);
+    expect(semi.rows[2]['revenue'], closeTo(2100.0, 0.001));
+    expect(semi.rows[2]['margin'], isNull);
+
+    final tsv = ReportsChartSourceTable.parse(
+      fileId: 'csv-tsv',
+      name: 'metrics.csv',
+      bytes: Uint8List.fromList(
+        utf8.encode('label\tscore\nAlpha\t88.5\nBeta\t91.0\n'),
+      ),
+    );
+    expect(tsv.columns.map((c) => (c.name, c.type)), [
+      ('label', 'string'),
+      ('score', 'float'),
+    ]);
+    expect(tsv.rows[1]['score'], closeTo(91.0, 0.001));
+  });
 }
